@@ -46,11 +46,13 @@ Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com
 - [x] **Idempotência durável** em Mongo, mesmo `IIdempotencyStore`, com hash do payload (mesma chave com corpo diferente devolve 422)
 
 ## Fase 3. Outbox, Kafka e dual write
-- [ ] Reproduzir o dual write (cai entre as duas escritas)
-- [ ] Accounts publica eventos de integração a partir do stream, sem publicar direto
-- [ ] Outbox em Postgres com Debezium para os serviços que usam banco relacional
-- [ ] Inbox e idempotência no consumidor por `eventId`
-- [ ] Os três pontos de [DUAL-WRITE.md](DUAL-WRITE.md) cobertos
+- [x] Reproduzir o dual write (cai entre as duas escritas) e o fantasma (publica antes, a escrita falha)
+- [x] Accounts publica eventos de integração a partir do stream, sem publicar direto
+- [x] Outbox em Postgres (`PostgresUnitOfWork`, `PostgresOutboxStore`) com relay por polling
+- [x] Debezium CDC validado à mão contra a mesma tabela `outbox`
+- [x] Inbox e idempotência no consumidor por `eventId`, inclusive a versão transacional em Postgres
+- [x] Retry e dead-letter topic no consumidor Kafka
+- [x] Os três pontos de [DUAL-WRITE.md](DUAL-WRITE.md) cobertos
 
 ## Fase 4. Coreografia do checkout
 Cada serviço é um projeto próprio, com banco próprio, sem referência entre eles. Só os contratos de evento são compartilhados.
@@ -69,10 +71,10 @@ Cada serviço é um projeto próprio, com banco próprio, sem referência entre 
 
 ## Fase 6. Hardening
 - [ ] Versionamento de evento (upcasting)
-- [ ] Dead letter e retry com backoff
+- [x] Dead letter e retry (feito na Fase 3 no consumidor Kafka)
 - [ ] Crypto-shredding para dado pessoal
 - [ ] Trace id atravessando os serviços e a saga
-- [ ] Hash do payload junto da `Idempotency-Key`
+- [x] Hash do payload junto da `Idempotency-Key`
 
 ## Fase 7. Docs, demo e contrato do front
 - [ ] README final e diagramas

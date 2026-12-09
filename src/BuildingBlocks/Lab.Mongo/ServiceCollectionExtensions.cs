@@ -13,6 +13,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMongoClient>(_ => new MongoClient(connectionString));
         services.AddSingleton<IIdempotencyStore>(sp =>
             new MongoIdempotencyStore(sp.GetRequiredService<IMongoClient>(), database, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<ICheckpointStore>(sp => new MongoCheckpointStore(sp.GetRequiredService<IMongoClient>(), database));
         return services;
     }
 

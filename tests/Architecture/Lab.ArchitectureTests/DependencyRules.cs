@@ -36,7 +36,13 @@ public class DependencyRules
     public void Application_does_not_know_infrastructure_or_http()
     {
         MustNotDependOn(typeof(Lab.Accounts.Application.OpenAccountCommand).Assembly,
-            ["Lab.Accounts.Infrastructure", "Lab.Accounts.Api", "Lab.InMemory", "Lab.Web", .. Frameworks]);
+            ["Lab.Accounts.Infrastructure", "Lab.Accounts.Api", "Lab.InMemory", "Lab.Mongo", "Lab.Kafka", "Lab.Postgres", "Lab.Web", .. Frameworks]);
+    }
+
+    [Fact]
+    public void Messaging_abstractions_know_no_broker_or_database_adapter()
+    {
+        MustNotDependOn(typeof(IOutboxStore).Assembly, ["Lab.Kafka", "Lab.Postgres", "Lab.Mongo", "Lab.InMemory", .. Frameworks]);
     }
 
     [Fact]

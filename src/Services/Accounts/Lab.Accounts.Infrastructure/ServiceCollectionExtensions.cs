@@ -1,5 +1,7 @@
 using EventStore.Client;
 using Lab.Accounts.Application;
+using Lab.Accounts.Contracts;
+using Lab.Kafka;
 using Lab.EventSourcing;
 using Lab.EventSourcing.EventStoreDb;
 using Lab.InMemory;
@@ -47,8 +49,17 @@ public static class ServiceCollectionExtensions
         {
             services
                 .AddInMemoryIdempotency()
+                .AddInMemoryCheckpointStore()
                 .AddInMemoryReadModel<AccountReadModel>()
                 .AddInMemoryReadModel<MonthlySpending>();
+        }
+
+        var kafka = configuration["Kafka:BootstrapServers"];
+        if (!string.IsNullOrWhiteSpace(kafka))
+        {
+            services
+                .AddKafkaPublisher(new KafkaOptions(kafka, configuration["Kafka:Topic"] ?? AccountTopics.Events))
+                .AddAccountsIntegrationPublishing();
         }
 
         return services;

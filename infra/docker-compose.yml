@@ -37,6 +37,7 @@ services:
       EventStore__ConnectionString: esdb://eventstore:2113?tls=false
       Mongo__ConnectionString: mongodb://mongo:27017/?directConnection=true
       Admin__ApiKey: ${ADMIN_API_KEY:-dev-admin-key}
+      Kafka__BootstrapServers: ${ACCOUNTS_KAFKA_BOOTSTRAP:-}
     depends_on:
       eventstore:
         condition: service_started
@@ -99,7 +100,7 @@ services:
 
   connect:
     profiles: [saga]
-    image: debezium/connect:2.7
+    image: quay.io/debezium/connect:2.7.3.Final
     depends_on:
       postgres:
         condition: service_healthy

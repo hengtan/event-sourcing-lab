@@ -37,4 +37,10 @@ public sealed class InMemoryInbox : IInbox
 
     public Task<bool> TryRegisterAsync(Guid messageId, string consumer, CancellationToken ct) =>
         Task.FromResult(_seen.TryAdd((messageId, consumer), 0));
+
+    public Task ForgetAsync(Guid messageId, string consumer, CancellationToken ct)
+    {
+        _seen.TryRemove((messageId, consumer), out _);
+        return Task.CompletedTask;
+    }
 }

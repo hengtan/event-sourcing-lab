@@ -19,6 +19,9 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddInMemoryReadModel<TModel>(this IServiceCollection services) where TModel : class =>
         services.AddSingleton<IReadModelStore<TModel>, InMemoryReadModelStore<TModel>>();
 
+    public static IServiceCollection AddInMemoryCheckpointStore(this IServiceCollection services) =>
+        services.AddSingleton<ICheckpointStore, InMemoryCheckpointStore>();
+
     public static IServiceCollection AddInMemoryIdempotency(this IServiceCollection services) =>
         services.AddSingleton<IIdempotencyStore, InMemoryIdempotencyStore>();
 

@@ -1,0 +1,108 @@
+using System.Text;
+using Confluent.Kafka;
+using Lab.Messaging;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace Lab.Kafka;
+
+public sealed record KafkaConsumerOptions(
+    string BootstrapServers, string Topic, string GroupId, int MaxAttempts = 3, TimeSpan? RetryDelay = null)
+{
+    public string DeadLetterTopic => Topic + ".dlq";
+
+    public TimeSpan Delay => RetryDelay ?? TimeSpan.FromMilliseconds(200);
+}
+
+/// <summary>
+/// At-least-once consumer: the offset is committed only after the handler succeeds. A message that keeps failing
+/// goes to the dead-letter topic so one poison message cannot block the partition.
+/// </summary>
+public sealed class KafkaConsumerHost(
+    KafkaConsumerOptions options, IMessageHandler handler, KafkaMessagePublisher deadLetters, ILogger<KafkaConsumerHost> logger)
+    : BackgroundService
+{
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.Factory.StartNew(() => Run(stoppingToken), stoppingToken, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+
+    private async Task Run(CancellationToken ct)
+    {
+        using var consumer = new ConsumerBuilder<string?, string>(new ConsumerConfig
+        {
+            BootstrapServers = options.BootstrapServers,
+            GroupId = options.GroupId,
+            EnableAutoCommit = false,
+            AutoOffsetReset = AutoOffsetReset.Earliest,
+            AllowAutoCreateTopics = true,
+        }).Build();
+        consumer.Subscribe(options.Topic);
+
+        while (!ct.IsCancellationRequested)
+        {
+            ConsumeResult<string?, string>? result;
+            try
+            {
+                result = consumer.Consume(TimeSpan.FromMilliseconds(500));
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (ConsumeException ex)
+            {
+                logger.LogWarning(ex, "Kafka consume error on {Topic}; retrying.", options.Topic);
+                await Task.Delay(options.Delay, CancellationToken.None);
+                continue;
+            }
+
+            if (result is null)
+            {
+                continue;
+            }
+
+            await HandleWithRetryAsync(result, ct);
+            consumer.Commit(result);
+        }
+
+        consumer.Close();
+    }
+
+    private async Task HandleWithRetryAsync(ConsumeResult<string?, string> result, CancellationToken ct)
+    {
+        var id = HeaderOf(result, MessageHeaders.MessageId);
+        var type = HeaderOf(result, MessageHeaders.Type) ?? string.Empty;
+        var outbox = new OutboxMessage(
+            Guid.TryParse(id, out var parsed) ? parsed : Guid.NewGuid(), type, result.Message.Value, result.Message.Key, DateTimeOffset.UtcNow);
+
+        string? lastError = Guid.TryParse(id, out _) ? null : $"missing or invalid {MessageHeaders.MessageId} header";
+        for (var attempt = 1; lastError is null && attempt <= options.MaxAttempts; attempt++)
+        {
+            try
+            {
+                await handler.HandleAsync(new ConsumedMessage(outbox.Id, type, outbox.Key, outbox.Payload, options.Topic), ct);
+                return;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Handler failed for {MessageId}, attempt {Attempt}/{Max}.", outbox.Id, attempt, options.MaxAttempts);
+                if (attempt == options.MaxAttempts)
+                {
+                    lastError = ex.Message;
+                    break;
+                }
+
+                await Task.Delay(options.Delay * attempt, ct);
+            }
+        }
+
+        logger.LogError("Message {MessageId} sent to {Dlq}: {Error}", outbox.Id, options.DeadLetterTopic, lastError);
+        await deadLetters.PublishAsync(outbox, options.DeadLetterTopic, CancellationToken.None, lastError);
+    }
+
+    private static string? HeaderOf(ConsumeResult<string?, string> result, string name) =>
+        result.Message.Headers.TryGetLastBytes(name, out var bytes) ? Encoding.UTF8.GetString(bytes) : null;
+}

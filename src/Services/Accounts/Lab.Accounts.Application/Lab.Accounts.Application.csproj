@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\Lab.Accounts.Domain\Lab.Accounts.Domain.csproj" />
+    <ProjectReference Include="..\Lab.Accounts.Contracts\Lab.Accounts.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Messaging\Lab.Messaging.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Application\Lab.Application.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.EventSourcing\Lab.EventSourcing.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Projections\Lab.Projections.csproj" />

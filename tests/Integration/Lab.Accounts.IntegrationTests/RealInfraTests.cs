@@ -13,8 +13,10 @@ public class RealInfraTests
 {
     private const string AdminKey = "test-admin-key";
 
-    private static WebApplicationFactory<Program> NewHost(string database, int snapshotEvery = 50) =>
+    private static WebApplicationFactory<Program> NewHost(string database, int snapshotEvery = 50, string? kafkaTopic = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
+            .UseSetting("Kafka:BootstrapServers", kafkaTopic is null ? string.Empty : RequiresInfraFactAttribute.KafkaBootstrap)
+            .UseSetting("Kafka:Topic", kafkaTopic ?? string.Empty)
             .UseSetting("EventStore:Provider", "EventStoreDb")
             .UseSetting("EventStore:ConnectionString", RequiresInfraFactAttribute.EventStoreConnection)
             .UseSetting("Mongo:ConnectionString", RequiresInfraFactAttribute.MongoConnection)
@@ -137,6 +139,64 @@ public class RealInfraTests
         snapshot.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await snapshot.Content.ReadAsStringAsync()).ShouldContain("snapshot.v1");
         (await after.Content.ReadFromJsonAsync<AccountResponse>())!.Balance.ShouldBe(35m);
+        await new MongoClient(RequiresInfraFactAttribute.MongoConnection).DropDatabaseAsync(database);
+    }
+
+    private static List<AccountIntegrationEvent> ReadTopic(string topic, Guid account, int expected)
+    {
+        using var consumer = new Confluent.Kafka.ConsumerBuilder<string?, string>(new Confluent.Kafka.ConsumerConfig
+        {
+            BootstrapServers = RequiresInfraFactAttribute.KafkaBootstrap,
+            GroupId = "e2e-" + Guid.NewGuid().ToString("N")[..8],
+            AutoOffsetReset = Confluent.Kafka.AutoOffsetReset.Earliest,
+            EnableAutoCommit = false,
+        }).Build();
+        consumer.Subscribe(topic);
+
+        var found = new List<AccountIntegrationEvent>();
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (found.Count < expected && DateTime.UtcNow < deadline)
+        {
+            var result = consumer.Consume(TimeSpan.FromMilliseconds(500));
+            if (result?.Message.Key == account.ToString())
+            {
+                found.Add(System.Text.Json.JsonSerializer.Deserialize<AccountIntegrationEvent>(result.Message.Value, System.Text.Json.JsonSerializerOptions.Web)!);
+            }
+        }
+
+        return found;
+    }
+
+    [RequiresInfraFact(2113, 27017, 9092)]
+    public async Task The_event_store_is_the_outbox_events_reach_kafka_and_a_restart_resumes_from_the_checkpoint()
+    {
+        var database = NewDatabase();
+        var topic = "lab.test." + Guid.NewGuid().ToString("N")[..10];
+        await Lab.Kafka.KafkaTopics.EnsureAsync(RequiresInfraFactAttribute.KafkaBootstrap, topic);
+        Guid id;
+
+        await using (var first = NewHost(database, kafkaTopic: topic))
+        {
+            using var client = first.CreateClient();
+            id = await OpenAsync(client);
+            (await client.SendAsync(Post($"/accounts/{id}/deposits", new MoneyRequest(10_000m)))).EnsureSuccessStatusCode();
+            var before = ReadTopic(topic, id, expected: 2);
+            before.Select(e => e.Type).ShouldBe([AccountEventTypes.Opened, AccountEventTypes.MoneyDeposited]);
+            before[1].Data.GetProperty("amount").GetDecimal().ShouldBe(10_000m);
+        }
+
+        await using (var second = NewHost(database, kafkaTopic: topic))
+        {
+            using var client = second.CreateClient();
+            (await client.SendAsync(Post($"/accounts/{id}/withdrawals", new MoneyRequest(1_500m)))).EnsureSuccessStatusCode();
+
+            var after = ReadTopic(topic, id, expected: 3);
+            after.Select(e => e.Type).Distinct().ShouldBe(
+                [AccountEventTypes.Opened, AccountEventTypes.MoneyDeposited, AccountEventTypes.MoneyWithdrawn], ignoreOrder: true);
+            after.Select(e => e.EventId).Distinct().Count().ShouldBe(3);
+            after.Select(e => e.Version).Distinct().Order().ShouldBe([0L, 1L, 2L]);
+        }
+
         await new MongoClient(RequiresInfraFactAttribute.MongoConnection).DropDatabaseAsync(database);
     }
 }
