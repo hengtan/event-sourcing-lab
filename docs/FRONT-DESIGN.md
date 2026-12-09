@@ -1,0 +1,119 @@
+<img src="../assets/icons/timetravel.svg" width="56" align="right" alt="">
+
+# Front: o console do lab
+
+O front não é um app de banco. É um instrumento de ensino que torna visível o que num sistema assíncrono costuma ser invisível: o evento, a consistência eventual, a saga e a coreografia. Cada tela existe para responder uma pergunta que o backend sozinho não responde.
+
+Abra o [protótipo](prototype/index.html) no navegador antes de ler o resto. Ele é estático, usa dados de uma execução real e tem três telas. Links diretos: `#conta`, `#transferencia`, `#transferencia/bad`, `#pedido`, `#pedido/no`.
+
+## Princípios
+
+Herdados do [guia de design](DESIGN.md), aplicados à interface.
+
+1. **Mostrar o invisível.** Toda tela tem uma camada que revela o que aconteceu: versão do stream, evento, passo da saga, serviço que reagiu.
+2. **Consistência eventual é um estado, não um erro.** "Aceito" e "refletido" são coisas diferentes e a tela diz qual das duas é. Nada de spinner que bloqueia.
+3. **Uma ação, um gesto.** O contexto já sabe a conta, então depositar é um toque, não um formulário. Atalho `⌘K` para ir a qualquer id ou ação.
+4. **Movimento que explica.** Um evento aterrissa na linha do tempo, um passo da saga se preenche, uma compensação anda para trás. Entre 200 e 400 ms, sem enfeite, e desligado com `prefers-reduced-motion`.
+5. **Restrição.** Uma cor de destaque, um raio de borda (20), uma família de tipo. Hierarquia por tamanho e espaço, não por cor.
+6. **Erro com palavra humana.** O código estável vem de `title`, e uma tabela única o traduz em frase.
+
+## Quais telas cobrem as 22 operações
+
+| Tela | Pergunta que responde | Operações |
+|---|---|---|
+| **Conta** | Quanto eu tenho e por quê? | `openAccount`, `getAccount`, `getLedger`, `deposit`, `withdraw`, `authorizeCardPurchase` |
+| **Linha do tempo** | O que aconteceu, e como era antes? | `getStatement`, `getBalanceAt`, `getSpending` |
+| **Transferência** | O que a saga fez, e desfez? | `startTransfer`, `getTransfer` |
+| **Pedido** | Quem já reagiu? | `placeOrder`, `getOrder`, `getPayment`, `getFraudFlag`, `getInvoice`, `getNotifications` |
+| **Estoque** | Quanto há de cada item? | `getStock`, `setStock` |
+| **Privacidade** | O dado sumiu e o pedido ficou? | `erasePersonalData` |
+| **Oficina** | A leitura é reconstruível? | `rebuildProjection` |
+| *Interna, sem tela* | O passo que a saga chama | `transferOut` |
+
+`transferOut` não ganha botão de propósito. Quem o chama é o orquestrador, e expô-lo ao usuário permitiria debitar sem passar pela saga, que é justamente o que ela existe para impedir.
+
+## O que a API impõe à tela
+
+Três comportamentos diferentes, verificados nos serviços rodando.
+
+| Tipo | Resposta | O que a tela faz |
+|---|---|---|
+| **Escrita em conta** (`deposit`, `withdraw`, `authorizeCardPurchase`) | `200` já com `balance` e `version` novos | Atualiza o saldo com a própria resposta, sem esperar. É síncrono |
+| **Leitura forte** (`getLedger`, `getBalanceAt`) | Vem do stream de eventos | Sempre atual. Serve para confirmar |
+| **Leitura de projeção** (`getAccount`, `getStatement`, `getSpending`) | Vem do Mongo, pode atrasar | Mostra "Sincronizando" quando atrasada |
+| **Escrita assíncrona** (`placeOrder`, `startTransfer`) | `202` com um id | Consulta o recurso até um estado final |
+
+**Como saber se a projeção atrasou.** O extrato tem uma linha por evento e o `ledger` traz a `version`. Se `lines.length - 1 < version`, a projeção ainda não chegou lá. Não precisa de endpoint novo.
+
+**Estados finais.** Transferência: `Completed`, `Compensated` ou `NeedsAttention`, e `Running` e `Compensating` são intermediários. Pedido: `Completed` ou `Cancelled` (com `reason`), e `Pending` e `Paid` são intermediários. Pare de consultar só nos finais.
+
+**O pedido não tem endpoint agregado.** A tela do pedido consulta cinco serviços em paralelo e monta a constelação. Um 404 em pagamento ou nota logo depois do `POST` significa "ainda não", ou "nunca", num pedido cancelado por falta de estoque. O 404 de `/flags` é ambíguo (sem alerta ou ainda não analisado).
+
+## Sistema visual
+
+| Token | Claro | Escuro |
+|---|---|---|
+| Fundo | `#F5F5F7` | `#000000` |
+| Superfície | `#FFFFFF` | `#1C1C1E` |
+| Superfície 2 | `#F5F5F7` | `#2C2C2E` |
+| Texto | `#1D1D1F` | `#F5F5F7` |
+| Texto secundário | `#6E6E73` | `#A1A1A6` |
+| Destaque | `#0071E3` | `#0A84FF` |
+| Feito, desfeito, falhou (texto) | `#1B7F3A`, `#9A5B00`, `#C4201B` | `#30D158`, `#FF9F0A`, `#FF453A` |
+
+O destaque claro é `#0071E3` e não o `#0A84FF` do guia, porque `#0A84FF` com texto branco não chega a 4,5:1. Os tons de estado também têm uma variante escura para texto no tema claro: o laranja vivo sobre quase branco dá cerca de 2:1. Isso apareceu num screenshot do protótipo e foi corrigido lá.
+
+- **Tipografia:** SF Pro, com Inter fora da Apple. Saldo em 56 a 88 px, peso 600, espaçamento −0,04 em, números tabulares. Código e ids em mono.
+- **Forma:** raio 20 nos cartões, pílula nos botões, sombra de duas camadas bem suave, filete de 1 px em vez de borda grossa.
+- **Vidro:** só na barra superior (desfoque 24 px, saturação 180%). Em mais lugar vira enfeite.
+- **Espaço:** escala de 4. Respiro generoso, o conteúdo ocupa no máximo 720 px.
+- **Movimento:** curva `cubic-bezier(.2,.8,.2,1)`, 200 a 400 ms.
+
+## Componentes
+
+| Componente | O que faz |
+|---|---|
+| `BalanceHero` | Saldo grande, chip de versão, chip "Sincronizado" ou "Sincronizando" |
+| `EventTimeline` | Eventos do extrato com o tipo, a hora e a referência. Os futuros ficam apagados ao viajar no tempo |
+| `TimeTravelSlider` | Arrasta e chama `getBalanceAt`, com o saldo animado. Mostra `eventsApplied` |
+| `SagaStepper` | Um cartão por passo, com a natureza (compensável, pivot, repetível) e o ponto sem volta tracejado. A compensação anda para trás |
+| `ServiceRing` | Os serviços num anel, sem nó central, para não sugerir orquestração. Cada um acende quando responde |
+| `CommandBar` | `⌘K`: colar um id abre a tela certa, digitar uma ação a executa |
+| `HoldToConfirm` | Segurar para confirmar o `erasePersonalData`, que não tem volta |
+| `PhaseChips` | Aceito, em andamento, refletido |
+
+## Regras de integração
+
+- **Uma `Idempotency-Key` por intenção, não por clique.** Gere ao abrir o formulário e reuse no retry. Repetir devolve a mesma resposta, e a tela mostra "Já recebemos este pedido" em tom calmo, sem erro.
+- **Consulta com recuo:** 500 ms, depois 1 s, depois 2 s, parando nos estados finais. Sem SSE ainda.
+- **Link para o trace.** O `X-Correlation-Id` de cada operação vira um botão que abre o Jaeger. É o "mostrar o invisível" levado ao fim.
+- **A chave admin fica só em memória.** Nunca em `localStorage`, nunca em log, e a Oficina pede de novo a cada sessão.
+- **Um único tradutor de erro.** `errorCode()` do client alimenta uma tabela de códigos para frases, e o resto da interface nunca lê `detail`.
+
+## O que a API não oferece, e o front precisa contornar
+
+| Lacuna | Efeito na interface | Saída |
+|---|---|---|
+| Sem endpoints de listagem | Não existe "minhas contas" nem "meus pedidos" | Guardar os ids criados em `localStorage` por aparelho, e entrar por colar um id. Se virar requisito, é um endpoint a mais no backend |
+| Sem autenticação | Não há login, e a conta é identificada por `holderId` digitado | Não fingir um login. Deixar claro que é um laboratório |
+| Sem push | A tela consulta | Recuo e parada nos finais. SSE entra se a consulta incomodar |
+| Sem endpoint agregado de pedido | Cinco consultas por pedido | Aceitável num lab. Num sistema real, um BFF |
+| 404 de `/flags` ambíguo | Não dá para dizer "analisado e limpo" de "ainda não" | Mostrar "sem alerta" e documentar |
+
+## Plano
+
+| Fase | Entrega | Prova |
+|---|---|---|
+| F0 | Protótipo estático e este documento | Está pronto |
+| F1 | App React com Vite e TypeScript, os tokens e o client `@lab/api-client`, tela Conta ao vivo | Depositar atualiza o saldo e a linha do tempo contra os serviços reais |
+| F2 | Transferência e Pedido ao vivo, `CommandBar` | A saga compensada aparece como no protótipo, só que com dado real |
+| F3 | Privacidade, Estoque, Oficina, link para o Jaeger | Apagar o dado pessoal mantém o pedido visível |
+| F4 | Acessibilidade e testes | Navegação por teclado completa, contraste AA e teste de ponta a ponta no CI |
+
+A F1 exige instalar pacotes do npm (React, Vite, o conjunto de testes), então só começa com o seu OK. O client TypeScript já existe e foi validado nas 22 operações.
+
+## O que o protótipo não prova
+
+- Ele é estático: não chama a API, e o movimento mostra a ideia, não o tempo real.
+- Foi visto no tema escuro e, numa cópia sem o bloco escuro, no claro. Não foi testado em celular, em Safari nem com leitor de tela.
+- A ordem em que os serviços acendem no anel é ilustrativa. A ordem real depende de quem processa primeiro.
