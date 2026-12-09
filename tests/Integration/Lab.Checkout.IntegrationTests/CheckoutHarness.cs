@@ -125,7 +125,10 @@ internal sealed class CheckoutHarness : IAsyncDisposable
         return text.ToString();
     }
 
-    /// <summary>Reads a topic from the beginning, the way a new consumer or a replay would.</summary>
+    /// <summary>
+    /// Reads a topic from the beginning, the way a new consumer or a replay would. A new consumer needs time to join its group on a cold broker,
+    /// so it waits for the first message before it treats silence as the end of the topic.
+    /// </summary>
     public List<string> ReadTopic(string topic)
     {
         using var consumer = new ConsumerBuilder<string?, string>(new ConsumerConfig
@@ -138,6 +141,15 @@ internal sealed class CheckoutHarness : IAsyncDisposable
         }).Build();
         consumer.Subscribe(Prefix + topic);
         var values = new List<string>();
+        var firstMessageDeadline = DateTime.UtcNow.AddSeconds(30);
+        while (values.Count == 0 && DateTime.UtcNow < firstMessageDeadline)
+        {
+            if (consumer.Consume(TimeSpan.FromSeconds(2)) is { } first)
+            {
+                values.Add(first.Message.Value);
+            }
+        }
+
         while (consumer.Consume(TimeSpan.FromSeconds(4)) is { } result)
         {
             values.Add(result.Message.Value);
