@@ -29,22 +29,26 @@ public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAgg
             var aggregate = await repository.LoadAsync(id, ct);
             if (aggregate is null)
             {
+                LabMetrics.CommandExecuted(typeof(TAggregate).Name, "not_found");
                 return Error.NotFound("aggregate.not_found", $"{typeof(TAggregate).Name} '{id}' was not found.");
             }
 
             var outcome = decide(aggregate);
             if (outcome.IsFailure)
             {
+                LabMetrics.CommandExecuted(typeof(TAggregate).Name, "rejected");
                 return outcome;
             }
 
             try
             {
                 await repository.SaveAsync(aggregate, WithCorrelation(metadata), ct);
+                LabMetrics.CommandExecuted(typeof(TAggregate).Name, "ok");
                 return outcome;
             }
             catch (ConcurrencyException) when (attempt < MaxAttempts)
             {
+                LabMetrics.ConcurrencyRetried(typeof(TAggregate).Name);
             }
             catch (ConcurrencyException)
             {
@@ -52,6 +56,7 @@ public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAgg
             }
         }
 
+        LabMetrics.CommandExecuted(typeof(TAggregate).Name, "conflict");
         return Error.Conflict("aggregate.concurrency", "The resource was changed by another request. Try again.");
     }
 

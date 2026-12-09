@@ -19,10 +19,13 @@ public sealed class IdempotentCommandHandler<TCommand, TResult>(
         switch (begin.State)
         {
             case IdempotencyState.Completed:
+                LabMetrics.IdempotencyHit(typeof(TCommand).Name, "replayed");
                 return JsonSerializer.Deserialize<TResult>(begin.Payload!)!;
             case IdempotencyState.PayloadMismatch:
+                LabMetrics.IdempotencyHit(typeof(TCommand).Name, "payload_mismatch");
                 return Error.BusinessRule("idempotency.key_reuse", "This Idempotency-Key was already used with a different request.");
             case IdempotencyState.InProgress:
+                LabMetrics.IdempotencyHit(typeof(TCommand).Name, "in_progress");
                 return Error.Conflict("idempotency.in_progress", "A request with this Idempotency-Key is still being processed.");
         }
 

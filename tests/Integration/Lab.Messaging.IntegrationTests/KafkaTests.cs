@@ -122,6 +122,24 @@ public class KafkaTests : IAsyncLifetime
     }
 
     [RequiresInfraFact(9092)]
+    public async Task A_poison_message_is_counted_as_retried_then_dead_lettered()
+    {
+        using var metrics = new MetricRecorder();
+        var topic = NewTopic();
+        var (host, publisher) = await StartAsync(topic, new Recording { Poison = _ => true }, maxAttempts: 3);
+
+        await publisher.PublishAsync(Message("poison"), default);
+
+        await Eventually.AsyncValue(() => Task.FromResult(metrics.Sum("lab.messages.consumed", "topic", topic) > 0 ? "handled" : null));
+        var outcomes = metrics.Of("lab.messages.consumed", "topic", topic);
+        outcomes.Single().Tags["outcome"].ShouldBe("dead_lettered");
+        metrics.Sum("lab.messages.retries", "topic", topic).ShouldBe(2);
+        metrics.Of("lab.message.duration", "topic", topic).ShouldHaveSingleItem();
+        await host.StopAsync(default);
+        publisher.Dispose();
+    }
+
+    [RequiresInfraFact(9092)]
     public async Task A_message_delivered_twice_is_applied_once_when_the_handler_sits_behind_the_inbox()
     {
         var topic = NewTopic();

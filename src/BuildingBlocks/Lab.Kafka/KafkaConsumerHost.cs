@@ -89,12 +89,14 @@ public sealed class KafkaConsumerHost(
         using var scope = CorrelationContext.Begin(correlation);
         using var logScope = logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = correlation });
 
+        var handlingStarted = Stopwatch.GetTimestamp();
         string? lastError = Guid.TryParse(id, out _) ? null : $"missing or invalid {MessageHeaders.MessageId} header";
         for (var attempt = 1; lastError is null && attempt <= options.MaxAttempts; attempt++)
         {
             try
             {
                 await handler.HandleAsync(new ConsumedMessage(outbox.Id, type, outbox.Key, outbox.Payload, result.Topic, correlation), ct);
+                LabMetrics.MessageHandled(result.Topic, type, "ok", handlingStarted);
                 return;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -111,12 +113,15 @@ public sealed class KafkaConsumerHost(
                     break;
                 }
 
+                LabMetrics.MessageRetried(result.Topic);
+
                 await Task.Delay(options.Delay * attempt, ct);
             }
         }
 
         var deadLetterTopic = KafkaConsumerOptions.DeadLetterTopicFor(result.Topic);
         span?.SetStatus(ActivityStatusCode.Error, lastError);
+        LabMetrics.MessageHandled(result.Topic, type, "dead_lettered", handlingStarted);
         logger.LogError("Message {MessageId} sent to {Dlq}: {Error}", outbox.Id, deadLetterTopic, lastError);
         await deadLetters.PublishAsync(outbox, deadLetterTopic, CancellationToken.None, lastError);
     }

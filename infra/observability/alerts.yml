@@ -1,0 +1,59 @@
+groups:
+  - name: lab-async-flow
+    rules:
+      - alert: OutboxBacklogGrowing
+        expr: sum by (job) (lab_outbox_pending) > 100
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.job }}: {{ $value }} rows waiting in the outbox"
+          description: The relay is not keeping up or the broker is unreachable. Writes still return 202, so nothing else will tell you.
+
+      - alert: OutboxStuck
+        expr: max by (job) (lab_outbox_oldest_age_seconds) > 60
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.job }}: the oldest outbox row has waited {{ $value | humanizeDuration }}"
+          description: Events are being committed but not delivered. Downstream services are not seeing them.
+
+      - alert: DeadLetterAppeared
+        expr: sum by (job, topic) (increase(lab_messages_consumed_total{outcome="dead_lettered"}[5m])) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.job }}: a message from {{ $labels.topic }} went to the dead letter topic"
+          description: A handler exhausted its retries. Read the topic's .dlq for the error header.
+
+      - alert: SagaNeedsAttention
+        expr: sum by (job, saga) (increase(lab_saga_outcomes_total{status="needs_attention"}[5m])) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.job }}: saga {{ $labels.saga }} stopped and needs a person"
+          description: A step or its compensation exhausted its retries. Money or stock may be in an intermediate state.
+
+      - alert: ProjectionStale
+        expr: histogram_quantile(0.95, sum by (le, job, projection) (rate(lab_projection_event_age_seconds_bucket[5m]))) > 30
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.job }}: read model {{ $labels.projection }} shows events {{ $value | humanizeDuration }} late"
+
+  - name: lab-service-health
+    rules:
+      - alert: HighServerErrorRate
+        expr: |
+          sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count[5m])) > 0.05
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.job }}: more than 5% of requests are failing with 5xx"
+
+      - alert: ServiceSilent
+        expr: |
+          count by (job) (max_over_time(dotnet_process_memory_working_set_bytes[10m]))
+            unless count by (job) (dotnet_process_memory_working_set_bytes)
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.job }} was reporting metrics and stopped"

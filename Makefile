@@ -10,7 +10,7 @@ client:
 smoke:
 	cd clients/typescript && npm run smoke
 up-tracing:
-	$(C) --profile observability up -d jaeger
+	$(C) --profile observability up -d jaeger prometheus grafana
 up-infra:
 	$(C) --profile core --profile saga up -d eventstore mongo postgres kafka
 up-services:

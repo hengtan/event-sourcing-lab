@@ -6,7 +6,7 @@ name: event-sourcing-lab
 #   services -> API de Accounts (exige o perfil core)
 #   checkout -> Orders, Inventory, Payments, Invoices, Notifications, Antifraud (exigem o perfil saga)
 # Subir o checkout: make up-checkout
-#   observability -> Jaeger (traces; defina OTEL_ENDPOINT=http://jaeger:4317 no .env)
+#   observability -> Jaeger (traces), Prometheus (metricas) e Grafana. Veja docs/OBSERVABILIDADE.md
 #   transfers -> orquestrador de transferencias (exige core, saga e services)
 # Subir a orquestracao: make up-transfers
 # Subir tudo:      docker compose --profile core --profile saga up -d
@@ -19,6 +19,7 @@ x-checkout: &checkout
     Kafka__BootstrapServers: kafka:29092
     Privacy__MasterKey: ${PRIVACY_MASTER_KEY:?set PRIVACY_MASTER_KEY in .env (openssl rand -base64 32)}
     Otel__Endpoint: ${OTEL_ENDPOINT:-}
+    Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
     Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
   depends_on:
     postgres:
@@ -58,6 +59,7 @@ services:
       Admin__ApiKey: ${ADMIN_API_KEY:-dev-admin-key}
       Kafka__BootstrapServers: ${ACCOUNTS_KAFKA_BOOTSTRAP:-}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
+      Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
     depends_on:
       eventstore:
@@ -211,6 +213,7 @@ services:
       Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
       Accounts__BaseUrl: http://accounts-api:8080
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
+      Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
     depends_on:
       postgres:
@@ -227,6 +230,37 @@ services:
       COLLECTOR_OTLP_ENABLED: "true"
     ports:
       - "127.0.0.1:${JAEGER_UI_PORT:-16687}:16686"
+
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-otlp-receiver
+      - --storage.tsdb.retention.time=2d
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9091}:9090"
+
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:11.6.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_DEFAULT_THEME: dark
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/lab-overview.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+      - jaeger
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3100}:3000"
 
 volumes:
   eventstore-data:

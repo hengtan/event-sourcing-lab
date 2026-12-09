@@ -1,0 +1,77 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+
+namespace Lab.SharedKernel;
+
+/// <summary>
+/// The business signals of an asynchronous system, the ones that fail silently: a request returns 202 and nothing looks broken
+/// while rows pile up in an outbox, a message sits in a dead letter or a saga waits for a person. All come from one meter, so one
+/// registration exports them all.
+/// </summary>
+public static class LabMetrics
+{
+    public const string MeterName = "Lab";
+
+    public static readonly Meter Meter = new(MeterName);
+
+    private static readonly Counter<long> Relayed = Meter.CreateCounter<long>("lab.outbox.relayed", description: "Outbox rows handed to the broker.");
+    private static readonly Counter<long> RelayErrors = Meter.CreateCounter<long>("lab.outbox.relay_errors", description: "Relay passes that failed and will be retried.");
+    private static readonly Counter<long> Consumed = Meter.CreateCounter<long>("lab.messages.consumed", description: "Broker messages handled, by outcome.");
+    private static readonly Counter<long> ConsumerRetries = Meter.CreateCounter<long>("lab.messages.retries", description: "Handler attempts that failed and were retried.");
+    private static readonly Histogram<double> HandleDuration = Meter.CreateHistogram<double>("lab.message.duration", unit: "s", description: "Time to handle one broker message, retries included.");
+    private static readonly Counter<long> SagaSteps = Meter.CreateCounter<long>("lab.saga.steps", description: "Saga steps and compensations executed, by outcome.");
+    private static readonly Counter<long> SagaOutcomes = Meter.CreateCounter<long>("lab.saga.outcomes", description: "Sagas that reached a final status, including needs_attention.");
+    private static readonly Counter<long> ProjectionApplied = Meter.CreateCounter<long>("lab.projection.applied", description: "Events applied to a read model.");
+    private static readonly Histogram<double> ProjectionAge = Meter.CreateHistogram<double>("lab.projection.event_age", unit: "s", description: "Time between an event happening and its read model showing it.");
+    private static readonly Counter<long> IdempotencyHits = Meter.CreateCounter<long>("lab.idempotency.hits", description: "Writes answered from the idempotency record instead of running again.");
+    private static readonly Counter<long> Commands = Meter.CreateCounter<long>("lab.aggregate.commands", description: "Aggregate commands, by outcome.");
+    private static readonly Counter<long> ConcurrencyRetries = Meter.CreateCounter<long>("lab.aggregate.concurrency_retries", description: "Commands retried after losing an expected-revision race.");
+
+    private static long _outboxPending;
+    private static long _outboxOldestAgeMs;
+
+    static LabMetrics()
+    {
+        Meter.CreateObservableGauge("lab.outbox.pending", () => Interlocked.Read(ref _outboxPending), description: "Outbox rows not yet published.");
+        Meter.CreateObservableGauge("lab.outbox.oldest_age", () => Interlocked.Read(ref _outboxOldestAgeMs) / 1000.0, unit: "s", description: "Age of the oldest unpublished outbox row.");
+    }
+
+    public static void OutboxBacklog(long pending, double oldestAgeSeconds)
+    {
+        Interlocked.Exchange(ref _outboxPending, pending);
+        Interlocked.Exchange(ref _outboxOldestAgeMs, (long)(oldestAgeSeconds * 1000));
+    }
+
+    public static void OutboxRelayed() => Relayed.Add(1);
+
+    public static void OutboxRelayFailed() => RelayErrors.Add(1);
+
+    public static void MessageHandled(string topic, string type, string outcome, long startedAt)
+    {
+        Consumed.Add(1, new TagList { { "topic", topic }, { "outcome", outcome } });
+        HandleDuration.Record(Stopwatch.GetElapsedTime(startedAt).TotalSeconds, new TagList { { "topic", topic } });
+    }
+
+    public static void MessageRetried(string topic) => ConsumerRetries.Add(1, new TagList { { "topic", topic } });
+
+    public static void SagaStep(string saga, string step, string outcome) =>
+        SagaSteps.Add(1, new TagList { { "saga", saga }, { "step", step }, { "outcome", outcome } });
+
+    public static void SagaFinished(string saga, string status) =>
+        SagaOutcomes.Add(1, new TagList { { "saga", saga }, { "status", status } });
+
+    public static void EventProjected(string projection, DateTimeOffset occurredAt, TimeProvider clock)
+    {
+        ProjectionApplied.Add(1, new TagList { { "projection", projection } });
+        ProjectionAge.Record(Math.Max(0, (clock.GetUtcNow() - occurredAt).TotalSeconds), new TagList { { "projection", projection } });
+    }
+
+    public static void IdempotencyHit(string command, string kind) =>
+        IdempotencyHits.Add(1, new TagList { { "command", command }, { "kind", kind } });
+
+    public static void CommandExecuted(string aggregate, string outcome) =>
+        Commands.Add(1, new TagList { { "aggregate", aggregate }, { "outcome", outcome } });
+
+    public static void ConcurrencyRetried(string aggregate) =>
+        ConcurrencyRetries.Add(1, new TagList { { "aggregate", aggregate } });
+}

@@ -1,6 +1,6 @@
 <img src="../assets/icons/timetravel.svg" width="56" align="right" alt="">
 
-# Observabilidade: traces entre serviços
+# Observabilidade: traces, métricas e alertas
 
 O correlation id responde "quais logs e linhas pertencem a este pedido". O trace responde "em que ordem, quanto demorou cada passo e quem chamou quem". Os dois convivem: o id continua no header `X-Correlation-Id`, e cada span leva a tag `correlation_id` para você pular de um para o outro.
 
@@ -54,3 +54,66 @@ Sem `OTEL_ENDPOINT` nada sai do processo: a configuração fica registrada, mas 
 - **Só traces.** Métricas e logs estruturados por OpenTelemetry ficam de fora. Amostragem é a padrão (tudo), o que é certo para um lab e errado para produção.
 - **Jaeger guarda em memória.** Reiniciar o container apaga os traces.
 - **A saga roda fora da requisição.** O trace da transferência começa no passo da saga, não no `POST /transfers` que a iniciou.
+
+## Métricas: o que falha em silêncio
+
+Um trace responde "o que aconteceu com este pedido". Ele não avisa que algo parou. Num sistema assíncrono a falha típica é silenciosa: o `POST` devolve 202, o evento fica esperando no outbox e ninguém percebe. As métricas existem para esses casos.
+
+Todos os serviços exportam métricas por OTLP direto para o Prometheus, sem collector no meio. O medidor se chama `Lab` e vive em `src/BuildingBlocks/Lab.SharedKernel/LabMetrics.cs`, então qualquer serviço novo ganha tudo ao chamar `AddLabTracing`.
+
+| Métrica | O que mostra |
+|---|---|
+| `lab_outbox_pending`, `lab_outbox_oldest_age_seconds` | Eventos gravados e ainda não entregues, e há quanto tempo o mais velho espera |
+| `lab_messages_consumed_total`, `lab_message_duration_seconds` | Mensagens tratadas por tópico e resultado (`ok`, `dead_lettered`), e quanto cada uma demorou |
+| `lab_projection_event_age_seconds` | Defasagem entre o evento acontecer e a leitura mostrá-lo |
+| `lab_saga_steps_total`, `lab_saga_outcomes_total` | Passos e desfechos das sagas, incluindo as que pararam esperando uma pessoa |
+| `lab_aggregate_commands_total`, `lab_aggregate_concurrency_retries_total` | Comandos por resultado e corridas de concorrência perdidas |
+| `lab_idempotency_hits_total` | Respostas repetidas por `Idempotency-Key` |
+| `http_server_*`, `dotnet_*` | Latência, erro e memória, das instrumentações padrão |
+
+Os rótulos são de baixa cardinalidade de propósito (tópico, saga, resultado). Nada de id de conta ou de pedido, porque isso explode o Prometheus.
+
+## Como subir a pilha
+
+```bash
+OTEL_ENDPOINT=http://jaeger:4317 \
+OTEL_METRICS_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics \
+make up-tracing
+```
+
+Depois recrie os serviços com essas variáveis (por exemplo `make up-checkout`). O custo é de cerca de 250 MB de memória a mais.
+
+| O quê | Onde |
+|---|---|
+| Grafana, dashboard "Event Sourcing Lab" | http://localhost:3100 (usuário `admin`, senha `GRAFANA_ADMIN_PASSWORD`, padrão `admin`) |
+| Prometheus | http://localhost:9091 |
+| Jaeger | http://localhost:16687 |
+
+As portas 3100 e 9091 evitam conflito com outros projetos na mesma máquina. O dashboard, o datasource e as regras de alerta ficam versionados em `infra/observability/`, e o Grafana os carrega sozinho.
+
+## Alertas
+
+Sete regras em `infra/observability/alerts.yml`, todas escritas para a falha silenciosa: `OutboxBacklogGrowing`, `OutboxStuck`, `DeadLetterAppeared`, `SagaNeedsAttention`, `ProjectionStale`, `HighServerErrorRate` e `ServiceSilent`. O Prometheus mostra o estado em http://localhost:9091/alerts. Nenhum canal de notificação está configurado, então hoje o alerta é visto na tela e não chega por e-mail ou chat.
+
+## A prova com falha provocada
+
+Pausei o Kafka com `docker pause` e criei 15 pedidos:
+
+| Momento | O que se viu |
+|---|---|
+| Os 15 `POST /orders` | Todos 202, sem erro algum |
+| +30 s | `lab_outbox_pending` em 15, mais antiga com 15 s |
+| +90 s | Mais antiga com 76 s, `OutboxStuck` em `pending` |
+| ~2 min 30 s | `OutboxStuck` em `firing` para `Lab.Orders.Host` |
+| Kafka restaurado | Backlog zerou em segundos, nenhum evento perdido, alerta resolvido sozinho em cerca de 6 s |
+
+Sem as métricas, o único sinal seria um pedido que nunca avança.
+
+## Limites das métricas
+
+- **Sem logs centralizados.** O Loki não está incluído. Os logs continuam em cada container, ligados só pelo correlation id.
+- **Sem notificação.** Os alertas aparecem no Prometheus, mas não há Alertmanager enviando para ninguém.
+- **Métricas enviadas por push.** Um serviço que cai para de enviar e some do gráfico. `ServiceSilent` cobre isso, mas depende do nome da métrica de runtime.
+- **Dead letter provado só no teste.** O caminho de mensagem envenenada tem teste automatizado, mas eu não o provoquei na pilha em containers.
+- **Retenção de 2 dias** e dados em memória do Jaeger: serve para treinar, não para produção.
+
