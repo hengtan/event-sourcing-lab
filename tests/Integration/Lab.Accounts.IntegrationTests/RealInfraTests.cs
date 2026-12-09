@@ -198,5 +198,6 @@ public class RealInfraTests
         }
 
         await new MongoClient(RequiresInfraFactAttribute.MongoConnection).DropDatabaseAsync(database);
+        await Lab.Kafka.KafkaTopics.DeleteAsync(RequiresInfraFactAttribute.KafkaBootstrap, topic);
     }
 }

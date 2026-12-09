@@ -139,12 +139,7 @@ internal sealed class CheckoutHarness : IAsyncDisposable
             }
         }
 
-        using var kafka = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = RequiresInfraFactAttribute.KafkaBootstrap }).Build();
-        var topics = kafka.GetMetadata(TimeSpan.FromSeconds(5)).Topics.Select(t => t.Topic).Where(t => t.StartsWith(Prefix, StringComparison.Ordinal)).ToList();
-        if (topics.Count > 0)
-        {
-            await kafka.DeleteTopicsAsync(topics);
-        }
+        await Lab.Kafka.KafkaTopics.DeleteByPrefixAsync(RequiresInfraFactAttribute.KafkaBootstrap, Prefix);
     }
 }
 

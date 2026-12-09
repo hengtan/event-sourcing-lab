@@ -47,7 +47,7 @@ make ps
 
 ```bash
 dotnet build EventSourcingLab.sln
-make test                                   # 132 testes (os de infra pulam se EventStoreDB, Mongo, Postgres ou Kafka nao estiverem no ar)
+make test                                   # 138 testes (os de infra pulam se EventStoreDB, Mongo, Postgres ou Kafka nao estiverem no ar)
 dotnet run --project src/Services/Accounts/Lab.Accounts.Api    # http://localhost:5080, em memoria
 make up-services                            # API do Accounts + EventStoreDB + Mongo em containers
 make up-checkout                            # Postgres, Kafka e os 6 servicos do checkout em containers

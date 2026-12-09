@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Lab.Messaging.IntegrationTests;
 
-public class KafkaTests
+public class KafkaTests : IAsyncLifetime
 {
     private const string Bootstrap = RequiresInfraFactAttribute.KafkaBootstrap;
 
@@ -30,7 +30,24 @@ public class KafkaTests
         }
     }
 
-    private static string NewTopic() => "lab.test." + Guid.NewGuid().ToString("N")[..10];
+    private readonly List<string> _topics = [];
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        if (_topics.Count > 0)
+        {
+            await KafkaTopics.DeleteAsync(Bootstrap, [.. _topics]);
+        }
+    }
+
+    private string NewTopic()
+    {
+        var topic = "lab.test." + Guid.NewGuid().ToString("N")[..10];
+        _topics.Add(topic);
+        return topic;
+    }
 
     private static OutboxMessage Message(string payload, string key = "k") =>
         new(Guid.NewGuid(), "thing.happened.v1", payload, key, DateTimeOffset.UtcNow);
@@ -40,7 +57,7 @@ public class KafkaTests
     {
         await KafkaTopics.EnsureAsync(Bootstrap, topic, topic + ".dlq");
         var publisher = new KafkaMessagePublisher(new KafkaOptions(Bootstrap, topic));
-        var options = new KafkaConsumerOptions(Bootstrap, topic, "g-" + Guid.NewGuid().ToString("N")[..8], maxAttempts, TimeSpan.FromMilliseconds(50));
+        var options = new KafkaConsumerOptions(Bootstrap, [topic], "g-" + Guid.NewGuid().ToString("N")[..8], maxAttempts, TimeSpan.FromMilliseconds(50), AllowAutoCreateTopics: false);
         var host = new KafkaConsumerHost(options, handler, publisher, NullLogger<KafkaConsumerHost>.Instance);
         await host.StartAsync(default);
         return (host, publisher);

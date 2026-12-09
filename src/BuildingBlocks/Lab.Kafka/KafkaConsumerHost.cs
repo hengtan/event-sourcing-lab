@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace Lab.Kafka;
 
 public sealed record KafkaConsumerOptions(
-    string BootstrapServers, IReadOnlyList<string> Topics, string GroupId, int MaxAttempts = 3, TimeSpan? RetryDelay = null)
+    string BootstrapServers, IReadOnlyList<string> Topics, string GroupId, int MaxAttempts = 3, TimeSpan? RetryDelay = null, bool AllowAutoCreateTopics = true)
 {
     public KafkaConsumerOptions(string bootstrapServers, string topic, string groupId, int maxAttempts = 3, TimeSpan? retryDelay = null)
         : this(bootstrapServers, [topic], groupId, maxAttempts, retryDelay)
@@ -38,7 +38,7 @@ public sealed class KafkaConsumerHost(
             GroupId = options.GroupId,
             EnableAutoCommit = false,
             AutoOffsetReset = AutoOffsetReset.Earliest,
-            AllowAutoCreateTopics = true,
+            AllowAutoCreateTopics = options.AllowAutoCreateTopics,
         }).Build();
         consumer.Subscribe(options.Topics);
 
