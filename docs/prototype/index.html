@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Console do Lab</title>
+<style>
+:root{
+  --accent:#0071E3; --ok:#30D158; --warn:#FF9F0A; --err:#FF453A; --ok-t:#1B7F3A; --warn-t:#9A5B00; --err-t:#C4201B;
+  --bg:#F5F5F7; --surface:#FFFFFF; --surface-2:#F5F5F7; --text:#1D1D1F; --text-2:#6E6E73; --text-3:#A1A1A6;
+  --hairline:rgba(0,0,0,.07); --shadow:0 1px 2px rgba(0,0,0,.04),0 16px 48px rgba(0,0,0,.06);
+  --radius:20px; --ease:cubic-bezier(.2,.8,.2,1); --glass:rgba(245,245,247,.72);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",Inter,system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{--accent:#0A84FF;--ok-t:#30D158;--warn-t:#FF9F0A;--err-t:#FF453A;--bg:#000;--surface:#1C1C1E;--surface-2:#2C2C2E;--text:#F5F5F7;--text-2:#A1A1A6;--text-3:#6E6E73;
+  --hairline:rgba(255,255,255,.09);--shadow:0 1px 2px rgba(0,0,0,.4),0 16px 48px rgba(0,0,0,.5);--glass:rgba(28,28,30,.72)}
+}
+*{box-sizing:border-box;margin:0}
+html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:1.5;min-height:100vh}
+.bar{position:sticky;top:0;z-index:5;display:flex;justify-content:center;padding:14px 16px;
+  background:var(--glass);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border-bottom:1px solid var(--hairline)}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--surface-2)}
+.seg button{font:500 13px var(--font);color:var(--text-2);background:none;border:0;padding:7px 16px;border-radius:999px;cursor:pointer;
+  transition:background .25s var(--ease),color .25s var(--ease),box-shadow .25s var(--ease)}
+.seg button[aria-selected=true]{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.seg button:focus-visible,.pill:focus-visible,.ghost:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:720px;margin:0 auto;padding:56px 20px 96px}
+section{display:none}
+section.on{display:block;animation:rise .5s var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.eyebrow{font:500 13px var(--font);color:var(--text-2);letter-spacing:.01em}
+h1{font:600 clamp(40px,8vw,64px)/1.05 var(--font);letter-spacing:-.035em;margin:6px 0 10px}
+.lede{color:var(--text-2);font-size:17px;max-width:34em}
+.card{background:var(--surface);border:1px solid var(--hairline);border-radius:var(--radius);box-shadow:var(--shadow);padding:28px;margin-top:32px}
+.balance{display:flex;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums}
+.balance small{font:500 24px var(--font);color:var(--text-2)}
+.balance b{font:600 clamp(56px,13vw,88px)/1 var(--font);letter-spacing:-.04em}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 12px var(--font);color:var(--text-2);background:var(--surface-2);padding:5px 11px;border-radius:999px}
+.chip i{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.chip.mono{font-family:var(--mono)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.pill{font:500 15px var(--font);color:#fff;background:var(--accent);border:0;border-radius:999px;padding:11px 20px;cursor:pointer;transition:transform .2s var(--ease),filter .2s}
+.pill:hover{filter:brightness(1.08)}.pill:active{transform:scale(.97)}
+.pill.quiet{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.ghost{font:500 14px var(--font);color:var(--accent);background:none;border:0;cursor:pointer;padding:6px 2px}
+h2{font:600 22px/1.2 var(--font);letter-spacing:-.02em}
+.sub{color:var(--text-2);font-size:14px;margin-top:2px}
+.travel{margin-top:30px}
+.travel .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.at{font:500 15px var(--font);color:var(--text);font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:none;margin:14px 0 2px;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--surface-2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;margin-top:-11px;background:#fff;border:0;
+  box-shadow:0 1px 2px rgba(0,0,0,.3),0 4px 12px rgba(0,0,0,.18);transition:transform .2s var(--ease)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.12)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--surface-2)}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#fff;border:0;box-shadow:0 1px 2px rgba(0,0,0,.3),0 4px 12px rgba(0,0,0,.18)}
+.ticks{display:flex;justify-content:space-between;color:var(--text-3);font-size:11px}
+.tl{list-style:none;padding:0;margin-top:22px;position:relative}
+.tl:before{content:"";position:absolute;left:11px;top:10px;bottom:10px;width:2px;background:var(--surface-2)}
+.tl li{display:grid;grid-template-columns:24px 1fr auto;gap:14px;align-items:center;padding:11px 0;position:relative;
+  transition:opacity .35s var(--ease),transform .35s var(--ease)}
+.tl li.future{opacity:.28}
+.tl .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);margin-left:7px;box-shadow:0 0 0 4px var(--surface)}
+.tl li.future .dot{background:var(--text-3)}
+.tl .name{font:500 15px var(--font)}
+.tl .meta{font:12px var(--mono);color:var(--text-3)}
+.tl .amt{font:500 15px var(--font);font-variant-numeric:tabular-nums}
+.tl .amt.neg{color:var(--text)}.tl .amt.pos{color:var(--ok-t)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:26px}
+.step{position:relative;padding:18px 14px;border-radius:16px;background:var(--surface-2);text-align:center;transition:background .4s var(--ease),transform .4s var(--ease),box-shadow .4s var(--ease)}
+.step .k{font:500 11px var(--font);letter-spacing:.04em;text-transform:uppercase;color:var(--text-3)}
+.step .n{font:600 15px var(--font);margin:6px 0 2px;letter-spacing:-.01em}
+.step .s{font:12px var(--mono);color:var(--text-3);min-height:1.4em}
+.step.done{background:color-mix(in srgb,var(--ok) 20%,var(--surface-2))}.step.done .s{color:var(--ok-t)}
+.step.failed{background:color-mix(in srgb,var(--err) 18%,var(--surface-2))}.step.failed .s{color:var(--err-t)}
+.step.comp{background:color-mix(in srgb,var(--warn) 22%,var(--surface-2))}.step.comp .s{color:var(--warn-t)}
+.step.live{transform:translateY(-3px);box-shadow:var(--shadow)}
+.step.pivot .k{color:var(--warn-t)}
+.step.pivot:after{content:"";position:absolute;right:-6px;top:14px;bottom:14px;border-right:2px dashed var(--warn);opacity:.7}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:18px;color:var(--text-2);font-size:13px}
+.legend span:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--text-3)}
+.legend .a:before{background:var(--ok)}.legend .b:before{background:var(--warn)}.legend .c:before{background:var(--err)}
+.verdict{margin-top:20px;font:600 17px var(--font);letter-spacing:-.01em;min-height:1.6em}
+.reason{color:var(--text-2);font-weight:400;font-size:14px;display:block;margin-top:2px}
+.stage{position:relative;margin:26px auto 0;max-width:420px;aspect-ratio:1}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.stage circle{fill:none;stroke:var(--surface-2);stroke-width:2;stroke-dasharray:3 7;transition:stroke .6s var(--ease)}
+.stage circle.lit{stroke:var(--accent)}
+.stage .core{font:600 15px var(--font);fill:var(--text-2)}
+.stage .core2{font:12px var(--font);fill:var(--text-3)}
+.node{position:absolute;width:92px;transform:translate(-50%,-50%);text-align:center}
+.node .orb{width:56px;height:56px;margin:0 auto 6px;border-radius:50%;background:var(--surface-2);border:1px solid var(--hairline);
+  display:grid;place-items:center;font:600 13px var(--font);color:var(--text-3);transition:all .5s var(--ease)}
+.node .lbl,.node .st{display:block;width:max-content;margin:0 auto;padding:0 6px;background:var(--surface);border-radius:6px}
+.node .lbl{font:500 12px var(--font);color:var(--text-2)}
+.node .st{font:11px var(--mono);color:var(--text-3);min-height:1.3em}
+.node.lit .orb{background:var(--accent);color:#fff;border-color:transparent;box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 16%,transparent)}
+.node.bad .orb{background:var(--err);color:#fff;border-color:transparent;box-shadow:0 0 0 6px color-mix(in srgb,var(--err) 16%,transparent)}
+.node.wait .orb{animation:breathe 2.2s ease-in-out infinite}
+@keyframes breathe{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--warn) 18%,transparent)}}
+.phase{display:flex;gap:8px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+.phase .chip.on{color:var(--text);background:color-mix(in srgb,var(--accent) 14%,var(--surface-2))}
+.foot{margin-top:40px;color:var(--text-3);font-size:12px;text-align:center}
+@media (max-width:560px){.steps{grid-template-columns:1fr 1fr}.card{padding:20px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<nav class="bar"><div class="seg" role="tablist" aria-label="Telas">
+  <button role="tab" aria-selected="true" data-t="conta">Conta</button>
+  <button role="tab" aria-selected="false" data-t="transferencia">Transferência</button>
+  <button role="tab" aria-selected="false" data-t="pedido">Pedido</button>
+</div></nav>
+<main>
+
+<section id="conta" class="on">
+  <p class="eyebrow">Conta 01a25cd5</p>
+  <h1>Cada saldo é uma história.</h1>
+  <p class="lede">O número que você vê é a soma de eventos que nunca mudam. Arraste e volte no tempo.</p>
+  <div class="card">
+    <div class="balance"><small>R$</small><b id="bal">780,00</b></div>
+    <div class="chips"><span class="chip"><i></i>Sincronizado</span><span class="chip mono" id="ver">versão 4</span></div>
+    <div class="actions">
+      <button class="pill">Depositar</button><button class="pill quiet">Sacar</button><button class="pill quiet">Compra no cartão</button><button class="pill quiet">Transferir</button>
+    </div>
+    <div class="travel">
+      <div class="row"><h2>Viajar no tempo</h2><span class="at" id="at">agora</span></div>
+      <p class="sub" id="applied">5 de 5 eventos aplicados</p>
+      <input type="range" id="rng" min="1" max="5" value="5" aria-label="Evento no histórico">
+      <div class="ticks"><span>abertura</span><span>agora</span></div>
+    </div>
+    <ul class="tl" id="tl"></ul>
+  </div>
+</section>
+
+<section id="transferencia">
+  <p class="eyebrow">Saga orquestrada</p>
+  <h1>Um passo à frente, um passo de volta.</h1>
+  <p class="lede">Se algo falha antes do ponto sem volta, o sistema desfaz o que fez. Depois dele, só avança.</p>
+  <div class="card">
+    <div class="actions" style="margin-top:0">
+      <div class="seg" role="tablist" aria-label="Cenário">
+        <button role="tab" aria-selected="true" data-m="ok">Conta existe</button>
+        <button role="tab" aria-selected="false" data-m="bad">Conta inexistente</button>
+      </div>
+      <button class="ghost" id="rerun">Repetir</button>
+    </div>
+    <div class="steps" id="steps"></div>
+    <div class="legend"><span class="a">feito</span><span class="b">desfeito</span><span class="c">falhou</span></div>
+    <p class="verdict" id="verdict"></p>
+  </div>
+</section>
+
+<section id="pedido">
+  <p class="eyebrow">Coreografia</p>
+  <h1>Ninguém manda. Todo mundo ouve.</h1>
+  <p class="lede">O pedido é aceito na hora. Cada serviço reage ao seu tempo, e a tela mostra quando cada um chegou.</p>
+  <div class="card">
+    <div class="actions" style="margin-top:0">
+      <div class="seg" role="tablist" aria-label="Cenário">
+        <button role="tab" aria-selected="true" data-o="ok">Com estoque</button>
+        <button role="tab" aria-selected="false" data-o="no">Sem estoque</button>
+      </div>
+      <button class="ghost" id="orerun">Repetir</button>
+    </div>
+    <div class="stage" id="stage"></div>
+    <div class="phase"><span class="chip" id="p1">Aceito</span><span class="chip" id="p2">Em andamento</span><span class="chip" id="p3">Refletido</span></div>
+    <p class="verdict" id="overdict" style="text-align:center"></p>
+  </div>
+</section>
+
+<p class="foot">Protótipo estático. Os dados vêm de uma execução real do lab, sem chamar a API.</p>
+</main>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const brl=v=>v.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+
+$$(".bar [data-t]").forEach(b=>b.onclick=()=>{
+  $$(".bar [data-t]").forEach(x=>x.setAttribute("aria-selected",x===b));
+  $$("section").forEach(s=>s.classList.toggle("on",s.id===b.dataset.t));
+  if(b.dataset.t==="transferencia")runSaga();
+  if(b.dataset.t==="pedido")runOrder();
+});
+
+const EV=[
+ {k:"Conta aberta",a:0,at:"22:03:55"},{k:"Depósito",a:1000,at:"22:03:55"},{k:"Saque",a:-150,at:"22:03:55"},
+ {k:"Compra no cartão",a:-50,at:"22:03:55"},{k:"Transferência enviada",a:-20,at:"22:03:55",ref:"debit-source:debit"}];
+const tl=$("#tl");
+tl.innerHTML=EV.map((e,i)=>`<li data-i="${i}"><span class="dot"></span><span><span class="name">${e.k}</span><br><span class="meta">evento ${i+1} · ${e.at}${e.ref?" · "+e.ref:""}</span></span><span class="amt ${e.a>0?"pos":"neg"}">${e.a?(e.a>0?"+":"−")+brl(Math.abs(e.a)):""}</span></li>`).join("");
+let shown=780;
+function tween(to){const from=shown,t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/380),e=1-Math.pow(1-p,3);shown=from+(to-from)*e;$("#bal").textContent=brl(shown);if(p<1)requestAnimationFrame(f)})(t0)}
+$("#rng").oninput=e=>{
+  const n=+e.target.value,sum=EV.slice(0,n).reduce((s,x)=>s+x.a,0);
+  tween(sum);
+  $("#ver").textContent="versão "+(n-1);
+  $("#applied").textContent=`${n} de ${EV.length} eventos aplicados`;
+  $("#at").textContent=n===EV.length?"agora":EV[n-1].k;
+  $$("#tl li").forEach((li,i)=>li.classList.toggle("future",i>=n));
+};
+
+const STEPS=[{n:"Debitar origem",k:"compensável"},{n:"Creditar destino",k:"pivot"},{n:"Avisar participantes",k:"repetível"},{n:"Concluída",k:"fim"}];
+const PATH={ok:["done","done","done","done"],bad:["done","failed","skip","skip"]};
+let mode="ok",run=0;
+const steps=$("#steps");
+function drawSteps(){steps.innerHTML=STEPS.map((s,i)=>`<div class="step ${s.k==="pivot"?"pivot":""}" data-i="${i}"><div class="k">${s.k}</div><div class="n">${s.n}</div><div class="s">&nbsp;</div></div>`).join("")}
+async function runSaga(){
+  const me=++run;drawSteps();$("#verdict").innerHTML="";
+  const els=$$("#steps .step"),set=(i,c,t)=>{const e=els[i];e.className="step live "+(i===1?"pivot ":"")+c;e.querySelector(".s").textContent=t};
+  await wait(350);
+  for(let i=0;i<4;i++){
+    if(me!==run)return;
+    const r=PATH[mode][i];if(r==="skip")continue;
+    if(r==="done"){set(i,"done",i===3?"completed":"done");}
+    if(r==="failed"){set(i,"failed","failed");}
+    await wait(650);els[i].classList.remove("live");
+  }
+  if(mode==="bad"){
+    await wait(300);set(0,"comp","compensated");await wait(650);els[0].classList.remove("live");
+    set(3,"comp","compensated");await wait(500);els[3].classList.remove("live");
+    $("#verdict").innerHTML="Compensada<span class='reason'>O dinheiro voltou para a origem. O histórico guarda cada passo, inclusive o desfazer.</span>";
+  }else{
+    $("#verdict").innerHTML="Concluída<span class='reason'>Depois do crédito não existe volta. Se a notificação falhar, ela só tenta de novo.</span>";
+  }
+}
+$$("[data-m]").forEach(b=>b.onclick=()=>{mode=b.dataset.m;$$("[data-m]").forEach(x=>x.setAttribute("aria-selected",x===b));runSaga()});
+$("#rerun").onclick=runSaga;
+
+const NODES=[
+ {id:"orders",l:"Pedidos",x:50,y:10},{id:"anti",l:"Antifraude",x:84.6,y:30},{id:"inv",l:"Estoque",x:84.6,y:70},
+ {id:"pay",l:"Pagamentos",x:50,y:90},{id:"inc",l:"Notas",x:15.4,y:70},{id:"not",l:"Avisos",x:15.4,y:30}];
+const stage=$("#stage");
+function drawStage(){
+  stage.innerHTML=`<svg viewBox="0 0 420 420"><circle id="ring" cx="210" cy="210" r="168"/><text x="210" y="206" text-anchor="middle" class="core">eventos</text><text x="210" y="226" text-anchor="middle" class="core2">ninguém comanda o anel</text></svg>`+
+  NODES.map(n=>`<div class="node" id="nd-${n.id}" style="left:${n.x}%;top:${n.y}%"><div class="orb"></div><div class="lbl">${n.l}</div><div class="st">ainda não</div></div>`).join("");
+}
+let om="ok",orun=0;
+const chip=(id,on)=>$("#"+id).classList.toggle("on",on);
+const lit=(id,cls,txt)=>{const n=$("#nd-"+id);n.className="node "+cls;n.querySelector(".orb").textContent=cls==="lit"?"✓":"✕";n.querySelector(".st").textContent=txt;$("#ring").classList.add("lit")};
+async function runOrder(){
+  const me=++orun;drawStage();["p1","p2","p3"].forEach(i=>chip(i,false));$("#overdict").innerHTML="";
+  await wait(300);if(me!==orun)return;
+  lit("orders","lit","aceito");chip("p1",true);await wait(700);chip("p2",true);
+  for(const id of NODES.slice(1).map(n=>n.id))$("#nd-"+id).classList.add("wait");
+  const seq=om==="ok"?[["anti","lit","sem alerta"],["inv","lit","reservado"],["pay","lit","aprovado"],["inc","lit","emitida"],["not","lit","enviado"]]:[["anti","lit","sem alerta"],["inv","bad","sem estoque"],["not","lit","cancelamento enviado"]];
+  for(const [id,c,t] of seq){await wait(750);if(me!==orun)return;$("#nd-"+id).classList.remove("wait");lit(id,c,t)}
+  $$(".node.wait").forEach(n=>{n.classList.remove("wait");n.querySelector(".st").textContent="não agiu"});
+  await wait(500);if(me!==orun)return;chip("p3",true);
+  $("#overdict").innerHTML=om==="ok"?"Pedido concluído<span class='reason'>Cinco serviços reagiram sem que ninguém os chamasse.</span>":"Pedido cancelado<span class='reason'>Sem estoque, pagamento e nota fiscal nem chegaram a agir. Nada foi cobrado, e o cliente foi avisado.</span>";
+}
+$$("[data-o]").forEach(b=>b.onclick=()=>{om=b.dataset.o;$$("[data-o]").forEach(x=>x.setAttribute("aria-selected",x===b));runOrder()});
+$("#orerun").onclick=runOrder;
+drawStage();
+const [tab,sub]=location.hash.slice(1).split("/");const first=$(`.bar [data-t="${tab}"]`);if(first){first.click();const o=sub&&$(`[data-m="${sub}"],[data-o="${sub}"]`);if(o)o.click()}
+</script>
+</body>
+</html>

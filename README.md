@@ -80,6 +80,7 @@ make smoke          # chama as 22 operacoes da API pelo client TypeScript
 | [Orquestração vs coreografia](docs/ORQUESTRACAO-VS-COREOGRAFIA.md) | Os dois estilos lado a lado, com a evidência de cada teste |
 | [Hardening](docs/HARDENING.md) | Versionamento de evento, crypto-shredding, correlation id |
 | [Observabilidade](docs/OBSERVABILIDADE.md) | Traces, métricas, dashboard no Grafana e alertas do que falha em silêncio |
+| [Front: o console do lab](docs/FRONT-DESIGN.md) | Telas, comportamento imposto pela API, sistema visual e [protótipo](docs/prototype/index.html) |
 | [Contrato para o front](docs/FRONT-CONTRACT.md) | OpenAPI, client TypeScript, idempotência, erros e consistência eventual |
 | [Roteiro de demo](docs/DEMO.md) | 10 minutos, minuto a minuto, com o que quebrar de propósito |
 | [Perguntas de entrevista](docs/ENTREVISTA.md) | 21 perguntas respondidas com o que foi construído |
