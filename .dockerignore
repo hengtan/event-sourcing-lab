@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+.git/
+.env
+tests/
+docs/
+assets/
+infra/

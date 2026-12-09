@@ -1,0 +1,64 @@
+using Lab.Accounts.Domain;
+using Lab.Application;
+using Lab.EventSourcing;
+using Lab.SharedKernel;
+
+namespace Lab.Accounts.Application;
+
+public sealed class OpenAccountHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time)
+    : ICommandHandler<OpenAccountCommand, Guid>
+{
+    public async Task<Result<Guid>> HandleAsync(OpenAccountCommand command, CancellationToken ct)
+    {
+        var account = Account.Open(Guid.CreateVersion7(), command.HolderId, command.Currency, time.GetUtcNow());
+        if (account.IsFailure)
+        {
+            return account.Error;
+        }
+
+        var saved = await executor.CreateAsync(account.Value, new EventMetadata(CausationId: command.IdempotencyKey), ct);
+        return saved.IsSuccess ? account.Value.Id : saved.Error;
+    }
+}
+
+public sealed class DepositHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time)
+    : ICommandHandler<DepositCommand, Unit>
+{
+    public async Task<Result<Unit>> HandleAsync(DepositCommand command, CancellationToken ct)
+    {
+        var result = await executor.ExecuteAsync(
+            command.AccountId,
+            account => account.Deposit(command.Amount, time.GetUtcNow(), command.Reference),
+            new EventMetadata(CausationId: command.IdempotencyKey),
+            ct);
+        return result.IsSuccess ? Unit.Value : result.Error;
+    }
+}
+
+public sealed class WithdrawHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time)
+    : ICommandHandler<WithdrawCommand, Unit>
+{
+    public async Task<Result<Unit>> HandleAsync(WithdrawCommand command, CancellationToken ct)
+    {
+        var result = await executor.ExecuteAsync(
+            command.AccountId,
+            account => account.Withdraw(command.Amount, time.GetUtcNow(), command.Reference),
+            new EventMetadata(CausationId: command.IdempotencyKey),
+            ct);
+        return result.IsSuccess ? Unit.Value : result.Error;
+    }
+}
+
+public sealed class TransferOutHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time)
+    : ICommandHandler<TransferOutCommand, Unit>
+{
+    public async Task<Result<Unit>> HandleAsync(TransferOutCommand command, CancellationToken ct)
+    {
+        var result = await executor.ExecuteAsync(
+            command.AccountId,
+            account => account.TransferOut(command.DestinationAccountId, command.Amount, time.GetUtcNow(), command.Reference),
+            new EventMetadata(CausationId: command.Reference),
+            ct);
+        return result.IsSuccess ? Unit.Value : result.Error;
+    }
+}

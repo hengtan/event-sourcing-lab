@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Lab.EventSourcing\Lab.EventSourcing.csproj" />
+    <PackageReference Include="EventStore.Client.Grpc.Streams" />
+  </ItemGroup>
+</Project>

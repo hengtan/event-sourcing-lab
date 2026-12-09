@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <ProjectReference Include="..\..\..\src\Services\Accounts\Lab.Accounts.Api\Lab.Accounts.Api.csproj" />
+  </ItemGroup>
+</Project>

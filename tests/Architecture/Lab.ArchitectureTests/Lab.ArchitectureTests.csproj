@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="NetArchTest.Rules" />
+    <ProjectReference Include="..\..\..\src\Services\Accounts\Lab.Accounts.Api\Lab.Accounts.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Transfers\Lab.Transfers.Application\Lab.Transfers.Application.csproj" />
+  </ItemGroup>
+</Project>

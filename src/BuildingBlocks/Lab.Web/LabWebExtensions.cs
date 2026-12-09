@@ -1,0 +1,74 @@
+using Lab.SharedKernel;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Lab.Web;
+
+public static class LabWebExtensions
+{
+    public const string IdempotencyKeyHeader = "Idempotency-Key";
+    public const string CorrelationIdHeader = "X-Correlation-Id";
+    private const string CorsPolicy = "frontend";
+
+    public static IServiceCollection AddLabWeb(this IServiceCollection services, IConfiguration configuration)
+    {
+        var origins = configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
+
+        services.AddProblemDetails();
+        services.AddOpenApi();
+        services.AddHealthChecks();
+        services.AddCors(o => o.AddPolicy(CorsPolicy, p => p
+            .WithOrigins(origins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .WithExposedHeaders(CorrelationIdHeader, "Location")));
+        services.AddSingleton(TimeProvider.System);
+        return services;
+    }
+
+    public static WebApplication UseLabWeb(this WebApplication app)
+    {
+        app.UseExceptionHandler();
+        app.UseCors(CorsPolicy);
+        app.Use(async (context, next) =>
+        {
+            var id = context.Request.Headers[CorrelationIdHeader].FirstOrDefault() ?? Guid.NewGuid().ToString("N");
+            context.Items[CorrelationIdHeader] = id;
+            context.Response.Headers[CorrelationIdHeader] = id;
+            await next();
+        });
+        app.MapOpenApi();
+        app.MapHealthChecks("/health");
+        return app;
+    }
+
+    public static string CorrelationId(this HttpContext context) =>
+        context.Items[CorrelationIdHeader] as string ?? string.Empty;
+
+    public static bool TryGetIdempotencyKey(this HttpRequest request, out string key)
+    {
+        key = request.Headers[IdempotencyKeyHeader].FirstOrDefault() ?? string.Empty;
+        return key.Length is > 0 and <= 128;
+    }
+
+    public static IResult MissingIdempotencyKey() =>
+        Results.Problem(
+            title: "Idempotency-Key header is required",
+            detail: $"Send a unique '{IdempotencyKeyHeader}' (up to 128 characters) on every write.",
+            statusCode: StatusCodes.Status400BadRequest);
+
+    public static IResult ToProblem(this Error error) =>
+        Results.Problem(
+            title: error.Code,
+            detail: error.Message,
+            statusCode: error.Type switch
+            {
+                ErrorType.Validation => StatusCodes.Status400BadRequest,
+                ErrorType.NotFound => StatusCodes.Status404NotFound,
+                ErrorType.Conflict => StatusCodes.Status409Conflict,
+                ErrorType.BusinessRule => StatusCodes.Status422UnprocessableEntity,
+                _ => StatusCodes.Status500InternalServerError,
+            });
+}

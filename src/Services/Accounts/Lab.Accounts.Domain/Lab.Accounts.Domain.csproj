@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.SharedKernel\Lab.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.EventSourcing\Lab.EventSourcing.csproj" />
+  </ItemGroup>
+</Project>

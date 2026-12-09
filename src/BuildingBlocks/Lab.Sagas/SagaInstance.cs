@@ -1,0 +1,29 @@
+namespace Lab.Sagas;
+
+public enum SagaStatus { Running, Compensating, Completed, Compensated, NeedsAttention }
+
+public sealed record SagaInstance(
+    Guid Id,
+    string Name,
+    SagaStatus Status,
+    int NextStep,
+    int CompensationCursor,
+    string ContextJson,
+    int Version,
+    string? FailureReason,
+    IReadOnlyList<string> History,
+    DateTimeOffset UpdatedAt)
+{
+    public bool IsTerminal => Status is SagaStatus.Completed or SagaStatus.Compensated or SagaStatus.NeedsAttention;
+}
+
+public sealed class SagaConcurrencyException(Guid sagaId)
+    : Exception($"Saga '{sagaId}' was modified by another runner.");
+
+public interface ISagaStateStore
+{
+    Task<SagaInstance?> LoadAsync(Guid sagaId, CancellationToken ct);
+
+    /// <summary>Optimistic save: instance.Version must match the stored version. Returns the persisted instance.</summary>
+    Task<SagaInstance> SaveAsync(SagaInstance instance, CancellationToken ct);
+}

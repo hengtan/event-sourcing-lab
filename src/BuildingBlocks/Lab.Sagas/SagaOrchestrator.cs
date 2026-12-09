@@ -1,0 +1,141 @@
+using System.Text.Json;
+using Lab.SharedKernel;
+
+namespace Lab.Sagas;
+
+/// <summary>
+/// Persists state after every transition, so a crashed runner resumes from the last
+/// persisted step. Steps must be idempotent: a crash between execute and persist re-runs it.
+/// </summary>
+public sealed class SagaOrchestrator<TContext>(
+    SagaDefinition<TContext> definition,
+    ISagaStateStore store,
+    SagaRetryPolicy retry,
+    TimeProvider time)
+{
+    public async Task<SagaInstance> RunAsync(Guid sagaId, TContext context, CancellationToken ct)
+    {
+        var instance = await store.LoadAsync(sagaId, ct)
+            ?? await store.SaveAsync(NewInstance(sagaId, context), ct);
+
+        var ctx = JsonSerializer.Deserialize<TContext>(instance.ContextJson)!;
+
+        while (!instance.IsTerminal)
+        {
+            instance = instance.Status == SagaStatus.Running
+                ? await AdvanceAsync(instance, ctx, ct)
+                : await CompensateAsync(instance, ctx, ct);
+        }
+
+        return instance;
+    }
+
+    private async Task<SagaInstance> AdvanceAsync(SagaInstance instance, TContext ctx, CancellationToken ct)
+    {
+        if (instance.NextStep >= definition.Steps.Count)
+        {
+            return await store.SaveAsync(Touch(instance, SagaStatus.Completed, "completed"), ct);
+        }
+
+        var step = definition.Steps[instance.NextStep];
+        var outcome = await ExecuteWithRetryAsync(step, instance.Id, ctx, ct);
+
+        if (outcome.IsSuccess)
+        {
+            return await store.SaveAsync(
+                Touch(instance, SagaStatus.Running, $"{step.Name}:done") with { NextStep = instance.NextStep + 1 }, ct);
+        }
+
+        if (step.Kind == StepKind.Retryable)
+        {
+            return await store.SaveAsync(
+                Touch(instance, SagaStatus.NeedsAttention, $"{step.Name}:exhausted") with { FailureReason = outcome.Error.Message }, ct);
+        }
+
+        return await store.SaveAsync(
+            Touch(instance, SagaStatus.Compensating, $"{step.Name}:failed") with
+            {
+                FailureReason = outcome.Error.Message,
+                CompensationCursor = instance.NextStep - 1,
+            }, ct);
+    }
+
+    private async Task<SagaInstance> CompensateAsync(SagaInstance instance, TContext ctx, CancellationToken ct)
+    {
+        if (instance.CompensationCursor < 0)
+        {
+            return await store.SaveAsync(Touch(instance, SagaStatus.Compensated, "compensated"), ct);
+        }
+
+        var step = definition.Steps[instance.CompensationCursor];
+        var done = await TryCompensateAsync(step, instance.Id, ctx, ct);
+
+        return done
+            ? await store.SaveAsync(
+                Touch(instance, SagaStatus.Compensating, $"{step.Name}:compensated") with
+                {
+                    CompensationCursor = instance.CompensationCursor - 1,
+                }, ct)
+            : await store.SaveAsync(Touch(instance, SagaStatus.NeedsAttention, $"{step.Name}:compensation_exhausted"), ct);
+    }
+
+    private async Task<Result> ExecuteWithRetryAsync(SagaStep<TContext> step, Guid sagaId, TContext ctx, CancellationToken ct)
+    {
+        Result last = Error.Failure("saga.step.exhausted", $"Step '{step.Name}' exhausted its retries.");
+
+        for (var attempt = 1; attempt <= retry.MaxAttempts; attempt++)
+        {
+            try
+            {
+                var result = await step.ExecuteAsync(ctx, new SagaStepContext(sagaId, step.Name, attempt), ct);
+                if (result.IsSuccess || step.Kind != StepKind.Retryable)
+                {
+                    return result;
+                }
+
+                last = result;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                last = Error.Failure("saga.step.exception", ex.Message);
+            }
+
+            await DelayAsync(attempt, ct);
+        }
+
+        return last;
+    }
+
+    private async Task<bool> TryCompensateAsync(SagaStep<TContext> step, Guid sagaId, TContext ctx, CancellationToken ct)
+    {
+        for (var attempt = 1; attempt <= retry.MaxAttempts; attempt++)
+        {
+            try
+            {
+                await step.CompensateAsync(ctx, new SagaStepContext(sagaId, step.Name, attempt), ct);
+                return true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await DelayAsync(attempt, ct);
+            }
+        }
+
+        return false;
+    }
+
+    private async Task DelayAsync(int attempt, CancellationToken ct)
+    {
+        var delay = retry.Backoff(attempt);
+        if (delay > TimeSpan.Zero)
+        {
+            await Task.Delay(delay, time, ct);
+        }
+    }
+
+    private SagaInstance NewInstance(Guid sagaId, TContext context) =>
+        new(sagaId, definition.Name, SagaStatus.Running, 0, -1, JsonSerializer.Serialize(context), 0, null, [], time.GetUtcNow());
+
+    private SagaInstance Touch(SagaInstance instance, SagaStatus status, string entry) =>
+        instance with { Status = status, History = [.. instance.History, entry], UpdatedAt = time.GetUtcNow() };
+}

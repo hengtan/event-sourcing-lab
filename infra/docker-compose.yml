@@ -2,7 +2,8 @@ name: event-sourcing-lab
 
 # Perfis:
 #   core  -> EventStoreDB + MongoDB          (Fase 1 e 2: event sourcing + CQRS)
-#   saga  -> Postgres + Kafka + Debezium UI  (Fase 3 e 4: saga + outbox + CDC)
+#   saga  -> Postgres + Kafka + Debezium UI  (Fase 3 e 4: outbox + CDC + coreografia)
+#   services -> microsservicos .NET (exigem o perfil core)
 # Subir tudo:      docker compose --profile core --profile saga up -d
 # Subir o basico:  docker compose --profile core up -d
 
@@ -25,6 +26,20 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  accounts-api:
+    profiles: [services]
+    build:
+      context: ..
+      dockerfile: src/Services/Accounts/Lab.Accounts.Api/Dockerfile
+    environment:
+      EventStore__Provider: EventStoreDb
+      EventStore__ConnectionString: esdb://eventstore:2113?tls=false
+    depends_on:
+      eventstore:
+        condition: service_started
+    ports:
+      - "${ACCOUNTS_API_PORT:-5080}:8080"
 
   mongo:
     profiles: [core]

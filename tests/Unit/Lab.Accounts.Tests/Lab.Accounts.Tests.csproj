@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Services\Accounts\Lab.Accounts.Application\Lab.Accounts.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.InMemory\Lab.InMemory.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+</Project>

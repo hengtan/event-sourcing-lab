@@ -1,0 +1,64 @@
+using Lab.SharedKernel;
+
+namespace Lab.EventSourcing;
+
+/// <summary>
+/// Load, decide, save with optimistic concurrency retry. Every command handler of every
+/// aggregate goes through here, so the retry policy lives in exactly one place.
+/// </summary>
+public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAggregate, TId> repository)
+    where TAggregate : AggregateRoot<TId>
+    where TId : notnull
+{
+    private const int MaxAttempts = 5;
+
+    public async Task<Result> ExecuteAsync(
+        TId id,
+        Func<TAggregate, Result> decide,
+        EventMetadata? metadata,
+        CancellationToken ct)
+    {
+        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        {
+            var aggregate = await repository.LoadAsync(id, ct);
+            if (aggregate is null)
+            {
+                return Error.NotFound("aggregate.not_found", $"{typeof(TAggregate).Name} '{id}' was not found.");
+            }
+
+            var outcome = decide(aggregate);
+            if (outcome.IsFailure)
+            {
+                return outcome;
+            }
+
+            try
+            {
+                await repository.SaveAsync(aggregate, metadata, ct);
+                return outcome;
+            }
+            catch (ConcurrencyException) when (attempt < MaxAttempts)
+            {
+            }
+            catch (ConcurrencyException)
+            {
+                break;
+            }
+        }
+
+        return Error.Conflict("aggregate.concurrency", "The resource was changed by another request. Try again.");
+    }
+
+    public async Task<Result> CreateAsync(TAggregate aggregate, EventMetadata? metadata, CancellationToken ct)
+    {
+        try
+        {
+            await repository.SaveAsync(aggregate, metadata, ct);
+            return Result.Success();
+        }
+        catch (ConcurrencyException)
+        {
+            return Error.Conflict("aggregate.already_exists", $"{typeof(TAggregate).Name} already exists.");
+        }
+    }
+}

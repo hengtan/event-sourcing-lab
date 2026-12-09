@@ -1,0 +1,148 @@
+using Lab.EventSourcing;
+using Lab.SharedKernel;
+
+namespace Lab.Accounts.Domain;
+
+public sealed class Account : AggregateRoot<Guid>
+{
+    private readonly HashSet<string> _references = [];
+
+    private Account()
+    {
+    }
+
+    public Guid HolderId { get; private set; }
+    public string Currency { get; private set; } = string.Empty;
+    public decimal Balance { get; private set; }
+
+    public static Result<Account> Open(Guid id, Guid holderId, string currency, DateTimeOffset now)
+    {
+        if (id == Guid.Empty || holderId == Guid.Empty)
+        {
+            return AccountErrors.InvalidId;
+        }
+
+        if (currency is not { Length: 3 } || !currency.All(char.IsLetter))
+        {
+            return AccountErrors.InvalidCurrency;
+        }
+
+        var account = new Account();
+        account.Raise(new AccountOpened(Guid.CreateVersion7(), now, id, holderId, currency.ToUpperInvariant()));
+        return account;
+    }
+
+    /// <summary>A repeated reference is a no-op, which keeps saga steps and retries idempotent inside the aggregate.</summary>
+    public Result Deposit(decimal amount, DateTimeOffset now, string? reference = null)
+    {
+        if (amount <= 0)
+        {
+            return AccountErrors.InvalidAmount;
+        }
+
+        if (IsDuplicate(reference))
+        {
+            return Result.Success();
+        }
+
+        Raise(new MoneyDeposited(Guid.CreateVersion7(), now, amount, reference));
+        return Result.Success();
+    }
+
+    public Result Withdraw(decimal amount, DateTimeOffset now, string? reference = null)
+    {
+        var check = CheckDebit(amount, reference, out var duplicate);
+        if (check.IsFailure || duplicate)
+        {
+            return check;
+        }
+
+        Raise(new MoneyWithdrawn(Guid.CreateVersion7(), now, amount, reference));
+        return Result.Success();
+    }
+
+    public Result TransferOut(Guid destinationAccountId, decimal amount, DateTimeOffset now, string reference)
+    {
+        if (destinationAccountId == Id)
+        {
+            return AccountErrors.SameAccount;
+        }
+
+        var check = CheckDebit(amount, reference, out var duplicate);
+        if (check.IsFailure || duplicate)
+        {
+            return check;
+        }
+
+        Raise(new MoneyTransferred(Guid.CreateVersion7(), now, amount, destinationAccountId, reference));
+        return Result.Success();
+    }
+
+    public Result AuthorizeCardPurchase(decimal amount, string merchant, DateTimeOffset now, string? reference = null)
+    {
+        var check = CheckDebit(amount, reference, out var duplicate);
+        if (check.IsFailure || duplicate)
+        {
+            return check;
+        }
+
+        Raise(new CardPurchaseAuthorized(Guid.CreateVersion7(), now, amount, merchant, reference));
+        return Result.Success();
+    }
+
+    protected override void When(IDomainEvent @event)
+    {
+        switch (@event)
+        {
+            case AccountOpened e:
+                Id = e.AccountId;
+                HolderId = e.HolderId;
+                Currency = e.Currency;
+                break;
+            case MoneyDeposited e:
+                Balance += e.Amount;
+                Track(e.Reference);
+                break;
+            case MoneyWithdrawn e:
+                Balance -= e.Amount;
+                Track(e.Reference);
+                break;
+            case MoneyTransferred e:
+                Balance -= e.Amount;
+                Track(e.Reference);
+                break;
+            case CardPurchaseAuthorized e:
+                Balance -= e.Amount;
+                Track(e.Reference);
+                break;
+            default:
+                throw new InvalidOperationException($"Unhandled event {@event.GetType().Name}.");
+        }
+    }
+
+    private Result CheckDebit(decimal amount, string? reference, out bool duplicate)
+    {
+        duplicate = IsDuplicate(reference);
+        if (amount <= 0)
+        {
+            return AccountErrors.InvalidAmount;
+        }
+
+        if (duplicate)
+        {
+            return Result.Success();
+        }
+
+        return Balance < amount ? AccountErrors.InsufficientFunds : Result.Success();
+    }
+
+    private bool IsDuplicate(string? reference) => reference is not null && _references.Contains(reference);
+
+    private void Track(string? reference)
+    {
+        if (reference is not null)
+        {
+            _references.Add(reference);
+        }
+    }
+}

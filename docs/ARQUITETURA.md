@@ -1,10 +1,45 @@
 # Arquitetura
 
-Três domínios de treino, na ordem em que entram no laboratório.
+Backend em **microsserviços**, cada um dono do seu dado, conversando por **eventos** (coreografia). A orquestração existe como motor reutilizável, usada onde o fluxo precisa de controle central, e serve de comparação. O front em React é outro projeto e consome os contratos OpenAPI.
 
-1. **Conta bancária** (Vídeo A): event sourcing, snapshot, projection, CQRS.
-2. **Transferência entre contas**: saga orquestrada sobre contas event-sourced.
-3. **Checkout** (Vídeo B): Order, Inventory, Payment, Invoice, Notification. Primeiro orquestrado, depois coreografado, para comparar.
+## Princípios
+
+1. **Dependência aponta para dentro.** Domain não conhece nada. Application conhece Domain. Infrastructure e Api conhecem Application. Os testes de arquitetura garantem isso.
+2. **Building blocks não conhecem serviços.** Tudo o que se repete (event store, idempotência, outbox, saga, web) mora em `BuildingBlocks` e serve a todos os serviços.
+3. **Portas e adapters.** Event store, leitura, mensageria e gateways são interfaces. InMemory para teste rápido, EventStoreDB e Kafka para valer.
+4. **Um write por unidade de trabalho.** O resto deriva dele (ver [Dual write](DUAL-WRITE.md)).
+5. **Idempotência em todo lugar.** Header `Idempotency-Key` na borda, `reference` dentro do agregado, `eventId` no consumidor.
+6. **ACID onde importa.** Dentro de um stream, o append é atômico com expected revision. Entre serviços, consistência eventual com compensação.
+7. **Contratos separados.** Cada serviço publica um projeto `Contracts` sem dependências, que o front e os outros serviços usam.
+
+## Estrutura
+
+```
+src/
+  BuildingBlocks/            reutilizado por todos os serviços
+    Lab.SharedKernel         Result, Error, Unit
+    Lab.EventSourcing        agregado, event store (porta), repositório, executor com retry
+    Lab.EventSourcing.EventStoreDb   adapter do EventStoreDB
+    Lab.Application          comandos, handlers, idempotência (decorator)
+    Lab.Messaging            outbox, inbox, relay (portas)
+    Lab.Sagas                motor de saga (compensable, pivot, retryable)
+    Lab.InMemory             adapters em memória para teste e dev
+    Lab.Web                  ProblemDetails, CORS, correlation id, OpenAPI, Idempotency-Key
+  Services/
+    Accounts/                event-sourced
+      Lab.Accounts.Domain
+      Lab.Accounts.Application
+      Lab.Accounts.Contracts        DTOs e eventos publicados, sem dependências
+      Lab.Accounts.Infrastructure
+      Lab.Accounts.Api
+    Transfers/               saga orquestrada (comparação)
+      Lab.Transfers.Application
+    (Fase 4) Orders, Inventory, Payments, Invoices, Notifications
+tests/
+  Unit/                      building blocks, Accounts, Transfers
+  Architecture/              regras de dependência
+  Integration/               API ponta a ponta e adapter do EventStoreDB
+```
 
 ## Event sourcing e CQRS
 
@@ -20,7 +55,24 @@ flowchart LR
 
 Regra: exibir lê o Mongo. Validar regra lê o EventStoreDB.
 
-## Saga de transferência (orquestrada)
+## Coreografia do checkout (padrão do sistema)
+
+```mermaid
+flowchart TB
+    O[Orders] --> K[[Kafka]]
+    K --> I[Inventory]
+    K --> N[Notifications]
+    I --> K
+    K --> O
+    K --> Pay[Payments]
+    Pay --> K
+    K --> Inv[Invoices]
+    K --> F[Antifraude]
+```
+
+Cada serviço grava o próprio dado e o evento na mesma transação (outbox) e reage aos eventos dos outros. Nenhum serviço chama outro diretamente.
+
+## Saga de transferência (orquestrada, comparação)
 
 ```mermaid
 sequenceDiagram
@@ -29,16 +81,15 @@ sequenceDiagram
     participant B as Conta B
     O->>A: DebitarConta (compensable)
     A-->>O: ContaDebitada
-    O->>B: CreditarConta (pivot, retry)
+    O->>B: CreditarConta (pivot)
     alt credito ok
         B-->>O: ContaCreditada
-        O->>O: Saga concluida
     else falha antes do pivot
         O->>A: EstornarDebito (compensacao)
     end
 ```
 
-O estado da saga é persistido a cada passo. Se o orquestrador cair, retoma de onde parou.
+O estado da saga é persistido a cada passo. Se o orquestrador cair, retoma de onde parou. Os passos são idempotentes porque carregam a chave `sagaId:passo`.
 
 ## Outbox com CDC
 
@@ -53,20 +104,6 @@ flowchart LR
     K --> C2[Consumidor B]
 ```
 
-## Coreografia do checkout
-
-```mermaid
-flowchart TB
-    O[Order] --> K[[Kafka]]
-    K --> I[Inventory]
-    K --> N[Notification]
-    I --> K
-    K --> O
-    K --> Pay[Payment]
-    Pay --> K
-    K --> Inv[Invoice]
-```
-
 ## Orquestração vs coreografia
 
 | | Orquestração | Coreografia |
@@ -79,4 +116,4 @@ flowchart TB
 | Exige | Persistir estado da saga | Documentar a saga, outbox |
 
 ## Stack
-.NET 9, EventStoreDB, MongoDB (replica set), Postgres 16, Kafka (KRaft), Debezium, Docker Compose. Saga: MassTransit state machine com outbox, ou Temporal .NET para comparar.
+.NET 9, EventStoreDB, MongoDB (replica set), Postgres 16, Kafka (KRaft), Debezium, Docker Compose.

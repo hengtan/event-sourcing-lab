@@ -41,16 +41,36 @@ make ps
 | [Cronograma](docs/ROADMAP.md) | 8 fases com checklist |
 | [Design](docs/DESIGN.md) | Princípios visuais, cores, tipografia, ícones |
 
+## Backend .NET
+
+```bash
+dotnet build EventSourcingLab.sln
+make test                                   # 61 testes, 3 pulam sem o EventStoreDB
+dotnet run --project src/Services/Accounts/Lab.Accounts.Api    # http://localhost:5080, em memoria
+make up-services                            # API + EventStoreDB em containers
+```
+
+Endpoints do Accounts (toda escrita exige o header `Idempotency-Key`):
+
+| Método | Rota |
+|--------|------|
+| POST | `/accounts` |
+| GET | `/accounts/{id}` |
+| POST | `/accounts/{id}/deposits` |
+| POST | `/accounts/{id}/withdrawals` |
+| GET | `/openapi/v1.json`, `/health` |
+
 ## Estrutura
 
 ```
-infra/      docker-compose e conector Debezium
-src/        codigo .NET 9
-tests/      testes
-docs/       documentacao
-assets/     icones, diagramas, prompts de imagem
+src/BuildingBlocks/   pecas reutilizaveis (event store, idempotencia, outbox, saga, web)
+src/Services/         um diretorio por microsservico, cada um com Domain, Application, Contracts, Infrastructure, Api
+tests/                Unit, Architecture, Integration
+infra/                docker-compose e conector Debezium
+docs/                 documentacao
+assets/               icones, diagramas, prompts de imagem
 ```
 
 ## Status
 
-Fase 0 em andamento. Veja o [cronograma](docs/ROADMAP.md).
+Fases 0 e 1 construídas no código. Falta validar contra o EventStoreDB real (`make up`). Veja o [cronograma](docs/ROADMAP.md).

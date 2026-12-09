@@ -1,84 +1,85 @@
 # Cronograma
 
-Proposta de 8 fases, uma por semana, começando em 9 de dezembro de 2026. O ritmo assume estudo em tempo parcial. Cada fase termina com uma entrega verificável e um commit. Não avance de fase com teste vermelho.
+Proposta de 8 fases, uma por semana, a partir de 9 de dezembro de 2026. O ritmo assume estudo em tempo parcial, e as datas se ajustam à sua semana. Cada fase termina com algo que se prova em teste ou em demonstração.
 
-Sem load balance, sem cluster, sem Kubernetes por enquanto. Um nó de cada coisa.
+Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com o seu banco, falando por **eventos** (coreografia). A orquestração entra depois, como comparação. Sem load balance, sem cluster, sem Kubernetes por enquanto: um nó de cada coisa. Só backend. O front em React vem depois e consome os contratos OpenAPI.
 
-| Fase | Janela | Tema | Entrega que prova |
-|------|--------|------|-------------------|
-| 0 | 9 a 15 dez | Fundação | `make up` sobe tudo saudável |
-| 1 | 16 a 22 dez | Event sourcing básico | Replay do stream `account-123` fecha em 5.650 |
+| Fase | Janela | Tema | Prova |
+|------|--------|------|-------|
+| 0 | 9 a 15 dez | Fundação | `make up` saudável, solution compila, testes verdes |
+| 1 | 16 a 22 dez | Event sourcing no Accounts | Replay do stream fecha em 5.650, concorrência barrada |
 | 2 | 23 a 29 dez | Snapshot, projection, CQRS | Apagar o Mongo e reconstruir pelo replay |
-| 3 | 30 dez a 5 jan | Saga orquestrada | Transferência com compensação e retomada após queda |
-| 4 | 6 a 12 jan | Dual write e outbox | Derrubar entre as duas escritas e nada se perde |
-| 5 | 13 a 19 jan | Coreografia | Checkout em Kafka, mesmo resultado da orquestração |
-| 6 | 20 a 26 jan | Hardening | Versionamento, concorrência, LGPD |
-| 7 | 27 jan a 2 fev | Documentação e demo | README final, ícones, imagens, roteiro de demo |
-
-Datas são proposta, ajuste conforme sua semana.
+| 3 | 30 dez a 5 jan | Outbox, Kafka e dual write | Derrubar entre as duas escritas e nada se perde |
+| 4 | 6 a 12 jan | Coreografia do checkout | Order, Inventory, Payment, Invoice e Notification só por eventos |
+| 5 | 13 a 19 jan | Orquestração (comparação) | Mesma saga das duas formas, com o que dói em cada |
+| 6 | 20 a 26 jan | Hardening | Versionamento, LGPD, DLQ, trace entre serviços |
+| 7 | 27 jan a 2 fev | Docs, demo e contrato do front | README final, imagens, OpenAPI pronto para o React |
 
 ## Fase 0. Fundação
-- [x] Repositório, `.gitignore`, `.env.example`
-- [x] `docker-compose.yml` com perfis `core` e `saga`
-- [x] `Makefile` (`up`, `up-all`, `down`, `ps`, `connector`)
-- [ ] Subir `make up` e confirmar EventStoreDB em `localhost:2113` e Mongo com replica set
-- [ ] Solution .NET 9 em `src/` (Domain, Application, Infrastructure, Api) e `tests/`
-- [ ] CI simples: build e teste
+- [x] Repositório, `.gitignore`, `.env.example`, `Makefile`
+- [x] Docker Compose com perfis `core`, `saga` e `services`
+- [x] Solution .NET 9 com build central, analyzers estritos e pacotes centralizados
+- [x] Building blocks reutilizáveis (SharedKernel, EventSourcing, Application, Messaging, Sagas, InMemory, EventStoreDb, Web)
+- [x] Testes de arquitetura que quebram o build se uma camada violar a dependência
+- [ ] `make up` e confirmar EventStoreDB em `localhost:2113` e Mongo com replica set
+- [ ] Rodar os 3 testes do adapter do EventStoreDB contra o servidor real
+- [ ] CI: build e teste
 
-## Fase 1. Event sourcing básico
-- [ ] Agregado `Account` com `Apply(evento)` e reconstrução por fold
-- [ ] Eventos: AccountOpened, MoneyDeposited, MoneyWithdrawn, MoneyTransferred, CardPurchaseAuthorized
-- [ ] `POST /accounts` gera o ID e faz append no stream `account-{id}`
-- [ ] Regra de saque lê o stream, nunca o read model
-- [ ] **Expected revision**: dois saques concorrentes, um deles falha
-- [ ] Teste: replay do exemplo canônico dá 5.650
+## Fase 1. Event sourcing no Accounts
+- [x] Agregado `Account` com eventos AccountOpened, MoneyDeposited, MoneyWithdrawn, MoneyTransferred, CardPurchaseAuthorized
+- [x] Reconstrução por replay (teste do exemplo canônico, 5.650)
+- [x] Expected revision com retry no executor reutilizável
+- [x] Idempotência por `Idempotency-Key` e por `reference` dentro do agregado
+- [x] API: abrir, depositar, sacar, consultar
+- [ ] Validar tudo contra o EventStoreDB real (provider `EventStoreDb`)
+- [ ] Caso de transferência exposto pela API
 
 ## Fase 2. Snapshot, projection, CQRS
-- [ ] Snapshot a cada N eventos (configurável), guarda stream ID, último evento e saldo
-- [ ] Leitura: último snapshot mais eventos seguintes
-- [ ] Projection como consumer do stream, gravando no Mongo (saldo e statement)
+- [ ] Snapshot a cada N eventos (stream ID, último evento, saldo)
+- [ ] Projection como consumer por subscription, gravando no Mongo
 - [ ] Checkpoint atômico com o dado projetado
-- [ ] Endpoint de leitura vindo só do Mongo
-- [ ] Demonstrar consistência eventual (Pix duplo) e a correção validando no event store
+- [ ] `IAccountReader` trocado do event store para o Mongo, mesmo contrato
+- [ ] Consistência eventual demonstrada (Pix duplo) e a regra validada no event store
 - [ ] Event replay: apagar o Mongo e reconstruir
-- [ ] Segunda projection sobre os mesmos eventos (ex.: total gasto por mês)
-- [ ] "Time travel": saldo em uma data passada
+- [ ] Segunda projection e "time travel" (saldo em uma data)
 
-## Fase 3. Saga orquestrada
-- [ ] Máquina de estados da transferência (MassTransit ou implementação própria)
-- [ ] Classificar cada passo: débito compensable, crédito pivot, notificação retryable
-- [ ] Compensação por evento novo, nunca apagando o original
-- [ ] Estado da saga persistido a cada passo
-- [ ] Teste de caos: matar o orquestrador no meio e provar a retomada
-- [ ] Timeout de saga
-
-## Fase 4. Dual write e outbox
-- [ ] Reproduzir o dual write (cai entre INSERT e publish)
-- [ ] Outbox em Postgres para o orquestrador
-- [ ] Debezium publicando no Kafka (`make connector`)
+## Fase 3. Outbox, Kafka e dual write
+- [ ] Reproduzir o dual write (cai entre as duas escritas)
+- [ ] Accounts publica eventos de integração a partir do stream, sem publicar direto
+- [ ] Outbox em Postgres com Debezium para os serviços que usam banco relacional
 - [ ] Inbox e idempotência no consumidor por `eventId`
 - [ ] Os três pontos de [DUAL-WRITE.md](DUAL-WRITE.md) cobertos
 
-## Fase 5. Coreografia
-- [ ] Order, Inventory, Payment, Invoice, Notification via Kafka
-- [ ] Fluxo feliz e fluxo `product out of stock`
-- [ ] Mesma saga das duas formas, comparar o que dói em cada uma
-- [ ] Documentar a saga (diagrama), já que ela é implícita
-- [ ] Serviço antifraude entrando sem alterar os demais
+## Fase 4. Coreografia do checkout
+Cada serviço é um projeto próprio, com banco próprio, sem referência entre eles. Só os contratos de evento são compartilhados.
+- [ ] Orders, Inventory, Payments, Invoices, Notifications
+- [ ] Fluxo feliz: `order created`, `stock reserved`, `payment approved`, `invoice issued`
+- [ ] Fluxo de falha: `product out of stock` cancela o pedido por evento
+- [ ] Classificação de cada passo: compensable, pivot (Payment), retryable (Invoice, Notification)
+- [ ] Antifraude entra sem alterar nenhum outro serviço
+- [ ] Documentar a saga em diagrama, já que ela é implícita
+
+## Fase 5. Orquestração (comparação)
+- [x] Motor de saga reutilizável (compensable, pivot, retryable, estado persistido, retomada após queda)
+- [x] Saga de transferência com compensação (testes)
+- [ ] Ligar o orquestrador de transferência ao Accounts de verdade
+- [ ] Comparar com a coreografia: rastreabilidade, acoplamento, SPOF, debug
 
 ## Fase 6. Hardening
-- [ ] Versionamento de evento (upcasting) com um campo novo em MoneyDeposited
+- [ ] Versionamento de evento (upcasting)
 - [ ] Dead letter e retry com backoff
-- [ ] Crypto-shredding para apagar dado pessoal sem reescrever o stream
-- [ ] Observabilidade mínima: logs estruturados, trace id passando pela saga
+- [ ] Crypto-shredding para dado pessoal
+- [ ] Trace id atravessando os serviços e a saga
+- [ ] Hash do payload junto da `Idempotency-Key`
 
-## Fase 7. Documentação e demo
-- [ ] README final com diagramas e quickstart
-- [ ] Ícones e imagens aplicados (ver [DESIGN.md](DESIGN.md))
+## Fase 7. Docs, demo e contrato do front
+- [ ] README final e diagramas
+- [ ] Ícones e imagens aplicados
+- [ ] OpenAPI de cada serviço publicado para gerar o client React
 - [ ] Roteiro de demo de 10 minutos
 - [ ] Perguntas de entrevista respondidas com o que foi construído
 
-## Definição de pronto de cada fase
+## Definição de pronto
 1. Teste automatizado cobrindo a entrega
 2. Documento atualizado
 3. Commit com mensagem clara

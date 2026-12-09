@@ -1,0 +1,19 @@
+using Lab.Accounts.Api;
+using Lab.Accounts.Application;
+using Lab.Accounts.Infrastructure;
+using Lab.Web;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddLabWeb(builder.Configuration);
+builder.Services.AddAccountsApplication();
+builder.Services.AddAccountsInfrastructure(builder.Configuration);
+
+var app = builder.Build();
+
+app.UseLabWeb();
+app.MapAccountEndpoints();
+
+app.Run();
+
+public partial class Program;

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.EventSourcing.EventStoreDb\Lab.EventSourcing.EventStoreDb.csproj" />
+  </ItemGroup>
+</Project>

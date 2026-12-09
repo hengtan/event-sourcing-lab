@@ -29,7 +29,7 @@ Alternativa ao CDC: um relay que faz polling na tabela `outbox` (linhas `PENDING
 - Consumidor idempotente sempre: at least once é o contrato.
 - Ordem só é garantida dentro da mesma chave (stream, partição).
 
-## Experimentos da Fase 4
+## Experimentos da Fase 3
 - [ ] Derrubar o processo entre o INSERT e o publish e provar a divergência (sem outbox).
 - [ ] Repetir com outbox e provar que nada se perde.
 - [ ] Reentregar a mesma mensagem 3 vezes e provar que o efeito acontece 1 vez.

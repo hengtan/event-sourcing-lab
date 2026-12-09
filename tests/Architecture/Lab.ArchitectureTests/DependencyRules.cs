@@ -1,0 +1,87 @@
+using System.Reflection;
+using Lab.Accounts.Contracts;
+using Lab.Accounts.Domain;
+using Lab.EventSourcing;
+using Lab.Messaging;
+using Lab.Sagas;
+using Lab.SharedKernel;
+using Lab.Transfers.Application;
+using NetArchTest.Rules;
+
+namespace Lab.ArchitectureTests;
+
+public class DependencyRules
+{
+    private static readonly string[] Frameworks =
+    [
+        "Microsoft.AspNetCore", "EventStore.Client", "MongoDB", "Npgsql", "Confluent.Kafka",
+    ];
+
+    private static void MustNotDependOn(Assembly assembly, params string[] forbidden)
+    {
+        var result = Types.InAssembly(assembly).ShouldNot().HaveDependencyOnAny(forbidden).GetResult();
+        result.IsSuccessful.ShouldBeTrue(
+            $"{assembly.GetName().Name} must not depend on [{string.Join(", ", forbidden)}]. " +
+            $"Offenders: {string.Join(", ", result.FailingTypeNames ?? [])}");
+    }
+
+    [Fact]
+    public void Domain_is_pure()
+    {
+        MustNotDependOn(typeof(Account).Assembly,
+            ["Lab.Accounts.Application", "Lab.Accounts.Infrastructure", "Lab.Accounts.Api", "Lab.InMemory", "Lab.Web", .. Frameworks]);
+    }
+
+    [Fact]
+    public void Application_does_not_know_infrastructure_or_http()
+    {
+        MustNotDependOn(typeof(Lab.Accounts.Application.OpenAccountCommand).Assembly,
+            ["Lab.Accounts.Infrastructure", "Lab.Accounts.Api", "Lab.InMemory", "Lab.Web", .. Frameworks]);
+    }
+
+    [Fact]
+    public void Contracts_depend_on_nothing_of_ours()
+    {
+        MustNotDependOn(typeof(AccountResponse).Assembly,
+            "Lab.Accounts.Domain", "Lab.Accounts.Application", "Lab.Accounts.Infrastructure", "Lab.Accounts.Api",
+            "Lab.EventSourcing", "Lab.SharedKernel", "Lab.Application", "Lab.Sagas", "Lab.Messaging");
+    }
+
+    [Theory]
+    [InlineData(typeof(Result))]
+    [InlineData(typeof(IEventStore))]
+    [InlineData(typeof(IOutboxStore))]
+    [InlineData(typeof(SagaOrchestrator<>))]
+    public void Building_blocks_never_depend_on_services(Type marker)
+    {
+        MustNotDependOn(marker.Assembly, "Lab.Accounts", "Lab.Transfers");
+    }
+
+    [Theory]
+    [InlineData(typeof(Result))]
+    [InlineData(typeof(IEventStore))]
+    [InlineData(typeof(IOutboxStore))]
+    [InlineData(typeof(SagaOrchestrator<>))]
+    public void Abstractions_stay_free_of_vendor_sdks(Type marker)
+    {
+        MustNotDependOn(marker.Assembly, Frameworks);
+    }
+
+    [Fact]
+    public void Transfers_application_talks_to_accounts_only_through_a_port()
+    {
+        MustNotDependOn(typeof(IAccountsGateway).Assembly, "Lab.Accounts", Frameworks[0], Frameworks[1]);
+    }
+
+    [Fact]
+    public void Every_domain_event_is_a_sealed_record_with_a_stable_type_name()
+    {
+        var events = typeof(Account).Assembly.GetTypes().Where(t => typeof(IDomainEvent).IsAssignableFrom(t) && !t.IsAbstract).ToList();
+
+        events.ShouldNotBeEmpty();
+        events.ShouldAllBe(t => t.IsSealed);
+        events.ShouldAllBe(t => t.GetCustomAttribute<EventTypeAttribute>() != null);
+        events.ShouldAllBe(t => t.GetCustomAttribute<EventTypeAttribute>()!.Name.EndsWith(".v1", StringComparison.Ordinal)
+                                || t.GetCustomAttribute<EventTypeAttribute>()!.Name.Contains(".v", StringComparison.Ordinal));
+    }
+}

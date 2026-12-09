@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.EventSourcing\Lab.EventSourcing.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Application\Lab.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Messaging\Lab.Messaging.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Sagas\Lab.Sagas.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.InMemory\Lab.InMemory.csproj" />
+  </ItemGroup>
+</Project>
