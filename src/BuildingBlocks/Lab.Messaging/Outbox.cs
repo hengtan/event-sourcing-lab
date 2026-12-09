@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Lab.SharedKernel;
 
 namespace Lab.Messaging;
 
@@ -8,8 +9,13 @@ public sealed record OutboxMessage(Guid Id, string Type, string Payload, string?
     public string? TraceParent { get; init; } = Activity.Current?.Id;
 }
 
+public readonly record struct OutboxBacklog(long Pending, double OldestAgeSeconds);
+
 public interface IOutboxStore
 {
+    /// <summary>How many rows wait and how long the oldest has waited. Stores that cannot tell report an empty backlog.</summary>
+    Task<OutboxBacklog> GetBacklogAsync(CancellationToken ct) => Task.FromResult(default(OutboxBacklog));
+
     /// <summary>Must run inside the same transaction as the business write.</summary>
     Task AddAsync(OutboxMessage message, CancellationToken ct);
 
@@ -35,9 +41,16 @@ public sealed class OutboxProcessor(IOutboxStore store, IMessagePublisher publis
         {
             await publisher.PublishAsync(message, ct);
             await store.MarkPublishedAsync(message.Id, ct);
+            LabMetrics.OutboxRelayed();
             published++;
         }
 
         return published;
+    }
+
+    public async Task RefreshBacklogAsync(CancellationToken ct)
+    {
+        var backlog = await store.GetBacklogAsync(ct);
+        LabMetrics.OutboxBacklog(backlog.Pending, backlog.OldestAgeSeconds);
     }
 }

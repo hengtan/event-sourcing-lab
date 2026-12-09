@@ -1,4 +1,5 @@
 using Lab.EventSourcing;
+using Lab.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -105,7 +106,11 @@ public sealed class ProjectionHost(
             try
             {
                 var checkpoint = await projection.GetCheckpointAsync(ct);
-                await source.SubscribeAsync(registration.Category, checkpoint, projection.ApplyAsync, ct);
+                await source.SubscribeAsync(registration.Category, checkpoint, async (e, token) =>
+                {
+                    await projection.ApplyAsync(e, token);
+                    LabMetrics.EventProjected(projection.Name, e.Data.OccurredAt, TimeProvider.System);
+                }, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

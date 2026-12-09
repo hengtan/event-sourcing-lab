@@ -24,6 +24,15 @@ public sealed class PostgresOutboxStore(NpgsqlDataSource dataSource, TimeProvide
         await command.ExecuteNonQueryAsync(ct);
     }
 
+    public async Task<OutboxBacklog> GetBacklogAsync(CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand(
+            "SELECT count(*), coalesce(extract(epoch FROM (now() - min(created_at))), 0)::float8 FROM outbox WHERE published_at IS NULL");
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        return new OutboxBacklog(reader.GetInt64(0), reader.GetDouble(1));
+    }
+
     public async Task<IReadOnlyList<OutboxMessage>> FetchPendingAsync(int batchSize, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand(

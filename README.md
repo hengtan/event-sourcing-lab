@@ -79,7 +79,7 @@ make smoke          # chama as 22 operacoes da API pelo client TypeScript
 | [Saga do checkout](docs/SAGA-CHECKOUT.md) | A coreografia entre 6 serviços e o custo real |
 | [Orquestração vs coreografia](docs/ORQUESTRACAO-VS-COREOGRAFIA.md) | Os dois estilos lado a lado, com a evidência de cada teste |
 | [Hardening](docs/HARDENING.md) | Versionamento de evento, crypto-shredding, correlation id |
-| [Observabilidade](docs/OBSERVABILIDADE.md) | Traces entre serviços, o `traceparent` atravessando o outbox |
+| [Observabilidade](docs/OBSERVABILIDADE.md) | Traces, métricas, dashboard no Grafana e alertas do que falha em silêncio |
 | [Contrato para o front](docs/FRONT-CONTRACT.md) | OpenAPI, client TypeScript, idempotência, erros e consistência eventual |
 | [Roteiro de demo](docs/DEMO.md) | 10 minutos, minuto a minuto, com o que quebrar de propósito |
 | [Perguntas de entrevista](docs/ENTREVISTA.md) | 21 perguntas respondidas com o que foi construído |
@@ -109,6 +109,8 @@ Toda escrita exige o header `Idempotency-Key`. Todo serviço expõe `/health` e 
 | Kafka | `localhost:9092` |
 | Kafka UI, Debezium Connect | http://localhost:8080, http://localhost:8083 (perfil `saga`, `make up-all`) |
 | Jaeger (traces) | http://localhost:16687 (`make up-tracing`, veja [Observabilidade](docs/OBSERVABILIDADE.md)) |
+| Grafana (dashboard) | http://localhost:3100 |
+| Prometheus (métricas e alertas) | http://localhost:9091 |
 
 ## Estrutura
 
@@ -129,6 +131,6 @@ Regras de dependência travadas por 28 testes de arquitetura: o Domain não conh
 
 ## Status
 
-As 8 fases estão prontas e validadas contra EventStoreDB, MongoDB, Postgres e Kafka reais. O que ficou de fora, de propósito, está escrito no fim de cada documento: vários nós, medição de latência e rotação da chave mestra. Tracing distribuído com OpenTelemetry está em [Observabilidade](docs/OBSERVABILIDADE.md).
+As 8 fases estão prontas e validadas contra EventStoreDB, MongoDB, Postgres e Kafka reais. O que ficou de fora, de propósito, está escrito no fim de cada documento: vários nós, medição de latência e rotação da chave mestra. Tracing, métricas e alertas com OpenTelemetry, Prometheus e Grafana estão em [Observabilidade](docs/OBSERVABILIDADE.md).
 
 Engineering by MocktStudio.

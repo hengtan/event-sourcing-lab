@@ -7,5 +7,6 @@
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.InMemory\Lab.InMemory.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Privacy\Lab.Privacy.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Web\Lab.Web.csproj" />
+    <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
   </ItemGroup>
 </Project>

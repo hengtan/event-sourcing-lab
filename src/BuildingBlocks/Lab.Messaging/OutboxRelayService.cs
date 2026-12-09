@@ -1,3 +1,4 @@
+using Lab.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -28,7 +29,17 @@ public sealed class OutboxRelayService(
             }
             catch (Exception ex)
             {
+                LabMetrics.OutboxRelayFailed();
                 logger.LogError(ex, "Outbox relay failed; the pending rows stay and are retried.");
+            }
+
+            try
+            {
+                await processor.RefreshBacklogAsync(stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Could not read the outbox backlog.");
             }
 
             if (published == 0)
