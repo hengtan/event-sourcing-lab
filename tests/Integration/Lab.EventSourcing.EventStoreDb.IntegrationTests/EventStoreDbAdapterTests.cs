@@ -1,33 +1,12 @@
-using System.Net.Sockets;
 using EventStore.Client;
 using Lab.EventSourcing;
 using Lab.EventSourcing.EventStoreDb;
+using Lab.TestSupport;
 
 namespace Lab.EventSourcing.EventStoreDb.IntegrationTests;
 
 [EventType("probe.pinged.v1")]
 public sealed record Pinged(Guid EventId, DateTimeOffset OccurredAt, int Seq) : DomainEvent(EventId, OccurredAt);
-
-/// <summary>Skipped unless `make up` is running EventStoreDB on localhost:2113.</summary>
-public sealed class RequiresEventStoreFactAttribute : FactAttribute
-{
-    public RequiresEventStoreFactAttribute()
-    {
-        try
-        {
-            using var tcp = new TcpClient();
-            tcp.ConnectAsync("localhost", 2113).Wait(TimeSpan.FromMilliseconds(500));
-            if (!tcp.Connected)
-            {
-                Skip = "EventStoreDB is not running on localhost:2113 (run `make up`).";
-            }
-        }
-        catch (Exception)
-        {
-            Skip = "EventStoreDB is not running on localhost:2113 (run `make up`).";
-        }
-    }
-}
 
 public class EventStoreDbAdapterTests
 {

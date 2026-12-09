@@ -45,7 +45,7 @@ make ps
 
 ```bash
 dotnet build EventSourcingLab.sln
-make test                                   # 61 testes, 3 pulam sem o EventStoreDB
+make test                                   # 66 testes (3 pulam se o EventStoreDB nao estiver no ar)
 dotnet run --project src/Services/Accounts/Lab.Accounts.Api    # http://localhost:5080, em memoria
 make up-services                            # API + EventStoreDB em containers
 ```
@@ -73,4 +73,4 @@ assets/               icones, diagramas, prompts de imagem
 
 ## Status
 
-Fases 0 e 1 construídas no código. Falta validar contra o EventStoreDB real (`make up`). Veja o [cronograma](docs/ROADMAP.md).
+Fases 0 e 1 prontas e validadas contra o EventStoreDB real, incluindo persistência após restart do serviço. Limitação conhecida: a idempotência ainda é em memória (Fase 2). Veja o [cronograma](docs/ROADMAP.md).

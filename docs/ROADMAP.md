@@ -21,8 +21,9 @@ Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com
 - [x] Solution .NET 9 com build central, analyzers estritos e pacotes centralizados
 - [x] Building blocks reutilizáveis (SharedKernel, EventSourcing, Application, Messaging, Sagas, InMemory, EventStoreDb, Web)
 - [x] Testes de arquitetura que quebram o build se uma camada violar a dependência
-- [ ] `make up` e confirmar EventStoreDB em `localhost:2113` e Mongo com replica set
-- [ ] Rodar os 3 testes do adapter do EventStoreDB contra o servidor real
+- [x] `make up`: EventStoreDB em `localhost:2113` e Mongo com replica set ativo
+- [x] Adapter do EventStoreDB validado contra o servidor real (3 testes)
+- [x] API em container (`make up-services`) persistindo no EventStoreDB, sobrevive a restart
 - [ ] CI: build e teste
 
 ## Fase 1. Event sourcing no Accounts
@@ -31,7 +32,7 @@ Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com
 - [x] Expected revision com retry no executor reutilizável
 - [x] Idempotência por `Idempotency-Key` e por `reference` dentro do agregado
 - [x] API: abrir, depositar, sacar, consultar
-- [ ] Validar tudo contra o EventStoreDB real (provider `EventStoreDb`)
+- [x] Validado contra o EventStoreDB real: persistência após restart e saques concorrentes sem estourar o saldo
 - [ ] Caso de transferência exposto pela API
 
 ## Fase 2. Snapshot, projection, CQRS
@@ -42,6 +43,7 @@ Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com
 - [ ] Consistência eventual demonstrada (Pix duplo) e a regra validada no event store
 - [ ] Event replay: apagar o Mongo e reconstruir
 - [ ] Segunda projection e "time travel" (saldo em uma data)
+- [ ] **Idempotência durável.** Hoje o registro de `Idempotency-Key` fica em memória: após reiniciar a API, repetir uma chave antiga executaria de novo. Persistir em Mongo ou Postgres, com o mesmo `IIdempotencyStore`
 
 ## Fase 3. Outbox, Kafka e dual write
 - [ ] Reproduzir o dual write (cai entre as duas escritas)
