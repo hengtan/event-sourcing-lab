@@ -1,3 +1,4 @@
+using Lab.SharedKernel;
 using Lab.Checkout.Contracts;
 using Lab.Choreography;
 using Lab.Postgres;
@@ -34,9 +35,9 @@ public static class PaymentsService
         app.MapGet("/payments/{orderId:guid}", async (Guid orderId, IPaymentRepository payments, CancellationToken ct) =>
             await payments.GetByOrderAsync(orderId, ct) is { } p
                 ? Microsoft.AspNetCore.Http.Results.Ok(new PaymentResponse(p.OrderId, p.Id, p.Status.ToString(), p.Reason, p.Amount))
-                : Microsoft.AspNetCore.Http.Results.NotFound())
+                : Error.NotFound("payment.not_found", $"No payment for order '{orderId}' yet.").ToProblem())
             .Produces<PaymentResponse>()
-            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("getPayment");
 }
 

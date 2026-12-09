@@ -156,7 +156,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Any other error. The body is a problem document whose title is the stable error code to branch on. */
             default: {

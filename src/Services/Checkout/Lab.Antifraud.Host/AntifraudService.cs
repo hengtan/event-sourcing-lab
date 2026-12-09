@@ -1,3 +1,4 @@
+using Lab.SharedKernel;
 using Lab.Checkout.Contracts;
 using Lab.Choreography;
 using Lab.Postgres;
@@ -31,9 +32,9 @@ public static class AntifraudService
         app.MapGet("/flags/{orderId:guid}", async (Guid orderId, IFraudFlagRepository flags, CancellationToken ct) =>
             await flags.GetAsync(orderId, ct) is { } f
                 ? Microsoft.AspNetCore.Http.Results.Ok(new FraudFlagResponse(f.OrderId, f.Reason, f.Score))
-                : Microsoft.AspNetCore.Http.Results.NotFound())
+                : Error.NotFound("fraud_flag.not_found", $"No fraud flag for order '{orderId}'.").ToProblem())
             .Produces<FraudFlagResponse>()
-            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("getFraudFlag");
 }
 

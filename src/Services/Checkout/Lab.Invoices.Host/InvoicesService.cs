@@ -1,3 +1,4 @@
+using Lab.SharedKernel;
 using Lab.Checkout.Contracts;
 using Lab.Choreography;
 using Lab.Postgres;
@@ -33,9 +34,9 @@ public static class InvoicesService
         app.MapGet("/invoices/{orderId:guid}", async (Guid orderId, IInvoiceRepository invoices, CancellationToken ct) =>
             await invoices.GetByOrderAsync(orderId, ct) is { } i
                 ? Microsoft.AspNetCore.Http.Results.Ok(new InvoiceResponse(i.OrderId, i.Number, i.Amount))
-                : Microsoft.AspNetCore.Http.Results.NotFound())
+                : Error.NotFound("invoice.not_found", $"No invoice for order '{orderId}' yet.").ToProblem())
             .Produces<InvoiceResponse>()
-            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("getInvoice");
 }
 
