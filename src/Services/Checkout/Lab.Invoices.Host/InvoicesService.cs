@@ -35,7 +35,8 @@ public static class InvoicesService
                 ? Microsoft.AspNetCore.Http.Results.Ok(new InvoiceResponse(i.OrderId, i.Number, i.Amount))
                 : Microsoft.AspNetCore.Http.Results.NotFound())
             .Produces<InvoiceResponse>()
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces(StatusCodes.Status404NotFound)
+            .WithName("getInvoice");
 }
 
 internal sealed class PostgresInvoiceRepository(PostgresSession session) : IInvoiceRepository

@@ -69,12 +69,14 @@ public static class TransfersService
         })
             .RequiresIdempotencyKey()
             .Produces<TransferResponse>(StatusCodes.Status202Accepted)
-            .ProducesProblem(StatusCodes.Status400BadRequest);
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithName("startTransfer");
 
         app.MapGet("/transfers/{id:guid}", async (Guid id, ISagaStateStore store, CancellationToken ct) =>
             await store.LoadAsync(id, ct) is { } saga ? Results.Ok(ToResponse(saga)) : Results.NotFound())
             .Produces<TransferResponse>()
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces(StatusCodes.Status404NotFound)
+            .WithName("getTransfer");
     }
 
     private static TransferResponse ToResponse(SagaInstance saga) => new(saga.Id, saga.Status.ToString(), saga.FailureReason, saga.History);

@@ -1,8 +1,14 @@
-.PHONY: key openapi demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
+.PHONY: key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
 	$(C) --profile core up -d
+audit:
+	python3 scripts/audit-contracts.py
+client:
+	cd clients/typescript && npm ci && npm run generate && npm run check
+smoke:
+	cd clients/typescript && npm run smoke
 up-tracing:
 	$(C) --profile observability up -d jaeger
 up-infra:

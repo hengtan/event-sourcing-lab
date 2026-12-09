@@ -4,6 +4,8 @@ public sealed record OpenAccountRequest(Guid HolderId, string Currency);
 
 public sealed record MoneyRequest(decimal Amount, string? Reference = null);
 
+public sealed record CardPurchaseRequest(decimal Amount, string Merchant, string? Reference = null);
+
 public sealed record TransferOutRequest(Guid DestinationAccountId, decimal Amount, string Reference);
 
 public sealed record AccountResponse(Guid AccountId, Guid HolderId, string Currency, decimal Balance, long Version);

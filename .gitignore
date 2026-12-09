@@ -7,3 +7,4 @@ obj/
 .env
 infra/data/
 node_modules/
+dist/

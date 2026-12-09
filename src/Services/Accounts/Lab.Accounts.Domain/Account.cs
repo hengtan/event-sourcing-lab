@@ -101,6 +101,11 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
 
     public Result AuthorizeCardPurchase(decimal amount, string merchant, DateTimeOffset now, string? reference = null)
     {
+        if (string.IsNullOrWhiteSpace(merchant))
+        {
+            return Error.Validation("card.merchant_required", "A card purchase needs the merchant name.");
+        }
+
         var check = CheckDebit(amount, reference, out var duplicate);
         if (check.IsFailure || duplicate)
         {

@@ -38,9 +38,10 @@ make key            # gera a chave mestra; cole em PRIVACY_MASTER_KEY no .env (s
 make up-checkout    # Postgres, Kafka e os 6 servicos do checkout em containers
 make up-transfers   # Accounts, orquestrador de transferencias, EventStoreDB e Mongo
 make demo           # percorre tudo em cerca de 9 segundos e mostra o resultado
+make smoke          # chama as 22 operacoes da API pelo client TypeScript
 ```
 
-`make test` roda **191 testes**. Os que dependem de infraestrutura real se pulam sozinhos quando EventStoreDB, MongoDB, Postgres ou Kafka não estão no ar.
+`make test` roda **199 testes**. Os que dependem de infraestrutura real se pulam sozinhos quando EventStoreDB, MongoDB, Postgres ou Kafka não estão no ar.
 
 ## O que cada parte ensina
 
@@ -79,7 +80,7 @@ make demo           # percorre tudo em cerca de 9 segundos e mostra o resultado
 | [Orquestração vs coreografia](docs/ORQUESTRACAO-VS-COREOGRAFIA.md) | Os dois estilos lado a lado, com a evidência de cada teste |
 | [Hardening](docs/HARDENING.md) | Versionamento de evento, crypto-shredding, correlation id |
 | [Observabilidade](docs/OBSERVABILIDADE.md) | Traces entre serviços, o `traceparent` atravessando o outbox |
-| [Contrato para o front](docs/FRONT-CONTRACT.md) | OpenAPI, idempotência, erros e consistência eventual |
+| [Contrato para o front](docs/FRONT-CONTRACT.md) | OpenAPI, client TypeScript, idempotência, erros e consistência eventual |
 | [Roteiro de demo](docs/DEMO.md) | 10 minutos, minuto a minuto, com o que quebrar de propósito |
 | [Perguntas de entrevista](docs/ENTREVISTA.md) | 21 perguntas respondidas com o que foi construído |
 | [Cronograma](docs/ROADMAP.md) | As 8 fases e o que foi provado em cada uma |
@@ -89,7 +90,7 @@ make demo           # percorre tudo em cerca de 9 segundos e mostra o resultado
 
 | Serviço | Porta | Endpoints principais |
 |---------|-------|----------------------|
-| Accounts | 5080 | `POST /accounts`, `/{id}/deposits`, `/{id}/withdrawals`, `GET /{id}/ledger`, `/statement`, `/balance-at` |
+| Accounts | 5080 | `POST /accounts`, `/{id}/deposits`, `/{id}/withdrawals`, `/{id}/card-purchases`, `GET /{id}/ledger`, `/statement`, `/spending/{month}`, `/balance-at` |
 | Orders | 5081 | `POST /orders`, `GET /orders/{id}`, `DELETE /customers/{id}/personal-data` |
 | Inventory | 5082 | `PUT /stock/{sku}`, `GET /stock/{sku}` |
 | Payments | 5083 | `GET /payments/{orderId}` |
@@ -118,6 +119,7 @@ src/Services/Transfers orquestrador da transferencia: aplicacao (saga), contrato
 src/Services/Checkout  seis servicos, cada um com biblioteca de dominio e host; so os contratos sao compartilhados
 tests/                 Unit, Architecture, Integration, Support
 contracts/openapi/     um documento OpenAPI por servico
+clients/typescript/    client tipado para o React, gerado dos contratos
 infra/                 docker-compose e conector Debezium
 scripts/               demo.sh e openapi.sh
 docs/  assets/         documentacao, icones, diagramas e prompts de imagem

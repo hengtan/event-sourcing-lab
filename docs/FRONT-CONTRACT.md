@@ -25,15 +25,46 @@ Regras do contrato:
 - Toda escrita que exige idempotência declara `Idempotency-Key` como header **obrigatório**, então um client gerado já sabe enviar.
 - `make openapi` regenera os arquivos com os serviços no ar. Um teste do Accounts quebra o build se o arquivo versionado ficar diferente do que a API publica, e o CI faz o mesmo para os outros serviços.
 
-## 2. Gerar o client
+## 2. O client TypeScript
 
-Qualquer gerador de OpenAPI 3 serve. Com TypeScript:
+Os tipos ficam versionados em [`clients/typescript`](../clients/typescript), gerados dos contratos com `openapi-typescript` (versão fixada, com lockfile). O front importa o pacote, ou copia a pasta `src`.
 
-```bash
-npx openapi-typescript contracts/openapi/accounts.json -o src/api/accounts.d.ts
+```ts
+import { createLabClient, newIdempotencyKey, errorCode } from "@lab/api-client";
+
+const lab = createLabClient({ accounts: "https://api.exemplo.com/accounts" });
+
+const { data, error, response } = await lab.accounts.POST("/accounts/{id}/deposits", {
+  params: { path: { id }, header: { "Idempotency-Key": newIdempotencyKey() } },
+  body: { amount: 100 },
+});
+if (response.status === 422) console.log(errorCode(error)); // "account.insufficient_funds"
 ```
 
-Esse comando não foi executado durante a construção do lab. O que foi conferido é que os documentos têm schemas de resposta e os headers corretos.
+O compilador exige o `Idempotency-Key` onde o contrato o exige, e `reference` é opcional nos pedidos. Os `operationId` (`openAccount`, `deposit`, `authorizeCardPurchase`...) são estáveis: renomear um é mudança de contrato.
+
+```bash
+make client     # npm ci, gera os tipos e compila
+make smoke      # chama as 22 operações pelo client, contra os serviços no ar
+make audit      # confere os contratos (regras abaixo)
+```
+
+### O que garante que nada ficou de fora
+
+| Verificação | O que prova |
+|-------------|-------------|
+| `make openapi` em modo estrito (CI) | Os 8 serviços publicam o documento. Um serviço que falha reprova o build em vez de ser pulado |
+| `scripts/audit-contracts.py` | Toda operação tem `operationId` único, resposta 2xx tipada, resposta `default` com `application/problem+json`, o header de correlação, `Idempotency-Key` (ou `reference` obrigatório) nos POST e `X-Admin-Key` nas rotas admin |
+| `git diff --exit-code` nos contratos e nos tipos | Nenhum endpoint mudou sem o contrato e o client acompanharem |
+| `make smoke` | As 22 operações foram chamadas pelo client tipado e voltaram com o status esperado. Falha se uma operação do contrato ficar sem chamada |
+| Testes de CORS | Os 8 serviços respondem o preflight da origem do front, expõem `X-Correlation-Id` e recusam outra origem |
+
+### O que ainda não existe, e o front precisa saber
+
+- **Não há endpoints de listagem.** Não dá para listar contas, pedidos ou transferências, só consultar por id. Uma tela de "meus pedidos" precisa de `GET /customers/{id}/orders`, que ainda não foi construído.
+- **Não há autenticação.** Nenhuma rota de negócio exige identidade. Só as rotas admin exigem a chave `X-Admin-Key`.
+- **O erro `default` é um schema inline.** O tipo nomeado `ProblemDetails` só existe onde o serviço já declarava um erro. O client exporta a interface `Problem` e `errorCode()` para o front tratar todos os erros do mesmo jeito.
+- **`/health` não está no contrato.** É para balanceador e monitoramento, não para o front.
 
 ## 3. Regras que o front precisa respeitar
 
@@ -82,7 +113,7 @@ O sistema é assíncrono de verdade. O front precisa distinguir dois tipos de re
 Gere um id por ação do usuário e envie em `X-Correlation-Id`. A resposta devolve o mesmo valor. Mostre-o na tela de erro: com ele o suporte acha o caminho completo nos serviços.
 
 ### CORS
-Os serviços só aceitam origens configuradas. Em desenvolvimento, defina `Cors__Origins__0=http://localhost:5173` no ambiente de cada serviço. O header `X-Correlation-Id` e o `Location` são expostos ao navegador.
+Todo serviço aceita, sem configuração, a origem `http://localhost:5173` (o servidor de desenvolvimento do Vite). Para outra origem, defina `FRONT_ORIGIN` no `.env`, ou `Cors__Origins__0` no ambiente do serviço. Uma origem configurada substitui a padrão. O header `X-Correlation-Id` e o `Location` são expostos ao navegador.
 
 ## 4. Dados pessoais
 `DELETE /customers/{customerId}/personal-data` no Orders apaga a chave do cliente. Depois disso, o e-mail aparece como `[erased]` em qualquer resposta. O front deve tratar esse valor como "dado removido" e não como erro.

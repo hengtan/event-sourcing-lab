@@ -1,0 +1,21 @@
+{
+  "name": "@lab/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Typed client for the Event Sourcing Lab services, generated from contracts/openapi",
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "check": "tsc --noEmit",
+    "build": "tsc",
+    "smoke": "tsc && node dist/smoke.js"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

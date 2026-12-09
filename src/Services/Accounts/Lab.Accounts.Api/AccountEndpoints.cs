@@ -14,26 +14,29 @@ public static class AccountEndpoints
     {
         var accounts = app.MapGroup("/accounts").WithTags("Accounts");
 
-        accounts.MapPost("/", OpenAsync).RequiresIdempotencyKey()
+        accounts.MapPost("/", OpenAsync).WithName("openAccount").RequiresIdempotencyKey()
             .Produces<AccountResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict);
-        accounts.MapPost("/{id:guid}/deposits", DepositAsync).RequiresIdempotencyKey()
+        accounts.MapPost("/{id:guid}/deposits", DepositAsync).WithName("deposit").RequiresIdempotencyKey()
             .Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
-        accounts.MapPost("/{id:guid}/withdrawals", WithdrawAsync).RequiresIdempotencyKey()
+        accounts.MapPost("/{id:guid}/withdrawals", WithdrawAsync).WithName("withdraw").RequiresIdempotencyKey()
             .Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
-        accounts.MapPost("/{id:guid}/transfers-out", TransferOutAsync)
+        accounts.MapPost("/{id:guid}/card-purchases", CardPurchaseAsync).WithName("authorizeCardPurchase").RequiresIdempotencyKey()
+            .Produces<AccountResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        accounts.MapPost("/{id:guid}/transfers-out", TransferOutAsync).WithName("transferOut")
             .Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
-        accounts.MapGet("/{id:guid}", GetAsync).Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound);
-        accounts.MapGet("/{id:guid}/ledger", GetLedgerAsync).Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound);
-        accounts.MapGet("/{id:guid}/statement", GetStatementAsync).Produces<StatementResponse>().ProducesProblem(StatusCodes.Status404NotFound);
-        accounts.MapGet("/{id:guid}/spending/{month}", GetSpendingAsync).Produces<SpendingResponse>().ProducesProblem(StatusCodes.Status400BadRequest);
-        accounts.MapGet("/{id:guid}/balance-at", GetBalanceAtAsync).Produces<BalanceAtResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        accounts.MapGet("/{id:guid}", GetAsync).WithName("getAccount").Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        accounts.MapGet("/{id:guid}/ledger", GetLedgerAsync).WithName("getLedger").Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        accounts.MapGet("/{id:guid}/statement", GetStatementAsync).WithName("getStatement").Produces<StatementResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        accounts.MapGet("/{id:guid}/spending/{month}", GetSpendingAsync).WithName("getSpending").Produces<SpendingResponse>().ProducesProblem(StatusCodes.Status400BadRequest);
+        accounts.MapGet("/{id:guid}/balance-at", GetBalanceAtAsync).WithName("getBalanceAt").Produces<BalanceAtResponse>().ProducesProblem(StatusCodes.Status404NotFound);
 
-        app.MapPost("/admin/projections/{name}/rebuild", RebuildAsync).WithTags("Admin")
+        app.MapPost("/admin/projections/{name}/rebuild", RebuildAsync).WithTags("Admin").WithName("rebuildProjection").RequiresAdminKey()
             .Produces(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status404NotFound);
         return app;
     }
@@ -72,6 +75,19 @@ public static class AccountEndpoints
         }
 
         return await RespondAsync(await handler.HandleAsync(new DepositCommand(id, body.Amount, key, body.Reference), ct), id, ledger, ct);
+    }
+
+    private static async Task<IResult> CardPurchaseAsync(
+        Guid id, CardPurchaseRequest body, HttpRequest request, ICommandHandler<AuthorizeCardPurchaseCommand, Unit> handler,
+        IAccountLedger ledger, CancellationToken ct)
+    {
+        if (!request.TryGetIdempotencyKey(out var key))
+        {
+            return LabWebExtensions.MissingIdempotencyKey();
+        }
+
+        return await RespondAsync(
+            await handler.HandleAsync(new AuthorizeCardPurchaseCommand(id, body.Amount, body.Merchant, key, body.Reference), ct), id, ledger, ct);
     }
 
     private static async Task<IResult> WithdrawAsync(

@@ -220,4 +220,19 @@ public class CheckoutChoreographyTests
         consumedTopics.ShouldBeGreaterThanOrEqualTo(3, "inventory, payments and invoices each consume in the same trace");
         ofThisOrder.Where(a => a.Kind == ActivityKind.Producer).ShouldNotBeEmpty();
     }
+
+    [RequiresInfraFact(5432, 9092)]
+    public async Task Every_checkout_service_can_be_called_from_the_browser_origin_of_the_front()
+    {
+        await using var checkout = await CheckoutHarness.StartAsync(antifraud: true);
+
+        foreach (var (name, client) in new[]
+        {
+            ("orders", checkout.Orders), ("inventory", checkout.Inventory), ("payments", checkout.Payments),
+            ("invoices", checkout.Invoices), ("notifications", checkout.Notifications), ("antifraud", checkout.Antifraud!),
+        })
+        {
+            await FrontContract.AssertBrowserCanCallAsync(client, name);
+        }
+    }
 }

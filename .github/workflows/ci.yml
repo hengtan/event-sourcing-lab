@@ -40,13 +40,29 @@ jobs:
           timeout 180 bash -c 'until docker compose -f infra/docker-compose.yml --env-file .env exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1; do sleep 2; done'
       - name: Tests against the real infrastructure
         run: dotnet test EventSourcingLab.sln --nologo
-      - name: Contracts are up to date
+      - name: Start every service
         run: |
           make up-checkout up-transfers
-          for port in 5080 5081 5087; do
-            timeout 120 bash -c "until curl -fs http://localhost:$port/health; do sleep 2; done"
+          for port in 5080 5081 5082 5083 5084 5085 5086 5087; do
+            timeout 180 bash -c "until curl -fs http://localhost:$port/health; do sleep 2; done"
           done
-          ./scripts/openapi.sh
+      - name: Contracts are up to date and complete for the front
+        run: |
+          OPENAPI_STRICT=1 ./scripts/openapi.sh
           git diff --exit-code contracts/
+          python3 scripts/audit-contracts.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/typescript/package-lock.json
+      - name: Typed client is up to date, compiles and calls every operation
+        working-directory: clients/typescript
+        run: |
+          npm ci
+          npm run generate
+          git diff --exit-code src/generated
+          npm run check
+          npm run smoke
       - if: failure()
         run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers logs --tail 80

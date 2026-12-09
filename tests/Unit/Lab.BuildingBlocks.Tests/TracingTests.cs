@@ -85,8 +85,8 @@ public sealed class TracingTests : IDisposable
 
         await executor.ExecuteAsync(counter.Id, c => c.Increment(1), null, default);
 
-        var span = Spans("Counter.execute").ShouldHaveSingleItem();
-        span.GetTagItem("aggregate.id").ShouldBe(counter.Id.ToString());
+        var span = Spans("Counter.execute").Where(a => a.GetTagItem("aggregate.id") as string == counter.Id.ToString()).ShouldHaveSingleItem();
+        span.OperationName.ShouldBe("Counter.execute");
     }
 
     [Fact]
@@ -96,9 +96,10 @@ public sealed class TracingTests : IDisposable
             SagaDefinition<Ctx>.Create("s", new CorrelationReadingStep([])), new InMemorySagaStateStore(), SagaRetryPolicy.Immediate(1), TimeProvider.System);
         using var request = LabTelemetry.Source.StartActivity("request");
 
-        await orchestrator.RunAsync(Guid.NewGuid(), new Ctx("x"), default);
+        var sagaId = Guid.NewGuid();
+        await orchestrator.RunAsync(sagaId, new Ctx("x"), default);
 
-        var step = Spans("saga.step reads-correlation").ShouldHaveSingleItem();
+        var step = Spans("saga.step reads-correlation").Where(a => a.GetTagItem("saga.id") as string == sagaId.ToString()).ShouldHaveSingleItem();
         step.TraceId.ShouldBe(request!.TraceId);
         step.ParentSpanId.ShouldBe(request.SpanId);
         step.GetTagItem("saga.step.outcome").ShouldBe("done");

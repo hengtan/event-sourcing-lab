@@ -36,7 +36,8 @@ public static class PaymentsService
                 ? Microsoft.AspNetCore.Http.Results.Ok(new PaymentResponse(p.OrderId, p.Id, p.Status.ToString(), p.Reason, p.Amount))
                 : Microsoft.AspNetCore.Http.Results.NotFound())
             .Produces<PaymentResponse>()
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces(StatusCodes.Status404NotFound)
+            .WithName("getPayment");
 }
 
 internal sealed class PostgresPaymentRepository(PostgresSession session) : IPaymentRepository

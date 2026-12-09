@@ -11,11 +11,12 @@ public static class LabWebExtensions
 {
     public const string IdempotencyKeyHeader = "Idempotency-Key";
     public const string CorrelationIdHeader = "X-Correlation-Id";
+    public const string DefaultFrontOrigin = "http://localhost:5173";
     private const string CorsPolicy = "frontend";
 
     public static IServiceCollection AddLabWeb(this IServiceCollection services, IConfiguration configuration)
     {
-        var origins = configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
+        var origins = configuration.GetSection("Cors:Origins").Get<string[]>() is { Length: > 0 } configured ? configured : [DefaultFrontOrigin];
 
         services.AddLabTracing(configuration);
         services.AddProblemDetails();
@@ -46,7 +47,7 @@ public static class LabWebExtensions
             await next();
         });
         app.MapOpenApi();
-        app.MapHealthChecks("/health");
+        app.MapHealthChecks("/health").WithName("health").WithTags("Ops");
         return app;
     }
 

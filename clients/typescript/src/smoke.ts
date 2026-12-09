@@ -1,0 +1,173 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createLabClient, errorCode, newIdempotencyKey } from "./index.js";
+
+const lab = createLabClient();
+const ORIGIN = { Origin: "http://localhost:5173" };
+const adminKey = process.env.ADMIN_API_KEY ?? "dev-admin-key";
+const covered = new Map<string, number>();
+
+async function call<T extends { response: Response }>(operationId: string, run: () => Promise<T>): Promise<T> {
+  const result = await run();
+  covered.set(operationId, result.response.status);
+  return result;
+}
+
+async function eventually<T>(what: string, read: () => Promise<T | undefined>, seconds = 30): Promise<T> {
+  const until = Date.now() + seconds * 1000;
+  for (;;) {
+    const value = await read();
+    if (value !== undefined) return value;
+    if (Date.now() > until) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 400));
+  }
+}
+
+function expect(condition: boolean, message: string): asserts condition {
+  if (!condition) throw new Error(`smoke failed: ${message}`);
+}
+
+const header = (extra: Record<string, string> = {}) => ({ ...ORIGIN, ...extra });
+const month = new Date().toISOString().slice(0, 7);
+
+async function accounts() {
+  const holderId = crypto.randomUUID();
+  const opened = await call("openAccount", () =>
+    lab.accounts.POST("/accounts", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { holderId, currency: "BRL" } }));
+  const id = opened.data?.accountId;
+  expect(opened.response.status === 201 && !!id, "openAccount");
+  const path = { id };
+
+  const deposit = await call("deposit", () =>
+    lab.accounts.POST("/accounts/{id}/deposits", { params: { path, header: { "Idempotency-Key": newIdempotencyKey() } }, body: { amount: 1000 } }));
+  expect(deposit.data?.balance === 1000, "deposit balance");
+  const withdraw = await call("withdraw", () =>
+    lab.accounts.POST("/accounts/{id}/withdrawals", { params: { path, header: { "Idempotency-Key": newIdempotencyKey() } }, body: { amount: 100 } }));
+  expect(withdraw.data?.balance === 900, "withdraw balance");
+  const card = await call("authorizeCardPurchase", () =>
+    lab.accounts.POST("/accounts/{id}/card-purchases", { params: { path, header: { "Idempotency-Key": newIdempotencyKey() } }, body: { amount: 50, merchant: "Smoke Store" } }));
+  expect(card.data?.balance === 850, "card purchase balance");
+
+  const overdraw = await lab.accounts.POST("/accounts/{id}/withdrawals", {
+    params: { path, header: { "Idempotency-Key": newIdempotencyKey() } }, body: { amount: 999_999 } });
+  expect(overdraw.response.status === 422 && errorCode(overdraw.error) === "account.insufficient_funds", "a refused write exposes its stable error code");
+
+  const other = await lab.accounts.POST("/accounts", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { holderId: crypto.randomUUID(), currency: "BRL" } });
+  const transferOut = await call("transferOut", () =>
+    lab.accounts.POST("/accounts/{id}/transfers-out", { params: { path, header: {} }, body: { destinationAccountId: other.data!.accountId, amount: 10, reference: `smoke:${crypto.randomUUID()}` } }));
+  expect(transferOut.response.status === 200, "transferOut");
+
+  const ledger = await call("getLedger", () => lab.accounts.GET("/accounts/{id}/ledger", { params: { path, header: {} } }));
+  expect(ledger.data?.balance === 840, "ledger balance");
+  await eventually("account read model", async () => {
+    const r = await call("getAccount", () => lab.accounts.GET("/accounts/{id}", { params: { path, header: {} } }));
+    return r.data?.balance === 840 ? r : undefined;
+  });
+  const statement = await eventually("statement", async () => {
+    const r = await call("getStatement", () => lab.accounts.GET("/accounts/{id}/statement", { params: { path, header: {} } }));
+    return (r.data?.lines.length ?? 0) >= 5 ? r : undefined;
+  });
+  expect(statement.data!.lines.some((l) => l.kind === "card-purchase"), "statement shows the card purchase");
+  await eventually("monthly spending", async () => {
+    const r = await call("getSpending", () => lab.accounts.GET("/accounts/{id}/spending/{month}", { params: { path: { id, month }, header: {} } }));
+    return r.data?.spent === 160 ? r : undefined;
+  });
+  const balanceAt = await call("getBalanceAt", () =>
+    lab.accounts.GET("/accounts/{id}/balance-at", { params: { path, query: { at: new Date().toISOString() }, header: {} } }));
+  expect(balanceAt.data?.balance === 840, "time travel balance");
+  const refused = await lab.accounts.POST("/admin/projections/{name}/rebuild", {
+    params: { path: { name: "accounts-monthly-spending" }, header: { "X-Admin-Key": "wrong-key" } } });
+  expect(refused.response.status === 401, "a wrong admin key is a 401");
+  const rebuild = await call("rebuildProjection", () =>
+    lab.accounts.POST("/admin/projections/{name}/rebuild", { params: { path: { name: "accounts-monthly-spending" }, header: { "X-Admin-Key": adminKey } } }));
+  expect(rebuild.response.status === 202, "rebuildProjection");
+  return { from: id, to: other.data!.accountId };
+}
+
+async function checkout() {
+  const sku = `smoke-${crypto.randomUUID().slice(0, 8)}`;
+  const stock = await call("setStock", () => lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 5 } }));
+  expect(stock.data?.available === 5, "setStock");
+  const customerId = crypto.randomUUID();
+  const orderId = newIdempotencyKey();
+  const placed = await call("placeOrder", () =>
+    lab.orders.POST("/orders", { params: { header: { "Idempotency-Key": orderId } }, body: { customerId, customerEmail: "smoke@example.com", lines: [{ sku, quantity: 1, unitPrice: 25 }] } }));
+  expect(placed.response.status === 202, "placeOrder");
+  const id = placed.data!.orderId;
+
+  await eventually("order completed", async () => {
+    const r = await call("getOrder", () => lab.orders.GET("/orders/{id}", { params: { path: { id }, header: {} } }));
+    return r.data?.status === "Completed" ? r : undefined;
+  });
+  const orderPath = { orderId: id };
+  await eventually("payment", async () => {
+    const r = await call("getPayment", () => lab.payments.GET("/payments/{orderId}", { params: { path: orderPath, header: {} } }));
+    return r.data ? r : undefined;
+  });
+  await eventually("invoice", async () => {
+    const r = await call("getInvoice", () => lab.invoices.GET("/invoices/{orderId}", { params: { path: orderPath, header: {} } }));
+    return r.data ? r : undefined;
+  });
+  const notified = await eventually("notification", async () => {
+    const r = await call("getNotifications", () => lab.notifications.GET("/notifications/{orderId}", { params: { path: orderPath, header: {} } }));
+    return r.data && r.data.length > 0 ? r : undefined;
+  });
+  expect(notified.data!.some((n) => n.recipient === "smoke@example.com"), "notification reveals the e-mail before erasure");
+  const flag = await call("getFraudFlag", () => lab.antifraud.GET("/flags/{orderId}", { params: { path: orderPath, header: {} } }));
+  expect([200, 404].includes(flag.response.status), "getFraudFlag answers with a declared status");
+  const left = await call("getStock", () => lab.inventory.GET("/stock/{sku}", { params: { path: { sku }, header: {} } }));
+  expect(left.data?.available === 4, "stock was reserved");
+
+  const erased = await call("erasePersonalData", () =>
+    lab.orders.DELETE("/customers/{customerId}/personal-data", { params: { path: { customerId }, header: {} } }));
+  expect(erased.response.status === 204, "erasePersonalData");
+  const after = await lab.notifications.GET("/notifications/{orderId}", { params: { path: orderPath, header: {} } });
+  expect(after.data!.every((n) => n.recipient === "[erased]"), "the e-mail is gone after erasure");
+}
+
+async function transfers(from: string, to: string) {
+  const id = newIdempotencyKey();
+  const started = await call("startTransfer", () =>
+    lab.transfers.POST("/transfers", { params: { header: { "Idempotency-Key": id } }, body: { fromAccountId: from, toAccountId: to, amount: 20 } }));
+  expect(started.response.status === 202, "startTransfer");
+  const done = await eventually("transfer completed", async () => {
+    const r = await call("getTransfer", () => lab.transfers.GET("/transfers/{id}", { params: { path: { id: started.data!.transferId }, header: {} } }));
+    return r.data?.status === "Completed" ? r : undefined;
+  });
+  expect(done.data!.history.includes("debit-source:done"), "the saga history is readable");
+}
+
+async function corsFromTheFrontOrigin() {
+  for (const [name, port] of Object.entries({ accounts: 5080, orders: 5081, inventory: 5082, payments: 5083, invoices: 5084, notifications: 5085, antifraud: 5086, transfers: 5087 })) {
+    const r = await fetch(`http://localhost:${port}/health`, {
+      method: "OPTIONS",
+      headers: { ...header(), "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,idempotency-key" },
+    });
+    expect(r.headers.get("access-control-allow-origin") === "http://localhost:5173", `${name} allows the front origin`);
+  }
+}
+
+function contractOperations(): string[] {
+  const dir = new URL("../../../contracts/openapi/", import.meta.url).pathname;
+  const ids: string[] = [];
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+    const doc = JSON.parse(readFileSync(join(dir, file), "utf8"));
+    for (const item of Object.values<Record<string, { operationId?: string }>>(doc.paths))
+      for (const op of Object.values(item)) if (op.operationId) ids.push(op.operationId);
+  }
+  return ids.sort();
+}
+
+const { from, to } = await accounts();
+await checkout();
+await transfers(from, to);
+await corsFromTheFrontOrigin();
+
+const all = contractOperations();
+const missing = all.filter((id) => !covered.has(id));
+for (const id of all) console.log(`  ${covered.has(id) ? "ok  " : "MISS"} ${id.padEnd(24)} ${covered.get(id) ?? ""}`);
+console.log(`\n${all.length - missing.length}/${all.length} operations exercised through the typed client`);
+if (missing.length > 0) {
+  console.error(`not exercised: ${missing.join(", ")}`);
+  process.exit(1);
+}

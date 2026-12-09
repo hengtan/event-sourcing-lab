@@ -19,6 +19,7 @@ x-checkout: &checkout
     Kafka__BootstrapServers: kafka:29092
     Privacy__MasterKey: ${PRIVACY_MASTER_KEY:?set PRIVACY_MASTER_KEY in .env (openssl rand -base64 32)}
     Otel__Endpoint: ${OTEL_ENDPOINT:-}
+    Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
   depends_on:
     postgres:
       condition: service_healthy
@@ -57,6 +58,7 @@ services:
       Admin__ApiKey: ${ADMIN_API_KEY:-dev-admin-key}
       Kafka__BootstrapServers: ${ACCOUNTS_KAFKA_BOOTSTRAP:-}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
+      Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
     depends_on:
       eventstore:
         condition: service_started
@@ -209,6 +211,7 @@ services:
       Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
       Accounts__BaseUrl: http://accounts-api:8080
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
+      Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
     depends_on:
       postgres:
         condition: service_healthy
