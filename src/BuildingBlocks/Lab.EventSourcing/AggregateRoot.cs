@@ -26,6 +26,8 @@ public abstract class AggregateRoot<TId> where TId : notnull
         }
     }
 
+    internal void RestoreVersion(long version) => Version = version;
+
     public void MarkCommitted()
     {
         Version += _uncommitted.Count;

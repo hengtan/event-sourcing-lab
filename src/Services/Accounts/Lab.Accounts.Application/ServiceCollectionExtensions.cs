@@ -1,6 +1,7 @@
 using Lab.Accounts.Domain;
 using Lab.Application;
 using Lab.EventSourcing;
+using Lab.Projections;
 using Lab.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,12 +11,17 @@ public static class ServiceCollectionExtensions
 {
     public const string StreamCategory = "account";
 
-    public static IServiceCollection AddAccountsApplication(this IServiceCollection services) =>
+    public static IServiceCollection AddAccountsApplication(this IServiceCollection services, int snapshotEvery = 50) =>
         services
             .AddEventSourcing(typeof(Account).Assembly)
-            .AddEventSourcedAggregate<Account, Guid>(StreamCategory)
+            .AddSnapshottedAggregate<Account, Guid, AccountState>(StreamCategory, snapshotEvery)
             .AddCommandHandler<OpenAccountCommand, Guid, OpenAccountHandler>()
             .AddCommandHandler<DepositCommand, Unit, DepositHandler>()
             .AddCommandHandler<WithdrawCommand, Unit, WithdrawHandler>()
-            .AddCommandHandler<TransferOutCommand, Unit, TransferOutHandler>();
+            .AddCommandHandler<TransferOutCommand, Unit, TransferOutHandler>()
+            .AddScoped<IAccountQueries, AccountQueries>()
+            .AddScoped<IAccountLedger, AccountLedger>()
+            .AddProjectionHost()
+            .AddProjection<AccountReadModelProjection>(StreamCategory)
+            .AddProjection<MonthlySpendingProjection>(StreamCategory);
 }

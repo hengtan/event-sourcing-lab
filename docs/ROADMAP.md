@@ -36,14 +36,14 @@ Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com
 - [ ] Caso de transferência exposto pela API
 
 ## Fase 2. Snapshot, projection, CQRS
-- [ ] Snapshot a cada N eventos (stream ID, último evento, saldo)
-- [ ] Projection como consumer por subscription, gravando no Mongo
-- [ ] Checkpoint atômico com o dado projetado
-- [ ] `IAccountReader` trocado do event store para o Mongo, mesmo contrato
-- [ ] Consistência eventual demonstrada (Pix duplo) e a regra validada no event store
-- [ ] Event replay: apagar o Mongo e reconstruir
-- [ ] Segunda projection e "time travel" (saldo em uma data)
-- [ ] **Idempotência durável.** Hoje o registro de `Idempotency-Key` fica em memória: após reiniciar a API, repetir uma chave antiga executaria de novo. Persistir em Mongo ou Postgres, com o mesmo `IIdempotencyStore`
+- [x] Snapshot a cada N eventos (stream ID, último evento, saldo)
+- [x] Projection como consumer por subscription, gravando no Mongo
+- [x] Checkpoint atômico com o dado projetado
+- [x] `IAccountReader` trocado do event store para o Mongo, mesmo contrato
+- [x] Consistência eventual demonstrada (Pix duplo) e a regra validada no event store
+- [x] Event replay: apagar o Mongo e reconstruir
+- [x] Segunda projection e "time travel" (saldo em uma data)
+- [x] **Idempotência durável** em Mongo, mesmo `IIdempotencyStore`, com hash do payload (mesma chave com corpo diferente devolve 422)
 
 ## Fase 3. Outbox, Kafka e dual write
 - [ ] Reproduzir o dual write (cai entre as duas escritas)

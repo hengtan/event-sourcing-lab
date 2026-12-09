@@ -3,7 +3,9 @@ using Lab.SharedKernel;
 
 namespace Lab.Accounts.Domain;
 
-public sealed class Account : AggregateRoot<Guid>
+public sealed record AccountState(Guid Id, Guid HolderId, string Currency, decimal Balance, string[] References);
+
+public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
 {
     private readonly HashSet<string> _references = [];
 
@@ -14,6 +16,25 @@ public sealed class Account : AggregateRoot<Guid>
     public Guid HolderId { get; private set; }
     public string Currency { get; private set; } = string.Empty;
     public decimal Balance { get; private set; }
+
+    public static Account FromHistory(IEnumerable<IDomainEvent> history)
+    {
+        var account = new Account();
+        account.LoadFromHistory(history);
+        return account;
+    }
+
+    public AccountState CaptureSnapshot() => new(Id, HolderId, Currency, Balance, [.. _references]);
+
+    public void RestoreSnapshot(AccountState state)
+    {
+        Id = state.Id;
+        HolderId = state.HolderId;
+        Currency = state.Currency;
+        Balance = state.Balance;
+        _references.Clear();
+        _references.UnionWith(state.References);
+    }
 
     public static Result<Account> Open(Guid id, Guid holderId, string currency, DateTimeOffset now)
     {

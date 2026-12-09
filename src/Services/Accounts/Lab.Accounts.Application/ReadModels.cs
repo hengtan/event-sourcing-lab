@@ -1,0 +1,74 @@
+using Lab.Accounts.Domain;
+using Lab.EventSourcing;
+
+namespace Lab.Accounts.Application;
+
+public sealed record AccountView(Guid AccountId, Guid HolderId, string Currency, decimal Balance, long Version);
+
+public sealed record StatementLine(string Kind, decimal Amount, DateTimeOffset At, string? Reference);
+
+public sealed record AccountReadModel(
+    string Id, Guid HolderId, string Currency, decimal Balance, long Version, StatementLine[] Statement);
+
+public sealed record MonthlySpending(string Id, Guid AccountId, string Month, decimal Spent);
+
+public static class AccountKeys
+{
+    public static string IdOf(StreamId stream) => stream.Value[(ServiceCollectionExtensions.StreamCategory.Length + 1)..];
+}
+
+/// <summary>Pure folds: the same code feeds the Mongo store, the in-memory store and the replay tests.</summary>
+public static class AccountProjector
+{
+    public static AccountReadModel Apply(AccountReadModel? current, SubscribedEvent e)
+    {
+        if (e.Data is AccountOpened opened)
+        {
+            return new AccountReadModel(
+                AccountKeys.IdOf(e.Stream), opened.HolderId, opened.Currency, 0m, e.Revision,
+                [new StatementLine("account-opened", 0m, opened.OccurredAt, null)]);
+        }
+
+        var model = current ?? throw new InvalidOperationException($"Event {e.Data.GetType().Name} arrived before AccountOpened on {e.Stream}.");
+
+        return e.Data switch
+        {
+            MoneyDeposited d => Move(model, e, "deposit", d.Amount, d.OccurredAt, d.Reference),
+            MoneyWithdrawn w => Move(model, e, "withdrawal", -w.Amount, w.OccurredAt, w.Reference),
+            MoneyTransferred t => Move(model, e, "transfer-out", -t.Amount, t.OccurredAt, t.Reference),
+            CardPurchaseAuthorized c => Move(model, e, "card-purchase", -c.Amount, c.OccurredAt, c.Reference),
+            _ => model with { Version = e.Revision },
+        };
+    }
+
+    private static AccountReadModel Move(
+        AccountReadModel model, SubscribedEvent e, string kind, decimal signedAmount, DateTimeOffset at, string? reference) =>
+        model with
+        {
+            Balance = model.Balance + signedAmount,
+            Version = e.Revision,
+            Statement = [.. model.Statement, new StatementLine(kind, signedAmount, at, reference)],
+        };
+}
+
+public static class SpendingProjector
+{
+    public static bool TryGetDebit(IDomainEvent @event, out decimal amount, out DateTimeOffset at)
+    {
+        (amount, at) = @event switch
+        {
+            MoneyWithdrawn w => (w.Amount, w.OccurredAt),
+            MoneyTransferred t => (t.Amount, t.OccurredAt),
+            CardPurchaseAuthorized c => (c.Amount, c.OccurredAt),
+            _ => (0m, default),
+        };
+        return amount > 0;
+    }
+
+    public static string KeyFor(string accountId, DateTimeOffset at) => $"{accountId}:{at.UtcDateTime:yyyy-MM}";
+
+    public static MonthlySpending Apply(MonthlySpending? current, string accountId, DateTimeOffset at, decimal amount) =>
+        current is null
+            ? new MonthlySpending(KeyFor(accountId, at), Guid.Parse(accountId), at.UtcDateTime.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture), amount)
+            : current with { Spent = current.Spent + amount };
+}

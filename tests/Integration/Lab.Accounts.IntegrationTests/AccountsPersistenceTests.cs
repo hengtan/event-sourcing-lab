@@ -12,7 +12,7 @@ public class AccountsPersistenceTests
     private static WebApplicationFactory<Program> NewHost() =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
             .UseSetting("EventStore:Provider", "EventStoreDb")
-            .UseSetting("EventStore:ConnectionString", RequiresEventStoreFactAttribute.ConnectionString));
+            .UseSetting("EventStore:ConnectionString", RequiresInfraFactAttribute.EventStoreConnection));
 
     private static HttpRequestMessage Post(string url, object body)
     {
@@ -21,7 +21,7 @@ public class AccountsPersistenceTests
         return request;
     }
 
-    [RequiresEventStoreFact]
+    [RequiresInfraFact(2113)]
     public async Task Account_survives_a_full_restart_of_the_service()
     {
         Guid id;
@@ -38,13 +38,13 @@ public class AccountsPersistenceTests
 
         await using var second = NewHost();
         using var reader = second.CreateClient();
-        var restored = await reader.GetFromJsonAsync<AccountResponse>($"/accounts/{id}");
+        var restored = await reader.GetFromJsonAsync<AccountResponse>($"/accounts/{id}/ledger");
 
         restored!.Balance.ShouldBe(8_500m);
         restored.Version.ShouldBe(2);
     }
 
-    [RequiresEventStoreFact]
+    [RequiresInfraFact(2113)]
     public async Task Concurrent_withdrawals_over_the_real_event_store_never_overdraw()
     {
         await using var host = NewHost();
@@ -58,6 +58,6 @@ public class AccountsPersistenceTests
 
         responses.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBe(3);
         responses.Count(r => r.StatusCode == HttpStatusCode.UnprocessableEntity).ShouldBe(1);
-        (await client.GetFromJsonAsync<AccountResponse>($"/accounts/{id}"))!.Balance.ShouldBe(10m);
+        (await client.GetFromJsonAsync<AccountResponse>($"/accounts/{id}/ledger"))!.Balance.ShouldBe(10m);
     }
 }

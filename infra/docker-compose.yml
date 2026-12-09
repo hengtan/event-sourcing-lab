@@ -35,9 +35,13 @@ services:
     environment:
       EventStore__Provider: EventStoreDb
       EventStore__ConnectionString: esdb://eventstore:2113?tls=false
+      Mongo__ConnectionString: mongodb://mongo:27017/?directConnection=true
+      Admin__ApiKey: ${ADMIN_API_KEY:-dev-admin-key}
     depends_on:
       eventstore:
         condition: service_started
+      mongo:
+        condition: service_healthy
     ports:
       - "${ACCOUNTS_API_PORT:-5080}:8080"
 

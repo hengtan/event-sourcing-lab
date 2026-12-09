@@ -58,4 +58,17 @@ public class IdempotencyTests
         second.IsFailure.ShouldBeTrue();
         inner.Calls.ShouldBe(2);
     }
+
+    [Fact]
+    public async Task Reusing_a_key_with_a_different_payload_is_rejected()
+    {
+        var inner = new CountingPayHandler();
+        var handler = new IdempotentCommandHandler<PayCommand, int>(inner, new InMemoryIdempotencyStore());
+
+        await handler.HandleAsync(new PayCommand("k", 5), CancellationToken.None);
+        var reuse = await handler.HandleAsync(new PayCommand("k", 999), CancellationToken.None);
+
+        reuse.Error.Code.ShouldBe("idempotency.key_reuse");
+        inner.Calls.ShouldBe(1);
+    }
 }

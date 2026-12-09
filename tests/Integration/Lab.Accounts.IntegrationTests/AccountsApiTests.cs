@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Lab.Accounts.Contracts;
+using Lab.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Lab.Accounts.IntegrationTests;
@@ -22,6 +23,12 @@ public sealed class AccountsApiTests : IClassFixture<WebApplicationFactory<Progr
         return request;
     }
 
+    private static async Task<T?> GetOrNull<T>(HttpClient client, string url) where T : class
+    {
+        var response = await client.GetAsync(url);
+        return response.StatusCode == HttpStatusCode.NotFound ? null : await response.Content.ReadFromJsonAsync<T>();
+    }
+
     private static async Task<AccountResponse> OpenAsync(HttpClient client)
     {
         var response = await client.SendAsync(Post("/accounts", new OpenAccountRequest(Guid.NewGuid(), "BRL"), Guid.NewGuid().ToString()));
@@ -37,12 +44,14 @@ public sealed class AccountsApiTests : IClassFixture<WebApplicationFactory<Progr
 
         var deposit = await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(10_000m), Guid.NewGuid().ToString()));
         var withdraw = await client.SendAsync(Post($"/accounts/{account.AccountId}/withdrawals", new MoneyRequest(1_500m), Guid.NewGuid().ToString()));
-        var read = await client.GetFromJsonAsync<AccountResponse>($"/accounts/{account.AccountId}");
+        var ledger = await client.GetFromJsonAsync<AccountResponse>($"/accounts/{account.AccountId}/ledger");
+        var read = await Eventually.AsyncValue(async () =>
+            await GetOrNull<AccountResponse>(client, $"/accounts/{account.AccountId}") is { Version: 2 } r ? r : null);
 
         deposit.StatusCode.ShouldBe(HttpStatusCode.OK);
         withdraw.StatusCode.ShouldBe(HttpStatusCode.OK);
-        read!.Balance.ShouldBe(8_500m);
-        read.Version.ShouldBe(2);
+        ledger!.Balance.ShouldBe(8_500m);
+        read.Balance.ShouldBe(8_500m);
     }
 
     [Fact]
@@ -54,7 +63,7 @@ public sealed class AccountsApiTests : IClassFixture<WebApplicationFactory<Progr
 
         await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(100m), key));
         await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(100m), key));
-        var read = await client.GetFromJsonAsync<AccountResponse>($"/accounts/{account.AccountId}");
+        var read = await client.GetFromJsonAsync<AccountResponse>($"/accounts/{account.AccountId}/ledger");
 
         read!.Balance.ShouldBe(100m);
     }
@@ -87,6 +96,51 @@ public sealed class AccountsApiTests : IClassFixture<WebApplicationFactory<Progr
         using var client = _factory.CreateClient();
 
         (await client.GetAsync($"/accounts/{Guid.NewGuid()}")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.GetAsync($"/accounts/{Guid.NewGuid()}/ledger")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Reusing_an_idempotency_key_with_another_payload_is_422()
+    {
+        using var client = _factory.CreateClient();
+        var account = await OpenAsync(client);
+        var key = Guid.NewGuid().ToString();
+
+        (await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(10m), key))).EnsureSuccessStatusCode();
+        var reuse = await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(99m), key));
+
+        reuse.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await reuse.Content.ReadAsStringAsync()).ShouldContain("idempotency.key_reuse");
+    }
+
+    [Fact]
+    public async Task Statement_spending_and_time_travel_are_served()
+    {
+        using var client = _factory.CreateClient();
+        var account = await OpenAsync(client);
+        var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+        (await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(500m), Guid.NewGuid().ToString()))).EnsureSuccessStatusCode();
+        (await client.SendAsync(Post($"/accounts/{account.AccountId}/withdrawals", new MoneyRequest(120m), Guid.NewGuid().ToString()))).EnsureSuccessStatusCode();
+
+        var statement = await Eventually.AsyncValue(async () =>
+            await GetOrNull<StatementResponse>(client, $"/accounts/{account.AccountId}/statement") is { Lines.Count: 3 } s ? s : null);
+        var month = DateTimeOffset.UtcNow.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        var spending = await Eventually.AsyncValue(async () =>
+            await GetOrNull<SpendingResponse>(client, $"/accounts/{account.AccountId}/spending/{month}") is { Spent: 120m } s ? s : null);
+        var past = await client.GetFromJsonAsync<BalanceAtResponse>(
+            $"/accounts/{account.AccountId}/balance-at?at={Uri.EscapeDataString(before.ToString("o", System.Globalization.CultureInfo.InvariantCulture))}");
+
+        statement.Balance.ShouldBe(380m);
+        spending.Spent.ShouldBe(120m);
+        past!.Balance.ShouldBe(0m);
+    }
+
+    [Fact]
+    public async Task Admin_rebuild_is_disabled_without_a_configured_key()
+    {
+        using var client = _factory.CreateClient();
+
+        (await client.PostAsync("/admin/projections/accounts-read-model/rebuild", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]

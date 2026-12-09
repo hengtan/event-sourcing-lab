@@ -4,6 +4,7 @@
     <ProjectReference Include="..\Lab.Application\Lab.Application.csproj" />
     <ProjectReference Include="..\Lab.Messaging\Lab.Messaging.csproj" />
     <ProjectReference Include="..\Lab.Sagas\Lab.Sagas.csproj" />
+    <ProjectReference Include="..\Lab.Projections\Lab.Projections.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>
 </Project>

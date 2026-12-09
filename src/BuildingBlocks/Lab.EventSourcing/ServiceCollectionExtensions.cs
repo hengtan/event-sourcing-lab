@@ -18,4 +18,17 @@ public static class ServiceCollectionExtensions
         where TId : notnull =>
         services.AddScoped<IAggregateRepository<TAggregate, TId>>(sp =>
             new EventSourcedRepository<TAggregate, TId>(sp.GetRequiredService<IEventStore>(), category));
+
+    public static IServiceCollection AddSnapshottedAggregate<TAggregate, TId, TState>(
+        this IServiceCollection services, string category, int every)
+        where TAggregate : AggregateRoot<TId>, ISnapshotable<TState>
+        where TId : notnull
+        where TState : class =>
+        services.AddScoped<IAggregateRepository<TAggregate, TId>>(sp =>
+            new SnapshottingRepository<TAggregate, TId, TState>(
+                sp.GetRequiredService<IEventStore>(),
+                sp.GetRequiredService<ISnapshotStore>(),
+                category,
+                every,
+                sp.GetService<Microsoft.Extensions.Logging.ILogger<SnapshottingRepository<TAggregate, TId, TState>>>()));
 }

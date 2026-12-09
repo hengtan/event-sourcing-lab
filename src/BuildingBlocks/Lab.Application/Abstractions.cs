@@ -14,13 +14,13 @@ public interface IIdempotentCommand
     string IdempotencyKey { get; }
 }
 
-public enum IdempotencyState { Started, InProgress, Completed }
+public enum IdempotencyState { Started, InProgress, Completed, PayloadMismatch }
 
 public sealed record IdempotencyBegin(IdempotencyState State, string? Payload = null);
 
 public interface IIdempotencyStore
 {
-    Task<IdempotencyBegin> BeginAsync(string scope, string key, CancellationToken ct);
+    Task<IdempotencyBegin> BeginAsync(string scope, string key, string requestHash, CancellationToken ct);
 
     Task CompleteAsync(string scope, string key, string payload, CancellationToken ct);
 

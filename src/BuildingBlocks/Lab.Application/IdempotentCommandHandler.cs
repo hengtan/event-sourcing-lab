@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Lab.SharedKernel;
 
@@ -12,12 +13,15 @@ public sealed class IdempotentCommandHandler<TCommand, TResult>(
 
     public async Task<Result<TResult>> HandleAsync(TCommand command, CancellationToken ct)
     {
-        var begin = await store.BeginAsync(Scope, command.IdempotencyKey, ct);
+        var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(command)));
+        var begin = await store.BeginAsync(Scope, command.IdempotencyKey, hash, ct);
 
         switch (begin.State)
         {
             case IdempotencyState.Completed:
                 return JsonSerializer.Deserialize<TResult>(begin.Payload!)!;
+            case IdempotencyState.PayloadMismatch:
+                return Error.BusinessRule("idempotency.key_reuse", "This Idempotency-Key was already used with a different request.");
             case IdempotencyState.InProgress:
                 return Error.Conflict("idempotency.in_progress", "A request with this Idempotency-Key is still being processed.");
         }

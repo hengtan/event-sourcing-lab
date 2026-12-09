@@ -20,7 +20,7 @@ public class EventStoreDbAdapterTests
     private static NewEvent Ping(int seq) =>
         new(new Pinged(Guid.NewGuid(), DateTimeOffset.UtcNow, seq), new EventMetadata("corr-1"));
 
-    [RequiresEventStoreFact]
+    [RequiresInfraFact(2113)]
     public async Task Append_and_read_round_trip_with_metadata()
     {
         var store = NewStore();
@@ -36,7 +36,7 @@ public class EventStoreDbAdapterTests
         ((Pinged)events[1].Data).Seq.ShouldBe(2);
     }
 
-    [RequiresEventStoreFact]
+    [RequiresInfraFact(2113)]
     public async Task Wrong_expected_revision_throws_concurrency_exception()
     {
         var store = NewStore();
@@ -49,7 +49,7 @@ public class EventStoreDbAdapterTests
             () => store.AppendAsync(stream, ExpectedRevision.At(5), [Ping(2)], default));
     }
 
-    [RequiresEventStoreFact]
+    [RequiresInfraFact(2113)]
     public async Task Reading_a_missing_stream_returns_empty()
     {
         (await NewStore().ReadStreamAsync(StreamId.For("probe", Guid.NewGuid()), 0, default)).ShouldBeEmpty();

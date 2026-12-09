@@ -6,7 +6,7 @@ using Lab.Web;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddLabWeb(builder.Configuration);
-builder.Services.AddAccountsApplication();
+builder.Services.AddAccountsApplication(builder.Configuration.GetValue("Snapshots:Every", 50));
 builder.Services.AddAccountsInfrastructure(builder.Configuration);
 
 var app = builder.Build();
