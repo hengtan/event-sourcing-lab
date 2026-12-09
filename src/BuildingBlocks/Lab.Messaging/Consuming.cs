@@ -6,6 +6,7 @@ public static class MessageHeaders
     public const string Type = "type";
     public const string Error = "error";
     public const string CorrelationId = "correlation-id";
+    public const string TraceParent = "traceparent";
 }
 
 public sealed record ConsumedMessage(Guid MessageId, string Type, string? Key, string Payload, string Topic, string? CorrelationId = null);

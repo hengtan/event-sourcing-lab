@@ -61,7 +61,15 @@ public sealed class SagaOrchestrator<TContext>(
         }
 
         var step = definition.Steps[instance.NextStep];
+        using var span = LabTelemetry.Source.StartActivity($"saga.step {step.Name}");
+        span?.SetTag("saga.id", instance.Id.ToString());
+        span?.SetTag("saga.step.kind", step.Kind.ToString());
         var outcome = await ExecuteWithRetryAsync(step, instance.Id, ctx, ct);
+        span?.SetTag("saga.step.outcome", outcome.IsSuccess ? "done" : "failed");
+        if (outcome.IsFailure)
+        {
+            span?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, outcome.Error.Message);
+        }
 
         if (outcome.IsSuccess)
         {
@@ -91,7 +99,10 @@ public sealed class SagaOrchestrator<TContext>(
         }
 
         var step = definition.Steps[instance.CompensationCursor];
+        using var span = LabTelemetry.Source.StartActivity($"saga.compensate {step.Name}");
+        span?.SetTag("saga.id", instance.Id.ToString());
         var done = await TryCompensateAsync(step, instance.Id, ctx, ct);
+        span?.SetTag("saga.step.outcome", done ? "compensated" : "exhausted");
 
         return done
             ? await store.SaveAsync(

@@ -6,6 +6,7 @@ name: event-sourcing-lab
 #   services -> API de Accounts (exige o perfil core)
 #   checkout -> Orders, Inventory, Payments, Invoices, Notifications, Antifraud (exigem o perfil saga)
 # Subir o checkout: make up-checkout
+#   observability -> Jaeger (traces; defina OTEL_ENDPOINT=http://jaeger:4317 no .env)
 #   transfers -> orquestrador de transferencias (exige core, saga e services)
 # Subir a orquestracao: make up-transfers
 # Subir tudo:      docker compose --profile core --profile saga up -d
@@ -17,6 +18,7 @@ x-checkout: &checkout
     Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
     Kafka__BootstrapServers: kafka:29092
     Privacy__MasterKey: ${PRIVACY_MASTER_KEY:?set PRIVACY_MASTER_KEY in .env (openssl rand -base64 32)}
+    Otel__Endpoint: ${OTEL_ENDPOINT:-}
   depends_on:
     postgres:
       condition: service_healthy
@@ -54,6 +56,7 @@ services:
       Mongo__ConnectionString: mongodb://mongo:27017/?directConnection=true
       Admin__ApiKey: ${ADMIN_API_KEY:-dev-admin-key}
       Kafka__BootstrapServers: ${ACCOUNTS_KAFKA_BOOTSTRAP:-}
+      Otel__Endpoint: ${OTEL_ENDPOINT:-}
     depends_on:
       eventstore:
         condition: service_started
@@ -205,6 +208,7 @@ services:
     environment:
       Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
       Accounts__BaseUrl: http://accounts-api:8080
+      Otel__Endpoint: ${OTEL_ENDPOINT:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -212,6 +216,14 @@ services:
         condition: service_started
     ports:
       - "127.0.0.1:${TRANSFERS_PORT:-5087}:8080"
+
+  jaeger:
+    profiles: [observability]
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${JAEGER_UI_PORT:-16687}:16686"
 
 volumes:
   eventstore-data:

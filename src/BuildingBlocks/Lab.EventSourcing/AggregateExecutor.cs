@@ -21,8 +21,11 @@ public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAgg
         EventMetadata? metadata,
         CancellationToken ct)
     {
+        using var span = LabTelemetry.Source.StartActivity($"{typeof(TAggregate).Name}.execute");
+        span?.SetTag("aggregate.id", $"{id}");
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
+            span?.SetTag("aggregate.attempts", attempt);
             var aggregate = await repository.LoadAsync(id, ct);
             if (aggregate is null)
             {
