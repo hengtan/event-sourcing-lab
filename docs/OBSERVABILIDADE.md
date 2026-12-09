@@ -46,12 +46,11 @@ Sem `OTEL_ENDPOINT` nada sai do processo: a configuração fica registrada, mas 
 - **Postgres real:** a coluna `trace_parent` sobrevive da escrita até a leitura do relay.
 - **Kafka real:** o consumidor roda dentro do mesmo trace de quem publicou.
 - **Checkout inteiro:** um pedido que passa por Orders, Inventory, Payments e Invoices tem um único `TraceId` e pelo menos três tópicos consumidos nele. Quebrei a propagação de propósito no consumidor e o teste reprovou.
-- **Containers com Jaeger:** a transferência da demo gera um trace com spans de Transfers e de Accounts na mesma árvore.
+- **Containers com Jaeger:** a transferência da demo gera um trace com spans de Transfers e de Accounts na mesma árvore. Um pedido do checkout gera um único trace de 18 spans em 6 serviços, de `POST /orders` até `publish invoices.events`, atravessando o Kafka (relay por polling).
 
 ## O que não está provado
 
-- **Checkout em containers com Jaeger:** só validei no processo dos testes. Na demo em containers, Orders e os outros cinco ainda estavam sem `OTEL_ENDPOINT`.
-- **Debezium com o novo header:** o mapeamento foi escrito, mas não repeti a validação manual do CDC depois de acrescentar `traceparent`.
+- **Debezium com o novo header:** o mapeamento foi escrito, mas os traces acima passaram pelo relay por polling, não pelo CDC. Não repeti a validação manual do Debezium depois de acrescentar `traceparent`.
 - **Só traces.** Métricas e logs estruturados por OpenTelemetry ficam de fora. Amostragem é a padrão (tudo), o que é certo para um lab e errado para produção.
 - **Jaeger guarda em memória.** Reiniciar o container apaga os traces.
 - **A saga roda fora da requisição.** O trace da transferência começa no passo da saga, não no `POST /transfers` que a iniciou.
