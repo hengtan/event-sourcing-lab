@@ -16,6 +16,7 @@ x-checkout: &checkout
   environment:
     Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
     Kafka__BootstrapServers: kafka:29092
+    Privacy__MasterKey: ${PRIVACY_MASTER_KEY:?set PRIVACY_MASTER_KEY in .env (openssl rand -base64 32)}
   depends_on:
     postgres:
       condition: service_healthy

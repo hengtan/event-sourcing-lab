@@ -7,9 +7,25 @@ public sealed record AccountOpened(
     Guid EventId, DateTimeOffset OccurredAt, Guid AccountId, Guid HolderId, string Currency)
     : DomainEvent(EventId, OccurredAt);
 
-[EventType("account.money-deposited.v1")]
-public sealed record MoneyDeposited(Guid EventId, DateTimeOffset OccurredAt, decimal Amount, string? Reference)
+[EventType("account.money-deposited.v2")]
+public sealed record MoneyDeposited(
+    Guid EventId, DateTimeOffset OccurredAt, decimal Amount, string? Reference, string Channel = DepositChannels.Api)
     : DomainEvent(EventId, OccurredAt);
+
+public static class DepositChannels
+{
+    public const string Api = "api";
+    public const string Legacy = "legacy";
+}
+
+public static class AccountUpcasters
+{
+    public static IEnumerable<IEventUpcaster> All { get; } =
+    [
+        new DelegateEventUpcaster("account.money-deposited.v1", "account.money-deposited.v2",
+            payload => payload["channel"] ??= DepositChannels.Legacy),
+    ];
+}
 
 [EventType("account.money-withdrawn.v1")]
 public sealed record MoneyWithdrawn(Guid EventId, DateTimeOffset OccurredAt, decimal Amount, string? Reference)

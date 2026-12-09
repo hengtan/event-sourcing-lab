@@ -31,7 +31,7 @@ public static class PostgresDatabase
             await using var create = admin.CreateCommand($"CREATE DATABASE \"{database}\"");
             await create.ExecuteNonQueryAsync(ct);
         }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.DuplicateDatabase)
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DuplicateDatabase or PostgresErrorCodes.UniqueViolation)
         {
         }
     }

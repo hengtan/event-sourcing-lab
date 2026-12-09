@@ -1,5 +1,6 @@
 using Lab.Checkout.Contracts;
 using Lab.Messaging;
+using Lab.Privacy;
 using Lab.SharedKernel;
 
 namespace Lab.Orders;
@@ -44,7 +45,8 @@ public interface IOrderRepository
     Task<bool> TransitionAsync(Guid id, OrderStatus from, OrderStatus to, string? reason, CancellationToken ct);
 }
 
-public sealed class PlaceOrder(IOrderRepository orders, IOutboxStore outbox, IUnitOfWork unitOfWork, TimeProvider clock)
+public sealed class PlaceOrder(
+    IOrderRepository orders, IOutboxStore outbox, IUnitOfWork unitOfWork, IPersonalDataProtector protector, TimeProvider clock)
 {
     public async Task<Result<Order>> ExecuteAsync(Guid orderId, PlaceOrderRequest request, CancellationToken ct)
     {
@@ -54,9 +56,10 @@ public sealed class PlaceOrder(IOrderRepository orders, IOutboxStore outbox, IUn
             return placed.Error;
         }
 
+        var protectedEmail = await protector.ProtectAsync(request.CustomerId, request.CustomerEmail, ct);
         return await unitOfWork.ExecuteAsync<Result<Order>>(async token =>
         {
-            var order = placed.Value;
+            var order = placed.Value with { CustomerEmail = protectedEmail };
             if (!await orders.TryAddAsync(order, token))
             {
                 return await orders.GetAsync(orderId, token) ?? order;

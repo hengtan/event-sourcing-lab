@@ -117,6 +117,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lab.Checkout.Tests", "tests
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lab.Transfers.Tests", "tests\Unit\Lab.Transfers.Tests\Lab.Transfers.Tests.csproj", "{ACA509CD-5960-4DEE-B140-720BC664A54D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lab.Privacy", "src\BuildingBlocks\Lab.Privacy\Lab.Privacy.csproj", "{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -679,6 +681,18 @@ Global
 		{ACA509CD-5960-4DEE-B140-720BC664A54D}.Release|x64.Build.0 = Release|Any CPU
 		{ACA509CD-5960-4DEE-B140-720BC664A54D}.Release|x86.ActiveCfg = Release|Any CPU
 		{ACA509CD-5960-4DEE-B140-720BC664A54D}.Release|x86.Build.0 = Release|Any CPU
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}.Debug|x64.Build.0 = Debug|Any CPU
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}.Debug|x86.Build.0 = Debug|Any CPU
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}.Release|x64.ActiveCfg = Release|Any CPU
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}.Release|x64.Build.0 = Release|Any CPU
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}.Release|x86.ActiveCfg = Release|Any CPU
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -739,5 +753,6 @@ Global
 		{E3A56006-4B75-4830-AA11-68F2B83AF334} = {9D556B49-86D1-93A7-9596-FFAAB74EC556}
 		{A2D3B404-307F-4856-BFF7-A04C8D8AEA28} = {9D556B49-86D1-93A7-9596-FFAAB74EC556}
 		{ACA509CD-5960-4DEE-B140-720BC664A54D} = {9D556B49-86D1-93A7-9596-FFAAB74EC556}
+		{FC94DF00-8A7B-4404-AE79-91BA1FA6E93A} = {90298CBA-BD6F-3A0A-69D5-97CAD7B05E7E}
 	EndGlobalSection
 EndGlobal

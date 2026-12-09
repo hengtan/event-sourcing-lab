@@ -46,6 +46,13 @@ public class DependencyRules
     }
 
     [Fact]
+    public void Privacy_is_pure_cryptography_with_no_adapter_and_no_service_knowledge()
+    {
+        MustNotDependOn(typeof(Lab.Privacy.IKeyStore).Assembly,
+            ["Lab.Kafka", "Lab.Postgres", "Lab.Mongo", "Lab.InMemory", "Lab.Messaging", "Lab.Accounts", "Lab.Orders", "Lab.Transfers", .. Frameworks]);
+    }
+
+    [Fact]
     public void Contracts_depend_on_nothing_of_ours()
     {
         MustNotDependOn(typeof(AccountResponse).Assembly,

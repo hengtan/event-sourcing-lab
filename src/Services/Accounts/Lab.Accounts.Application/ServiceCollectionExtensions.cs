@@ -14,6 +14,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddAccountsApplication(this IServiceCollection services, int snapshotEvery = 50) =>
         services
             .AddEventSourcing(typeof(Account).Assembly)
+            .AddEventUpcasters(AccountUpcasters.All)
             .AddSnapshottedAggregate<Account, Guid, AccountState>(StreamCategory, snapshotEvery)
             .AddCommandHandler<OpenAccountCommand, Guid, OpenAccountHandler>()
             .AddCommandHandler<DepositCommand, Unit, DepositHandler>()

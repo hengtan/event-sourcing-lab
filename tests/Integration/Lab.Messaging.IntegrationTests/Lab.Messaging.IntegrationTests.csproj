@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Postgres\Lab.Postgres.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Privacy\Lab.Privacy.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Kafka\Lab.Kafka.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.InMemory\Lab.InMemory.csproj" />
     <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />

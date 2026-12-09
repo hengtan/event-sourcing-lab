@@ -8,6 +8,7 @@ using Lab.Inventory.Host;
 using Lab.Invoices.Host;
 using Lab.Notifications.Host;
 using Lab.Orders.Host;
+using Lab.Postgres;
 using Lab.Payments.Host;
 using Lab.TestSupport;
 using Lab.Web;
@@ -28,6 +29,8 @@ internal sealed class CheckoutHarness : IAsyncDisposable
     private static readonly string[] Services = ["orders", "inventory", "payments", "invoices", "notifications", "antifraud"];
 
     private readonly string _suffix = Guid.NewGuid().ToString("N")[..8];
+
+    private readonly string _masterKey = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     private readonly List<WebApplication> _apps = [];
     private readonly decimal _paymentLimit;
 
@@ -69,12 +72,13 @@ internal sealed class CheckoutHarness : IAsyncDisposable
     public async Task SeedStockAsync(string sku, int available) =>
         (await Inventory.PutAsJsonAsync($"/stock/{sku}", new SetStockRequest(available))).EnsureSuccessStatusCode();
 
-    public async Task<Guid> PlaceOrderAsync(string sku, int quantity, decimal unitPrice, Guid? orderId = null)
+    public async Task<Guid> PlaceOrderAsync(
+        string sku, int quantity, decimal unitPrice, Guid? orderId = null, Guid? customerId = null, string email = "ana@example.com")
     {
         var id = orderId ?? Guid.NewGuid();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/orders")
         {
-            Content = JsonContent.Create(new PlaceOrderRequest(Guid.NewGuid(), "ana@example.com", [new OrderLine(sku, quantity, unitPrice)])),
+            Content = JsonContent.Create(new PlaceOrderRequest(customerId ?? Guid.NewGuid(), email, [new OrderLine(sku, quantity, unitPrice)])),
         };
         request.Headers.Add("Idempotency-Key", id.ToString());
         var response = await Orders.SendAsync(request);
@@ -92,6 +96,45 @@ internal sealed class CheckoutHarness : IAsyncDisposable
         Eventually.AsyncValue(async () => await GetOrNullAsync<OrderResponse>(Orders, $"/orders/{id}") is { } o && o.Status == status ? o : null,
             TimeSpan.FromSeconds(45));
 
+    /// <summary>Everything a service keeps at rest for one query, flattened to text so a test can search it.</summary>
+    public async Task<string> StoredTextAsync(string service, string sql)
+    {
+        await using var source = NpgsqlDataSource.Create(PostgresDatabase.WithDatabase(PgSchema.Admin, $"{service}_{_suffix}"));
+        await using var command = source.CreateCommand(sql);
+        await using var reader = await command.ExecuteReaderAsync();
+        var text = new System.Text.StringBuilder();
+        while (await reader.ReadAsync())
+        {
+            for (var i = 0; i < reader.FieldCount; i++)
+            {
+                text.Append(reader.GetValue(i)).Append('|');
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>Reads a topic from the beginning, the way a new consumer or a replay would.</summary>
+    public List<string> ReadTopic(string topic)
+    {
+        using var consumer = new ConsumerBuilder<string?, string>(new ConsumerConfig
+        {
+            BootstrapServers = RequiresInfraFactAttribute.KafkaBootstrap,
+            GroupId = "reader-" + Guid.NewGuid().ToString("N")[..8],
+            AutoOffsetReset = AutoOffsetReset.Earliest,
+            EnableAutoCommit = false,
+            AllowAutoCreateTopics = false,
+        }).Build();
+        consumer.Subscribe(Prefix + topic);
+        var values = new List<string>();
+        while (consumer.Consume(TimeSpan.FromSeconds(4)) is { } result)
+        {
+            values.Add(result.Message.Value);
+        }
+
+        return values;
+    }
+
     public async Task<int> StockAsync(string sku) => (await GetOrNullAsync<StockResponse>(Inventory, $"/stock/{sku}"))!.Available;
 
     private async Task<HttpClient> StartServiceAsync(
@@ -102,6 +145,8 @@ internal sealed class CheckoutHarness : IAsyncDisposable
             {
                 ["Postgres:Database"] = $"{service}_{_suffix}",
                 ["Kafka:TopicPrefix"] = Prefix,
+                ["Privacy:Database"] = $"privacy_{_suffix}",
+                ["Privacy:MasterKey"] = _masterKey,
                 ["Payments:Limit"] = _paymentLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
             },
             WebHost: host => host.UseTestServer(),
@@ -132,6 +177,11 @@ internal sealed class CheckoutHarness : IAsyncDisposable
         NpgsqlConnection.ClearAllPools();
         await using (var admin = NpgsqlDataSource.Create(PgSchema.Admin))
         {
+            await using (var dropPrivacy = admin.CreateCommand($"DROP DATABASE IF EXISTS \"privacy_{_suffix}\" WITH (FORCE)"))
+            {
+                await dropPrivacy.ExecuteNonQueryAsync();
+            }
+
             foreach (var service in Services)
             {
                 await using var drop = admin.CreateCommand($"DROP DATABASE IF EXISTS \"{service}_{_suffix}\" WITH (FORCE)");

@@ -8,6 +8,9 @@ namespace Lab.EventSourcing.EventStoreDb.IntegrationTests;
 [EventType("probe.pinged.v1")]
 public sealed record Pinged(Guid EventId, DateTimeOffset OccurredAt, int Seq) : DomainEvent(EventId, OccurredAt);
 
+[EventType("probe.ponged.v2")]
+public sealed record Ponged(Guid EventId, DateTimeOffset OccurredAt, int Seq, string Origin) : DomainEvent(EventId, OccurredAt);
+
 public class EventStoreDbAdapterTests
 {
     private static EventStoreDbEventStore NewStore()
@@ -53,5 +56,29 @@ public class EventStoreDbAdapterTests
     public async Task Reading_a_missing_stream_returns_empty()
     {
         (await NewStore().ReadStreamAsync(StreamId.For("probe", Guid.NewGuid()), 0, default)).ShouldBeEmpty();
+    }
+
+    [RequiresInfraFact(2113)]
+    public async Task An_event_written_as_v1_years_ago_is_read_as_v2_and_the_stored_bytes_stay_untouched()
+    {
+        var registry = new EventTypeRegistry([typeof(Pinged).Assembly]);
+        var chain = new UpcasterChain(registry,
+            [new DelegateEventUpcaster("probe.ponged.v1", "probe.ponged.v2", p => p["origin"] ??= "legacy")]);
+        var client = new EventStoreClient(EventStoreClientSettings.Create("esdb://localhost:2113?tls=false"));
+        var store = new EventStoreDbEventStore(client, registry, new EventSerializer(registry, chain));
+        var stream = StreamId.For("probe", Guid.NewGuid());
+        var oldBytes = System.Text.Encoding.UTF8.GetBytes(
+            $$"""{"eventId":"{{Guid.NewGuid()}}","occurredAt":"2023-05-01T10:00:00+00:00","seq":7}""");
+        await client.AppendToStreamAsync(stream.Value, StreamState.NoStream,
+            [new EventData(Uuid.NewUuid(), "probe.ponged.v1", oldBytes)]);
+
+        var read = (await store.ReadStreamAsync(stream, 0, default)).Single();
+        var raw = await client.ReadStreamAsync(Direction.Forwards, stream.Value, StreamPosition.Start).FirstAsync();
+
+        var ponged = read.Data.ShouldBeOfType<Ponged>();
+        ponged.Seq.ShouldBe(7);
+        ponged.Origin.ShouldBe("legacy");
+        raw.Event.EventType.ShouldBe("probe.ponged.v1");
+        raw.Event.Data.ToArray().ShouldBe(oldBytes);
     }
 }

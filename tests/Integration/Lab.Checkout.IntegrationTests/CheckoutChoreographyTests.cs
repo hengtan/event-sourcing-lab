@@ -1,3 +1,4 @@
+using System.Net;
 using Lab.Checkout.Contracts;
 using Lab.Invoices;
 using Lab.TestSupport;
@@ -138,5 +139,39 @@ public class CheckoutChoreographyTests
         flag.Reason.ShouldBe("high_value");
         flag.Score.ShouldBe(60);
         (await checkout.OrderInAsync(id, "Completed")).Total.ShouldBe(6_000m);
+    }
+
+    [RequiresInfraFact(5432, 9092)]
+    public async Task Erasing_a_customer_makes_the_email_unreadable_in_the_topic_the_tables_and_the_api()
+    {
+        const string email = "ana.privacy@example.com";
+        await using var checkout = await CheckoutHarness.StartAsync();
+        await checkout.SeedStockAsync("sku-pii", 5);
+        var customer = Guid.NewGuid();
+        var id = await checkout.PlaceOrderAsync("sku-pii", quantity: 1, unitPrice: 10m, customerId: customer, email: email);
+        await checkout.OrderInAsync(id, "Completed");
+        var before = await Eventually.AsyncValue(async () =>
+            await GetOrNullAsync<List<NotificationResponse>>(checkout.Notifications, $"/notifications/{id}") is { Count: > 0 } n ? n : null);
+        before.Single().Recipient.ShouldBe(email);
+
+        var atRest = string.Concat(
+            await checkout.StoredTextAsync("orders", "SELECT customer_email, lines::text FROM orders"),
+            await checkout.StoredTextAsync("orders", "SELECT payload FROM outbox"),
+            await checkout.StoredTextAsync("notifications", "SELECT recipient, body FROM notifications"));
+        var topic = checkout.ReadTopic(CheckoutTopics.Orders);
+
+        atRest.ShouldContain("pii:v1:");
+        atRest.ShouldNotContain(email);
+        topic.ShouldNotBeEmpty();
+        topic.ShouldAllBe(message => !message.Contains(email));
+        topic.ShouldContain(message => message.Contains("pii:v1:"));
+
+        (await checkout.Orders.DeleteAsync($"/customers/{customer}/personal-data")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await checkout.Orders.DeleteAsync($"/customers/{customer}/personal-data")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var after = (await GetOrNullAsync<List<NotificationResponse>>(checkout.Notifications, $"/notifications/{id}"))!.Single();
+        after.Recipient.ShouldBe("[erased]");
+        after.Kind.ShouldBe("order.completed");
+        (await GetOrNullAsync<OrderResponse>(checkout.Orders, $"/orders/{id}"))!.Status.ShouldBe("Completed");
     }
 }

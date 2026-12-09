@@ -33,6 +33,8 @@ public sealed class EventTypeRegistry
     public string NameOf(Type type) =>
         _names.TryGetValue(type, out var name) ? name : throw new UnknownEventTypeException(type.FullName ?? type.Name);
 
+    public bool IsKnown(string name) => _types.ContainsKey(name);
+
     public Type TypeOf(string name) =>
         _types.TryGetValue(name, out var type) ? type : throw new UnknownEventTypeException(name);
 }

@@ -4,5 +4,7 @@
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Inventory\Lab.Inventory.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Payments\Lab.Payments.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Antifraud\Lab.Antifraud.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Notifications\Lab.Notifications.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.InMemory\Lab.InMemory.csproj" />
   </ItemGroup>
 </Project>

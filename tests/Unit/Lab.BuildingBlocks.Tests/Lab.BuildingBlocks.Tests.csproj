@@ -5,5 +5,6 @@
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Messaging\Lab.Messaging.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Sagas\Lab.Sagas.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.InMemory\Lab.InMemory.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Privacy\Lab.Privacy.csproj" />
   </ItemGroup>
 </Project>

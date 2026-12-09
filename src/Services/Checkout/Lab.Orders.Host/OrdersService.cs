@@ -3,6 +3,7 @@ using Lab.Checkout.Contracts;
 using Lab.Choreography;
 using Lab.Messaging;
 using Lab.Postgres;
+using Lab.Privacy;
 using Lab.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -35,6 +36,7 @@ public static class OrdersService
                 .On<PaymentDeclined, CancelOrderOnPaymentDeclined>(CheckoutEvents.PaymentDeclined)
                 .On<PaymentApproved, MarkOrderPaid>(CheckoutEvents.PaymentApproved)
                 .On<InvoiceIssued, CompleteOrderOnInvoiceIssued>(CheckoutEvents.InvoiceIssued));
+        services.AddPersonalDataProtection(PrivacyConfig.Read(configuration));
         services.AddSingleton<IOrderRepository, PostgresOrderRepository>();
         services.AddSingleton<PlaceOrder>();
     }
@@ -53,6 +55,12 @@ public static class OrdersService
 
             var placed = await place.ExecuteAsync(orderId, body, ct);
             return placed.IsFailure ? placed.Error.ToProblem() : Results.Accepted($"/orders/{orderId}", ToResponse(placed.Value));
+        });
+
+        app.MapDelete("/customers/{customerId:guid}/personal-data", async (Guid customerId, IPersonalDataProtector protector, CancellationToken ct) =>
+        {
+            await protector.EraseAsync(customerId, ct);
+            return Results.NoContent();
         });
 
         app.MapGet("/orders/{id:guid}", async (Guid id, IOrderRepository orders, CancellationToken ct) =>

@@ -8,8 +8,19 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddEventSourcing(this IServiceCollection services, params Assembly[] eventAssemblies)
     {
         services.AddSingleton(new EventTypeRegistry(eventAssemblies));
+        services.AddSingleton(sp => new UpcasterChain(sp.GetRequiredService<EventTypeRegistry>(), sp.GetServices<IEventUpcaster>()));
         services.AddSingleton<EventSerializer>();
         services.AddScoped(typeof(AggregateExecutor<,>));
+        return services;
+    }
+
+    public static IServiceCollection AddEventUpcasters(this IServiceCollection services, IEnumerable<IEventUpcaster> upcasters)
+    {
+        foreach (var upcaster in upcasters)
+        {
+            services.AddSingleton(upcaster);
+        }
+
         return services;
     }
 

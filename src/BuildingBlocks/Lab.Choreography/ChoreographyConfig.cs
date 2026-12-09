@@ -17,3 +17,13 @@ public static class ChoreographyConfig
             subscribeTopics,
             schemaDdl);
 }
+
+public static class PrivacyConfig
+{
+    /// <summary>Privacy:ConnectionString and Privacy:Database are optional. Privacy:MasterKey has no default on purpose.</summary>
+    public static Lab.Postgres.PersonalDataOptions Read(IConfiguration configuration) =>
+        new(
+            configuration["Privacy:ConnectionString"] ?? configuration["Postgres:ConnectionString"] ?? "Host=localhost;Port=5432;Username=lab;Password=lab;Database=ledger",
+            configuration["Privacy:Database"] ?? "privacy",
+            configuration["Privacy:MasterKey"] ?? string.Empty);
+}
