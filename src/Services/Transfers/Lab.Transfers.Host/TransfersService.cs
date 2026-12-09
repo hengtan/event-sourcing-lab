@@ -37,7 +37,7 @@ public static class TransfersService
         services.AddSingleton<ISagaStateStore, PostgresSagaStateStore>();
         services.AddSingleton<ITransferNotifier, PostgresTransferNotifier>();
         services.AddHttpClient<IAccountsGateway, HttpAccountsGateway>(client =>
-            client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "http://localhost:5080"));
+            client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "http://localhost:5080")).AddCorrelationPropagation();
         services.AddSingleton(sp => new SagaOrchestrator<TransferContext>(
             TransferSaga.Define(sp.GetRequiredService<IAccountsGateway>(), sp.GetRequiredService<ITransferNotifier>()),
             sp.GetRequiredService<ISagaStateStore>(),

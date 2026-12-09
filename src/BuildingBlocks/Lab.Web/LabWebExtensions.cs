@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Lab.Web;
 
@@ -30,13 +31,16 @@ public static class LabWebExtensions
 
     public static WebApplication UseLabWeb(this WebApplication app)
     {
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Lab.Web");
         app.UseExceptionHandler();
         app.UseCors(CorsPolicy);
         app.Use(async (context, next) =>
         {
-            var id = context.Request.Headers[CorrelationIdHeader].FirstOrDefault() ?? Guid.NewGuid().ToString("N");
+            var id = context.Request.Headers[CorrelationIdHeader].FirstOrDefault() is { Length: > 0 } sent ? sent : CorrelationContext.NewId();
             context.Items[CorrelationIdHeader] = id;
             context.Response.Headers[CorrelationIdHeader] = id;
+            using var scope = CorrelationContext.Begin(id);
+            using var logScope = logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = id });
             await next();
         });
         app.MapOpenApi();

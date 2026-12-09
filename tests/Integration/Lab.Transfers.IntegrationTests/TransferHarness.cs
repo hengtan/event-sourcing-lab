@@ -40,7 +40,7 @@ internal sealed class TransferHarness : IAsyncDisposable
                 services.RemoveAll<IAccountsGateway>();
                 services.AddSingleton<IAccountsGateway>(_ =>
                 {
-                    IAccountsGateway real = new HttpAccountsGateway(Accounts);
+                    IAccountsGateway real = new HttpAccountsGateway(_accountsHost.CreateDefaultClient(new CorrelationPropagationHandler()));
                     return decorate?.Invoke(real) ?? real;
                 });
             }));
@@ -75,11 +75,16 @@ internal sealed class TransferHarness : IAsyncDisposable
     public async Task<AccountResponse> LedgerAsync(Guid accountId) =>
         (await Accounts.GetFromJsonAsync<AccountResponse>($"/accounts/{accountId}/ledger"))!;
 
-    public async Task<Guid> StartTransferAsync(Guid from, Guid to, decimal amount, Guid? transferId = null)
+    public async Task<Guid> StartTransferAsync(Guid from, Guid to, decimal amount, Guid? transferId = null, string? correlationId = null)
     {
         var id = transferId ?? Guid.NewGuid();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/transfers") { Content = JsonContent.Create(new StartTransferRequest(from, to, amount)) };
         request.Headers.Add("Idempotency-Key", id.ToString());
+        if (correlationId is not null)
+        {
+            request.Headers.Add("X-Correlation-Id", correlationId);
+        }
+
         (await Transfers.SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
         return id;
     }
@@ -88,6 +93,18 @@ internal sealed class TransferHarness : IAsyncDisposable
     {
         var response = await Transfers.GetAsync($"/transfers/{id}");
         return response.StatusCode == HttpStatusCode.NotFound ? null : await response.Content.ReadFromJsonAsync<TransferResponse>();
+    }
+
+    public async Task<IReadOnlyList<Lab.EventSourcing.StoredEvent>> AccountEventsAsync(Guid accountId) =>
+        await _accountsHost.Services.GetRequiredService<Lab.EventSourcing.IEventStore>()
+            .ReadStreamAsync(Lab.EventSourcing.StreamId.For("account", accountId), 0, default);
+
+    public async Task<string?> SagaCorrelationAsync(Guid sagaId)
+    {
+        await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(Admin) { Database = $"transfers_{_suffix}" }.ConnectionString);
+        await using var command = source.CreateCommand("SELECT correlation_id FROM sagas WHERE id = @id");
+        command.Parameters.AddWithValue("id", sagaId);
+        return await command.ExecuteScalarAsync() as string;
     }
 
     public async Task<long> CountAsync(string table)

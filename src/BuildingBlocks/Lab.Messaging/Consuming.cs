@@ -5,9 +5,10 @@ public static class MessageHeaders
     public const string MessageId = "message-id";
     public const string Type = "type";
     public const string Error = "error";
+    public const string CorrelationId = "correlation-id";
 }
 
-public sealed record ConsumedMessage(Guid MessageId, string Type, string? Key, string Payload, string Topic);
+public sealed record ConsumedMessage(Guid MessageId, string Type, string? Key, string Payload, string Topic, string? CorrelationId = null);
 
 public interface IMessageHandler
 {

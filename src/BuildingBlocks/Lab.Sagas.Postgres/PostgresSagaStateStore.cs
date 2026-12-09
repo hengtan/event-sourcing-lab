@@ -9,7 +9,8 @@ public static class SagaSchema
     public const string Ddl = """
         CREATE TABLE IF NOT EXISTS sagas (
             id uuid PRIMARY KEY, name text NOT NULL, status text NOT NULL, next_step int NOT NULL, compensation_cursor int NOT NULL,
-            context text NOT NULL, version int NOT NULL, failure_reason text NULL, history text NOT NULL, updated_at timestamptz NOT NULL);
+            context text NOT NULL, version int NOT NULL, failure_reason text NULL, history text NOT NULL, updated_at timestamptz NOT NULL, correlation_id text NULL);
+        ALTER TABLE sagas ADD COLUMN IF NOT EXISTS correlation_id text NULL;
         CREATE INDEX IF NOT EXISTS ix_sagas_open ON sagas (updated_at) WHERE status IN ('Running', 'Compensating');
         """;
 }
@@ -20,7 +21,7 @@ public sealed class PostgresSagaStateStore(NpgsqlDataSource dataSource) : ISagaS
     public async Task<SagaInstance?> LoadAsync(Guid sagaId, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand(
-            "SELECT name, status, next_step, compensation_cursor, context, version, failure_reason, history, updated_at FROM sagas WHERE id = @id");
+            "SELECT name, status, next_step, compensation_cursor, context, version, failure_reason, history, updated_at, correlation_id FROM sagas WHERE id = @id");
         command.Parameters.AddWithValue("id", sagaId);
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct))
@@ -31,7 +32,8 @@ public sealed class PostgresSagaStateStore(NpgsqlDataSource dataSource) : ISagaS
         return new SagaInstance(
             sagaId, reader.GetString(0), Enum.Parse<SagaStatus>(reader.GetString(1)), reader.GetInt32(2), reader.GetInt32(3),
             reader.GetString(4), reader.GetInt32(5), reader.IsDBNull(6) ? null : reader.GetString(6),
-            JsonSerializer.Deserialize<List<string>>(reader.GetString(7))!, reader.GetFieldValue<DateTimeOffset>(8));
+            JsonSerializer.Deserialize<List<string>>(reader.GetString(7))!, reader.GetFieldValue<DateTimeOffset>(8),
+            reader.IsDBNull(9) ? null : reader.GetString(9));
     }
 
     public async Task<SagaInstance> SaveAsync(SagaInstance instance, CancellationToken ct)
@@ -48,6 +50,7 @@ public sealed class PostgresSagaStateStore(NpgsqlDataSource dataSource) : ISagaS
         command.Parameters.AddWithValue("failure", (object?)next.FailureReason ?? DBNull.Value);
         command.Parameters.AddWithValue("history", JsonSerializer.Serialize(next.History));
         command.Parameters.AddWithValue("at", next.UpdatedAt);
+        command.Parameters.AddWithValue("correlation", (object?)next.CorrelationId ?? DBNull.Value);
         if (instance.Version > 0)
         {
             command.Parameters.AddWithValue("expected", instance.Version);
@@ -72,8 +75,8 @@ public sealed class PostgresSagaStateStore(NpgsqlDataSource dataSource) : ISagaS
     }
 
     private const string Insert =
-        "INSERT INTO sagas (id, name, status, next_step, compensation_cursor, context, version, failure_reason, history, updated_at) " +
-        "VALUES (@id, @name, @status, @next_step, @cursor, @context, @version, @failure, @history, @at) ON CONFLICT (id) DO NOTHING";
+        "INSERT INTO sagas (id, name, status, next_step, compensation_cursor, context, version, failure_reason, history, updated_at, correlation_id) " +
+        "VALUES (@id, @name, @status, @next_step, @cursor, @context, @version, @failure, @history, @at, @correlation) ON CONFLICT (id) DO NOTHING";
 
     private const string Update =
         "UPDATE sagas SET status = @status, next_step = @next_step, compensation_cursor = @cursor, failure_reason = @failure, " +

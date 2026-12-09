@@ -12,6 +12,9 @@ public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAgg
 {
     private const int MaxAttempts = 5;
 
+    private static EventMetadata WithCorrelation(EventMetadata? metadata) =>
+        (metadata ?? EventMetadata.Empty) with { CorrelationId = metadata?.CorrelationId ?? CorrelationContext.Current };
+
     public async Task<Result> ExecuteAsync(
         TId id,
         Func<TAggregate, Result> decide,
@@ -34,7 +37,7 @@ public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAgg
 
             try
             {
-                await repository.SaveAsync(aggregate, metadata, ct);
+                await repository.SaveAsync(aggregate, WithCorrelation(metadata), ct);
                 return outcome;
             }
             catch (ConcurrencyException) when (attempt < MaxAttempts)
@@ -53,7 +56,7 @@ public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAgg
     {
         try
         {
-            await repository.SaveAsync(aggregate, metadata, ct);
+            await repository.SaveAsync(aggregate, WithCorrelation(metadata), ct);
             return Result.Success();
         }
         catch (ConcurrencyException)

@@ -12,20 +12,21 @@ public sealed class PostgresOutboxStore(NpgsqlDataSource dataSource, TimeProvide
                 "The outbox must be written inside IPostgresUnitOfWork.ExecuteAsync. Writing it outside a transaction is a dual write.");
 
         await using var command = new NpgsqlCommand(
-            "INSERT INTO outbox (id, type, payload, key, created_at) VALUES (@id, @type, @payload, @key, @at)",
+            "INSERT INTO outbox (id, type, payload, key, created_at, correlation_id) VALUES (@id, @type, @payload, @key, @at, @correlation)",
             transaction.Connection, transaction);
         command.Parameters.AddWithValue("id", message.Id);
         command.Parameters.AddWithValue("type", message.Type);
         command.Parameters.AddWithValue("payload", message.Payload);
         command.Parameters.AddWithValue("key", (object?)message.Key ?? DBNull.Value);
         command.Parameters.AddWithValue("at", message.CreatedAt);
+        command.Parameters.AddWithValue("correlation", (object?)message.CorrelationId ?? DBNull.Value);
         await command.ExecuteNonQueryAsync(ct);
     }
 
     public async Task<IReadOnlyList<OutboxMessage>> FetchPendingAsync(int batchSize, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand(
-            "SELECT id, type, payload, key, created_at FROM outbox WHERE published_at IS NULL ORDER BY created_at, id LIMIT @n");
+            "SELECT id, type, payload, key, created_at, correlation_id FROM outbox WHERE published_at IS NULL ORDER BY created_at, id LIMIT @n");
         command.Parameters.AddWithValue("n", batchSize);
         await using var reader = await command.ExecuteReaderAsync(ct);
         var rows = new List<OutboxMessage>();
@@ -33,7 +34,8 @@ public sealed class PostgresOutboxStore(NpgsqlDataSource dataSource, TimeProvide
         {
             rows.Add(new OutboxMessage(
                 reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetFieldValue<DateTimeOffset>(4)));
+                reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetFieldValue<DateTimeOffset>(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5)));
         }
 
         return rows;

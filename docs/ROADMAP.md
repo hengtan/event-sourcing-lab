@@ -81,10 +81,10 @@ Cada serviço é um projeto próprio, com banco próprio, sem referência entre 
 - [x] Comparação com a coreografia, com evidência dos testes: [ORQUESTRACAO-VS-COREOGRAFIA.md](ORQUESTRACAO-VS-COREOGRAFIA.md)
 
 ## Fase 6. Hardening
-- [ ] Versionamento de evento (upcasting)
+- [x] Versionamento de evento (upcasting), com cadeia validada na partida
 - [x] Dead letter e retry (feito na Fase 3 no consumidor Kafka)
-- [ ] Crypto-shredding para dado pessoal
-- [ ] Trace id atravessando os serviços e a saga
+- [x] Crypto-shredding para dado pessoal (e-mail do cliente), chave por cliente embrulhada por chave mestra
+- [x] Correlation id atravessando HTTP, evento, outbox, Kafka, consumidor, saga e chamada entre serviços. Detalhes em [HARDENING](HARDENING.md)
 - [x] Hash do payload junto da `Idempotency-Key`
 
 ## Fase 7. Docs, demo e contrato do front

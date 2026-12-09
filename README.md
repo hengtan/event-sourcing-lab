@@ -47,9 +47,10 @@ make ps
 
 ```bash
 dotnet build EventSourcingLab.sln
-make test                                   # 138 testes (os de infra pulam se EventStoreDB, Mongo, Postgres ou Kafka nao estiverem no ar)
+make test                                   # 178 testes (os de infra pulam se EventStoreDB, Mongo, Postgres ou Kafka nao estiverem no ar)
 dotnet run --project src/Services/Accounts/Lab.Accounts.Api    # http://localhost:5080, em memoria
 make up-services                            # API do Accounts + EventStoreDB + Mongo em containers
+make key                                    # gera a chave mestra; cole em PRIVACY_MASTER_KEY no .env (sem ela o checkout nao sobe)
 make up-checkout                            # Postgres, Kafka e os 6 servicos do checkout em containers
 make up-transfers                           # orquestrador de transferencias + Accounts + EventStoreDB + Postgres
 ```
@@ -92,4 +93,4 @@ assets/               icones, diagramas, prompts de imagem
 
 ## Status
 
-Fases 0 a 5 prontas e validadas contra EventStoreDB, MongoDB, Postgres e Kafka reais: event sourcing, snapshots, projeções com checkpoint atômico, outbox e inbox, dual write reproduzido e corrigido, Debezium CDC, o checkout coreografado entre 6 serviços e a transferência orquestrada, com a comparação entre os dois estilos. Faltam o hardening (Fase 6) e o fechamento (Fase 7). Veja o [cronograma](docs/ROADMAP.md).
+Fases 0 a 6 prontas e validadas contra EventStoreDB, MongoDB, Postgres e Kafka reais: event sourcing, snapshots, projeções com checkpoint atômico, outbox e inbox, dual write reproduzido e corrigido, Debezium CDC, o checkout coreografado entre 6 serviços e a transferência orquestrada, com a comparação entre os dois estilos. O hardening (versionamento de evento, crypto-shredding e correlation id) está em [HARDENING](docs/HARDENING.md). Falta o fechamento (Fase 7). Veja o [cronograma](docs/ROADMAP.md).

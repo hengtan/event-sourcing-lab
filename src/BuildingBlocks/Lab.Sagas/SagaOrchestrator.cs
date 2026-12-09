@@ -42,6 +42,7 @@ public sealed class SagaOrchestrator<TContext>(
     private async Task<SagaInstance> DriveAsync(SagaInstance instance, CancellationToken ct)
     {
         var ctx = JsonSerializer.Deserialize<TContext>(instance.ContextJson)!;
+        using var scope = CorrelationContext.Begin(instance.CorrelationId ?? CorrelationContext.Current);
         while (!instance.IsTerminal)
         {
             instance = instance.Status == SagaStatus.Running
@@ -156,7 +157,7 @@ public sealed class SagaOrchestrator<TContext>(
     }
 
     private SagaInstance NewInstance(Guid sagaId, TContext context) =>
-        new(sagaId, definition.Name, SagaStatus.Running, 0, -1, JsonSerializer.Serialize(context), 0, null, [], time.GetUtcNow());
+        new(sagaId, definition.Name, SagaStatus.Running, 0, -1, JsonSerializer.Serialize(context), 0, null, [], time.GetUtcNow(), CorrelationContext.Current);
 
     private SagaInstance Touch(SagaInstance instance, SagaStatus status, string entry) =>
         instance with { Status = status, History = [.. instance.History, entry], UpdatedAt = time.GetUtcNow() };

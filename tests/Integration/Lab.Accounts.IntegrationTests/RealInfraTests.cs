@@ -200,4 +200,61 @@ public class RealInfraTests
         await new MongoClient(RequiresInfraFactAttribute.MongoConnection).DropDatabaseAsync(database);
         await Lab.Kafka.KafkaTopics.DeleteAsync(RequiresInfraFactAttribute.KafkaBootstrap, topic);
     }
+
+    private static Dictionary<string, string?> ReadCorrelations(string topic, Guid account, int expected)
+    {
+        using var consumer = new Confluent.Kafka.ConsumerBuilder<string?, string>(new Confluent.Kafka.ConsumerConfig
+        {
+            BootstrapServers = RequiresInfraFactAttribute.KafkaBootstrap,
+            GroupId = "e2e-" + Guid.NewGuid().ToString("N")[..8],
+            AutoOffsetReset = Confluent.Kafka.AutoOffsetReset.Earliest,
+            EnableAutoCommit = false,
+            AllowAutoCreateTopics = false,
+        }).Build();
+        consumer.Subscribe(topic);
+
+        var found = new Dictionary<string, string?>();
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (found.Count < expected && DateTime.UtcNow < deadline)
+        {
+            var result = consumer.Consume(TimeSpan.FromMilliseconds(500));
+            if (result?.Message.Key == account.ToString())
+            {
+                var type = System.Text.Encoding.UTF8.GetString(result.Message.Headers.GetLastBytes("type"));
+                found[type] = result.Message.Headers.TryGetLastBytes("correlation-id", out var bytes)
+                    ? System.Text.Encoding.UTF8.GetString(bytes)
+                    : null;
+            }
+        }
+
+        return found;
+    }
+
+    [RequiresInfraFact(2113, 27017, 9092)]
+    public async Task The_correlation_id_of_the_request_travels_from_the_event_store_into_the_kafka_header()
+    {
+        var database = NewDatabase();
+        var topic = "lab.test." + Guid.NewGuid().ToString("N")[..10];
+        await Lab.Kafka.KafkaTopics.EnsureAsync(RequiresInfraFactAttribute.KafkaBootstrap, topic);
+        try
+        {
+            await using var host = NewHost(database, kafkaTopic: topic);
+            using var client = host.CreateClient();
+            var id = await OpenAsync(client);
+            var deposit = Post($"/accounts/{id}/deposits", new MoneyRequest(10m));
+            deposit.Headers.Add("X-Correlation-Id", "corr-acct-1");
+            (await client.SendAsync(deposit)).EnsureSuccessStatusCode();
+
+            var correlations = ReadCorrelations(topic, id, expected: 2);
+
+            correlations[AccountEventTypes.MoneyDeposited].ShouldBe("corr-acct-1");
+            correlations[AccountEventTypes.Opened].ShouldNotBeNullOrEmpty();
+            correlations[AccountEventTypes.Opened].ShouldNotBe("corr-acct-1");
+        }
+        finally
+        {
+            await new MongoClient(RequiresInfraFactAttribute.MongoConnection).DropDatabaseAsync(database);
+            await Lab.Kafka.KafkaTopics.DeleteAsync(RequiresInfraFactAttribute.KafkaBootstrap, topic);
+        }
+    }
 }

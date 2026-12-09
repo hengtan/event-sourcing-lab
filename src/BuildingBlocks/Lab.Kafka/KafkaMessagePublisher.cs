@@ -34,6 +34,11 @@ public sealed class KafkaMessagePublisher : IMessagePublisher, IDisposable
             { MessageHeaders.MessageId, Encoding.UTF8.GetBytes(message.Id.ToString()) },
             { MessageHeaders.Type, Encoding.UTF8.GetBytes(message.Type) },
         };
+        if (message.CorrelationId is not null)
+        {
+            headers.Add(MessageHeaders.CorrelationId, Encoding.UTF8.GetBytes(message.CorrelationId));
+        }
+
         if (error is not null)
         {
             headers.Add(MessageHeaders.Error, Encoding.UTF8.GetBytes(error));

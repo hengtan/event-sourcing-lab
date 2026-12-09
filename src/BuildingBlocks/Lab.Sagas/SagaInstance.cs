@@ -12,7 +12,8 @@ public sealed record SagaInstance(
     int Version,
     string? FailureReason,
     IReadOnlyList<string> History,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    string? CorrelationId = null)
 {
     public bool IsTerminal => Status is SagaStatus.Completed or SagaStatus.Compensated or SagaStatus.NeedsAttention;
 }

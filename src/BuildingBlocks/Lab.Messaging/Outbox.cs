@@ -1,6 +1,6 @@
 namespace Lab.Messaging;
 
-public sealed record OutboxMessage(Guid Id, string Type, string Payload, string? Key, DateTimeOffset CreatedAt);
+public sealed record OutboxMessage(Guid Id, string Type, string Payload, string? Key, DateTimeOffset CreatedAt, string? CorrelationId = null);
 
 public interface IOutboxStore
 {

@@ -33,7 +33,7 @@ public static class AccountIntegrationMapper
 
         var envelope = new AccountIntegrationEvent(
             e.Data.EventId, m.Type, Guid.Parse(accountId), e.Revision, e.Data.OccurredAt, JsonSerializer.SerializeToElement(m.Data, Json));
-        return new OutboxMessage(e.Data.EventId, m.Type, JsonSerializer.Serialize(envelope, Json), accountId, e.Data.OccurredAt);
+        return new OutboxMessage(e.Data.EventId, m.Type, JsonSerializer.Serialize(envelope, Json), accountId, e.Data.OccurredAt, e.Metadata.CorrelationId);
     }
 }
 

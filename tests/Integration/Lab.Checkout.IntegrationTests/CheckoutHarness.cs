@@ -73,7 +73,8 @@ internal sealed class CheckoutHarness : IAsyncDisposable
         (await Inventory.PutAsJsonAsync($"/stock/{sku}", new SetStockRequest(available))).EnsureSuccessStatusCode();
 
     public async Task<Guid> PlaceOrderAsync(
-        string sku, int quantity, decimal unitPrice, Guid? orderId = null, Guid? customerId = null, string email = "ana@example.com")
+        string sku, int quantity, decimal unitPrice, Guid? orderId = null, Guid? customerId = null, string email = "ana@example.com",
+        string? correlationId = null)
     {
         var id = orderId ?? Guid.NewGuid();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/orders")
@@ -81,8 +82,18 @@ internal sealed class CheckoutHarness : IAsyncDisposable
             Content = JsonContent.Create(new PlaceOrderRequest(customerId ?? Guid.NewGuid(), email, [new OrderLine(sku, quantity, unitPrice)])),
         };
         request.Headers.Add("Idempotency-Key", id.ToString());
+        if (correlationId is not null)
+        {
+            request.Headers.Add("X-Correlation-Id", correlationId);
+        }
+
         var response = await Orders.SendAsync(request);
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        if (correlationId is not null)
+        {
+            response.Headers.GetValues("X-Correlation-Id").Single().ShouldBe(correlationId);
+        }
+
         return id;
     }
 

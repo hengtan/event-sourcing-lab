@@ -1,6 +1,7 @@
 using System.Text;
 using Confluent.Kafka;
 using Lab.Messaging;
+using Lab.SharedKernel;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -76,15 +77,18 @@ public sealed class KafkaConsumerHost(
     {
         var id = HeaderOf(result, MessageHeaders.MessageId);
         var type = HeaderOf(result, MessageHeaders.Type) ?? string.Empty;
+        var correlation = HeaderOf(result, MessageHeaders.CorrelationId) ?? CorrelationContext.NewId();
         var outbox = new OutboxMessage(
-            Guid.TryParse(id, out var parsed) ? parsed : Guid.NewGuid(), type, result.Message.Value, result.Message.Key, DateTimeOffset.UtcNow);
+            Guid.TryParse(id, out var parsed) ? parsed : Guid.NewGuid(), type, result.Message.Value, result.Message.Key, DateTimeOffset.UtcNow, correlation);
+        using var scope = CorrelationContext.Begin(correlation);
+        using var logScope = logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = correlation });
 
         string? lastError = Guid.TryParse(id, out _) ? null : $"missing or invalid {MessageHeaders.MessageId} header";
         for (var attempt = 1; lastError is null && attempt <= options.MaxAttempts; attempt++)
         {
             try
             {
-                await handler.HandleAsync(new ConsumedMessage(outbox.Id, type, outbox.Key, outbox.Payload, result.Topic), ct);
+                await handler.HandleAsync(new ConsumedMessage(outbox.Id, type, outbox.Key, outbox.Payload, result.Topic, correlation), ct);
                 return;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)

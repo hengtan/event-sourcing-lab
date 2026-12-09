@@ -17,7 +17,7 @@
     "transforms.outbox.table.field.event.id": "id",
     "transforms.outbox.table.field.event.key": "key",
     "transforms.outbox.table.field.event.payload": "payload",
-    "transforms.outbox.table.fields.additional.placement": "id:header:message-id,type:header:type",
+    "transforms.outbox.table.fields.additional.placement": "id:header:message-id,type:header:type,correlation_id:header:correlation-id",
     "transforms.outbox.route.by.field": "type",
     "transforms.outbox.route.topic.replacement": "outbox.${routedByValue}"
   }

@@ -50,5 +50,7 @@ public static class OutboxEmitExtensions
     public static Task EmitAsync<TEvent>(
         this IOutboxStore outbox, TimeProvider clock, string type, TEvent payload, string key, CancellationToken ct) =>
         outbox.AddAsync(
-            new OutboxMessage(Guid.NewGuid(), type, System.Text.Json.JsonSerializer.Serialize(payload, EventJson.Options), key, clock.GetUtcNow()), ct);
+            new OutboxMessage(
+                Guid.NewGuid(), type, System.Text.Json.JsonSerializer.Serialize(payload, EventJson.Options), key, clock.GetUtcNow(),
+                Lab.SharedKernel.CorrelationContext.Current), ct);
 }

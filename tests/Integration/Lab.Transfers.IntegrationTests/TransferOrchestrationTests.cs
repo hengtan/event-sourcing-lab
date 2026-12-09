@@ -148,4 +148,24 @@ public class TransferOrchestrationTests
         (await harness.LedgerAsync(from)).Balance.ShouldBe(700m);
         (await harness.CountAsync("sagas")).ShouldBe(1);
     }
+
+    [RequiresInfraFact(5432)]
+    public async Task The_correlation_id_of_the_request_reaches_the_saga_and_the_events_written_by_the_accounts_service()
+    {
+        await using var harness = new TransferHarness();
+        await harness.StartTransfersAsync();
+        var from = await harness.OpenAccountAsync(1_000m);
+        var to = await harness.OpenAccountAsync(0m);
+
+        var id = await harness.StartTransferAsync(from, to, 250m, correlationId: "corr-transfer-1");
+        (await InTerminalAsync(harness, id)).Status.ShouldBe("Completed");
+
+        (await harness.SagaCorrelationAsync(id)).ShouldBe("corr-transfer-1");
+        var source = await harness.AccountEventsAsync(from);
+        var destination = await harness.AccountEventsAsync(to);
+        source[^1].Metadata.CorrelationId.ShouldBe("corr-transfer-1");
+        destination[^1].Metadata.CorrelationId.ShouldBe("corr-transfer-1");
+        source.Count(e => e.Metadata.CorrelationId == "corr-transfer-1").ShouldBe(1);
+        destination.Count(e => e.Metadata.CorrelationId == "corr-transfer-1").ShouldBe(1);
+    }
 }

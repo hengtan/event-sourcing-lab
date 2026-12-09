@@ -1,4 +1,4 @@
-.PHONY: up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
+.PHONY: key up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -25,3 +25,6 @@ clean:
 	$(C) --profile core --profile saga --profile checkout --profile services --profile transfers down -v
 test:
 	dotnet test EventSourcingLab.sln
+
+key:
+	@openssl rand -base64 32

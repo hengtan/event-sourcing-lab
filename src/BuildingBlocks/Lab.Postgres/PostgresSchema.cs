@@ -12,7 +12,9 @@ public static class PostgresSchema
             payload text NOT NULL,
             key text NULL,
             created_at timestamptz NOT NULL,
-            published_at timestamptz NULL);
+            published_at timestamptz NULL,
+            correlation_id text NULL);
+        ALTER TABLE outbox ADD COLUMN IF NOT EXISTS correlation_id text NULL;
         CREATE INDEX IF NOT EXISTS ix_outbox_pending ON outbox (created_at, id) WHERE published_at IS NULL;
         CREATE TABLE IF NOT EXISTS inbox (
             message_id uuid NOT NULL,

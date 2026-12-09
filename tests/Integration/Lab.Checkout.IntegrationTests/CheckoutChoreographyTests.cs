@@ -174,4 +174,20 @@ public class CheckoutChoreographyTests
         after.Kind.ShouldBe("order.completed");
         (await GetOrNullAsync<OrderResponse>(checkout.Orders, $"/orders/{id}"))!.Status.ShouldBe("Completed");
     }
+
+    [RequiresInfraFact(5432, 9092)]
+    public async Task One_correlation_id_follows_an_order_through_every_service_and_every_kafka_hop()
+    {
+        await using var checkout = await CheckoutHarness.StartAsync();
+        await checkout.SeedStockAsync("sku-corr", 5);
+
+        var id = await checkout.PlaceOrderAsync("sku-corr", quantity: 1, unitPrice: 10m, correlationId: "corr-checkout-1");
+        await checkout.OrderInAsync(id, "Completed");
+
+        foreach (var service in new[] { "orders", "inventory", "payments", "invoices" })
+        {
+            var ids = await checkout.StoredTextAsync(service, "SELECT DISTINCT coalesce(correlation_id, '<none>') FROM outbox");
+            ids.ShouldBe("corr-checkout-1|", $"{service} must stamp the id it received on everything it emits");
+        }
+    }
 }
