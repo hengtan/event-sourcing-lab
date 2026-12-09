@@ -38,6 +38,10 @@ jobs:
           done
           timeout 180 bash -c 'until curl -fs http://localhost:2113/health/live; do sleep 2; done'
           timeout 180 bash -c 'until docker compose -f infra/docker-compose.yml --env-file .env exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1; do sleep 2; done'
+      - name: Wait until Kafka can really produce and consume
+        run: |
+          K="docker compose -f infra/docker-compose.yml --env-file .env exec -T kafka /opt/kafka/bin"
+          timeout 240 bash -c "until echo ready | $K/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic ci.warmup >/dev/null 2>&1 && $K/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ci.warmup --group ci-warmup --from-beginning --max-messages 1 --timeout-ms 15000 >/dev/null 2>&1; do sleep 3; done"
       - name: Tests against the real infrastructure
         run: dotnet test EventSourcingLab.sln --nologo
       - name: Start every service
