@@ -55,16 +55,22 @@ public static class OrdersService
 
             var placed = await place.ExecuteAsync(orderId, body, ct);
             return placed.IsFailure ? placed.Error.ToProblem() : Results.Accepted($"/orders/{orderId}", ToResponse(placed.Value));
-        });
+        })
+            .RequiresIdempotencyKey()
+            .Produces<OrderResponse>(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status400BadRequest);
 
         app.MapDelete("/customers/{customerId:guid}/personal-data", async (Guid customerId, IPersonalDataProtector protector, CancellationToken ct) =>
         {
             await protector.EraseAsync(customerId, ct);
             return Results.NoContent();
-        });
+        })
+            .Produces(StatusCodes.Status204NoContent);
 
         app.MapGet("/orders/{id:guid}", async (Guid id, IOrderRepository orders, CancellationToken ct) =>
-            await orders.GetAsync(id, ct) is { } order ? Results.Ok(ToResponse(order)) : Results.NotFound());
+            await orders.GetAsync(id, ct) is { } order ? Results.Ok(ToResponse(order)) : Results.NotFound())
+            .Produces<OrderResponse>()
+            .Produces(StatusCodes.Status404NotFound);
     }
 
     private static OrderResponse ToResponse(Order o) => new(o.Id, o.Status.ToString(), o.Reason, o.Total);

@@ -1,8 +1,10 @@
-.PHONY: key up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
+.PHONY: key openapi demo up-infra up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
 	$(C) --profile core up -d
+up-infra:
+	$(C) --profile core --profile saga up -d eventstore mongo postgres kafka
 up-services:
 	$(C) --profile core --profile services up -d --build
 up-all:
@@ -28,3 +30,9 @@ test:
 
 key:
 	@openssl rand -base64 32
+
+openapi:
+	./scripts/openapi.sh
+
+demo:
+	./scripts/demo.sh

@@ -18,7 +18,7 @@ public static class LabWebExtensions
         var origins = configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 
         services.AddProblemDetails();
-        services.AddOpenApi();
+        services.AddLabOpenApi();
         services.AddHealthChecks();
         services.AddCors(o => o.AddPolicy(CorsPolicy, p => p
             .WithOrigins(origins)

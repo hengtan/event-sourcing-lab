@@ -1,3 +1,5 @@
+<img src="../assets/icons/stream.svg" width="56" align="right" alt="">
+
 # Cronograma
 
 Proposta de 8 fases, uma por semana, a partir de 9 de dezembro de 2026. O ritmo assume estudo em tempo parcial, e as datas se ajustam à sua semana. Cada fase termina com algo que se prova em teste ou em demonstração.
@@ -24,7 +26,7 @@ Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com
 - [x] `make up`: EventStoreDB em `localhost:2113` e Mongo com replica set ativo
 - [x] Adapter do EventStoreDB validado contra o servidor real (3 testes)
 - [x] API em container (`make up-services`) persistindo no EventStoreDB, sobrevive a restart
-- [ ] CI: build e teste
+- [x] CI: build e teste em `.github/workflows/ci.yml` (validado como YAML, ainda nao executado no GitHub)
 
 ## Fase 1. Event sourcing no Accounts
 - [x] Agregado `Account` com eventos AccountOpened, MoneyDeposited, MoneyWithdrawn, MoneyTransferred, CardPurchaseAuthorized
@@ -33,7 +35,7 @@ Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com
 - [x] Idempotência por `Idempotency-Key` e por `reference` dentro do agregado
 - [x] API: abrir, depositar, sacar, consultar
 - [x] Validado contra o EventStoreDB real: persistência após restart e saques concorrentes sem estourar o saldo
-- [ ] Caso de transferência exposto pela API
+- [x] Caso de transferência exposto pela API (`POST /transfers` no `Lab.Transfers.Host`, Fase 3)
 
 ## Fase 2. Snapshot, projection, CQRS
 - [x] Snapshot a cada N eventos (stream ID, último evento, saldo)
@@ -88,11 +90,11 @@ Cada serviço é um projeto próprio, com banco próprio, sem referência entre 
 - [x] Hash do payload junto da `Idempotency-Key`
 
 ## Fase 7. Docs, demo e contrato do front
-- [ ] README final e diagramas
-- [ ] Ícones e imagens aplicados
-- [ ] OpenAPI de cada serviço publicado para gerar o client React
-- [ ] Roteiro de demo de 10 minutos
-- [ ] Perguntas de entrevista respondidas com o que foi construído
+- [x] README final e diagramas
+- [x] Ícones aplicados nos documentos. As imagens ficam por sua conta: os prompts estão prontos em `assets/prompts/IMAGENS.md`
+- [x] OpenAPI de cada serviço publicado em `contracts/openapi/`, com teste de drift (a geração do client TypeScript não foi executada)
+- [x] Roteiro de demo de 10 minutos: [DEMO.md](DEMO.md) e `make demo`
+- [x] Perguntas de entrevista respondidas com o que foi construído: [ENTREVISTA.md](ENTREVISTA.md)
 
 ## Definição de pronto
 1. Teste automatizado cobrindo a entrega
