@@ -58,19 +58,22 @@ public static class OrdersService
         })
             .RequiresIdempotencyKey()
             .Produces<OrderResponse>(StatusCodes.Status202Accepted)
-            .ProducesProblem(StatusCodes.Status400BadRequest);
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithName("placeOrder");
 
         app.MapDelete("/customers/{customerId:guid}/personal-data", async (Guid customerId, IPersonalDataProtector protector, CancellationToken ct) =>
         {
             await protector.EraseAsync(customerId, ct);
             return Results.NoContent();
         })
-            .Produces(StatusCodes.Status204NoContent);
+            .Produces(StatusCodes.Status204NoContent)
+            .WithName("erasePersonalData");
 
         app.MapGet("/orders/{id:guid}", async (Guid id, IOrderRepository orders, CancellationToken ct) =>
             await orders.GetAsync(id, ct) is { } order ? Results.Ok(ToResponse(order)) : Results.NotFound())
             .Produces<OrderResponse>()
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces(StatusCodes.Status404NotFound)
+            .WithName("getOrder");
     }
 
     private static OrderResponse ToResponse(Order o) => new(o.Id, o.Status.ToString(), o.Reason, o.Total);

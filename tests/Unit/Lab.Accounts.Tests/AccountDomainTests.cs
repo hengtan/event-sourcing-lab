@@ -109,4 +109,20 @@ public class AccountDomainTests
 
         account.TransferOut(account.Id, 5m, Now, "t1").Error.ShouldBe(AccountErrors.SameAccount);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void A_card_purchase_without_a_merchant_is_refused_and_raises_nothing(string merchant)
+    {
+        var account = Opened();
+        account.Deposit(100m, Now);
+        var before = account.UncommittedEvents.Count;
+
+        var result = account.AuthorizeCardPurchase(10m, merchant, Now);
+
+        result.Error.Code.ShouldBe("card.merchant_required");
+        result.Error.Type.ShouldBe(ErrorType.Validation);
+        account.UncommittedEvents.Count.ShouldBe(before);
+    }
 }

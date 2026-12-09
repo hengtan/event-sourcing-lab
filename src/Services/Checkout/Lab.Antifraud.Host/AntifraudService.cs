@@ -33,7 +33,8 @@ public static class AntifraudService
                 ? Microsoft.AspNetCore.Http.Results.Ok(new FraudFlagResponse(f.OrderId, f.Reason, f.Score))
                 : Microsoft.AspNetCore.Http.Results.NotFound())
             .Produces<FraudFlagResponse>()
-            .Produces(StatusCodes.Status404NotFound);
+            .Produces(StatusCodes.Status404NotFound)
+            .WithName("getFraudFlag");
 }
 
 internal sealed class PostgresFraudFlagRepository(PostgresSession session) : IFraudFlagRepository

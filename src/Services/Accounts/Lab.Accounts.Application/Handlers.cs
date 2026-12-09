@@ -49,6 +49,20 @@ public sealed class WithdrawHandler(AggregateExecutor<Account, Guid> executor, T
     }
 }
 
+public sealed class AuthorizeCardPurchaseHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time)
+    : ICommandHandler<AuthorizeCardPurchaseCommand, Unit>
+{
+    public async Task<Result<Unit>> HandleAsync(AuthorizeCardPurchaseCommand command, CancellationToken ct)
+    {
+        var result = await executor.ExecuteAsync(
+            command.AccountId,
+            account => account.AuthorizeCardPurchase(command.Amount, command.Merchant, time.GetUtcNow(), command.Reference),
+            new EventMetadata(CausationId: command.IdempotencyKey),
+            ct);
+        return result.IsSuccess ? Unit.Value : result.Error;
+    }
+}
+
 public sealed class TransferOutHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time)
     : ICommandHandler<TransferOutCommand, Unit>
 {

@@ -19,6 +19,7 @@ public static class ServiceCollectionExtensions
             .AddCommandHandler<OpenAccountCommand, Guid, OpenAccountHandler>()
             .AddCommandHandler<DepositCommand, Unit, DepositHandler>()
             .AddCommandHandler<WithdrawCommand, Unit, WithdrawHandler>()
+            .AddCommandHandler<AuthorizeCardPurchaseCommand, Unit, AuthorizeCardPurchaseHandler>()
             .AddCommandHandler<TransferOutCommand, Unit, TransferOutHandler>()
             .AddScoped<IAccountQueries, AccountQueries>()
             .AddScoped<IAccountLedger, AccountLedger>()

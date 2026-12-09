@@ -69,6 +69,44 @@ public sealed class AccountsApiTests : IClassFixture<WebApplicationFactory<Progr
     }
 
     [Fact]
+    public async Task A_card_purchase_debits_the_account_and_feeds_the_monthly_spending()
+    {
+        using var client = _factory.CreateClient();
+        var account = await OpenAsync(client);
+        await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(1_000m), Guid.NewGuid().ToString()));
+        var key = Guid.NewGuid().ToString();
+
+        var first = await client.SendAsync(Post($"/accounts/{account.AccountId}/card-purchases", new CardPurchaseRequest(250m, "Mercado Livre"), key));
+        var replay = await client.SendAsync(Post($"/accounts/{account.AccountId}/card-purchases", new CardPurchaseRequest(250m, "Mercado Livre"), key));
+        var ledger = await client.GetFromJsonAsync<AccountResponse>($"/accounts/{account.AccountId}/ledger");
+        var month = DateTime.UtcNow.ToString("yyyy-MM");
+        var spending = await Eventually.AsyncValue(async () =>
+            await client.GetFromJsonAsync<SpendingResponse>($"/accounts/{account.AccountId}/spending/{month}") is { Spent: > 0 } s ? s : null);
+
+        first.StatusCode.ShouldBe(HttpStatusCode.OK);
+        replay.StatusCode.ShouldBe(HttpStatusCode.OK);
+        ledger!.Balance.ShouldBe(750m);
+        spending.Spent.ShouldBe(250m);
+    }
+
+    [Fact]
+    public async Task A_card_purchase_without_a_merchant_is_400_and_one_above_the_balance_is_422()
+    {
+        using var client = _factory.CreateClient();
+        var account = await OpenAsync(client);
+        await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(100m), Guid.NewGuid().ToString()));
+
+        var noMerchant = await client.SendAsync(Post($"/accounts/{account.AccountId}/card-purchases", new CardPurchaseRequest(10m, " "), Guid.NewGuid().ToString()));
+        var tooMuch = await client.SendAsync(Post($"/accounts/{account.AccountId}/card-purchases", new CardPurchaseRequest(500m, "Loja"), Guid.NewGuid().ToString()));
+        var noKey = await client.SendAsync(Post($"/accounts/{account.AccountId}/card-purchases", new CardPurchaseRequest(10m, "Loja")));
+
+        noMerchant.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await noMerchant.Content.ReadAsStringAsync()).ShouldContain("card.merchant_required");
+        tooMuch.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        noKey.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Overdraft_is_422_with_a_problem_document()
     {
         using var client = _factory.CreateClient();

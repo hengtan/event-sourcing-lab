@@ -168,4 +168,14 @@ public class TransferOrchestrationTests
         source.Count(e => e.Metadata.CorrelationId == "corr-transfer-1").ShouldBe(1);
         destination.Count(e => e.Metadata.CorrelationId == "corr-transfer-1").ShouldBe(1);
     }
+
+    [RequiresInfraFact(5432)]
+    public async Task The_transfers_and_accounts_services_can_be_called_from_the_browser_origin_of_the_front()
+    {
+        await using var harness = new TransferHarness();
+        await harness.StartTransfersAsync();
+
+        await FrontContract.AssertBrowserCanCallAsync(harness.Transfers, "transfers");
+        await FrontContract.AssertBrowserCanCallAsync(harness.Accounts, "accounts");
+    }
 }
