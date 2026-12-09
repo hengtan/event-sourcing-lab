@@ -137,6 +137,22 @@ async function transfers(from: string, to: string) {
   expect(done.data!.history.includes("debit-source:done"), "the saga history is readable");
 }
 
+async function unknownIdsAnswerWithAProblem() {
+  const id = crypto.randomUUID();
+  const path = { orderId: id };
+  const found = [
+    ["order.not_found", await lab.orders.GET("/orders/{id}", { params: { path: { id }, header: {} } })],
+    ["payment.not_found", await lab.payments.GET("/payments/{orderId}", { params: { path, header: {} } })],
+    ["invoice.not_found", await lab.invoices.GET("/invoices/{orderId}", { params: { path, header: {} } })],
+    ["fraud_flag.not_found", await lab.antifraud.GET("/flags/{orderId}", { params: { path, header: {} } })],
+    ["stock.not_found", await lab.inventory.GET("/stock/{sku}", { params: { path: { sku: `unknown-${id}` }, header: {} } })],
+    ["transfer.not_found", await lab.transfers.GET("/transfers/{id}", { params: { path: { id }, header: {} } })],
+  ] as const;
+  for (const [code, result] of found) {
+    expect(result.response.status === 404 && errorCode(result.error) === code, `${code} arrives as a problem document with a stable code`);
+  }
+}
+
 async function corsFromTheFrontOrigin() {
   for (const [name, port] of Object.entries({ accounts: 5080, orders: 5081, inventory: 5082, payments: 5083, invoices: 5084, notifications: 5085, antifraud: 5086, transfers: 5087 })) {
     const r = await fetch(`http://localhost:${port}/health`, {
@@ -161,6 +177,7 @@ function contractOperations(): string[] {
 const { from, to } = await accounts();
 await checkout();
 await transfers(from, to);
+await unknownIdsAnswerWithAProblem();
 await corsFromTheFrontOrigin();
 
 const all = contractOperations();

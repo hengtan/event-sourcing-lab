@@ -96,6 +96,10 @@ Todo erro é `application/problem+json`:
 | 409 | Conflito de concorrência, recurso já existe ou `idempotency.in_progress` (a mesma chave ainda está sendo processada). Vale tentar de novo em instantes |
 | 422 | Regra de negócio, por exemplo saldo insuficiente, ou chave reutilizada com outro corpo |
 
+Os códigos de 404, um por recurso: `aggregate.not_found` (conta), `transfer.not_found`, `order.not_found`, `payment.not_found`, `invoice.not_found`, `fraud_flag.not_found`, `stock.not_found` e `projection.not_found`.
+
+Para pedidos, um 404 em pagamento, nota fiscal ou antifraude logo depois do `POST /orders` não é erro: é o serviço ainda não ter processado. Trate como "ainda não" e consulte de novo. A única exceção ao `problem+json` é o 404 sem corpo de `/admin/projections/{name}/rebuild` quando o servidor não tem chave admin configurada, de propósito, para a rota não revelar que existe.
+
 ### Consistência eventual
 O sistema é assíncrono de verdade. O front precisa distinguir dois tipos de resposta:
 

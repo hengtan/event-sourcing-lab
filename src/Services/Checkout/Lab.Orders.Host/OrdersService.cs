@@ -1,3 +1,4 @@
+using Lab.SharedKernel;
 using System.Text.Json;
 using Lab.Checkout.Contracts;
 using Lab.Choreography;
@@ -70,9 +71,9 @@ public static class OrdersService
             .WithName("erasePersonalData");
 
         app.MapGet("/orders/{id:guid}", async (Guid id, IOrderRepository orders, CancellationToken ct) =>
-            await orders.GetAsync(id, ct) is { } order ? Results.Ok(ToResponse(order)) : Results.NotFound())
+            await orders.GetAsync(id, ct) is { } order ? Results.Ok(ToResponse(order)) : Error.NotFound("order.not_found", $"Order '{id}' was not found.").ToProblem())
             .Produces<OrderResponse>()
-            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("getOrder");
     }
 

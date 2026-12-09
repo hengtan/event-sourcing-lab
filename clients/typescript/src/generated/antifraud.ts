@@ -31,6 +31,14 @@ export interface components {
             /** Format: int32 */
             score: number;
         };
+        ProblemDetails: {
+            detail?: string | null;
+            instance?: string | null;
+            /** Format: int32 */
+            status?: number | null;
+            title?: string | null;
+            type?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -68,7 +76,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Any other error. The body is a problem document whose title is the stable error code to branch on. */
             default: {

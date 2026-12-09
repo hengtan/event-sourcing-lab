@@ -1,3 +1,4 @@
+using Lab.SharedKernel;
 using Lab.Checkout.Contracts;
 using Lab.Choreography;
 using Lab.Postgres;
@@ -49,9 +50,9 @@ public static class InventoryService
             .WithName("setStock");
 
         app.MapGet("/stock/{sku}", async (string sku, IStockRepository stock, CancellationToken ct) =>
-            await stock.GetAsync(sku, ct) is { } available ? Results.Ok(new StockResponse(sku, available)) : Results.NotFound())
+            await stock.GetAsync(sku, ct) is { } available ? Results.Ok(new StockResponse(sku, available)) : Error.NotFound("stock.not_found", $"Unknown sku '{sku}'.").ToProblem())
             .Produces<StockResponse>()
-            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("getStock");
     }
 }

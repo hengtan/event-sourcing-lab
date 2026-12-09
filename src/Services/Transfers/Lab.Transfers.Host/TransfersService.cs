@@ -73,9 +73,9 @@ public static class TransfersService
             .WithName("startTransfer");
 
         app.MapGet("/transfers/{id:guid}", async (Guid id, ISagaStateStore store, CancellationToken ct) =>
-            await store.LoadAsync(id, ct) is { } saga ? Results.Ok(ToResponse(saga)) : Results.NotFound())
+            await store.LoadAsync(id, ct) is { } saga ? Results.Ok(ToResponse(saga)) : Error.NotFound("transfer.not_found", $"Transfer '{id}' was not found.").ToProblem())
             .Produces<TransferResponse>()
-            .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("getTransfer");
     }
 
