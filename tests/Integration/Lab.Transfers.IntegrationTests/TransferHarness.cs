@@ -1,0 +1,119 @@
+using System.Net;
+using System.Net.Http.Json;
+using Lab.Accounts.Contracts;
+using Lab.Transfers.Application;
+using Lab.Transfers.Contracts;
+using Lab.Transfers.Host;
+using Lab.Web;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
+
+namespace Lab.Transfers.IntegrationTests;
+
+/// <summary>The real Accounts service (in memory) and the real Transfers service with its saga in Postgres. Stopping and restarting Transfers is a first-class operation.</summary>
+internal sealed class TransferHarness : IAsyncDisposable
+{
+    private const string Admin = "Host=localhost;Port=5432;Username=lab;Password=lab;Database=ledger";
+
+    private readonly WebApplicationFactory<Program> _accountsHost = new();
+    private readonly string _suffix = Guid.NewGuid().ToString("N")[..8];
+    private WebApplication? _transfersHost;
+
+    public TransferHarness() => Accounts = _accountsHost.CreateClient();
+
+    public HttpClient Accounts { get; }
+
+    public HttpClient Transfers { get; private set; } = null!;
+
+    public async Task StartTransfersAsync(Func<IAccountsGateway, IAccountsGateway>? decorate = null)
+    {
+        _transfersHost = TransfersService.Build([], new HostOverrides(
+            Config: new Dictionary<string, string?> { ["Postgres:Database"] = $"transfers_{_suffix}", ["Transfers:RetryAttempts"] = "3" },
+            WebHost: host => host.UseTestServer(),
+            Services: services =>
+            {
+                services.RemoveAll<IAccountsGateway>();
+                services.AddSingleton<IAccountsGateway>(_ =>
+                {
+                    IAccountsGateway real = new HttpAccountsGateway(Accounts);
+                    return decorate?.Invoke(real) ?? real;
+                });
+            }));
+        await _transfersHost.StartAsync();
+        Transfers = _transfersHost.GetTestClient();
+    }
+
+    public async Task StopTransfersAsync()
+    {
+        if (_transfersHost is null)
+        {
+            return;
+        }
+
+        await _transfersHost.StopAsync();
+        await _transfersHost.DisposeAsync();
+        _transfersHost = null;
+    }
+
+    public async Task<Guid> OpenAccountAsync(decimal initialBalance)
+    {
+        var response = await Send(Accounts, HttpMethod.Post, "/accounts", new OpenAccountRequest(Guid.NewGuid(), "BRL"));
+        var id = (await response.Content.ReadFromJsonAsync<AccountResponse>())!.AccountId;
+        if (initialBalance > 0)
+        {
+            (await Send(Accounts, HttpMethod.Post, $"/accounts/{id}/deposits", new MoneyRequest(initialBalance))).EnsureSuccessStatusCode();
+        }
+
+        return id;
+    }
+
+    public async Task<AccountResponse> LedgerAsync(Guid accountId) =>
+        (await Accounts.GetFromJsonAsync<AccountResponse>($"/accounts/{accountId}/ledger"))!;
+
+    public async Task<Guid> StartTransferAsync(Guid from, Guid to, decimal amount, Guid? transferId = null)
+    {
+        var id = transferId ?? Guid.NewGuid();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/transfers") { Content = JsonContent.Create(new StartTransferRequest(from, to, amount)) };
+        request.Headers.Add("Idempotency-Key", id.ToString());
+        (await Transfers.SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        return id;
+    }
+
+    public async Task<TransferResponse?> TransferAsync(Guid id)
+    {
+        var response = await Transfers.GetAsync($"/transfers/{id}");
+        return response.StatusCode == HttpStatusCode.NotFound ? null : await response.Content.ReadFromJsonAsync<TransferResponse>();
+    }
+
+    public async Task<long> CountAsync(string table)
+    {
+        await using var source = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(Admin) { Database = $"transfers_{_suffix}" }.ConnectionString);
+        await using var command = source.CreateCommand($"SELECT count(*) FROM {table}");
+        return (long)(await command.ExecuteScalarAsync())!;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopTransfersAsync();
+        Accounts.Dispose();
+        await _accountsHost.DisposeAsync();
+        NpgsqlConnection.ClearAllPools();
+        await using var admin = NpgsqlDataSource.Create(Admin);
+        await using var drop = admin.CreateCommand($"DROP DATABASE IF EXISTS \"transfers_{_suffix}\" WITH (FORCE)");
+        await drop.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<HttpResponseMessage> Send<T>(HttpClient client, HttpMethod method, string url, T body)
+    {
+        using var request = new HttpRequestMessage(method, url) { Content = JsonContent.Create(body) };
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        return response;
+    }
+}

@@ -30,4 +30,16 @@ public sealed class InMemorySagaStateStore : ISagaStateStore
             return Task.FromResult(next);
         }
     }
+
+    public Task<IReadOnlyList<Guid>> ListOpenAsync(int limit, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult<IReadOnlyList<Guid>>([.. _instances.Values
+                .Where(i => i.Status is SagaStatus.Running or SagaStatus.Compensating)
+                .OrderBy(i => i.UpdatedAt)
+                .Take(limit)
+                .Select(i => i.Id)]);
+        }
+    }
 }

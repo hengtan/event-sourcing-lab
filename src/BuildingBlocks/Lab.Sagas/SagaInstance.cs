@@ -26,4 +26,7 @@ public interface ISagaStateStore
 
     /// <summary>Optimistic save: instance.Version must match the stored version. Returns the persisted instance.</summary>
     Task<SagaInstance> SaveAsync(SagaInstance instance, CancellationToken ct);
+
+    /// <summary>The sagas still in flight (running or compensating), oldest first. What a restarted runner picks up.</summary>
+    Task<IReadOnlyList<Guid>> ListOpenAsync(int limit, CancellationToken ct);
 }

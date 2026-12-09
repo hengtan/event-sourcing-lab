@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\Lab.Transfers.Application\Lab.Transfers.Application.csproj" />
+    <ProjectReference Include="..\Lab.Transfers.Contracts\Lab.Transfers.Contracts.csproj" />
+    <ProjectReference Include="..\..\Accounts\Lab.Accounts.Contracts\Lab.Accounts.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Sagas.Postgres\Lab.Sagas.Postgres.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Postgres\Lab.Postgres.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Web\Lab.Web.csproj" />
+  </ItemGroup>
+</Project>

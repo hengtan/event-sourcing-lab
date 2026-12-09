@@ -13,13 +13,35 @@ public sealed class SagaOrchestrator<TContext>(
     SagaRetryPolicy retry,
     TimeProvider time)
 {
-    public async Task<SagaInstance> RunAsync(Guid sagaId, TContext context, CancellationToken ct)
+    /// <summary>Records the saga without running it. Repeating it returns the saga that already exists, which makes starting idempotent.</summary>
+    public async Task<SagaInstance> StartAsync(Guid sagaId, TContext context, CancellationToken ct)
     {
-        var instance = await store.LoadAsync(sagaId, ct)
-            ?? await store.SaveAsync(NewInstance(sagaId, context), ct);
+        if (await store.LoadAsync(sagaId, ct) is { } existing)
+        {
+            return existing;
+        }
 
+        try
+        {
+            return await store.SaveAsync(NewInstance(sagaId, context), ct);
+        }
+        catch (SagaConcurrencyException)
+        {
+            return await store.LoadAsync(sagaId, ct) ?? throw new InvalidOperationException($"Saga '{sagaId}' vanished while starting.");
+        }
+    }
+
+    public async Task<SagaInstance> RunAsync(Guid sagaId, TContext context, CancellationToken ct) =>
+        await DriveAsync(await StartAsync(sagaId, context, ct), ct);
+
+    /// <summary>Continues a saga from its last persisted step. This is the whole crash recovery story.</summary>
+    public async Task<SagaInstance> ResumeAsync(Guid sagaId, CancellationToken ct) =>
+        await DriveAsync(
+            await store.LoadAsync(sagaId, ct) ?? throw new KeyNotFoundException($"Saga '{sagaId}' does not exist."), ct);
+
+    private async Task<SagaInstance> DriveAsync(SagaInstance instance, CancellationToken ct)
+    {
         var ctx = JsonSerializer.Deserialize<TContext>(instance.ContextJson)!;
-
         while (!instance.IsTerminal)
         {
             instance = instance.Status == SagaStatus.Running

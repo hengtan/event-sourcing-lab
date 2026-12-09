@@ -6,6 +6,8 @@ name: event-sourcing-lab
 #   services -> API de Accounts (exige o perfil core)
 #   checkout -> Orders, Inventory, Payments, Invoices, Notifications, Antifraud (exigem o perfil saga)
 # Subir o checkout: make up-checkout
+#   transfers -> orquestrador de transferencias (exige core, saga e services)
+# Subir a orquestracao: make up-transfers
 # Subir tudo:      docker compose --profile core --profile saga up -d
 # Subir o basico:  docker compose --profile core up -d
 
@@ -193,6 +195,22 @@ services:
       target: antifraud
     ports:
       - "${ANTIFRAUD_PORT:-5086}:8080"
+
+  transfers:
+    profiles: [transfers]
+    build:
+      context: ..
+      dockerfile: src/Services/Transfers/Dockerfile
+    environment:
+      Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
+      Accounts__BaseUrl: http://accounts-api:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      accounts-api:
+        condition: service_started
+    ports:
+      - "${TRANSFERS_PORT:-5087}:8080"
 
 volumes:
   eventstore-data:

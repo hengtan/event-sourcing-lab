@@ -70,9 +70,15 @@ Cada serviço é um projeto próprio, com banco próprio, sem referência entre 
 
 ## Fase 5. Orquestração (comparação)
 - [x] Motor de saga reutilizável (compensable, pivot, retryable, estado persistido, retomada após queda)
-- [x] Saga de transferência com compensação (testes)
-- [ ] Ligar o orquestrador de transferência ao Accounts de verdade
-- [ ] Comparar com a coreografia: rastreabilidade, acoplamento, SPOF, debug
+- [x] Saga de transferência com compensação (testes unitários)
+- [x] `StartAsync`, `ResumeAsync` e `ListOpenAsync`: iniciar sem executar, retomar do último passo, listar o que está aberto
+- [x] Estado da saga em Postgres com versão otimista (`Lab.Sagas.Postgres`)
+- [x] `Lab.Transfers.Host`: `POST /transfers` (a chave de idempotência é o id), `GET /transfers/{id}`, runner que retoma sagas abertas
+- [x] `HttpAccountsGateway` ligado ao Accounts de verdade, separando recusa de negócio de erro de infraestrutura
+- [x] Compensação real: destino inexistente reembolsa a origem, visível no extrato
+- [x] Queda no meio da saga: o serviço reinicia e conclui sem debitar duas vezes
+- [x] `make up-transfers` validado de ponta a ponta com EventStoreDB real
+- [x] Comparação com a coreografia, com evidência dos testes: [ORQUESTRACAO-VS-COREOGRAFIA.md](ORQUESTRACAO-VS-COREOGRAFIA.md)
 
 ## Fase 6. Hardening
 - [ ] Versionamento de evento (upcasting)

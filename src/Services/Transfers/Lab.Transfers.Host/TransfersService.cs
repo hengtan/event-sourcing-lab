@@ -1,0 +1,148 @@
+using Lab.Postgres;
+using Lab.SharedKernel;
+using Lab.Sagas;
+using Lab.Sagas.Postgres;
+using Lab.Transfers.Application;
+using Lab.Transfers.Contracts;
+using Lab.Web;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+
+namespace Lab.Transfers.Host;
+
+public static class TransfersService
+{
+    public const string Name = "transfers";
+
+    private const string Schema = SagaSchema.Ddl + """
+        CREATE TABLE IF NOT EXISTS transfer_notifications (reference text PRIMARY KEY, transfer_id uuid NOT NULL, body text NOT NULL);
+        """;
+
+    public static WebApplication Build(string[] args, HostOverrides? overrides = null) => ServiceHost.Build(args, Register, MapEndpoints, overrides);
+
+    private static void Register(IServiceCollection services, IConfiguration configuration)
+    {
+        var admin = configuration["Postgres:ConnectionString"] ?? "Host=localhost;Port=5432;Username=lab;Password=lab;Database=ledger";
+        var database = configuration["Postgres:Database"] ?? Name;
+
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(_ => NpgsqlDataSource.Create(PostgresDatabase.WithDatabase(admin, database)));
+        services.AddHostedService(sp => new SchemaInitializer(admin, database, sp.GetRequiredService<NpgsqlDataSource>()));
+        services.AddSingleton<ISagaStateStore, PostgresSagaStateStore>();
+        services.AddSingleton<ITransferNotifier, PostgresTransferNotifier>();
+        services.AddHttpClient<IAccountsGateway, HttpAccountsGateway>(client =>
+            client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "http://localhost:5080"));
+        services.AddSingleton(sp => new SagaOrchestrator<TransferContext>(
+            TransferSaga.Define(sp.GetRequiredService<IAccountsGateway>(), sp.GetRequiredService<ITransferNotifier>()),
+            sp.GetRequiredService<ISagaStateStore>(),
+            SagaRetryPolicy.Exponential(configuration.GetValue("Transfers:RetryAttempts", 3), TimeSpan.FromMilliseconds(100)),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddHostedService<SagaRunnerService>();
+    }
+
+    private static void MapEndpoints(WebApplication app)
+    {
+        app.MapPost("/transfers", async (HttpRequest http, StartTransferRequest body, SagaOrchestrator<TransferContext> orchestrator, CancellationToken ct) =>
+        {
+            if (!http.Headers.TryGetValue("Idempotency-Key", out var key) || !Guid.TryParse(key, out var transferId))
+            {
+                return Results.Problem(
+                    title: "Idempotency-Key must be a GUID",
+                    detail: "The key is the transfer id, so a retried request returns the same transfer.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            if (body.Amount <= 0 || body.FromAccountId == body.ToAccountId)
+            {
+                return Error.Validation("transfer.invalid", "The amount must be positive and the accounts must differ.").ToProblem();
+            }
+
+            var saga = await orchestrator.StartAsync(
+                transferId, new TransferContext(transferId, body.FromAccountId, body.ToAccountId, body.Amount), ct);
+            return Results.Accepted($"/transfers/{transferId}", ToResponse(saga));
+        });
+
+        app.MapGet("/transfers/{id:guid}", async (Guid id, ISagaStateStore store, CancellationToken ct) =>
+            await store.LoadAsync(id, ct) is { } saga ? Results.Ok(ToResponse(saga)) : Results.NotFound());
+    }
+
+    private static TransferResponse ToResponse(SagaInstance saga) => new(saga.Id, saga.Status.ToString(), saga.FailureReason, saga.History);
+
+    private sealed class SchemaInitializer(string admin, string database, NpgsqlDataSource dataSource) : IHostedService
+    {
+        public async Task StartAsync(CancellationToken ct)
+        {
+            await PostgresDatabase.EnsureExistsAsync(admin, database, ct);
+            await using var command = dataSource.CreateCommand(Schema);
+            await command.ExecuteNonQueryAsync(ct);
+        }
+
+        public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
+    }
+}
+
+internal sealed class PostgresTransferNotifier(NpgsqlDataSource dataSource) : ITransferNotifier
+{
+    public async Task<Result> NotifyAsync(TransferContext transfer, string reference, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand(
+            "INSERT INTO transfer_notifications (reference, transfer_id, body) VALUES (@reference, @transfer, @body) ON CONFLICT (reference) DO NOTHING");
+        command.Parameters.AddWithValue("reference", reference);
+        command.Parameters.AddWithValue("transfer", transfer.TransferId);
+        command.Parameters.AddWithValue("body", $"Transfer of {transfer.Amount:0.00} completed.");
+        await command.ExecuteNonQueryAsync(ct);
+        return Result.Success();
+    }
+}
+
+/// <summary>
+/// Drives every open saga, including the ones a previous process left half done. There is no separate recovery path:
+/// starting up and resuming are the same loop. Two runners cannot corrupt a saga, because each save checks the version.
+/// </summary>
+internal sealed class SagaRunnerService(
+    SagaOrchestrator<TransferContext> orchestrator, ISagaStateStore store, ILogger<SagaRunnerService> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                var open = await store.ListOpenAsync(50, stoppingToken);
+                foreach (var id in open)
+                {
+                    await RunAsync(id, stoppingToken);
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(open.Count == 0 ? 250 : 50), stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "The saga runner failed; it will try again.");
+                await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken.None);
+            }
+        }
+    }
+
+    private async Task RunAsync(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            await orchestrator.ResumeAsync(id, ct);
+        }
+        catch (SagaConcurrencyException)
+        {
+            logger.LogWarning("Saga {SagaId} is being driven by another runner; skipping.", id);
+        }
+    }
+}
