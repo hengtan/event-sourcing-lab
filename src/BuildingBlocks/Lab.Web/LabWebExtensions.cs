@@ -17,6 +17,7 @@ public static class LabWebExtensions
     {
         var origins = configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 
+        services.AddLabTracing(configuration);
         services.AddProblemDetails();
         services.AddLabOpenApi();
         services.AddHealthChecks();
@@ -39,6 +40,7 @@ public static class LabWebExtensions
             var id = context.Request.Headers[CorrelationIdHeader].FirstOrDefault() is { Length: > 0 } sent ? sent : CorrelationContext.NewId();
             context.Items[CorrelationIdHeader] = id;
             context.Response.Headers[CorrelationIdHeader] = id;
+            System.Diagnostics.Activity.Current?.SetTag("correlation_id", id);
             using var scope = CorrelationContext.Begin(id);
             using var logScope = logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = id });
             await next();

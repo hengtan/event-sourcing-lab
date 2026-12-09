@@ -15,6 +15,7 @@ public static class PostgresSchema
             published_at timestamptz NULL,
             correlation_id text NULL);
         ALTER TABLE outbox ADD COLUMN IF NOT EXISTS correlation_id text NULL;
+        ALTER TABLE outbox ADD COLUMN IF NOT EXISTS trace_parent text NULL;
         CREATE INDEX IF NOT EXISTS ix_outbox_pending ON outbox (created_at, id) WHERE published_at IS NULL;
         CREATE TABLE IF NOT EXISTS inbox (
             message_id uuid NOT NULL,

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Confluent.Kafka;
 using Lab.Messaging;
@@ -78,6 +79,11 @@ public sealed class KafkaConsumerHost(
         var id = HeaderOf(result, MessageHeaders.MessageId);
         var type = HeaderOf(result, MessageHeaders.Type) ?? string.Empty;
         var correlation = HeaderOf(result, MessageHeaders.CorrelationId) ?? CorrelationContext.NewId();
+        using var span = LabTelemetry.Start($"process {result.Topic}", ActivityKind.Consumer, HeaderOf(result, MessageHeaders.TraceParent));
+        span?.SetTag("messaging.system", "kafka");
+        span?.SetTag("messaging.source.name", result.Topic);
+        span?.SetTag("messaging.message.type", type);
+        span?.SetTag("correlation_id", correlation);
         var outbox = new OutboxMessage(
             Guid.TryParse(id, out var parsed) ? parsed : Guid.NewGuid(), type, result.Message.Value, result.Message.Key, DateTimeOffset.UtcNow, correlation);
         using var scope = CorrelationContext.Begin(correlation);
@@ -97,6 +103,7 @@ public sealed class KafkaConsumerHost(
             }
             catch (Exception ex)
             {
+                span?.AddEvent(new ActivityEvent("handler.failed", tags: new ActivityTagsCollection { ["attempt"] = attempt }));
                 logger.LogWarning(ex, "Handler failed for {MessageId}, attempt {Attempt}/{Max}.", outbox.Id, attempt, options.MaxAttempts);
                 if (attempt == options.MaxAttempts)
                 {
@@ -109,6 +116,7 @@ public sealed class KafkaConsumerHost(
         }
 
         var deadLetterTopic = KafkaConsumerOptions.DeadLetterTopicFor(result.Topic);
+        span?.SetStatus(ActivityStatusCode.Error, lastError);
         logger.LogError("Message {MessageId} sent to {Dlq}: {Error}", outbox.Id, deadLetterTopic, lastError);
         await deadLetters.PublishAsync(outbox, deadLetterTopic, CancellationToken.None, lastError);
     }

@@ -1,6 +1,12 @@
+using System.Diagnostics;
+
 namespace Lab.Messaging;
 
-public sealed record OutboxMessage(Guid Id, string Type, string Payload, string? Key, DateTimeOffset CreatedAt, string? CorrelationId = null);
+public sealed record OutboxMessage(Guid Id, string Type, string Payload, string? Key, DateTimeOffset CreatedAt, string? CorrelationId = null)
+{
+    /// <summary>W3C traceparent of the span that staged the message. Stored with the row so the trace survives the relay or CDC hop.</summary>
+    public string? TraceParent { get; init; } = Activity.Current?.Id;
+}
 
 public interface IOutboxStore
 {

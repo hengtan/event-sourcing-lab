@@ -40,7 +40,7 @@ make up-transfers   # Accounts, orquestrador de transferencias, EventStoreDB e M
 make demo           # percorre tudo em cerca de 9 segundos e mostra o resultado
 ```
 
-`make test` roda **181 testes**. Os que dependem de infraestrutura real se pulam sozinhos quando EventStoreDB, MongoDB, Postgres ou Kafka não estão no ar.
+`make test` roda **191 testes**. Os que dependem de infraestrutura real se pulam sozinhos quando EventStoreDB, MongoDB, Postgres ou Kafka não estão no ar.
 
 ## O que cada parte ensina
 
@@ -78,6 +78,7 @@ make demo           # percorre tudo em cerca de 9 segundos e mostra o resultado
 | [Saga do checkout](docs/SAGA-CHECKOUT.md) | A coreografia entre 6 serviços e o custo real |
 | [Orquestração vs coreografia](docs/ORQUESTRACAO-VS-COREOGRAFIA.md) | Os dois estilos lado a lado, com a evidência de cada teste |
 | [Hardening](docs/HARDENING.md) | Versionamento de evento, crypto-shredding, correlation id |
+| [Observabilidade](docs/OBSERVABILIDADE.md) | Traces entre serviços, o `traceparent` atravessando o outbox |
 | [Contrato para o front](docs/FRONT-CONTRACT.md) | OpenAPI, idempotência, erros e consistência eventual |
 | [Roteiro de demo](docs/DEMO.md) | 10 minutos, minuto a minuto, com o que quebrar de propósito |
 | [Perguntas de entrevista](docs/ENTREVISTA.md) | 21 perguntas respondidas com o que foi construído |
@@ -106,6 +107,7 @@ Toda escrita exige o header `Idempotency-Key`. Todo serviço expõe `/health` e 
 | Postgres | `localhost:5432` (usuário `lab`) |
 | Kafka | `localhost:9092` |
 | Kafka UI, Debezium Connect | http://localhost:8080, http://localhost:8083 (perfil `saga`, `make up-all`) |
+| Jaeger (traces) | http://localhost:16687 (`make up-tracing`, veja [Observabilidade](docs/OBSERVABILIDADE.md)) |
 
 ## Estrutura
 
@@ -125,6 +127,6 @@ Regras de dependência travadas por 28 testes de arquitetura: o Domain não conh
 
 ## Status
 
-As 8 fases estão prontas e validadas contra EventStoreDB, MongoDB, Postgres e Kafka reais. O que ficou de fora, de propósito, está escrito no fim de cada documento: vários nós, medição de latência, rotação da chave mestra e OpenTelemetry.
+As 8 fases estão prontas e validadas contra EventStoreDB, MongoDB, Postgres e Kafka reais. O que ficou de fora, de propósito, está escrito no fim de cada documento: vários nós, medição de latência e rotação da chave mestra. Tracing distribuído com OpenTelemetry está em [Observabilidade](docs/OBSERVABILIDADE.md).
 
 Engineering by MocktStudio.

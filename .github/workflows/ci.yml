@@ -37,6 +37,7 @@ jobs:
             timeout 180 bash -c "until (echo > /dev/tcp/localhost/$port) 2>/dev/null; do sleep 2; done"
           done
           timeout 180 bash -c 'until curl -fs http://localhost:2113/health/live; do sleep 2; done'
+          timeout 180 bash -c 'until docker compose -f infra/docker-compose.yml --env-file .env exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1; do sleep 2; done'
       - name: Tests against the real infrastructure
         run: dotnet test EventSourcingLab.sln --nologo
       - name: Contracts are up to date

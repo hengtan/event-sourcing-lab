@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text;
 using Confluent.Kafka;
 using Lab.InMemory;
 using Lab.Kafka;
+using Lab.SharedKernel;
 using Lab.TestSupport;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -78,6 +80,43 @@ public class KafkaTests : IAsyncLifetime
         received.Type.ShouldBe("thing.happened.v1");
         received.Key.ShouldBe("account-1");
         received.Payload.ShouldBe("""{"amount":10}""");
+        await host.StopAsync(default);
+        publisher.Dispose();
+    }
+
+    private sealed class SpanRecording : IMessageHandler
+    {
+        public ConcurrentQueue<Activity> Seen { get; } = new();
+
+        public Task HandleAsync(ConsumedMessage message, CancellationToken ct)
+        {
+            Seen.Enqueue(Activity.Current!);
+            return Task.CompletedTask;
+        }
+    }
+
+    [RequiresInfraFact(9092)]
+    public async Task The_trace_started_by_the_request_continues_through_kafka_into_the_consumer()
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = s => s.Name == LabTelemetry.SourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+        };
+        ActivitySource.AddActivityListener(listener);
+        var topic = NewTopic();
+        var handler = new SpanRecording();
+        var (host, publisher) = await StartAsync(topic, handler);
+        using var request = LabTelemetry.Source.StartActivity("request");
+        var staged = Message("traced");
+
+        await publisher.PublishAsync(staged, default);
+
+        var consumed = await Eventually.AsyncValue(() => Task.FromResult(handler.Seen.TryPeek(out var a) ? a : null));
+        consumed.TraceId.ShouldBe(request!.TraceId);
+        consumed.Kind.ShouldBe(ActivityKind.Consumer);
+        consumed.OperationName.ShouldBe($"process {topic}");
+        consumed.ParentSpanId.ShouldNotBe(request.SpanId);
         await host.StopAsync(default);
         publisher.Dispose();
     }

@@ -1,8 +1,10 @@
-.PHONY: key openapi demo up-infra up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
+.PHONY: key openapi demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
 	$(C) --profile core up -d
+up-tracing:
+	$(C) --profile observability up -d jaeger
 up-infra:
 	$(C) --profile core --profile saga up -d eventstore mongo postgres kafka
 up-services:

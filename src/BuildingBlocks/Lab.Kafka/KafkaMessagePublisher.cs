@@ -1,6 +1,8 @@
 using System.Text;
 using Confluent.Kafka;
+using System.Diagnostics;
 using Lab.Messaging;
+using Lab.SharedKernel;
 
 namespace Lab.Kafka;
 
@@ -29,6 +31,12 @@ public sealed class KafkaMessagePublisher : IMessagePublisher, IDisposable
 
     public async Task PublishAsync(OutboxMessage message, string topic, CancellationToken ct, string? error = null)
     {
+        using var span = LabTelemetry.Start($"publish {topic}", ActivityKind.Producer, message.TraceParent);
+        span?.SetTag("messaging.system", "kafka");
+        span?.SetTag("messaging.destination.name", topic);
+        span?.SetTag("messaging.message.type", message.Type);
+        span?.SetTag("correlation_id", message.CorrelationId);
+
         var headers = new Headers
         {
             { MessageHeaders.MessageId, Encoding.UTF8.GetBytes(message.Id.ToString()) },
@@ -37,6 +45,11 @@ public sealed class KafkaMessagePublisher : IMessagePublisher, IDisposable
         if (message.CorrelationId is not null)
         {
             headers.Add(MessageHeaders.CorrelationId, Encoding.UTF8.GetBytes(message.CorrelationId));
+        }
+
+        if ((span?.Id ?? message.TraceParent) is { } traceParent)
+        {
+            headers.Add(MessageHeaders.TraceParent, Encoding.UTF8.GetBytes(traceParent));
         }
 
         if (error is not null)

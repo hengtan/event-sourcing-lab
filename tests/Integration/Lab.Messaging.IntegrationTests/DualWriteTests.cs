@@ -119,6 +119,31 @@ public class DualWriteTests
     }
 
     [RequiresInfraFact(5432)]
+    public async Task The_trace_context_is_stored_with_the_outbox_row_and_survives_until_the_relay_reads_it()
+    {
+        await using var pg = await PgSchema.CreateAsync();
+        var outbox = new PostgresOutboxStore(pg.DataSource, TimeProvider.System);
+        var id = Guid.NewGuid();
+        string? staged;
+        using (var request = new System.Diagnostics.Activity("request").Start())
+        {
+            var message = Registered(id);
+            staged = message.TraceParent;
+            await new PostgresUnitOfWork(pg.DataSource).ExecuteAsync(async (tx, ct) =>
+            {
+                await InsertUserAsync(tx, id, ct);
+                await outbox.AddAsync(message, ct);
+            }, default);
+        }
+
+        System.Diagnostics.Activity.Current = null;
+        var relayed = (await outbox.FetchPendingAsync(10, default)).ShouldHaveSingleItem();
+
+        staged.ShouldNotBeNull();
+        relayed.TraceParent.ShouldBe(staged);
+    }
+
+    [RequiresInfraFact(5432)]
     public async Task Outbox_rolls_the_message_back_with_the_row_so_there_is_no_phantom()
     {
         await using var pg = await PgSchema.CreateAsync();

@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Net;
 using Lab.Checkout.Contracts;
 using Lab.Invoices;
+using Lab.SharedKernel;
 using Lab.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -189,5 +191,33 @@ public class CheckoutChoreographyTests
             var ids = await checkout.StoredTextAsync(service, "SELECT DISTINCT coalesce(correlation_id, '<none>') FROM outbox");
             ids.ShouldBe("corr-checkout-1|", $"{service} must stamp the id it received on everything it emits");
         }
+    }
+    [RequiresInfraFact(5432, 9092)]
+    public async Task One_trace_spans_every_kafka_hop_of_an_order_across_all_services()
+    {
+        var spans = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == LabTelemetry.SourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = span => { lock (spans) { spans.Add(span); } },
+        };
+        ActivitySource.AddActivityListener(listener);
+        await using var checkout = await CheckoutHarness.StartAsync();
+        await checkout.SeedStockAsync("sku-trace", 5);
+
+        var id = await checkout.PlaceOrderAsync("sku-trace", quantity: 1, unitPrice: 10m, correlationId: "corr-trace-1");
+        await checkout.OrderInAsync(id, "Completed");
+
+        List<Activity> ofThisOrder;
+        lock (spans)
+        {
+            ofThisOrder = spans.Where(a => a.GetTagItem("correlation_id") as string == "corr-trace-1").ToList();
+        }
+
+        ofThisOrder.Select(a => a.TraceId).Distinct().Count().ShouldBe(1, "every hop of one order belongs to one trace");
+        var consumedTopics = ofThisOrder.Where(a => a.Kind == ActivityKind.Consumer).Select(a => a.GetTagItem("messaging.source.name")).Distinct().Count();
+        consumedTopics.ShouldBeGreaterThanOrEqualTo(3, "inventory, payments and invoices each consume in the same trace");
+        ofThisOrder.Where(a => a.Kind == ActivityKind.Producer).ShouldNotBeEmpty();
     }
 }
