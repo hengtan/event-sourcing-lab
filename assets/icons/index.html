@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Icones</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--card:#f5f5f7;--acc:#0a84ff}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--mut:#a1a1a6;--card:#1d1d1f}}
+body{margin:0;padding:64px 24px;background:var(--bg);color:var(--fg);font:400 16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif}
+main{max-width:960px;margin:0 auto}
+h1{font-weight:600;font-size:40px;letter-spacing:-.02em;margin:0 0 8px}
+p{color:var(--mut);margin:0 0 40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}
+.c{background:var(--card);border-radius:20px;padding:28px 16px 20px;text-align:center}
+.c img,.c svg{width:48px;height:48px;color:var(--acc)}
+.c span{display:block;margin-top:14px;font-size:13px;color:var(--mut)}
+</style></head><body><main>
+<h1>Icones</h1><p>Grade 64, traco 3, uma cor.</p>
+<div class="grid" id="g"></div></main>
+<script>
+const n=[["event","Evento"],["stream","Stream"],["snapshot","Snapshot"],["projection","Projection"],["cqrs","CQRS"],["eventstore","Event store"],["replay","Replay"],["timetravel","Time travel"],["eventual","Consistencia eventual"],["saga","Saga"],["orchestrator","Orquestracao"],["choreography","Coreografia"],["compensation","Compensacao"],["pivot","Pivot"],["outbox","Outbox"]];
+const g=document.getElementById("g");
+n.forEach(async([f,l])=>{const t=await (await fetch(f+".svg")).text();const d=document.createElement("div");d.className="c";d.innerHTML=t+"<span>"+l+"</span>";g.appendChild(d)});
+</script></body></html>

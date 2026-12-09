@@ -1,0 +1,9 @@
+.DS_Store
+bin/
+obj/
+.vs/
+.idea/
+*.user
+.env
+infra/data/
+node_modules/
