@@ -1,0 +1,142 @@
+using Lab.Checkout.Contracts;
+using Lab.Invoices;
+using Lab.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using static Lab.Checkout.IntegrationTests.CheckoutHarness;
+
+namespace Lab.Checkout.IntegrationTests;
+
+public class CheckoutChoreographyTests
+{
+    private sealed class FlakyInvoiceIssuer(int failures) : IInvoiceIssuer
+    {
+        private int _calls;
+
+        public int Calls => _calls;
+
+        public Task<string> IssueAsync(Guid orderId, decimal amount, CancellationToken ct) =>
+            Interlocked.Increment(ref _calls) <= failures
+                ? throw new InvalidOperationException("tax authority is down")
+                : Task.FromResult("NF-" + orderId.ToString("N")[..8].ToUpperInvariant());
+    }
+
+    [RequiresInfraFact(5432, 9092)]
+    public async Task Happy_flow_order_created_stock_reserved_payment_approved_invoice_issued_order_completed()
+    {
+        await using var checkout = await CheckoutHarness.StartAsync();
+        await checkout.SeedStockAsync("sku-a", 10);
+
+        var id = await checkout.PlaceOrderAsync("sku-a", quantity: 2, unitPrice: 100m);
+
+        var order = await checkout.OrderInAsync(id, "Completed");
+        order.Total.ShouldBe(200m);
+        (await GetOrNullAsync<PaymentResponse>(checkout.Payments, $"/payments/{id}"))!.Status.ShouldBe("Approved");
+        (await GetOrNullAsync<InvoiceResponse>(checkout.Invoices, $"/invoices/{id}"))!.Amount.ShouldBe(200m);
+        var notifications = await Eventually.AsyncValue(async () =>
+            await GetOrNullAsync<List<NotificationResponse>>(checkout.Notifications, $"/notifications/{id}") is { Count: > 0 } n ? n : null);
+        notifications.Single().Kind.ShouldBe("order.completed");
+        (await checkout.StockAsync("sku-a")).ShouldBe(8);
+    }
+
+    [RequiresInfraFact(5432, 9092)]
+    public async Task Out_of_stock_cancels_the_order_by_event_and_nothing_is_charged()
+    {
+        await using var checkout = await CheckoutHarness.StartAsync();
+        await checkout.SeedStockAsync("sku-b", 1);
+
+        var id = await checkout.PlaceOrderAsync("sku-b", quantity: 2, unitPrice: 50m);
+
+        var order = await checkout.OrderInAsync(id, "Cancelled");
+        order.Reason.ShouldBe("out_of_stock:sku-b");
+        (await GetOrNullAsync<PaymentResponse>(checkout.Payments, $"/payments/{id}")).ShouldBeNull();
+        (await checkout.StockAsync("sku-b")).ShouldBe(1);
+        var notifications = await Eventually.AsyncValue(async () =>
+            await GetOrNullAsync<List<NotificationResponse>>(checkout.Notifications, $"/notifications/{id}") is { Count: > 0 } n ? n : null);
+        notifications.Single().Kind.ShouldBe("order.cancelled");
+    }
+
+    [RequiresInfraFact(5432, 9092)]
+    public async Task A_declined_payment_cancels_the_order_and_the_reservation_is_compensated()
+    {
+        await using var checkout = await CheckoutHarness.StartAsync(paymentLimit: 1_000m);
+        await checkout.SeedStockAsync("sku-c", 10);
+
+        var id = await checkout.PlaceOrderAsync("sku-c", quantity: 3, unitPrice: 500m);
+
+        var order = await checkout.OrderInAsync(id, "Cancelled");
+        order.Reason.ShouldBe("payment_declined:limit_exceeded");
+        (await GetOrNullAsync<PaymentResponse>(checkout.Payments, $"/payments/{id}"))!.Status.ShouldBe("Declined");
+        await Eventually.Satisfies(() => checkout.StockAsync("sku-c"), stock => stock == 10, TimeSpan.FromSeconds(30));
+        (await GetOrNullAsync<InvoiceResponse>(checkout.Invoices, $"/invoices/{id}")).ShouldBeNull();
+    }
+
+    [RequiresInfraFact(5432, 9092)]
+    public async Task A_retryable_step_that_fails_twice_succeeds_on_the_third_try_without_cancelling_the_paid_order()
+    {
+        var issuer = new FlakyInvoiceIssuer(failures: 2);
+        await using var checkout = await CheckoutHarness.StartAsync(services =>
+        {
+            services.RemoveAll<IInvoiceIssuer>();
+            services.AddSingleton<IInvoiceIssuer>(issuer);
+        });
+        await checkout.SeedStockAsync("sku-d", 5);
+
+        var id = await checkout.PlaceOrderAsync("sku-d", quantity: 1, unitPrice: 80m);
+
+        await checkout.OrderInAsync(id, "Completed");
+        issuer.Calls.ShouldBe(3);
+        (await GetOrNullAsync<PaymentResponse>(checkout.Payments, $"/payments/{id}"))!.Status.ShouldBe("Approved");
+    }
+
+    [RequiresInfraFact(5432, 9092)]
+    public async Task Retrying_the_request_with_the_same_idempotency_key_creates_one_order_and_reserves_once()
+    {
+        await using var checkout = await CheckoutHarness.StartAsync();
+        await checkout.SeedStockAsync("sku-e", 10);
+        var id = Guid.NewGuid();
+
+        await checkout.PlaceOrderAsync("sku-e", 2, 10m, id);
+        await checkout.PlaceOrderAsync("sku-e", 2, 10m, id);
+
+        await checkout.OrderInAsync(id, "Completed");
+        (await checkout.StockAsync("sku-e")).ShouldBe(8);
+    }
+
+    [RequiresInfraFact(5432, 9092)]
+    public async Task Two_orders_racing_for_the_last_unit_complete_exactly_one()
+    {
+        await using var checkout = await CheckoutHarness.StartAsync();
+        await checkout.SeedStockAsync("sku-f", 1);
+
+        var ids = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => checkout.PlaceOrderAsync("sku-f", 1, 10m)));
+
+        var outcomes = await Task.WhenAll(ids.Select(async id =>
+        {
+            var order = await Eventually.AsyncValue(async () =>
+                await GetOrNullAsync<OrderResponse>(checkout.Orders, $"/orders/{id}") is { Status: "Completed" or "Cancelled" } o ? o : null,
+                TimeSpan.FromSeconds(45));
+            return order.Status;
+        }));
+
+        outcomes.Order().ShouldBe(["Cancelled", "Completed"]);
+        (await checkout.StockAsync("sku-f")).ShouldBe(0);
+    }
+
+    [RequiresInfraFact(5432, 9092)]
+    public async Task Antifraud_joins_late_without_changing_any_other_service_and_replays_the_history()
+    {
+        await using var checkout = await CheckoutHarness.StartAsync(antifraud: false);
+        await checkout.SeedStockAsync("sku-g", 10);
+        var id = await checkout.PlaceOrderAsync("sku-g", quantity: 1, unitPrice: 6_000m);
+        await checkout.OrderInAsync(id, "Completed");
+
+        await checkout.StartAntifraudAsync();
+
+        var flag = await Eventually.AsyncValue(async () =>
+            await GetOrNullAsync<FraudFlagResponse>(checkout.Antifraud!, $"/flags/{id}"), TimeSpan.FromSeconds(45));
+        flag.Reason.ShouldBe("high_value");
+        flag.Score.ShouldBe(60);
+        (await checkout.OrderInAsync(id, "Completed")).Total.ShouldBe(6_000m);
+    }
+}

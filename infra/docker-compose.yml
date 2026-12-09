@@ -3,9 +3,22 @@ name: event-sourcing-lab
 # Perfis:
 #   core  -> EventStoreDB + MongoDB          (Fase 1 e 2: event sourcing + CQRS)
 #   saga  -> Postgres + Kafka + Debezium UI  (Fase 3 e 4: outbox + CDC + coreografia)
-#   services -> microsservicos .NET (exigem o perfil core)
+#   services -> API de Accounts (exige o perfil core)
+#   checkout -> Orders, Inventory, Payments, Invoices, Notifications, Antifraud (exigem o perfil saga)
+# Subir o checkout: make up-checkout
 # Subir tudo:      docker compose --profile core --profile saga up -d
 # Subir o basico:  docker compose --profile core up -d
+
+x-checkout: &checkout
+  profiles: [checkout]
+  environment:
+    Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
+    Kafka__BootstrapServers: kafka:29092
+  depends_on:
+    postgres:
+      condition: service_healthy
+    kafka:
+      condition: service_started
 
 services:
   eventstore:
@@ -126,6 +139,60 @@ services:
       KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://connect:8083
     ports:
       - "${KAFKA_UI_PORT:-8080}:8080"
+
+  orders:
+    <<: *checkout
+    build:
+      context: ..
+      dockerfile: src/Services/Checkout/Dockerfile
+      target: orders
+    ports:
+      - "${ORDERS_PORT:-5081}:8080"
+
+  inventory:
+    <<: *checkout
+    build:
+      context: ..
+      dockerfile: src/Services/Checkout/Dockerfile
+      target: inventory
+    ports:
+      - "${INVENTORY_PORT:-5082}:8080"
+
+  payments:
+    <<: *checkout
+    build:
+      context: ..
+      dockerfile: src/Services/Checkout/Dockerfile
+      target: payments
+    ports:
+      - "${PAYMENTS_PORT:-5083}:8080"
+
+  invoices:
+    <<: *checkout
+    build:
+      context: ..
+      dockerfile: src/Services/Checkout/Dockerfile
+      target: invoices
+    ports:
+      - "${INVOICES_PORT:-5084}:8080"
+
+  notifications:
+    <<: *checkout
+    build:
+      context: ..
+      dockerfile: src/Services/Checkout/Dockerfile
+      target: notifications
+    ports:
+      - "${NOTIFICATIONS_PORT:-5085}:8080"
+
+  antifraud:
+    <<: *checkout
+    build:
+      context: ..
+      dockerfile: src/Services/Checkout/Dockerfile
+      target: antifraud
+    ports:
+      - "${ANTIFRAUD_PORT:-5086}:8080"
 
 volumes:
   eventstore-data:

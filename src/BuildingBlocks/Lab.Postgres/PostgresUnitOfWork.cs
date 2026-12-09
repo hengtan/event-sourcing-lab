@@ -18,8 +18,11 @@ public interface IPostgresUnitOfWork
     Task<T> ExecuteAsync<T>(Func<NpgsqlTransaction, CancellationToken, Task<T>> work, CancellationToken ct);
 }
 
-public sealed class PostgresUnitOfWork(NpgsqlDataSource dataSource) : IPostgresUnitOfWork
+public sealed class PostgresUnitOfWork(NpgsqlDataSource dataSource) : IPostgresUnitOfWork, Lab.Messaging.IUnitOfWork
 {
+    public Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct) =>
+        ExecuteAsync((_, token) => work(token), ct);
+
     public async Task<T> ExecuteAsync<T>(Func<NpgsqlTransaction, CancellationToken, Task<T>> work, CancellationToken ct)
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);

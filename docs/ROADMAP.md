@@ -56,12 +56,17 @@ Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com
 
 ## Fase 4. Coreografia do checkout
 Cada serviço é um projeto próprio, com banco próprio, sem referência entre eles. Só os contratos de evento são compartilhados.
-- [ ] Orders, Inventory, Payments, Invoices, Notifications
-- [ ] Fluxo feliz: `order created`, `stock reserved`, `payment approved`, `invoice issued`
-- [ ] Fluxo de falha: `product out of stock` cancela o pedido por evento
-- [ ] Classificação de cada passo: compensable, pivot (Payment), retryable (Invoice, Notification)
-- [ ] Antifraude entra sem alterar nenhum outro serviço
-- [ ] Documentar a saga em diagrama, já que ela é implícita
+- [x] Orders, Inventory, Payments, Invoices, Notifications, cada um com biblioteca de domínio e host
+- [x] Bloco reutilizável `Lab.Choreography`: banco próprio, outbox, relay, consumer transacional com inbox e dead letter em uma chamada
+- [x] Fluxo feliz: `order created`, `stock reserved`, `payment approved`, `invoice issued`, `order completed`
+- [x] Fluxo de falha: sem estoque cancela o pedido por evento
+- [x] Compensação: pagamento recusado cancela o pedido e devolve a reserva
+- [x] Classificação de cada passo: compensable, pivot (Payments), retryable (Invoices, Notifications), validada por teste
+- [x] Antifraude entra depois, sem alterar nenhum outro serviço, e reprocessa o histórico
+- [x] Idempotência na borda (chave vira o id do pedido) e corrida pelo último item
+- [x] Regras de arquitetura: nenhum serviço referencia outro, bibliotecas sem infraestrutura
+- [x] `make up-checkout` com os 6 serviços em containers, validado de ponta a ponta
+- [x] Saga documentada em diagrama: [SAGA-CHECKOUT.md](SAGA-CHECKOUT.md)
 
 ## Fase 5. Orquestração (comparação)
 - [x] Motor de saga reutilizável (compensable, pivot, retryable, estado persistido, retomada após queda)

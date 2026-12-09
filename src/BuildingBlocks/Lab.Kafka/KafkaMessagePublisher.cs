@@ -11,6 +11,7 @@ public sealed class KafkaMessagePublisher : IMessagePublisher, IDisposable
 {
     private readonly IProducer<string?, string> _producer;
     private readonly string _defaultTopic;
+    private int _disposed;
 
     public KafkaMessagePublisher(KafkaOptions options)
     {
@@ -41,8 +42,14 @@ public sealed class KafkaMessagePublisher : IMessagePublisher, IDisposable
         await _producer.ProduceAsync(topic, new Message<string?, string> { Key = message.Key, Value = message.Payload, Headers = headers }, ct);
     }
 
+    /// <summary>The container disposes one instance once per registration it is exposed under, so this must be safe to repeat.</summary>
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
+        {
+            return;
+        }
+
         _producer.Flush(TimeSpan.FromSeconds(5));
         _producer.Dispose();
     }

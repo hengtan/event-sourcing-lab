@@ -1,4 +1,4 @@
-.PHONY: up up-services up-all test down logs ps connector clean
+.PHONY: up up-services up-all up-checkout down-checkout test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -7,8 +7,12 @@ up-services:
 	$(C) --profile core --profile services up -d --build
 up-all:
 	$(C) --profile core --profile saga up -d
+up-checkout:
+	$(C) --profile saga --profile checkout up -d --build postgres kafka orders inventory payments invoices notifications antifraud
+down-checkout:
+	$(C) --profile checkout stop orders inventory payments invoices notifications antifraud
 down:
-	$(C) --profile core --profile saga down
+	$(C) --profile core --profile saga --profile checkout --profile services down
 logs:
 	$(C) --profile core --profile saga logs -f --tail=100
 ps:
@@ -16,6 +20,6 @@ ps:
 connector:
 	curl -s -X POST -H "Content-Type: application/json" --data @infra/debezium/outbox-connector.json http://localhost:8083/connectors
 clean:
-	$(C) --profile core --profile saga down -v
+	$(C) --profile core --profile saga --profile checkout --profile services down -v
 test:
 	dotnet test EventSourcingLab.sln

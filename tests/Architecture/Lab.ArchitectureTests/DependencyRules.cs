@@ -90,4 +90,37 @@ public class DependencyRules
         events.ShouldAllBe(t => t.GetCustomAttribute<EventTypeAttribute>()!.Name.EndsWith(".v1", StringComparison.Ordinal)
                                 || t.GetCustomAttribute<EventTypeAttribute>()!.Name.Contains(".v", StringComparison.Ordinal));
     }
+
+    private static readonly string[] CheckoutServices = ["Orders", "Inventory", "Payments", "Invoices", "Notifications", "Antifraud"];
+
+    private static IEnumerable<string> OtherServices(string self) => CheckoutServices.Where(s => s != self).Select(s => "Lab." + s);
+
+    public static TheoryData<string> Services => new(CheckoutServices);
+
+    [Theory]
+    [MemberData(nameof(Services))]
+    public void A_service_never_references_another_service(string service)
+    {
+        foreach (var assembly in new[] { Assembly.Load("Lab." + service), Assembly.Load($"Lab.{service}.Host") })
+        {
+            MustNotDependOn(assembly, [.. OtherServices(service)]);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Services))]
+    public void A_service_library_is_pure_domain_and_application_with_no_infrastructure(string service)
+    {
+        MustNotDependOn(Assembly.Load("Lab." + service),
+            ["Lab.Postgres", "Lab.Kafka", "Lab.Choreography", "Lab.Web", "Lab.InMemory", "Lab.Mongo", .. Frameworks]);
+    }
+
+    [Fact]
+    public void The_checkout_contracts_depend_on_nothing_of_ours()
+    {
+        var references = typeof(Lab.Checkout.Contracts.OrderCreated).Assembly.GetReferencedAssemblies().Select(a => a.Name!).ToList();
+
+        references.ShouldNotContain(name => name.StartsWith("Lab.", StringComparison.Ordinal));
+        references.ShouldNotContain(name => name.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal) || name == "Npgsql" || name == "Confluent.Kafka");
+    }
 }

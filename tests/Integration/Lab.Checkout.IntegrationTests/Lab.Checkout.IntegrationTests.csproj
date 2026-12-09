@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Orders.Host\Lab.Orders.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Inventory.Host\Lab.Inventory.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Payments.Host\Lab.Payments.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Invoices.Host\Lab.Invoices.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Notifications.Host\Lab.Notifications.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Antifraud.Host\Lab.Antifraud.Host.csproj" />
+    <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
+  </ItemGroup>
+</Project>

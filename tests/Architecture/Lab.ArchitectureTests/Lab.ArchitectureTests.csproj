@@ -3,5 +3,18 @@
     <PackageReference Include="NetArchTest.Rules" />
     <ProjectReference Include="..\..\..\src\Services\Accounts\Lab.Accounts.Api\Lab.Accounts.Api.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Transfers\Lab.Transfers.Application\Lab.Transfers.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Orders\Lab.Orders.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Orders.Host\Lab.Orders.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Inventory\Lab.Inventory.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Inventory.Host\Lab.Inventory.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Payments\Lab.Payments.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Payments.Host\Lab.Payments.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Invoices\Lab.Invoices.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Invoices.Host\Lab.Invoices.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Notifications\Lab.Notifications.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Notifications.Host\Lab.Notifications.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Antifraud\Lab.Antifraud.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Antifraud.Host\Lab.Antifraud.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Checkout.Contracts\Lab.Checkout.Contracts.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Lab.Checkout.Contracts\Lab.Checkout.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.SharedKernel\Lab.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Messaging\Lab.Messaging.csproj" />
+  </ItemGroup>
+</Project>

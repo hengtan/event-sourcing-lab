@@ -7,9 +7,14 @@ using Microsoft.Extensions.Logging;
 namespace Lab.Kafka;
 
 public sealed record KafkaConsumerOptions(
-    string BootstrapServers, string Topic, string GroupId, int MaxAttempts = 3, TimeSpan? RetryDelay = null)
+    string BootstrapServers, IReadOnlyList<string> Topics, string GroupId, int MaxAttempts = 3, TimeSpan? RetryDelay = null)
 {
-    public string DeadLetterTopic => Topic + ".dlq";
+    public KafkaConsumerOptions(string bootstrapServers, string topic, string groupId, int maxAttempts = 3, TimeSpan? retryDelay = null)
+        : this(bootstrapServers, [topic], groupId, maxAttempts, retryDelay)
+    {
+    }
+
+    public static string DeadLetterTopicFor(string topic) => topic + ".dlq";
 
     public TimeSpan Delay => RetryDelay ?? TimeSpan.FromMilliseconds(200);
 }
@@ -35,7 +40,7 @@ public sealed class KafkaConsumerHost(
             AutoOffsetReset = AutoOffsetReset.Earliest,
             AllowAutoCreateTopics = true,
         }).Build();
-        consumer.Subscribe(options.Topic);
+        consumer.Subscribe(options.Topics);
 
         while (!ct.IsCancellationRequested)
         {
@@ -50,7 +55,7 @@ public sealed class KafkaConsumerHost(
             }
             catch (ConsumeException ex)
             {
-                logger.LogWarning(ex, "Kafka consume error on {Topic}; retrying.", options.Topic);
+                logger.LogWarning(ex, "Kafka consume error on {Topics}; retrying.", string.Join(",", options.Topics));
                 await Task.Delay(options.Delay, CancellationToken.None);
                 continue;
             }
@@ -79,7 +84,7 @@ public sealed class KafkaConsumerHost(
         {
             try
             {
-                await handler.HandleAsync(new ConsumedMessage(outbox.Id, type, outbox.Key, outbox.Payload, options.Topic), ct);
+                await handler.HandleAsync(new ConsumedMessage(outbox.Id, type, outbox.Key, outbox.Payload, result.Topic), ct);
                 return;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -99,8 +104,9 @@ public sealed class KafkaConsumerHost(
             }
         }
 
-        logger.LogError("Message {MessageId} sent to {Dlq}: {Error}", outbox.Id, options.DeadLetterTopic, lastError);
-        await deadLetters.PublishAsync(outbox, options.DeadLetterTopic, CancellationToken.None, lastError);
+        var deadLetterTopic = KafkaConsumerOptions.DeadLetterTopicFor(result.Topic);
+        logger.LogError("Message {MessageId} sent to {Dlq}: {Error}", outbox.Id, deadLetterTopic, lastError);
+        await deadLetters.PublishAsync(outbox, deadLetterTopic, CancellationToken.None, lastError);
     }
 
     private static string? HeaderOf(ConsumeResult<string?, string> result, string name) =>
