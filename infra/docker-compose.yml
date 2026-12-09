@@ -34,7 +34,7 @@ services:
       EVENTSTORE_ENABLE_ATOM_PUB_OVER_HTTP: "true"
       EVENTSTORE_CLUSTER_SIZE: "1"
     ports:
-      - "${EVENTSTORE_HTTP_PORT:-2113}:2113"
+      - "127.0.0.1:${EVENTSTORE_HTTP_PORT:-2113}:2113"
     volumes:
       - eventstore-data:/var/lib/eventstore
     healthcheck:
@@ -60,14 +60,14 @@ services:
       mongo:
         condition: service_healthy
     ports:
-      - "${ACCOUNTS_API_PORT:-5080}:8080"
+      - "127.0.0.1:${ACCOUNTS_API_PORT:-5080}:8080"
 
   mongo:
     profiles: [core]
     image: mongo:7
     command: ["--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "${MONGO_PORT:-27017}:27017"
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -87,7 +87,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lab}
       POSTGRES_DB: ${POSTGRES_DB:-ledger}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -112,7 +112,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
     ports:
-      - "${KAFKA_PORT:-9092}:9092"
+      - "127.0.0.1:${KAFKA_PORT:-9092}:9092"
 
   connect:
     profiles: [saga]
@@ -129,7 +129,7 @@ services:
       OFFSET_STORAGE_TOPIC: connect_offsets
       STATUS_STORAGE_TOPIC: connect_statuses
     ports:
-      - "${CONNECT_PORT:-8083}:8083"
+      - "127.0.0.1:${CONNECT_PORT:-8083}:8083"
 
   kafka-ui:
     profiles: [saga]
@@ -141,7 +141,7 @@ services:
       KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: debezium
       KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://connect:8083
     ports:
-      - "${KAFKA_UI_PORT:-8080}:8080"
+      - "127.0.0.1:${KAFKA_UI_PORT:-8080}:8080"
 
   orders:
     <<: *checkout
@@ -150,7 +150,7 @@ services:
       dockerfile: src/Services/Checkout/Dockerfile
       target: orders
     ports:
-      - "${ORDERS_PORT:-5081}:8080"
+      - "127.0.0.1:${ORDERS_PORT:-5081}:8080"
 
   inventory:
     <<: *checkout
@@ -159,7 +159,7 @@ services:
       dockerfile: src/Services/Checkout/Dockerfile
       target: inventory
     ports:
-      - "${INVENTORY_PORT:-5082}:8080"
+      - "127.0.0.1:${INVENTORY_PORT:-5082}:8080"
 
   payments:
     <<: *checkout
@@ -168,7 +168,7 @@ services:
       dockerfile: src/Services/Checkout/Dockerfile
       target: payments
     ports:
-      - "${PAYMENTS_PORT:-5083}:8080"
+      - "127.0.0.1:${PAYMENTS_PORT:-5083}:8080"
 
   invoices:
     <<: *checkout
@@ -177,7 +177,7 @@ services:
       dockerfile: src/Services/Checkout/Dockerfile
       target: invoices
     ports:
-      - "${INVOICES_PORT:-5084}:8080"
+      - "127.0.0.1:${INVOICES_PORT:-5084}:8080"
 
   notifications:
     <<: *checkout
@@ -186,7 +186,7 @@ services:
       dockerfile: src/Services/Checkout/Dockerfile
       target: notifications
     ports:
-      - "${NOTIFICATIONS_PORT:-5085}:8080"
+      - "127.0.0.1:${NOTIFICATIONS_PORT:-5085}:8080"
 
   antifraud:
     <<: *checkout
@@ -195,7 +195,7 @@ services:
       dockerfile: src/Services/Checkout/Dockerfile
       target: antifraud
     ports:
-      - "${ANTIFRAUD_PORT:-5086}:8080"
+      - "127.0.0.1:${ANTIFRAUD_PORT:-5086}:8080"
 
   transfers:
     profiles: [transfers]
@@ -211,7 +211,7 @@ services:
       accounts-api:
         condition: service_started
     ports:
-      - "${TRANSFERS_PORT:-5087}:8080"
+      - "127.0.0.1:${TRANSFERS_PORT:-5087}:8080"
 
 volumes:
   eventstore-data:
