@@ -1,3 +1,5 @@
+<img src="../assets/icons/eventual.svg" width="56" align="right" alt="">
+
 # Guia de design
 
 Inspirado na filosofia de Jony Ive e do design da Apple: simplicidade como resultado de muito cuidado, não de pouca coisa. Vale para a documentação, os ícones e as imagens.

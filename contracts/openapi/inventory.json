@@ -1,0 +1,131 @@
+{
+  "components": {
+    "schemas": {
+      "SetStockRequest": {
+        "properties": {
+          "available": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "type": "object"
+      },
+      "StockResponse": {
+        "properties": {
+          "available": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku",
+          "available"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Lab.Inventory.Host | v1",
+    "version": "1.0.0"
+  },
+  "openapi": "3.0.4",
+  "paths": {
+    "/stock/{sku}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sku",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Lab.Inventory.Host"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sku",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetStockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Lab.Inventory.Host"
+        ]
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Lab.Inventory.Host"
+    }
+  ]
+}

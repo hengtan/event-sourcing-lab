@@ -31,7 +31,9 @@ public static class AntifraudService
         app.MapGet("/flags/{orderId:guid}", async (Guid orderId, IFraudFlagRepository flags, CancellationToken ct) =>
             await flags.GetAsync(orderId, ct) is { } f
                 ? Microsoft.AspNetCore.Http.Results.Ok(new FraudFlagResponse(f.OrderId, f.Reason, f.Score))
-                : Microsoft.AspNetCore.Http.Results.NotFound());
+                : Microsoft.AspNetCore.Http.Results.NotFound())
+            .Produces<FraudFlagResponse>()
+            .Produces(StatusCodes.Status404NotFound);
 }
 
 internal sealed class PostgresFraudFlagRepository(PostgresSession session) : IFraudFlagRepository

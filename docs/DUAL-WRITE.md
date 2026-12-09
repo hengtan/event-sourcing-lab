@@ -1,3 +1,5 @@
+<img src="../assets/icons/outbox.svg" width="56" align="right" alt="">
+
 # Dual write e outbox
 
 ## O problema

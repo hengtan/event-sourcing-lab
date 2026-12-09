@@ -44,10 +44,13 @@ public static class InventoryService
 
             await stock.SetAsync(sku, body.Available, ct);
             return Results.Ok(new StockResponse(sku, body.Available));
-        });
+        })
+            .Produces<StockResponse>();
 
         app.MapGet("/stock/{sku}", async (string sku, IStockRepository stock, CancellationToken ct) =>
-            await stock.GetAsync(sku, ct) is { } available ? Results.Ok(new StockResponse(sku, available)) : Results.NotFound());
+            await stock.GetAsync(sku, ct) is { } available ? Results.Ok(new StockResponse(sku, available)) : Results.NotFound())
+            .Produces<StockResponse>()
+            .Produces(StatusCodes.Status404NotFound);
     }
 }
 

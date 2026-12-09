@@ -66,10 +66,15 @@ public static class TransfersService
             var saga = await orchestrator.StartAsync(
                 transferId, new TransferContext(transferId, body.FromAccountId, body.ToAccountId, body.Amount), ct);
             return Results.Accepted($"/transfers/{transferId}", ToResponse(saga));
-        });
+        })
+            .RequiresIdempotencyKey()
+            .Produces<TransferResponse>(StatusCodes.Status202Accepted)
+            .ProducesProblem(StatusCodes.Status400BadRequest);
 
         app.MapGet("/transfers/{id:guid}", async (Guid id, ISagaStateStore store, CancellationToken ct) =>
-            await store.LoadAsync(id, ct) is { } saga ? Results.Ok(ToResponse(saga)) : Results.NotFound());
+            await store.LoadAsync(id, ct) is { } saga ? Results.Ok(ToResponse(saga)) : Results.NotFound())
+            .Produces<TransferResponse>()
+            .Produces(StatusCodes.Status404NotFound);
     }
 
     private static TransferResponse ToResponse(SagaInstance saga) => new(saga.Id, saga.Status.ToString(), saga.FailureReason, saga.History);

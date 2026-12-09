@@ -33,7 +33,9 @@ public static class InvoicesService
         app.MapGet("/invoices/{orderId:guid}", async (Guid orderId, IInvoiceRepository invoices, CancellationToken ct) =>
             await invoices.GetByOrderAsync(orderId, ct) is { } i
                 ? Microsoft.AspNetCore.Http.Results.Ok(new InvoiceResponse(i.OrderId, i.Number, i.Amount))
-                : Microsoft.AspNetCore.Http.Results.NotFound());
+                : Microsoft.AspNetCore.Http.Results.NotFound())
+            .Produces<InvoiceResponse>()
+            .Produces(StatusCodes.Status404NotFound);
 }
 
 internal sealed class PostgresInvoiceRepository(PostgresSession session) : IInvoiceRepository

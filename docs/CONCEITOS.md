@@ -1,3 +1,5 @@
+<img src="../assets/icons/event.svg" width="56" align="right" alt="">
+
 # Conceitos
 
 Tudo o que foi ensinado nos dois vídeos de Renato Augusto, organizado para estudo. Cada bloco marca o tempo aproximado no vídeo. O que **não** foi coberto está na última seção, para a gente não fingir que sabe.

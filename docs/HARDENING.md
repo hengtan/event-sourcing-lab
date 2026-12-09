@@ -1,3 +1,5 @@
+<img src="../assets/icons/replay.svg" width="56" align="right" alt="">
+
 # Hardening
 
 Três problemas que aparecem depois que o sistema funciona: o evento muda de forma, o dado pessoal precisa sumir de um log que não se apaga, e um bug precisa ser seguido por seis serviços. Cada um tem um bloco reutilizável e um teste que prova.

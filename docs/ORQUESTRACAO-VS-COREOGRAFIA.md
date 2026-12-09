@@ -1,3 +1,5 @@
+<img src="../assets/icons/orchestrator.svg" width="56" align="right" alt="">
+
 # Orquestração e coreografia, medidas no mesmo laboratório
 
 Os dois estilos existem aqui, rodando. A **transferência** é orquestrada (`Lab.Transfers.Host`, um serviço que dirige a saga). O **checkout** é coreografado (seis serviços que só trocam eventos). Cada afirmação abaixo aponta para o teste que a sustenta.

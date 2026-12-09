@@ -14,18 +14,27 @@ public static class AccountEndpoints
     {
         var accounts = app.MapGroup("/accounts").WithTags("Accounts");
 
-        accounts.MapPost("/", OpenAsync);
-        accounts.MapPost("/{id:guid}/deposits", DepositAsync);
-        accounts.MapPost("/{id:guid}/withdrawals", WithdrawAsync);
-        accounts.MapPost("/{id:guid}/transfers-out", TransferOutAsync);
+        accounts.MapPost("/", OpenAsync).RequiresIdempotencyKey()
+            .Produces<AccountResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        accounts.MapPost("/{id:guid}/deposits", DepositAsync).RequiresIdempotencyKey()
+            .Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        accounts.MapPost("/{id:guid}/withdrawals", WithdrawAsync).RequiresIdempotencyKey()
+            .Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        accounts.MapPost("/{id:guid}/transfers-out", TransferOutAsync)
+            .Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
-        accounts.MapGet("/{id:guid}", GetAsync);
-        accounts.MapGet("/{id:guid}/ledger", GetLedgerAsync);
-        accounts.MapGet("/{id:guid}/statement", GetStatementAsync);
-        accounts.MapGet("/{id:guid}/spending/{month}", GetSpendingAsync);
-        accounts.MapGet("/{id:guid}/balance-at", GetBalanceAtAsync);
+        accounts.MapGet("/{id:guid}", GetAsync).Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        accounts.MapGet("/{id:guid}/ledger", GetLedgerAsync).Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        accounts.MapGet("/{id:guid}/statement", GetStatementAsync).Produces<StatementResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        accounts.MapGet("/{id:guid}/spending/{month}", GetSpendingAsync).Produces<SpendingResponse>().ProducesProblem(StatusCodes.Status400BadRequest);
+        accounts.MapGet("/{id:guid}/balance-at", GetBalanceAtAsync).Produces<BalanceAtResponse>().ProducesProblem(StatusCodes.Status404NotFound);
 
-        app.MapPost("/admin/projections/{name}/rebuild", RebuildAsync).WithTags("Admin");
+        app.MapPost("/admin/projections/{name}/rebuild", RebuildAsync).WithTags("Admin")
+            .Produces(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status404NotFound);
         return app;
     }
 

@@ -1,3 +1,5 @@
+<img src="../assets/icons/eventstore.svg" width="56" align="right" alt="">
+
 # Arquitetura
 
 Backend em **microsserviços**, cada um dono do seu dado, conversando por **eventos** (coreografia). A orquestração existe como motor reutilizável, usada onde o fluxo precisa de controle central, e serve de comparação. O front em React é outro projeto e consome os contratos OpenAPI.

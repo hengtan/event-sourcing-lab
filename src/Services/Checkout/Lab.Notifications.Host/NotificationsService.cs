@@ -46,7 +46,8 @@ public static class NotificationsService
             }
 
             return Microsoft.AspNetCore.Http.Results.Ok(response);
-        });
+        })
+            .Produces<List<NotificationResponse>>();
 }
 
 internal sealed class PostgresNotificationRepository(PostgresSession session) : INotificationRepository

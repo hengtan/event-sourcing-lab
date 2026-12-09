@@ -34,7 +34,9 @@ public static class PaymentsService
         app.MapGet("/payments/{orderId:guid}", async (Guid orderId, IPaymentRepository payments, CancellationToken ct) =>
             await payments.GetByOrderAsync(orderId, ct) is { } p
                 ? Microsoft.AspNetCore.Http.Results.Ok(new PaymentResponse(p.OrderId, p.Id, p.Status.ToString(), p.Reason, p.Amount))
-                : Microsoft.AspNetCore.Http.Results.NotFound());
+                : Microsoft.AspNetCore.Http.Results.NotFound())
+            .Produces<PaymentResponse>()
+            .Produces(StatusCodes.Status404NotFound);
 }
 
 internal sealed class PostgresPaymentRepository(PostgresSession session) : IPaymentRepository

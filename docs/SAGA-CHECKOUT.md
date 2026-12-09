@@ -1,3 +1,5 @@
+<img src="../assets/icons/choreography.svg" width="56" align="right" alt="">
+
 # Saga do checkout (coreografia)
 
 Seis serviços, nenhum orquestrador. Cada um escuta eventos, faz a sua parte na sua transação e emite o próximo evento. O fluxo não está escrito em lugar nenhum do código. Este documento é onde ele está escrito.
