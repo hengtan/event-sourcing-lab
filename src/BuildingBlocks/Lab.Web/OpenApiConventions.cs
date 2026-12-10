@@ -1,3 +1,4 @@
+using Lab.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,6 +59,15 @@ public static class OpenApiConventions
                     operation.Parameters.Add(Header(
                         LabWebExtensions.IdempotencyKeyHeader, required: true,
                         "Unique key of this write. Repeating it returns the first result instead of doing the work again."));
+                    foreach (var success in operation.Responses.Where(r => r.Key.StartsWith('2')))
+                    {
+                        success.Value.Headers ??= new Dictionary<string, OpenApiHeader>();
+                        success.Value.Headers[IdempotencyScope.ReplayedHeader] = new OpenApiHeader
+                        {
+                            Description = "Present and \"true\" when this response is the stored result of an earlier call with the same Idempotency-Key.",
+                            Schema = new OpenApiSchema { Type = "string" },
+                        };
+                    }
                 }
 
                 if (context.Description.ActionDescriptor.EndpointMetadata.OfType<AdminKeyRequired>().Any())

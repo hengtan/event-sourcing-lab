@@ -11,6 +11,7 @@ export interface FakeLine {
 export interface FakeOptions {
   lag?: number;
   failNextWriteWith?: { status: number; title: string };
+  loseNextResponse?: boolean;
 }
 
 const response = (status: number, headers: Record<string, string> = {}) => ({ status, ok: status < 300, headers: new Headers(headers) });
@@ -20,7 +21,9 @@ export function fakeAccounts(id: string, options: FakeOptions = {}) {
   let balance = 0;
   let lag = options.lag ?? 0;
   let failure = options.failNextWriteWith;
+  let lose = options.loseNextResponse ?? false;
   const keys: string[] = [];
+  const stored = new Map<string, unknown>();
   const stamp = () => new Date(Date.parse("2026-12-01T10:00:00Z") + lines.length * 60_000).toISOString();
   const kinds: Record<string, string> = { deposits: "deposit", withdrawals: "withdrawal", "card-purchases": "card-purchase" };
 
@@ -42,7 +45,9 @@ export function fakeAccounts(id: string, options: FakeOptions = {}) {
   });
 
   const POST = vi.fn(async (path: string, init: { params: { header: { "Idempotency-Key": string } }; body: { amount: number } }) => {
-    keys.push(init.params.header["Idempotency-Key"]);
+    const key = init.params.header["Idempotency-Key"];
+    keys.push(key);
+    if (stored.has(key)) return { data: stored.get(key), response: response(200, { "X-Correlation-Id": "corr-1", "Idempotency-Replayed": "true" }) };
     if (failure) {
       const f = failure;
       failure = undefined;
@@ -55,7 +60,13 @@ export function fakeAccounts(id: string, options: FakeOptions = {}) {
     balance += signed;
     lines.push({ kind, amount: signed, at: stamp(), reference: null });
     lag = options.lag ?? 0;
-    return { data: { accountId: id, balance, version: lines.length - 1, currency: "BRL", holderId: id }, response: response(200, { "X-Correlation-Id": "corr-1" }) };
+    const data = { accountId: id, balance, version: lines.length - 1, currency: "BRL", holderId: id };
+    stored.set(key, data);
+    if (lose) {
+      lose = false;
+      throw new TypeError("Failed to fetch");
+    }
+    return { data, response: response(200, { "X-Correlation-Id": "corr-1" }) };
   });
 
   return { api: { accounts: { GET, POST } } as unknown as AccountsApi, GET, POST, keys };

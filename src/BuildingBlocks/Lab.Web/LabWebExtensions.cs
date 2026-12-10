@@ -26,7 +26,7 @@ public static class LabWebExtensions
             .WithOrigins(origins)
             .AllowAnyHeader()
             .AllowAnyMethod()
-            .WithExposedHeaders(CorrelationIdHeader, "Location")));
+            .WithExposedHeaders(CorrelationIdHeader, "Location", IdempotencyScope.ReplayedHeader)));
         services.AddSingleton(TimeProvider.System);
         return services;
     }
@@ -42,6 +42,16 @@ public static class LabWebExtensions
             context.Items[CorrelationIdHeader] = id;
             context.Response.Headers[CorrelationIdHeader] = id;
             System.Diagnostics.Activity.Current?.SetTag("correlation_id", id);
+            using var idempotency = IdempotencyScope.Begin();
+            context.Response.OnStarting(() =>
+            {
+                if (idempotency.Replayed)
+                {
+                    context.Response.Headers[IdempotencyScope.ReplayedHeader] = "true";
+                }
+
+                return Task.CompletedTask;
+            });
             using var scope = CorrelationContext.Begin(id);
             using var logScope = logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = id });
             await next();

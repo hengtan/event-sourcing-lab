@@ -20,6 +20,7 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [correlationId, setCorrelationId] = useState<string>();
+  const [replayed, setReplayed] = useState(false);
   const key = useRef<{ intent: string; value: string } | undefined>(undefined);
   const alive = useRef(true);
 
@@ -74,6 +75,7 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
       const path = { id };
       setBusy(true);
       setError(undefined);
+      setReplayed(false);
       try {
         const result =
           intent === "deposit"
@@ -86,6 +88,7 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
           return false;
         }
         key.current = undefined;
+        setReplayed(result.response.headers.get("Idempotency-Replayed") === "true");
         setCorrelationId(result.response.headers.get("X-Correlation-Id") ?? undefined);
         setSnapshot((s) => (s ? { ...s, balance: result.data.balance, version: result.data.version } : s));
         await refresh();
@@ -101,5 +104,5 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
   );
 
   const synced = snapshot ? isSynced(lines, snapshot.version) : true;
-  return { snapshot, lines, synced, busy, error, correlationId, run, refresh };
+  return { snapshot, lines, synced, busy, error, correlationId, replayed, run, refresh };
 }

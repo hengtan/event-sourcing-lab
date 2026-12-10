@@ -67,6 +67,18 @@ describe("AccountScreen", () => {
     expect(screen.queryByText(/insufficient_funds/)).not.toBeInTheDocument();
   });
 
+  it("tells the person the request was already received when the first answer was lost and the retry is a replay", async () => {
+    const { api } = fakeAccounts(id, { loseNextResponse: true });
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    await screen.findByTestId("balance");
+    const user = await deposit("100,00");
+    await screen.findByRole("alert");
+    expect(screen.queryByText(/Já recebemos/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+    expect(await screen.findByText("Já recebemos este pedido antes. Nada foi repetido.")).toBeInTheDocument();
+    await waitFor(() => expect(money(screen.getByTestId("balance").textContent!)).toBe("R$ 100,00"));
+  });
+
   it("reuses the Idempotency-Key when the same intent is retried after a failure", async () => {
     const { api, keys } = fakeAccounts(id, { failNextWriteWith: { status: 500, title: "internal" } });
     render(<AccountScreen api={api} id={id} wait={instant} />);
