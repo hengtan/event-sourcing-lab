@@ -79,7 +79,7 @@ Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 - Retry com recuo e circuit breaker nas chamadas de saída
 - **Prova:** com o caos ligado, nenhum dinheiro some nem se duplica
 
-### Fase 16. Conciliação externa e fila de operações (M)
+### Fase 16. Conciliação externa e fila de operações (M) [concluída, ver OPERACOES.md]
 - Importar extrato externo, casar com o razão e classificar a divergência
 - Fila de operações com dono e prazo, e mensagens mortas roteadas para ela
 - Tela no console de operações

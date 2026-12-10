@@ -8,6 +8,7 @@ import { AccountPicker } from "./features/account/AccountPicker";
 import { AccountScreen } from "./features/account/AccountScreen";
 import { CommandBar } from "./features/command/CommandBar";
 import { OrderForm } from "./features/order/OrderForm";
+import { OperationsScreen } from "./features/operations/OperationsScreen";
 import { PrivacyScreen } from "./features/privacy/PrivacyScreen";
 import { StockScreen } from "./features/stock/StockScreen";
 import { WorkshopScreen } from "./features/workshop/WorkshopScreen";
@@ -21,10 +22,10 @@ import { isAccountId } from "./lib/money";
 import { endSession, useSession } from "./lib/session";
 import { forgetAccount, knownAccounts, rememberAccount, rememberOrder } from "./lib/storage";
 
-export type Route = { page: "home" } | { page: "stock" } | { page: "privacy" } | { page: "workshop" } | { page: "security" } | { page: "account"; id: string } | { page: "transfers"; id?: string } | { page: "orders"; id?: string };
+export type Route = { page: "home" } | { page: "stock" } | { page: "privacy" } | { page: "workshop" } | { page: "operations" } | { page: "security" } | { page: "account"; id: string } | { page: "transfers"; id?: string } | { page: "orders"; id?: string };
 
 export function parseRoute(hash: string): Route {
-  const match = /^#\/(accounts|transfers|orders|stock|privacy|workshop|security)(?:\/([^/]+))?$/.exec(hash);
+  const match = /^#\/(accounts|transfers|orders|stock|privacy|workshop|security|operations)(?:\/([^/]+))?$/.exec(hash);
   const id = match?.[2] && isAccountId(match[2]) ? match[2].toLowerCase() : undefined;
   if (match?.[1] === "accounts" && id) return { page: "account", id };
   if (match?.[1] === "transfers") return { page: "transfers", id };
@@ -32,6 +33,7 @@ export function parseRoute(hash: string): Route {
   if (match?.[1] === "stock") return { page: "stock" };
   if (match?.[1] === "privacy") return { page: "privacy" };
   if (match?.[1] === "workshop") return { page: "workshop" };
+  if (match?.[1] === "operations") return { page: "operations" };
   if (match?.[1] === "security") return { page: "security" };
   return { page: "home" };
 }
@@ -44,6 +46,7 @@ const titles: Record<Route["page"], Key> = {
   stock: "page.stock",
   privacy: "page.privacy",
   workshop: "page.workshop",
+  operations: "page.operations",
   security: "page.security",
 };
 
@@ -123,6 +126,12 @@ export function App({ api = lab }: { api?: LabApi }) {
             <span className="nav-label" aria-hidden="true">{t("nav.account")}</span>
             <a href="#/security" aria-current={current("security")}><Icon name="security" />{t("nav.security")}</a>
           </div>
+          {isStaff(claimsOf(session.token)) && (
+            <div className="nav-group">
+              <span className="nav-label" aria-hidden="true">{t("nav.operations")}</span>
+              <a href="#/operations" aria-current={current("operations")}><Icon name="operations" />{t("nav.operations")}</a>
+            </div>
+          )}
           {details && (
             <div className="nav-group">
               <span className="nav-label" aria-hidden="true">{t("nav.engineering")}</span>
@@ -157,6 +166,7 @@ export function App({ api = lab }: { api?: LabApi }) {
         {route.page === "stock" && <StockScreen api={api} />}
         {route.page === "privacy" && <PrivacyScreen api={api} />}
         {route.page === "workshop" && <WorkshopScreen api={api} />}
+        {route.page === "operations" && <OperationsScreen api={api} staff={isStaff(claimsOf(session.token))} me={session.email} />}
         {route.page === "security" && <SecurityScreen api={api} />}
       </main>
       </div>

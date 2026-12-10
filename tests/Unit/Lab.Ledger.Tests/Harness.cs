@@ -59,6 +59,29 @@ public sealed class ScriptedBank : IBankingProvider
 
     public Task<BankTransfer?> GetTransferAsync(string reference, CancellationToken ct) =>
         Task.FromResult(_byReference.GetValueOrDefault(reference));
+
+    /// <summary>Lines the bank reports that we never asked for, or with a different amount. This is how a test provokes a divergence.</summary>
+    public List<BankStatementLine> Extra { get; } = [];
+
+    /// <summary>The bank settles a transfer without anyone telling the ledger: the webhook was lost.</summary>
+    public void SettleSilently(string reference) =>
+        _byReference[reference] = _byReference[reference] with { Status = BankTransferStatus.Settled };
+
+    /// <summary>References the bank forgets to list even though they settled.</summary>
+    public HashSet<string> Hidden { get; } = [];
+
+    public Task<IReadOnlyList<BankStatementLine>> GetStatementAsync(CancellationToken ct)
+    {
+        if (Mode == BankMode.Unavailable)
+        {
+            throw new BankUnavailableException("down");
+        }
+
+        var own = _byReference.Values
+            .Where(t => t.Status == BankTransferStatus.Settled && !Hidden.Contains(t.Reference))
+            .Select(t => new BankStatementLine(t.Reference, t.TransferId, t.AmountMinor, t.Currency, DateTimeOffset.UnixEpoch));
+        return Task.FromResult<IReadOnlyList<BankStatementLine>>([.. own, .. Extra]);
+    }
 }
 
 public sealed class Harness
@@ -81,6 +104,7 @@ public sealed class Harness
         services.AddInMemoryEventStore().AddInMemoryIdempotency();
         services.AddSingleton(store ?? new Lab.Ledger.Infrastructure.InMemoryJournalStore());
         services.AddSingleton<IBankingProvider>(Bank);
+        services.AddSingleton<IOpsStore, Lab.Ledger.Infrastructure.InMemoryOpsStore>();
         services.AddLedgerApplication();
         Sp = services.BuildServiceProvider();
     }

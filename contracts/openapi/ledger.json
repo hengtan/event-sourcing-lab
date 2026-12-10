@@ -1,6 +1,17 @@
 {
   "components": {
     "schemas": {
+      "AssignOpsItemRequest": {
+        "properties": {
+          "owner": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner"
+        ],
+        "type": "object"
+      },
       "AuthorizeCardRequest": {
         "properties": {
           "amountMinor": {
@@ -140,6 +151,37 @@
         ],
         "type": "object"
       },
+      "DivergenceResponse": {
+        "properties": {
+          "bankMinor": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "bookMinor": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "subject",
+          "detail",
+          "bookMinor",
+          "bankMinor"
+        ],
+        "type": "object"
+      },
       "FundWalletRequest": {
         "properties": {
           "amountMinor": {
@@ -255,6 +297,137 @@
         ],
         "type": "object"
       },
+      "OpsHistoryResponse": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "actor",
+          "action",
+          "note"
+        ],
+        "type": "object"
+      },
+      "OpsItemResponse": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "dueAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/OpsHistoryResponse"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "openedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resolution": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resolvedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "kind",
+          "subject",
+          "detail",
+          "openedAt",
+          "dueAt",
+          "owner",
+          "status",
+          "resolution",
+          "resolvedAt",
+          "overdue",
+          "version",
+          "history"
+        ],
+        "type": "object"
+      },
+      "OpsSummaryResponse": {
+        "properties": {
+          "inProgress": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "open": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "overdue": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "resolved": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "resolvedInTime": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "open",
+          "inProgress",
+          "overdue",
+          "resolved",
+          "resolvedInTime"
+        ],
+        "type": "object"
+      },
       "PayoutResponse": {
         "properties": {
           "amountMinor": {
@@ -345,6 +518,53 @@
         },
         "type": "object"
       },
+      "ReconciliationResponse": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "autoResolved": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "bankLines": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "bookLines": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "divergences": {
+            "items": {
+              "$ref": "#/components/schemas/DivergenceResponse"
+            },
+            "type": "array"
+          },
+          "opened": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "tenantId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId",
+          "currency",
+          "bankLines",
+          "bookLines",
+          "opened",
+          "autoResolved",
+          "at",
+          "divergences"
+        ],
+        "type": "object"
+      },
       "RequestPayoutRequest": {
         "properties": {
           "amountMinor": {
@@ -367,6 +587,28 @@
           "currency",
           "amountMinor",
           "destination"
+        ],
+        "type": "object"
+      },
+      "ResolveOpsItemRequest": {
+        "properties": {
+          "resolution": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resolution"
+        ],
+        "type": "object"
+      },
+      "RunReconciliationRequest": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency"
         ],
         "type": "object"
       },
@@ -1951,6 +2193,696 @@
         ]
       }
     },
+    "/ops/items": {
+      "get": {
+        "operationId": "listOpsItems",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OpsItemResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "tags": [
+          "Operations"
+        ]
+      }
+    },
+    "/ops/items/{id}": {
+      "get": {
+        "operationId": "getOpsItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsItemResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "tags": [
+          "Operations"
+        ]
+      }
+    },
+    "/ops/items/{id}/assign": {
+      "post": {
+        "operationId": "assignOpsItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Unique key of this write. Repeating it returns the first result instead of doing the work again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignOpsItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsItemResponse"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present and \"true\" when this response is the stored result of an earlier call with the same Idempotency-Key.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "tags": [
+          "Operations"
+        ]
+      }
+    },
+    "/ops/items/{id}/resolve": {
+      "post": {
+        "operationId": "resolveOpsItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Unique key of this write. Repeating it returns the first result instead of doing the work again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveOpsItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsItemResponse"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present and \"true\" when this response is the stored result of an earlier call with the same Idempotency-Key.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "tags": [
+          "Operations"
+        ]
+      }
+    },
+    "/ops/reconciliations": {
+      "post": {
+        "operationId": "runReconciliation",
+        "parameters": [
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Unique key of this write. Repeating it returns the first result instead of doing the work again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunReconciliationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationResponse"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present and \"true\" when this response is the stored result of an earlier call with the same Idempotency-Key.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "tags": [
+          "Operations"
+        ]
+      }
+    },
+    "/ops/summary": {
+      "get": {
+        "operationId": "getOpsSummary",
+        "parameters": [
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsSummaryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "tags": [
+          "Operations"
+        ]
+      }
+    },
     "/payouts": {
       "post": {
         "operationId": "requestPayout",
@@ -2650,6 +3582,9 @@
     },
     {
       "name": "Payouts"
+    },
+    {
+      "name": "Operations"
     }
   ]
 }

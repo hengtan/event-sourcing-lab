@@ -1,5 +1,6 @@
 using EventStore.Client;
 using Lab.Banking;
+using Lab.Kafka;
 using Lab.EventSourcing;
 using Lab.EventSourcing.EventStoreDb;
 using Lab.InMemory;
@@ -40,14 +41,36 @@ public static class ServiceCollectionExtensions
         {
             services.AddSingleton(_ => NpgsqlDataSource.Create(postgres));
             services.AddSingleton<IJournalStore, PostgresJournalStore>();
+            services.AddSingleton<IOpsStore, PostgresOpsStore>();
             services.AddHostedService<LedgerSchemaInitializer>();
         }
         else
         {
             services.AddSingleton<IJournalStore, InMemoryJournalStore>();
+            services.AddSingleton<IOpsStore, InMemoryOpsStore>();
         }
 
+        services.AddDeadLetterWatcher(configuration);
         return services.AddBank(configuration);
+    }
+
+    /// <summary>
+    /// Ops:DeadLetterTopics (comma separated, for example orders.events.dlq) and Kafka:BootstrapServers make the ledger watch those topics
+    /// and open an ops item for every message that landed there. Without them nothing is watched.
+    /// </summary>
+    public static IServiceCollection AddDeadLetterWatcher(this IServiceCollection services, IConfiguration configuration)
+    {
+        var kafka = configuration["Kafka:BootstrapServers"];
+        var topics = (configuration["Ops:DeadLetterTopics"] ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (string.IsNullOrWhiteSpace(kafka) || topics.Length == 0)
+        {
+            return services;
+        }
+
+        var tenant = configuration["Ops:DeadLetterTenant"] ?? "default";
+        services.AddKafkaPublisher(new KafkaOptions(kafka, topics[0]));
+        services.AddSingleton(new DeadLetterWatch(tenant));
+        return services.AddKafkaConsumer<DeadLetterOpsHandler>(new KafkaConsumerOptions(kafka, topics, configuration["Ops:DeadLetterGroup"] ?? "ledger-ops-watcher"));
     }
 
     /// <summary>
@@ -78,7 +101,11 @@ public static class ServiceCollectionExtensions
 
 internal sealed class LedgerSchemaInitializer(NpgsqlDataSource dataSource) : IHostedService
 {
-    public Task StartAsync(CancellationToken cancellationToken) => PostgresJournalStore.EnsureAsync(dataSource, cancellationToken);
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        await PostgresJournalStore.EnsureAsync(dataSource, cancellationToken);
+        await PostgresOpsStore.EnsureAsync(dataSource, cancellationToken);
+    }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

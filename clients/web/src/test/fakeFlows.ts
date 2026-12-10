@@ -1,5 +1,6 @@
 import { vi } from "vitest";
-import type { AccountsApi, AuthApi, LabApi, OrdersApi, TransfersApi } from "../lib/lab";
+import type { AccountsApi, AuthApi, LabApi, LedgerApi, OrdersApi, TransfersApi } from "../lib/lab";
+import type { OpsItem } from "../features/operations/model";
 import type { OrderView, Reactions } from "../features/order/model";
 import type { TransferView } from "../features/transfer/model";
 
@@ -147,4 +148,57 @@ export function fakeIdentity(options: { totpEnabled?: boolean; validCode?: strin
   });
   const GET = vi.fn(async () => found({ customerId: "c-1", email: "ana@example.com", totpEnabled: enabled }));
   return { api: { identity: { GET, POST } } as unknown as AuthApi, GET, POST };
+}
+
+const problem = (code: string, status: number) => ({ data: undefined, error: { title: code, status }, response: new Response(null, { status }) });
+
+export function opsItem(partial: Partial<OpsItem> & { subject: string }): OpsItem {
+  const now = Date.now();
+  return {
+    id: `id-${partial.subject}`, kind: "StatusMismatch", detail: "The bank settled this payout, but the book does not show it as settled.",
+    openedAt: new Date(now - 3_600_000).toISOString(), dueAt: new Date(now + 3 * 3_600_000 + 30_000).toISOString(),
+    owner: null, status: "Open", resolution: null, resolvedAt: null, overdue: false,
+    history: [{ at: new Date(now - 3_600_000).toISOString(), actor: "system", action: "opened", note: null }],
+    ...partial,
+  };
+}
+
+/** A stateful stand-in for the ledger's operations queue that enforces the same rules the service does. */
+export function fakeOps(initial: OpsItem[] = [], reconcileFinds: OpsItem[] = []) {
+  const items = [...initial];
+  const summary = () => ({
+    open: items.filter((i) => i.status === "Open").length,
+    inProgress: items.filter((i) => i.status === "InProgress").length,
+    overdue: items.filter((i) => i.overdue).length,
+    resolved: items.filter((i) => i.status === "Resolved").length,
+    resolvedInTime: items.filter((i) => i.status === "Resolved").length,
+  });
+  const GET = vi.fn(async (path: string, init?: { params?: { query?: { status?: string } } }) => {
+    if (path === "/ops/summary") return found(summary());
+    const status = init?.params?.query?.status;
+    return found(items.filter((i) => !status || i.status === status));
+  });
+  const POST = vi.fn(async (path: string, init: { params?: { path?: { id: string } }; body: { owner?: string; resolution?: string; currency?: string } }) => {
+    if (path === "/ops/reconciliations") {
+      items.push(...reconcileFinds);
+      return found({ tenantId: "uk", currency: init.body.currency, bankLines: 4, bookLines: 3, opened: reconcileFinds.length, autoResolved: 0, at: new Date().toISOString(), divergences: [] });
+    }
+    const item = items.find((i) => i.id === init.params?.path?.id);
+    if (!item) return problem("ops.not_found", 404);
+    if (path.endsWith("/assign")) {
+      item.owner = init.body.owner;
+      item.status = "InProgress";
+      item.history.push({ at: new Date().toISOString(), actor: init.body.owner ?? "", action: "assigned", note: init.body.owner });
+      return found(item);
+    }
+    if (!item.owner) return problem("ops.needs_owner", 422);
+    if (!init.body.resolution?.trim()) return problem("ops.resolution_required", 400);
+    item.status = "Resolved";
+    item.resolution = init.body.resolution;
+    item.resolvedAt = new Date().toISOString();
+    item.overdue = false;
+    item.history.push({ at: item.resolvedAt, actor: item.owner, action: "resolved", note: init.body.resolution });
+    return found(item);
+  });
+  return { api: { ledger: { GET, POST } } as unknown as LedgerApi, GET, POST, items };
 }
