@@ -72,5 +72,8 @@ openapi:
 demo:
 	./scripts/demo.sh
 
+demo-product:
+	bash scripts/demo-product.sh
+
 seed:
 	./scripts/seed-demo.sh

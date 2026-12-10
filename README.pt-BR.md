@@ -1,0 +1,84 @@
+<p align="center"><img src="assets/icon-app.svg" width="120" alt="Event Sourcing Lab"></p>
+
+# Event Sourcing Lab
+
+Plataforma de dinheiro multi-tenant e orientada a eventos, construída para estudar e demonstrar **event sourcing, CQRS, sagas, outbox, razão em partidas dobradas, conciliação e ferramentas seguras para agentes de IA** em .NET 9. Tudo o que é externo (banco, rede de cartão, barramento, KYC) é simulado atrás de portas, e este README diz exatamente onde a simulação deixa de valer.
+
+English version: [README.md](README.md).
+
+## O que está provado, simulado e não provado
+
+| Área | Provado por teste ou execução real | Simulado | Não provado |
+|---|---|---|---|
+| Event sourcing e CQRS | Append com revisão esperada, snapshot, replay, upcasting e projeção reconstruída do stream, contra EventStoreDB e MongoDB reais | | |
+| Sagas | Transferência orquestrada com compensação e pivot, reinício no meio sem débito duplo. Coreografia de 6 serviços sobre Kafka | | Comportamento sob carga contínua |
+| Mensageria | Outbox, inbox, dead letter, correlation id e propagação de trace, contra Postgres e Kafka reais | Azure Service Bus (simulador em processo sob a mesma suíte de contrato) | O Service Bus real |
+| Razão | Lançamentos balanceados, balancete soma zero, depósito a prazo e cartão como máquinas de estado | | Volumes de produção |
+| Conciliação | Linhas do banco contra o razão, divergência vira item de operação, webhooks idempotentes | O banco (FakeBank, com falhas programáveis) | Um provedor BaaS real |
+| Rede de cartão | Autorização, clearing, liquidação e estorno, clearing órfão e duplicado | A própria rede | Regras e prazos reais das bandeiras |
+| Multi-tenant e acesso | Tenant vindo do token em todo comando, evento e consulta. Papéis. Testes de isolamento | Identidade (emissor interno) | Os testes de Keycloak precisam de um realm no ar e são pulados sem ele |
+| Ferramentas para agentes | MCP sobre HTTP, tokens curtos com escopo, leitura somente GET, trilha com cadeia de hash, ao vivo em container | | Um cliente MCP de terceiros |
+| Observabilidade | Traces em 6 serviços em containers, métricas, alertas de queima de SLO que chegaram ao Alertmanager e resolveram, testes de promtool | | Paging real, logs centralizados |
+| Entrega | CI a cada push, varredura de segredo no hook e no CI, Kubernetes local (k3s) com segurança restrita e políticas de rede | | O desenho Bicep do Azure nunca foi compilado nem implantado. Imagens só publicam em tag de versão |
+| Open banking, PSP, KYC | A suíte de contrato roda contra os simuladores | Adaptadores no estilo Plaid, Stripe e KYC | Os adaptadores de sandbox nunca rodaram, precisam das suas chaves |
+| Desempenho e escala | | | Latência, vazão e vários nós não foram medidos |
+| Conformidade | | | O lab mostra a forma dos controles, não uma certificação |
+
+Última execução completa: cerca de 600 testes passaram, 17 foram pulados (Keycloak fora do ar, sandboxes sem chave, casos específicos de broker) e um teste de integração do Accounts falhou uma vez numa execução paralela e passou sozinho e em repetição. A causa é desconhecida e está aqui de propósito.
+
+## Comece rápido
+
+```bash
+cp .env.example .env
+make key              # cole em PRIVACY_MASTER_KEY
+openssl rand -base64 48   # cole em AUTH_SIGNING_KEY
+make up-agents        # EventStoreDB, Postgres, FakeBank, Ledger, AgentTools
+make demo-product     # carga, depósito a prazo, cartão, conciliação, leitura do agente
+make web              # o console em http://localhost:5173
+make test
+```
+
+Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixado nele.
+
+## Serviços
+
+| Serviço | Porta | Papel |
+|---|---|---|
+| Accounts | 5080 | Contas event-sourced, read model no MongoDB |
+| Orders, Inventory, Payments, Invoices, Notifications, Antifraud | 5081 a 5086 | Coreografia do checkout |
+| Transfers | 5087 | Saga orquestrada de transferência |
+| Identity | 5088 | Clientes, sessões e tokens |
+| Ledger | 5089 | Razão, depósitos, cartões, repasses, conciliação e itens de operação |
+| FakeBank | 5090 | Banco simulado com falhas programáveis |
+| FakeServiceBus | 5091 | Service Bus simulado |
+| AgentTools | 5092 | Servidor MCP e trilha de auditoria dos agentes |
+| AlertSink | 5093 | Recebe as rotas do Alertmanager na demo |
+
+## Documentação
+
+| Documento | O que cobre |
+|---|---|
+| [Guia de entrevista (EN)](docs/INTERVIEW-EN.md) e [Demo de 10 minutos (EN)](docs/DEMO-EN.md) | A vaga mapeada para evidência, o roteiro e os exercícios de falha |
+| [Aderência à vaga](docs/VAGA-FINTECH.md), [Roadmap do produto](docs/ROADMAP-PRODUTO.md) | O que falta, requisito por requisito, e as fases 12 a 22 |
+| [Razão](docs/LEDGER.md), [Banco simulado](docs/BANCO-SIMULADO.md), [Cartões](docs/CARTOES-REDE.md), [Provedores](docs/PROVEDORES.md) | Lançamentos, portas e simuladores |
+| [Multi-tenancy](docs/MULTITENANCY.md), [Autenticação](docs/AUTENTICACAO.md) | Isolamento por tenant, papéis, Keycloak |
+| [Mensageria](docs/MENSAGERIA.md), [Dual write](docs/DUAL-WRITE.md) | Outbox, inbox, brokers |
+| [Agentes](docs/AGENTES.md), [Regras de revisão](docs/REVIEW-RULES.md) | AGENTS.md, varredura de segredo, MCP, auditoria |
+| [Entrega](docs/ENTREGA.md), [SLOs](docs/SLO.md), [Observabilidade](docs/OBSERVABILIDADE.md) | Imagens, k3s, Alertmanager, queima de orçamento, traces |
+| [Conceitos](docs/CONCEITOS.md), [Arquitetura](docs/ARQUITETURA.md) | As ideias dos dois vídeos de origem |
+| [Contrato do front](docs/FRONT-CONTRACT.md), [Design do front](docs/FRONT-DESIGN.md) | OpenAPI, client tipado, telas |
+
+## Estrutura
+
+```
+src/BuildingBlocks/    peças reutilizáveis: event store, idempotência, outbox, sagas, brokers, auth, tenancy, agentes
+src/Services/          Accounts, Transfers, Checkout (6 serviços), Identity, Ledger, FakeBank, FakeServiceBus, AgentTools, AlertSink
+tests/                 Unit, Architecture, Integration, Support
+contracts/openapi/     um documento OpenAPI por serviço
+clients/typescript/    client tipado gerado dos contratos
+clients/web/           console React (Vite, TypeScript)
+infra/ deploy/         docker-compose, Debezium, regras de observabilidade, Kubernetes e o desenho Bicep
+scripts/               demo, varredura de segredo, auditoria de contrato, k3s
+```
+
+Engineering by MocktStudio.
