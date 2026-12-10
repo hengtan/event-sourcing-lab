@@ -6,13 +6,15 @@ import { isSynced, type Intent, type Line, type Snapshot } from "./model";
 
 const backoff = [500, 1000, 2000, 2000, 2000];
 
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
 export interface CommandInput {
   intent: Intent;
   amount: number;
   merchant?: string;
 }
 
-export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))) {
+export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => Promise<void> = sleep) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [lines, setLines] = useState<Line[]>([]);
   const [busy, setBusy] = useState(false);
