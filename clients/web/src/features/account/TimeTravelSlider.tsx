@@ -13,13 +13,14 @@ export function TimeTravelSlider({ lines, position, onChange }: Props) {
   const last = lines.length - 1;
   const current = lines[position];
   return (
-    <div>
+    <details className="travel-box">
+      <summary>{t("travel.summary")}</summary>
       <label className="sr" htmlFor="travel">{t("travel.label")}</label>
       <input id="travel" className="slider" type="range" min={0} max={last} value={position} onChange={(e) => onChange(Number(e.target.value))} />
       <div className="travel">
         <span>{current ? new Date(current.at).toLocaleString(localeFor()) : ""}</span>
         <span>{position === last ? t("travel.now") : t("travel.back", { count: last - position })}</span>
       </div>
-    </div>
+    </details>
   );
 }

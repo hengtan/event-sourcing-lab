@@ -109,7 +109,7 @@ export const pt = {
   "account.replayed": "Já recebemos este pedido antes. Nada foi repetido.",
   "account.newOperation": "Nova operação",
   "account.trace": "Ver o trace desta operação",
-  "account.timeline": "Linha do tempo",
+  "account.timeline": "Movimentações",
   "account.synced": "Sincronizado",
   "account.syncing": "Sincronizando",
   "account.eventsApplied": "{count} eventos aplicados",
@@ -145,6 +145,7 @@ export const pt = {
   "statement.today": "Hoje",
   "statement.yesterday": "Ontem",
   "travel.label": "Voltar no tempo",
+  "travel.summary": "Saldo em uma data anterior",
   "travel.now": "agora",
   "travel.back": "{count} eventos atrás",
 
