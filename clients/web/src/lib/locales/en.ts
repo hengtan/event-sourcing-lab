@@ -135,6 +135,8 @@ export const en: Record<Key, string> = {
   "kind.transfer-out": "Transfer sent",
 
   "statement.empty": "No events yet.",
+  "statement.firstRun": "No transactions yet. Make a deposit to see your balance move.",
+  "picker.startLede": "Open an account to see your balance and every movement behind it.",
   "statement.summary": "Statement summary",
   "statement.in": "Money in",
   "statement.out": "Money out",

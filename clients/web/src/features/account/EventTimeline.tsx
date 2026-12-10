@@ -24,24 +24,32 @@ export function EventTimeline({ lines, applied, currency }: Props) {
   const all = withBalance(lines);
   const sum = totals(lines);
   const days = groupByDay(all.filter((e) => passes(filter, e.line)), all);
+  const moved = lines.some((l) => l.amount !== 0);
 
   return (
     <div>
-      <div className="summary" aria-label={t("statement.summary")}>
-        <div className="sum in">
-          <span className="sum-label">{t("statement.in")}</span>
-          <span className="sum-value">{signed(sum.inflow)}</span>
+      {moved ? (
+        <>
+        <div className="summary" aria-label={t("statement.summary")}>
+          <div className="sum in">
+            <span className="sum-label">{t("statement.in")}</span>
+            <span className="sum-value">{signed(sum.inflow)}</span>
+          </div>
+          <div className="sum out">
+            <span className="sum-label">{t("statement.out")}</span>
+            <span className="sum-value">{sum.outflow === 0 ? money(0) : signed(sum.outflow)}</span>
+          </div>
         </div>
-        <div className="sum out">
-          <span className="sum-label">{t("statement.out")}</span>
-          <span className="sum-value">{sum.outflow === 0 ? money(0) : signed(sum.outflow)}</span>
+        <div className="seg" role="group" aria-label={t("statement.filter")}>
+          {filters.map((f) => (
+            <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>{f.label()}</button>
+          ))}
         </div>
-      </div>
-      <div className="seg" role="group" aria-label={t("statement.filter")}>
-        {filters.map((f) => (
-          <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>{f.label()}</button>
-        ))}
-      </div>
+
+        </>
+      ) : (
+        <p className="first-run">{t("statement.firstRun")}</p>
+      )}
       {days.length === 0 && <p className="note">{t("statement.noneInFilter")}</p>}
       <ol className="statement" aria-label={t("statement.events")}>
         {days.map((day) => (

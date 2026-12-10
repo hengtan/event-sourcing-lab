@@ -91,8 +91,9 @@ export function AccountPicker({ api, known, onOpen, onForget }: Props) {
         </ul>
       )}
 
-      <section className="card" aria-label={t("picker.openLabel")}>
+      <section className={known.length > 0 ? "card" : "card first-card"} aria-label={t("picker.openLabel")}>
         <h2>{known.length > 0 ? t("picker.another") : t("picker.start")}</h2>
+        {known.length === 0 && <p className="lede">{t("picker.startLede")}</p>}
         <div className="row">
           <button className="pill" type="button" onClick={create} disabled={busy}>{busy ? t("picker.opening") : t("picker.openButton")}</button>
         </div>
