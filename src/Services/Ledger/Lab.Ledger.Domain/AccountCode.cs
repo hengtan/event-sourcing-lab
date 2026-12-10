@@ -8,6 +8,7 @@ public enum AccountKind
     Merchant,
     RewardFunding,
     Clearing,
+    Receivable,
 }
 
 /// <summary>
@@ -24,6 +25,7 @@ public static class AccountCode
         [AccountKind.Merchant] = "merchant",
         [AccountKind.RewardFunding] = "reward",
         [AccountKind.Clearing] = "clearing",
+        [AccountKind.Receivable] = "receivable",
     };
 
     public static string Of(string tenantId, AccountKind kind, string owner, string currency) =>
@@ -40,6 +42,9 @@ public static class AccountCode
     public static string RewardFunding(string tenantId, string merchant, string currency) => Of(tenantId, AccountKind.RewardFunding, merchant, currency);
 
     public static string Clearing(string tenantId, string currency) => Of(tenantId, AccountKind.Clearing, "bank", currency);
+
+    /// <summary>What the bank is owed by customers who could not cover a card clearing the network forced it to pay. It goes negative, because a debit here is money owed to the bank.</summary>
+    public static string CardReceivable(string tenantId, string currency) => Of(tenantId, AccountKind.Receivable, "cards", currency);
 
     public static bool IsValid(string account, string tenantId, string currency)
     {

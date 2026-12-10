@@ -140,7 +140,8 @@ public sealed class DepositHandlers(LedgerExecutor<TermDeposit> executor, TimePr
     }
 }
 
-public sealed class CardHandlers(LedgerExecutor<CardPayment> executor, TimeProvider time)
+public sealed class CardHandlers(
+    LedgerExecutor<CardPayment> executor, IAggregateRepository<CardPayment, Guid> payments, IJournalStore journals, TimeProvider time)
     : ICommandHandler<AuthorizeCardCommand, Guid>,
       ICommandHandler<CaptureCardCommand, Unit>,
       ICommandHandler<SettleCardCommand, Unit>,
@@ -152,7 +153,7 @@ public sealed class CardHandlers(LedgerExecutor<CardPayment> executor, TimeProvi
     public async Task<Result<Guid>> HandleAsync(AuthorizeCardCommand c, CancellationToken ct)
     {
         var now = time.GetUtcNow();
-        var payment = CardPayment.Authorize(Guid.CreateVersion7(), c.CustomerId, c.TenantId, c.Currency, c.AmountMinor, c.Merchant, now);
+        var payment = CardPayment.Authorize(c.PaymentId ?? Guid.CreateVersion7(), c.CustomerId, c.TenantId, c.Currency, c.AmountMinor, c.Merchant, now);
         if (payment.IsFailure)
         {
             return payment.Error;
@@ -168,18 +169,26 @@ public sealed class CardHandlers(LedgerExecutor<CardPayment> executor, TimeProvi
         return created.IsSuccess ? payment.Value.Id : created.Error;
     }
 
-    public async Task<Result<Unit>> HandleAsync(CaptureCardCommand c, CancellationToken ct) =>
-        Done(await executor.ExecuteAsync(c.PaymentId, p =>
+    public async Task<Result<Unit>> HandleAsync(CaptureCardCommand c, CancellationToken ct)
+    {
+        var walletAvailable = 0L;
+        if (c.OverCaptureBasisPoints > 0 && await payments.LoadAsync(c.PaymentId, ct) is { } known)
         {
-            var captured = p.Capture(c.AmountMinor, time.GetUtcNow());
+            walletAvailable = await journals.BalanceAsync(AccountCode.Wallet(known.TenantId, known.CustomerId, known.Currency), ct);
+        }
+
+        return Done(await executor.ExecuteAsync(c.PaymentId, p =>
+        {
+            var captured = p.Capture(c.AmountMinor, time.GetUtcNow(), c.OverCaptureBasisPoints);
             if (captured.IsFailure)
             {
                 return captured.Error;
             }
 
-            var journal = Books.Capture(p, c.AmountMinor, time.GetUtcNow());
+            var journal = Books.Capture(p, c.AmountMinor, walletAvailable, time.GetUtcNow());
             return journal.IsFailure ? journal.Error : journal.Value;
         }, Meta(), ct));
+    }
 
     public async Task<Result<Unit>> HandleAsync(SettleCardCommand c, CancellationToken ct) =>
         Done(await executor.ExecuteAsync(c.PaymentId, p =>

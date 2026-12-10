@@ -97,7 +97,7 @@ Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 - Adaptador Stripe com assinatura de webhook verificada, modo de teste opcional
 - **Prova:** a mesma suíte de contrato passa no simulado e, havendo chave, no sandbox
 
-### Fase 19. Rede de cartão simulada (P)
+### Fase 19. Rede de cartão simulada (P) [concluída, ver CARTOES-REDE.md]
 - Autorização, compensação, liquidação e estorno como mensagens separadas
 - **Prova:** o valor compensado pode diferir do autorizado e o razão continua fechando
 
