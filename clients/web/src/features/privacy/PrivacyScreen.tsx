@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { explain, messageFor } from "../../lib/errors";
+import { t } from "../../lib/i18n";
 import type { OrdersApi } from "../../lib/lab";
 import { formatMoney, isAccountId } from "../../lib/money";
 import { customerId, lastOrder } from "../../lib/storage";
@@ -20,7 +21,7 @@ export function PrivacyScreen({ api }: { api: OrdersApi }) {
   async function look(): Promise<boolean> {
     const id = order.trim().toLowerCase();
     if (!isAccountId(id)) {
-      setError("Informe o identificador de um pedido.");
+      setError(t("privacy.needOrder"));
       return false;
     }
     try {
@@ -41,7 +42,7 @@ export function PrivacyScreen({ api }: { api: OrdersApi }) {
 
   async function erase() {
     const id = customer.trim().toLowerCase();
-    if (!isAccountId(id)) return setError("Informe o identificador do cliente.");
+    if (!isAccountId(id)) return setError(t("privacy.needCustomer"));
     setBusy(true);
     setError(undefined);
     try {
@@ -62,50 +63,50 @@ export function PrivacyScreen({ api }: { api: OrdersApi }) {
 
   return (
     <>
-      <p className="eyebrow">Privacidade</p>
-      <h1>O dado sumiu e o pedido ficou?</h1>
-      <p className="lede">Apagar os dados pessoais descarta a chave que os protege. O e-mail deixa de ser legível, e o pedido, o pagamento e a nota continuam no histórico.</p>
+      <p className="eyebrow">{t("privacy.eyebrow")}</p>
+      <h1>{t("privacy.title")}</h1>
+      <p className="lede">{t("privacy.lede")}</p>
 
-      <section className="card" aria-label="Apagar dados pessoais">
+      <section className="card" aria-label={t("privacy.cardLabel")}>
         <div className="stack">
           <label className="stack">
-            <span className="fl">Identificador do cliente</span>
-            <input className="field" aria-label="Identificador do cliente" placeholder="Identificador do cliente" value={customer} onChange={(e) => setCustomer(e.target.value)} />
+            <span className="fl">{t("privacy.customerId")}</span>
+            <input className="field" aria-label={t("privacy.customerId")} placeholder={t("privacy.customerId")} value={customer} onChange={(e) => setCustomer(e.target.value)} />
           </label>
           <label className="stack">
-            <span className="fl">Identificador do pedido</span>
-            <input className="field" aria-label="Identificador do pedido" placeholder="Pedido para conferir" value={order} onChange={(e) => setOrder(e.target.value)} />
+            <span className="fl">{t("privacy.orderId")}</span>
+            <input className="field" aria-label={t("privacy.orderId")} placeholder={t("privacy.orderPlaceholder")} value={order} onChange={(e) => setOrder(e.target.value)} />
           </label>
         </div>
         <div className="row" style={{ marginTop: 16 }}>
-          <button className="ghost" type="button" onClick={() => void consult()} disabled={busy}>Consultar pedido</button>
-          {!confirming && !done && <button className="pill danger" type="button" onClick={() => setConfirming(true)} disabled={busy}>Apagar dados pessoais</button>}
+          <button className="ghost" type="button" onClick={() => void consult()} disabled={busy}>{t("privacy.consult")}</button>
+          {!confirming && !done && <button className="pill danger" type="button" onClick={() => setConfirming(true)} disabled={busy}>{t("privacy.erase")}</button>}
         </div>
         {confirming && (
-          <div className="confirm" role="group" aria-label="Confirmação">
-            <p>Isto não pode ser desfeito. A chave do cliente será descartada e o e-mail ficará ilegível para sempre.</p>
+          <div className="confirm" role="group" aria-label={t("privacy.confirmGroup")}>
+            <p>{t("privacy.confirmText")}</p>
             <div className="row">
-              <button className="pill danger" type="button" onClick={() => void erase()} disabled={busy}>Sim, apagar</button>
-              <button className="ghost" type="button" onClick={() => setConfirming(false)} disabled={busy}>Cancelar</button>
+              <button className="pill danger" type="button" onClick={() => void erase()} disabled={busy}>{t("privacy.yes")}</button>
+              <button className="ghost" type="button" onClick={() => setConfirming(false)} disabled={busy}>{t("common.cancel")}</button>
             </div>
           </div>
         )}
-        {done && <p className="note" role="status">Dados pessoais apagados.</p>}
+        {done && <p className="note" role="status">{t("privacy.done")}</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </section>
 
       {snapshot && (
-        <section className="card" aria-label="Pedido depois">
+        <section className="card" aria-label={t("privacy.after")}>
           <h2>{headline(snapshot.order.status)}</h2>
-          <p className="note" style={{ marginTop: 0 }}>Total {formatMoney(snapshot.order.total)}</p>
-          <ul className="list" aria-label="Mensagens enviadas">
+          <p className="note" style={{ marginTop: 0 }}>{t("privacy.total", { amount: formatMoney(snapshot.order.total) })}</p>
+          <ul className="list" aria-label={t("privacy.messages")}>
             {snapshot.reactions.notifications.map((n, i) => (
               <li key={`${n.kind}-${i}`}>
-                <span>{n.recipient === erased ? "Dado apagado" : (n.recipient ?? "Sem destinatário")}</span>
+                <span>{n.recipient === erased ? t("privacy.erasedValue") : (n.recipient ?? t("privacy.noRecipient"))}</span>
                 <span className="note" style={{ margin: 0 }}>{n.kind}</span>
               </li>
             ))}
-            {snapshot.reactions.notifications.length === 0 && <li><span className="note" style={{ margin: 0 }}>Nenhuma mensagem registrada.</span></li>}
+            {snapshot.reactions.notifications.length === 0 && <li><span className="note" style={{ margin: 0 }}>{t("privacy.noMessages")}</span></li>}
           </ul>
         </section>
       )}

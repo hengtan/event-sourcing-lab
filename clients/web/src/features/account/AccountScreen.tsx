@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { messageFor } from "../../lib/errors";
+import { t } from "../../lib/i18n";
 import { traceUrl, type AccountsApi } from "../../lib/lab";
 import { BalanceHero } from "./BalanceHero";
 import { CommandForm } from "./CommandForm";
@@ -57,36 +58,36 @@ export function AccountScreen({ api, id, wait }: Props) {
 
   return (
     <>
-      <p className="eyebrow">Conta</p>
-      <h1>{snapshot ? "Seu saldo" : "Carregando"}</h1>
+      <p className="eyebrow">{t("account.eyebrow")}</p>
+      <h1>{snapshot ? t("account.title") : t("common.loading")}</h1>
       <p className="lede id-line"><span className="mono">{id}</span></p>
 
       <div className="cols">
-        <section className="area-wallet" aria-label="Saldo">
-          {snapshot ? <BalanceHero snapshot={snapshot} synced={synced} shown={travelling ? shown : undefined} /> : error ? null : <p className="note">Buscando a conta…</p>}
+        <section className="area-wallet" aria-label={t("account.balanceLabel")}>
+          {snapshot ? <BalanceHero snapshot={snapshot} synced={synced} shown={travelling ? shown : undefined} /> : error ? null : <p className="note">{t("account.fetching")}</p>}
           {error && <p className="error" role="alert">{error}</p>}
-          {replayed && <p className="note" role="status">Já recebemos este pedido antes. Nada foi repetido.</p>}
+          {replayed && <p className="note" role="status">{t("account.replayed")}</p>}
         </section>
 
         {snapshot && (
           <>
-            <aside className="area-aside" aria-label="Nova operação">
+            <aside className="area-aside" aria-label={t("account.newOperation")}>
               <div className="card">
-                <h2>Nova operação</h2>
+                <h2>{t("account.newOperation")}</h2>
                 <CommandForm busy={busy} onSubmit={run} />
                 {correlationId && (
                   <p className="note">
-                    <a className="link" href={traceUrl(correlationId)} target="_blank" rel="noreferrer">Ver o trace desta operação</a>
+                    <a className="link" href={traceUrl(correlationId)} target="_blank" rel="noreferrer">{t("account.trace")}</a>
                   </p>
                 )}
               </div>
             </aside>
 
-            <section className="card area-timeline" aria-label="Linha do tempo">
-              <h2>Linha do tempo</h2>
+            <section className="card area-timeline" aria-label={t("account.timeline")}>
+              <h2>{t("account.timeline")}</h2>
               <TimeTravelSlider lines={lines} position={at} onChange={setPosition} />
               {travelError && <p className="error" role="alert">{travelError}</p>}
-              <EventTimeline lines={lines} applied={travelling ? shown?.eventsApplied : undefined} />
+              <EventTimeline lines={lines} applied={travelling ? shown?.eventsApplied : undefined} currency={snapshot.currency} />
             </section>
           </>
         )}

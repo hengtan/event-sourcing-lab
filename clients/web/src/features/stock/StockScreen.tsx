@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { explain, messageFor } from "../../lib/errors";
+import { t } from "../../lib/i18n";
 import type { OrdersApi } from "../../lib/lab";
 
 interface Level {
@@ -17,7 +18,7 @@ export function StockScreen({ api }: { api: Pick<OrdersApi, "inventory"> }) {
   async function look(event?: FormEvent) {
     event?.preventDefault();
     const name = sku.trim();
-    if (!name) return setError("Informe o SKU.");
+    if (!name) return setError(t("stock.needSku"));
     setBusy(true);
     setError(undefined);
     try {
@@ -34,8 +35,8 @@ export function StockScreen({ api }: { api: Pick<OrdersApi, "inventory"> }) {
   async function save() {
     const name = sku.trim();
     const available = Number(target);
-    if (!name) return setError("Informe o SKU.");
-    if (!Number.isInteger(available) || available < 0) return setError("A quantidade precisa ser um número inteiro, zero ou maior.");
+    if (!name) return setError(t("stock.needSku"));
+    if (!Number.isInteger(available) || available < 0) return setError(t("stock.badQuantity"));
     setBusy(true);
     setError(undefined);
     try {
@@ -51,23 +52,23 @@ export function StockScreen({ api }: { api: Pick<OrdersApi, "inventory"> }) {
 
   return (
     <>
-      <p className="eyebrow">Estoque</p>
-      <h1>Quanto há de cada item</h1>
-      <p className="lede">O estoque decide se um pedido segue ou é cancelado. Ajuste aqui e faça um pedido para ver o efeito.</p>
-      <section className="card" aria-label="Estoque">
+      <p className="eyebrow">{t("stock.eyebrow")}</p>
+      <h1>{t("stock.title")}</h1>
+      <p className="lede">{t("stock.lede")}</p>
+      <section className="card" aria-label={t("stock.cardLabel")}>
         <form onSubmit={look} className="row" noValidate>
-          <input className="field" aria-label="SKU" placeholder="SKU" value={sku} onChange={(e) => setSku(e.target.value)} />
-          <button className="ghost" type="submit" disabled={busy}>Consultar</button>
+          <input className="field" aria-label={t("order.sku")} placeholder={t("order.sku")} value={sku} onChange={(e) => setSku(e.target.value)} />
+          <button className="ghost" type="submit" disabled={busy}>{t("stock.look")}</button>
         </form>
         {level && (
           <p className="balance" data-testid="stock-available" style={{ marginTop: 24 }}>
             {level.available}
-            <span className="note" style={{ fontSize: 15, marginLeft: 10 }}>{level.available === 1 ? "unidade de" : "unidades de"} {level.sku}</span>
+            <span className="note" style={{ fontSize: 15, marginLeft: 10 }}>{level.available === 1 ? t("stock.unitOf") : t("stock.unitsOf")} {level.sku}</span>
           </p>
         )}
         <div className="row" style={{ marginTop: 18 }}>
-          <input className="field" inputMode="numeric" aria-label="Nova quantidade" placeholder="Nova quantidade" value={target} onChange={(e) => setTarget(e.target.value)} />
-          <button className="pill" type="button" onClick={() => void save()} disabled={busy}>Definir estoque</button>
+          <input className="field" inputMode="numeric" aria-label={t("stock.newQuantity")} placeholder={t("stock.newQuantity")} value={target} onChange={(e) => setTarget(e.target.value)} />
+          <button className="pill" type="button" onClick={() => void save()} disabled={busy}>{t("stock.set")}</button>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
       </section>

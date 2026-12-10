@@ -1,6 +1,6 @@
 import { createLabClient, newIdempotencyKey } from "@lab/api-client";
 import { describe, expect, it } from "vitest";
-import { kindLabel } from "../features/account/model";
+import { labelFor } from "../features/account/model";
 import { isSettled } from "../features/order/model";
 import { readOrder } from "../features/order/useOrder";
 import { failureText, isFinal, stepsFrom, type TransferView } from "../features/transfer/model";
@@ -36,7 +36,7 @@ describe.skipIf(!live)("the real Accounts service, as the screen reads it", () =
     }
 
     expect(lines.length - 1).toBe(ledger.data!.version);
-    for (const line of lines) expect(Object.keys(kindLabel)).toContain(line.kind);
+    for (const line of lines) expect(labelFor(line.kind)).not.toBe(line.kind);
     expect(lines.find((l) => l.kind === "withdrawal")!.amount).toBe(-30);
     expect(lines.find((l) => l.kind === "card-purchase")!.amount).toBe(-5);
     expect(lines.find((l) => l.kind === "card-purchase")!.merchant).toBe("Loja");

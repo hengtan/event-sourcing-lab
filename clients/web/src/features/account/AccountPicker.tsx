@@ -1,7 +1,9 @@
 import { newIdempotencyKey } from "@lab/api-client";
 import { useEffect, useState, type FormEvent } from "react";
 import { Mark } from "../../components/Icon";
-import { messageFor, unreachableMessage } from "../../lib/errors";
+import { explain } from "../../lib/errors";
+import { t } from "../../lib/i18n";
+import { tenantCurrency } from "../../lib/claims";
 import type { AccountsApi } from "../../lib/lab";
 import { formatMoney, isAccountId } from "../../lib/money";
 import { customerId, type KnownAccount } from "../../lib/storage";
@@ -15,12 +17,16 @@ interface Props {
 
 function AccountCard({ api, id, onOpen, onForget }: { api: AccountsApi; id: string; onOpen: (id: string) => void; onForget: (id: string) => void }) {
   const [balance, setBalance] = useState<number>();
+  const [currency, setCurrency] = useState<string>();
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
         const ledger = await api.accounts.GET("/accounts/{id}/ledger", { params: { path: { id }, header: {} } });
-        if (!cancelled && ledger.data) setBalance(ledger.data.balance);
+        if (!cancelled && ledger.data) {
+          setBalance(ledger.data.balance);
+          setCurrency(ledger.data.currency);
+        }
       } catch {
         return;
       }
@@ -32,12 +38,12 @@ function AccountCard({ api, id, onOpen, onForget }: { api: AccountsApi; id: stri
 
   return (
     <li className="acct">
-      <button className="acct-open" type="button" onClick={() => onOpen(id)} aria-label={`Abrir conta ${id}`}>
-        <span className="wallet-brand"><Mark />Conta corrente</span>
-        <span className="acct-balance" aria-hidden="true">{balance === undefined ? "—" : formatMoney(balance)}</span>
+      <button className="acct-open" type="button" onClick={() => onOpen(id)} aria-label={t("picker.cardOpen", { id })}>
+        <span className="wallet-brand"><Mark />{t("picker.current")}</span>
+        <span className="acct-balance" aria-hidden="true">{balance === undefined ? "—" : formatMoney(balance, currency)}</span>
         <span className="mono" aria-hidden="true">•••• {id.slice(-4)}</span>
       </button>
-      <button className="ghost" type="button" onClick={() => onForget(id)} aria-label={`Esquecer ${id}`}>Esquecer</button>
+      <button className="ghost" type="button" onClick={() => onForget(id)} aria-label={t("picker.cardForget", { id })}>{t("common.forget")}</button>
     </li>
   );
 }
@@ -53,12 +59,12 @@ export function AccountPicker({ api, known, onOpen, onForget }: Props) {
     try {
       const result = await api.accounts.POST("/accounts", {
         params: { header: { "Idempotency-Key": newIdempotencyKey() } },
-        body: { holderId: customerId(), currency: "BRL" },
+        body: { holderId: customerId(), currency: tenantCurrency() },
       });
       if (result.data) onOpen(result.data.accountId);
-      else setError(messageFor(result.error));
+      else setError(explain(result.error));
     } catch (e) {
-      setError(e instanceof TypeError ? unreachableMessage : messageFor(e));
+      setError(explain(e));
     } finally {
       setBusy(false);
     }
@@ -67,7 +73,7 @@ export function AccountPicker({ api, known, onOpen, onForget }: Props) {
   function paste(event: FormEvent) {
     event.preventDefault();
     if (!isAccountId(pasted)) {
-      setError("Cole um identificador de conta válido.");
+      setError(t("picker.invalidId"));
       return;
     }
     onOpen(pasted.trim().toLowerCase());
@@ -75,24 +81,24 @@ export function AccountPicker({ api, known, onOpen, onForget }: Props) {
 
   return (
     <>
-      <p className="eyebrow">Console do Lab</p>
-      <h1>Suas contas</h1>
-      <p className="lede">Um laboratório de event sourcing. Abra uma conta e veja cada evento que forma o saldo.</p>
+      <p className="eyebrow">{t("picker.eyebrow")}</p>
+      <h1>{t("picker.title")}</h1>
+      <p className="lede">{t("picker.lede")}</p>
 
       {known.length > 0 && (
-        <ul className="accounts" aria-label="Contas neste aparelho">
+        <ul className="accounts" aria-label={t("picker.listLabel")}>
           {known.map((a) => <AccountCard key={a.id} api={api} id={a.id} onOpen={onOpen} onForget={onForget} />)}
         </ul>
       )}
 
-      <section className="card" aria-label="Abrir conta">
-        <h2>{known.length > 0 ? "Outra conta" : "Começar"}</h2>
+      <section className="card" aria-label={t("picker.openLabel")}>
+        <h2>{known.length > 0 ? t("picker.another") : t("picker.start")}</h2>
         <div className="row">
-          <button className="pill" type="button" onClick={create} disabled={busy}>{busy ? "Abrindo" : "Abrir uma conta"}</button>
+          <button className="pill" type="button" onClick={create} disabled={busy}>{busy ? t("picker.opening") : t("picker.openButton")}</button>
         </div>
         <form onSubmit={paste} className="row" style={{ marginTop: 14 }} noValidate>
-          <input className="field" placeholder="Ou cole o id de uma conta" aria-label="Id da conta" value={pasted} onChange={(e) => setPasted(e.target.value)} />
-          <button className="ghost" type="submit">Abrir</button>
+          <input className="field" placeholder={t("picker.pastePlaceholder")} aria-label={t("picker.pasteLabel")} value={pasted} onChange={(e) => setPasted(e.target.value)} />
+          <button className="ghost" type="submit">{t("common.open")}</button>
         </form>
         {error && <p className="error" role="alert">{error}</p>}
       </section>

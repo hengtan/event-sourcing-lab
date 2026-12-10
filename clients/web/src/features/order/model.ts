@@ -1,3 +1,5 @@
+import { t, type Key } from "../../lib/i18n";
+
 export interface OrderView {
   orderId: string;
   status: string;
@@ -44,22 +46,13 @@ export const isFinal = (order: OrderView): boolean => order.status === "Complete
 export const isSettled = ({ order, reactions }: OrderSnapshot): boolean =>
   order.status === "Cancelled" ? reactions.notifications.length > 0 : order.status === "Completed" && !!reactions.invoice && reactions.notifications.length > 0;
 
-export function headline(status: string): string {
-  switch (status) {
-    case "Completed":
-      return "Pedido concluído";
-    case "Cancelled":
-      return "Pedido cancelado";
-    case "Paid":
-      return "Pago, aguardando o resto";
-    default:
-      return "Pedido em andamento";
-  }
-}
+const known = ["Completed", "Cancelled", "Paid"];
+
+export const headline = (status: string): string => t(`order.head.${known.includes(status) ? status : "default"}` as Key);
 
 export function reasonText(reason: string | null | undefined): string | undefined {
   if (!reason) return undefined;
-  if (reason.startsWith("out_of_stock:")) return `Sem estoque de ${reason.slice("out_of_stock:".length)}. Nada foi cobrado.`;
-  if (reason.startsWith("payment_declined")) return "O pagamento foi recusado. Nada foi cobrado.";
-  return "O pedido foi cancelado. Nada foi cobrado.";
+  if (reason.startsWith("out_of_stock:")) return t("order.reason.stock", { sku: reason.slice("out_of_stock:".length) });
+  if (reason.startsWith("payment_declined")) return t("order.reason.declined");
+  return t("order.reason.default");
 }

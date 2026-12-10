@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { explain } from "../../lib/errors";
+import { t } from "../../lib/i18n";
 import type { LabApi } from "../../lib/lab";
 import { isAccountId } from "../../lib/money";
 
@@ -10,20 +11,21 @@ interface Command {
   words: string;
 }
 
-export const commands: readonly Command[] = [
-  { label: "Contas", hint: "Abrir ou ver uma conta", hash: "#/", words: "contas conta abrir saldo" },
-  { label: "Nova transferência", hint: "Saga orquestrada", hash: "#/transfers", words: "transferir transferencia saga mover" },
-  { label: "Novo pedido", hint: "Coreografia entre serviços", hash: "#/orders", words: "pedido comprar checkout loja" },
-  { label: "Estoque", hint: "Ver e ajustar um SKU", hash: "#/stock", words: "estoque sku produto quantidade" },
-  { label: "Privacidade", hint: "Apagar dados pessoais", hash: "#/privacy", words: "privacidade apagar lgpd dados pessoais" },
-  { label: "Oficina", hint: "Reconstruir uma projeção", hash: "#/workshop", words: "oficina projecao reconstruir rebuild replay" },
+export const commands = (): readonly Command[] => [
+  { label: t("palette.accounts"), hint: t("palette.accountsHint"), hash: "#/", words: t("palette.accountsWords") },
+  { label: t("palette.transfer"), hint: t("palette.transferHint"), hash: "#/transfers", words: t("palette.transferWords") },
+  { label: t("palette.order"), hint: t("palette.orderHint"), hash: "#/orders", words: t("palette.orderWords") },
+  { label: t("palette.stock"), hint: t("palette.stockHint"), hash: "#/stock", words: t("palette.stockWords") },
+  { label: t("palette.privacy"), hint: t("palette.privacyHint"), hash: "#/privacy", words: t("palette.privacyWords") },
+  { label: t("palette.workshop"), hint: t("palette.workshopHint"), hash: "#/workshop", words: t("palette.workshopWords") },
 ];
 
 const fold = (text: string): string => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 export const matching = (text: string): Command[] => {
   const query = fold(text);
-  return query ? commands.filter((c) => fold(`${c.label} ${c.words}`).includes(query)) : [...commands];
+  const all = commands();
+  return query ? all.filter((c) => fold(`${c.label} ${c.words}`).includes(query)) : [...all];
 };
 
 export async function resolveId(api: LabApi, id: string): Promise<string | undefined> {
@@ -112,7 +114,7 @@ export function CommandBar({ api, navigate }: Props) {
       try {
         const hash = await resolveId(api, raw);
         if (hash) go(hash);
-        else setError("Não achamos esse identificador em nenhum serviço.");
+        else setError(t("palette.notFound"));
       } catch (e) {
         setError(explain(e));
       } finally {
@@ -122,17 +124,17 @@ export function CommandBar({ api, navigate }: Props) {
     }
     const first = matching(text)[0];
     if (first) go(first.hash);
-    else setError("Nenhum comando corresponde.");
+    else setError(t("palette.noMatch"));
   }
 
   return (
     <>
-      <button ref={trigger} className="kbd" type="button" onClick={() => setOpen(true)} aria-keyshortcuts="Meta+K Control+K">Comandos ⌘K</button>
+      <button ref={trigger} className="kbd" type="button" onClick={() => setOpen(true)} aria-keyshortcuts="Meta+K Control+K">{t("nav.commands")}</button>
       {open && (
         <div className="scrim" onMouseDown={() => setOpen(false)}>
-          <div ref={dialog} className="palette" role="dialog" aria-modal="true" aria-label="Comandos" onMouseDown={(e) => e.stopPropagation()} onKeyDown={trap}>
+          <div ref={dialog} className="palette" role="dialog" aria-modal="true" aria-label={t("palette.title")} onMouseDown={(e) => e.stopPropagation()} onKeyDown={trap}>
             <form onSubmit={submit} noValidate>
-              <input ref={input} className="palette-input" aria-label="Comando ou identificador" placeholder="Cole um id ou digite uma ação" value={text} onChange={(e) => setText(e.target.value)} />
+              <input ref={input} className="palette-input" aria-label={t("palette.inputLabel")} placeholder={t("palette.placeholder")} value={text} onChange={(e) => setText(e.target.value)} />
             </form>
             <ul className="list palette-list">
               {matching(text).map((c) => (
@@ -142,7 +144,7 @@ export function CommandBar({ api, navigate }: Props) {
                 </li>
               ))}
             </ul>
-            {busy && <p className="note" aria-live="polite">Procurando nos serviços…</p>}
+            {busy && <p className="note" aria-live="polite">{t("palette.searching")}</p>}
             {error && <p className="error" role="alert">{error}</p>}
           </div>
         </div>

@@ -1,3 +1,5 @@
+import { t } from "../../lib/i18n";
+import { localeFor } from "../../lib/money";
 import type { Line } from "./model";
 
 export type Filter = "all" | "in" | "out";
@@ -42,9 +44,9 @@ export function dayLabel(at: string, now: Date = new Date()): string {
   const day = new Date(at);
   const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diff = Math.round((start(now) - start(day)) / 86_400_000);
-  if (diff === 0) return "Hoje";
-  if (diff === 1) return "Ontem";
-  const text = day.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+  if (diff === 0) return t("statement.today");
+  if (diff === 1) return t("statement.yesterday");
+  const text = day.toLocaleDateString(localeFor(), { weekday: "long", day: "numeric", month: "long" });
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
