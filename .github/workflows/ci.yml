@@ -43,8 +43,12 @@ jobs:
         run: |
           K="docker compose -f infra/docker-compose.yml --env-file .env exec -T kafka /opt/kafka/bin"
           timeout 240 bash -c "until echo ready | $K/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic ci.warmup >/dev/null 2>&1 && $K/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ci.warmup --group ci-warmup --from-beginning --max-messages 1 --timeout-ms 15000 >/dev/null 2>&1; do sleep 3; done"
+      - name: Start Keycloak
+        run: |
+          docker compose -f infra/docker-compose.yml --env-file .env --profile identity up -d keycloak
+          timeout 240 bash -c 'until curl -sf http://localhost:8180/realms/lab/.well-known/openid-configuration >/dev/null; do sleep 4; done'
       - name: Tests against the real infrastructure
-        run: dotnet test EventSourcingLab.sln --nologo
+        run: LAB_KEYCLOAK_URL=http://localhost:8180 dotnet test EventSourcingLab.sln --nologo
       - name: Start every service
         run: |
           make up-checkout up-transfers

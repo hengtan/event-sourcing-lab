@@ -3,7 +3,7 @@ using Lab.SharedKernel;
 
 namespace Lab.Accounts.Domain;
 
-public sealed record AccountState(Guid Id, Guid HolderId, string Currency, decimal Balance, string[] References);
+public sealed record AccountState(Guid Id, Guid HolderId, string Currency, decimal Balance, string[] References, string TenantId = "default");
 
 public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
 {
@@ -14,6 +14,7 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
     }
 
     public Guid HolderId { get; private set; }
+    public string TenantId { get; private set; } = "default";
     public string Currency { get; private set; } = string.Empty;
     public decimal Balance { get; private set; }
 
@@ -24,19 +25,20 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
         return account;
     }
 
-    public AccountState CaptureSnapshot() => new(Id, HolderId, Currency, Balance, [.. _references]);
+    public AccountState CaptureSnapshot() => new(Id, HolderId, Currency, Balance, [.. _references], TenantId);
 
     public void RestoreSnapshot(AccountState state)
     {
         Id = state.Id;
         HolderId = state.HolderId;
+        TenantId = state.TenantId;
         Currency = state.Currency;
         Balance = state.Balance;
         _references.Clear();
         _references.UnionWith(state.References);
     }
 
-    public static Result<Account> Open(Guid id, Guid holderId, string currency, DateTimeOffset now)
+    public static Result<Account> Open(Guid id, Guid holderId, string currency, DateTimeOffset now, string tenantId = "default")
     {
         if (id == Guid.Empty || holderId == Guid.Empty)
         {
@@ -49,7 +51,7 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
         }
 
         var account = new Account();
-        account.Raise(new AccountOpened(Guid.CreateVersion7(), now, id, holderId, currency.ToUpperInvariant()));
+        account.Raise(new AccountOpened(Guid.CreateVersion7(), now, id, holderId, currency.ToUpperInvariant(), tenantId));
         return account;
     }
 
@@ -123,6 +125,7 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             case AccountOpened e:
                 Id = e.AccountId;
                 HolderId = e.HolderId;
+                TenantId = e.TenantId;
                 Currency = e.Currency;
                 break;
             case MoneyDeposited e:

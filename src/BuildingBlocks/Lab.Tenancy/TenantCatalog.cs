@@ -1,0 +1,74 @@
+using Microsoft.Extensions.Configuration;
+
+namespace Lab.Tenancy;
+
+/// <summary>
+/// Resolves configuration in layers: the platform baseline, then the tenant, then the product inside that tenant.
+/// The first layer that sets a field wins from the bottom up, so a tenant only writes what differs.
+/// </summary>
+public sealed class TenantCatalog
+{
+    public const string DefaultTenant = "default";
+
+    private readonly TenantSettings _platform;
+    private readonly IReadOnlyDictionary<string, TenantDefinition> _tenants;
+
+    public TenantCatalog(TenantSettings platform, IReadOnlyDictionary<string, TenantDefinition> tenants)
+    {
+        _platform = platform;
+        _tenants = new Dictionary<string, TenantDefinition>(tenants, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public IReadOnlyCollection<string> Ids => [.. _tenants.Keys.Order(StringComparer.Ordinal)];
+
+    public TenantSettings? Find(string? tenantId, string? product = null)
+    {
+        if (string.IsNullOrWhiteSpace(tenantId) || !_tenants.TryGetValue(tenantId, out var definition))
+        {
+            return null;
+        }
+
+        var settings = definition.Settings.Apply(_platform with { Id = tenantId.ToLowerInvariant() });
+        return product is not null && definition.Products.TryGetValue(product, out var layer) ? layer.Apply(settings) : settings;
+    }
+
+    public static TenantSettings PlatformBaseline { get; } = new(DefaultTenant, "Platform", "BRL", "America/Sao_Paulo", "pt-BR", 1_000_000m, false);
+
+    public static TenantCatalog Demo() => new(
+        PlatformBaseline,
+        new Dictionary<string, TenantDefinition>
+        {
+            [DefaultTenant] = new(),
+            ["uk"] = new()
+            {
+                Settings = new TenantOverrides { Name = "Harbour Bank UK", Currency = "GBP", TimeZone = "Europe/London", Locale = "en-GB", MaxOperation = 25_000m, KycRequired = true },
+                Products = { ["cards"] = new TenantOverrides { MaxOperation = 2_000m } },
+            },
+            ["us"] = new()
+            {
+                Settings = new TenantOverrides { Name = "Liberty Trust US", Currency = "USD", TimeZone = "America/New_York", Locale = "en-US", MaxOperation = 50_000m, KycRequired = true },
+                Products = { ["cards"] = new TenantOverrides { MaxOperation = 5_000m } },
+            },
+            ["br"] = new()
+            {
+                Settings = new TenantOverrides { Name = "Banco Aurora BR", Currency = "BRL", TimeZone = "America/Sao_Paulo", Locale = "pt-BR", MaxOperation = 100_000m, KycRequired = true },
+            },
+        });
+
+    /// <summary>Reads the "Tenants" section. With nothing configured the demo catalog applies, so a bare run still has tenants to test against.</summary>
+    public static TenantCatalog From(IConfiguration configuration)
+    {
+        var section = configuration.GetSection("Tenants");
+        if (!section.GetChildren().Any())
+        {
+            return Demo();
+        }
+
+        var tenants = section.GetChildren().ToDictionary(
+            child => child.Key,
+            child => child.Get<TenantDefinition>() ?? new TenantDefinition(),
+            StringComparer.OrdinalIgnoreCase);
+        tenants.TryAdd(DefaultTenant, new TenantDefinition());
+        return new TenantCatalog(PlatformBaseline, tenants);
+    }
+}

@@ -2,7 +2,7 @@ using Lab.Application;
 
 namespace Lab.Accounts.Application;
 
-public sealed record OpenAccountCommand(Guid HolderId, string Currency, string IdempotencyKey)
+public sealed record OpenAccountCommand(Guid HolderId, string Currency, string IdempotencyKey, string TenantId = "default")
     : ICommand<Guid>, IIdempotentCommand;
 
 public sealed record DepositCommand(Guid AccountId, decimal Amount, string IdempotencyKey, string? Reference = null)

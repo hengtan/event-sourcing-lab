@@ -5,6 +5,7 @@ using Lab.Application;
 using Lab.Auth;
 using Lab.Projections;
 using Lab.SharedKernel;
+using Lab.Tenancy;
 using Lab.Web;
 using System.Security.Claims;
 
@@ -50,11 +51,11 @@ public static class AccountEndpoints
     private static IResult NotFound(Guid id) =>
         Error.NotFound("aggregate.not_found", $"Account '{id}' was not found.").ToProblem();
 
-    private static AccountResponse ToResponse(AccountView v) => new(v.AccountId, v.HolderId, v.Currency, v.Balance, v.Version);
+    private static AccountResponse ToResponse(AccountView v) => new(v.AccountId, v.HolderId, v.Currency, v.Balance, v.Version, v.TenantId);
 
     private static async Task<IResult> OpenAsync(
         OpenAccountRequest body, HttpRequest request, ClaimsPrincipal user, IConfiguration configuration,
-        ICommandHandler<OpenAccountCommand, Guid> handler, IAccountLedger ledger, CancellationToken ct)
+        ICommandHandler<OpenAccountCommand, Guid> handler, IAccountLedger ledger, TenantCatalog catalog, CancellationToken ct)
     {
         if (!request.TryGetIdempotencyKey(out var key))
         {
@@ -66,7 +67,22 @@ public static class AccountEndpoints
             return Error.Forbidden("account.forbidden", "An account can only be opened for the signed in customer.").ToProblem();
         }
 
-        var result = await handler.HandleAsync(new OpenAccountCommand(body.HolderId, body.Currency, key), ct);
+        var tenantId = user.Tenant() ?? TenantCatalog.DefaultTenant;
+        if (configuration.IsEnabled() && !user.IsPlatformService())
+        {
+            var tenant = catalog.Find(user.Tenant());
+            if (tenant is null)
+            {
+                return Error.Forbidden("tenant.unknown", "The token carries no known tenant.").ToProblem();
+            }
+
+            if (!string.Equals(tenant.Currency, body.Currency, StringComparison.OrdinalIgnoreCase))
+            {
+                return Error.BusinessRule("account.currency_not_allowed", $"{tenant.Name} opens accounts in {tenant.Currency}.").ToProblem();
+            }
+        }
+
+        var result = await handler.HandleAsync(new OpenAccountCommand(body.HolderId, body.Currency, key, tenantId), ct);
         if (result.IsFailure)
         {
             return result.Error.ToProblem();

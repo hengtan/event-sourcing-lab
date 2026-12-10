@@ -10,7 +10,7 @@ public sealed class OpenAccountHandler(AggregateExecutor<Account, Guid> executor
 {
     public async Task<Result<Guid>> HandleAsync(OpenAccountCommand command, CancellationToken ct)
     {
-        var account = Account.Open(Guid.CreateVersion7(), command.HolderId, command.Currency, time.GetUtcNow());
+        var account = Account.Open(Guid.CreateVersion7(), command.HolderId, command.Currency, time.GetUtcNow(), command.TenantId);
         if (account.IsFailure)
         {
             return account.Error;

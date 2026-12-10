@@ -4,7 +4,7 @@ namespace Lab.Accounts.Domain;
 
 [EventType("account.opened.v1")]
 public sealed record AccountOpened(
-    Guid EventId, DateTimeOffset OccurredAt, Guid AccountId, Guid HolderId, string Currency)
+    Guid EventId, DateTimeOffset OccurredAt, Guid AccountId, Guid HolderId, string Currency, string TenantId = "default")
     : DomainEvent(EventId, OccurredAt);
 
 [EventType("account.money-deposited.v2")]

@@ -79,7 +79,7 @@ public static class TransfersService
             }
 
             var saga = await orchestrator.StartAsync(
-                transferId, new TransferContext(transferId, body.FromAccountId, body.ToAccountId, body.Amount), ct);
+                transferId, new TransferContext(transferId, body.FromAccountId, body.ToAccountId, body.Amount, user.Tenant() ?? "default"), ct);
             return Results.Accepted($"/transfers/{transferId}", ToResponse(saga));
         })
             .RequiresIdempotencyKey().RequireCustomer()

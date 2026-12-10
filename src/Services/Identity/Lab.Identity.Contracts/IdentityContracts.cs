@@ -1,14 +1,18 @@
 namespace Lab.Identity.Contracts;
 
-public sealed record RegisterRequest(string Email, string Password);
+public sealed record RegisterRequest(string Email, string Password, string? Tenant = null);
 
 public sealed record RegisteredResponse(Guid CustomerId);
 
 public sealed record LoginRequest(string Email, string Password, string? TotpCode = null);
 
-public sealed record SessionResponse(string AccessToken, string TokenType, int ExpiresInSeconds, Guid CustomerId);
+public sealed record SessionResponse(string AccessToken, string TokenType, int ExpiresInSeconds, Guid CustomerId, string TenantId);
 
-public sealed record ProfileResponse(Guid CustomerId, string Email, bool TotpEnabled);
+public sealed record ProfileResponse(Guid CustomerId, string Email, bool TotpEnabled, string TenantId);
+
+public sealed record BankResponse(string Id, string Name, string Currency, string TimeZone, string Locale);
+
+public sealed record TenantSettingsResponse(string Id, string Name, string Currency, string TimeZone, string Locale, decimal MaxOperation, bool KycRequired);
 
 public sealed record TotpEnrollmentResponse(string Secret, string OtpauthUri);
 

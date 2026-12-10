@@ -1,0 +1,39 @@
+namespace Lab.Tenancy;
+
+/// <summary>The fully resolved configuration one tenant runs with. A tenant is a banking partner with its own currency, time zone, language and rules.</summary>
+public sealed record TenantSettings(
+    string Id,
+    string Name,
+    string Currency,
+    string TimeZone,
+    string Locale,
+    decimal MaxOperation,
+    bool KycRequired);
+
+/// <summary>One layer of configuration. A null field means "inherit from the layer above".</summary>
+public sealed record TenantOverrides
+{
+    public string? Name { get; init; }
+    public string? Currency { get; init; }
+    public string? TimeZone { get; init; }
+    public string? Locale { get; init; }
+    public decimal? MaxOperation { get; init; }
+    public bool? KycRequired { get; init; }
+
+    public TenantSettings Apply(TenantSettings baseline) => baseline with
+    {
+        Name = Name ?? baseline.Name,
+        Currency = Currency?.ToUpperInvariant() ?? baseline.Currency,
+        TimeZone = TimeZone ?? baseline.TimeZone,
+        Locale = Locale ?? baseline.Locale,
+        MaxOperation = MaxOperation ?? baseline.MaxOperation,
+        KycRequired = KycRequired ?? baseline.KycRequired,
+    };
+}
+
+public sealed class TenantDefinition
+{
+    public TenantOverrides Settings { get; init; } = new();
+
+    public Dictionary<string, TenantOverrides> Products { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+}

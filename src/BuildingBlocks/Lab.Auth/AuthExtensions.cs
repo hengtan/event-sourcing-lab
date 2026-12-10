@@ -17,7 +17,11 @@ public static class AuthExtensions
 {
     public const string Scheme = "Bearer";
 
-    public static bool IsEnabled(this IConfiguration configuration) => !string.IsNullOrWhiteSpace(configuration["Auth:SigningKey"]);
+    public static bool IsEnabled(this IConfiguration configuration) =>
+        !string.IsNullOrWhiteSpace(configuration["Auth:SigningKey"]) || !string.IsNullOrWhiteSpace(configuration["Auth:Authority"]);
+
+    public const string KeycloakScheme = "Keycloak";
+    public const string InternalScheme = "Internal";
 
     public static AuthSettings? SettingsFrom(IConfiguration configuration)
     {
@@ -65,38 +69,102 @@ public static class AuthExtensions
             });
         });
         var settings = SettingsFrom(configuration);
+        var authority = configuration["Auth:Authority"];
+        var oidc = !string.IsNullOrWhiteSpace(authority);
         services.AddSingleton(TimeProvider.System);
-        if (settings is null)
+        if (settings is null && !oidc)
         {
-            services.AddAuthorization(o => o.AddPolicy(LabPolicies.Authenticated, p => p.RequireAssertion(_ => true)));
+            services.AddAuthorization(o =>
+            {
+                o.AddPolicy(LabPolicies.Authenticated, p => p.RequireAssertion(_ => true));
+                o.AddPolicy(LabPolicies.Staff, p => p.RequireAssertion(_ => true));
+            });
             return services;
         }
 
-        services.AddSingleton(settings);
-        services.AddSingleton<TokenIssuer>();
-        services.AddAuthentication(Scheme).AddJwtBearer(Scheme, o =>
+        if (settings is not null)
         {
-            o.MapInboundClaims = false;
-            o.TokenValidationParameters = new TokenValidationParameters
+            services.AddSingleton(settings);
+            services.AddSingleton<TokenIssuer>();
+        }
+
+        var authentication = services.AddAuthentication(Scheme);
+        if (!oidc)
+        {
+            authentication.AddJwtBearer(Scheme, o => ConfigureInternal(o, settings!));
+        }
+        else
+        {
+            authentication.AddPolicyScheme(Scheme, Scheme, o => o.ForwardDefaultSelector = context =>
+                settings is not null && !IssuedBy(context.Request, authority!, configuration["Auth:OidcIssuer"]) ? InternalScheme : KeycloakScheme);
+            if (settings is not null)
             {
-                ValidateIssuer = true,
-                ValidIssuer = settings.Issuer,
-                ValidateAudience = true,
-                ValidAudience = settings.Audience,
-                ValidateLifetime = true,
-                ValidateIssuerSigningKey = true,
-                IssuerSigningKey = settings.Key,
-                ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
-                ClockSkew = TimeSpan.FromSeconds(30),
-                NameClaimType = LabClaims.Subject,
-                RoleClaimType = LabClaims.Role,
-            };
+                authentication.AddJwtBearer(InternalScheme, o => ConfigureInternal(o, settings));
+            }
+
+            authentication.AddJwtBearer(KeycloakScheme, o =>
+            {
+                o.Authority = authority;
+                o.Audience = configuration["Auth:Audience"] ?? "lab";
+                o.RequireHttpsMetadata = !string.Equals(configuration["Auth:RequireHttpsMetadata"], "false", StringComparison.OrdinalIgnoreCase);
+                o.MapInboundClaims = false;
+                o.TokenValidationParameters.ValidIssuer = configuration["Auth:OidcIssuer"] ?? authority;
+                o.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(30);
+                o.TokenValidationParameters.NameClaimType = LabClaims.Subject;
+                o.TokenValidationParameters.RoleClaimType = LabClaims.Role;
+            });
+        }
+
+        services.AddAuthorization(o =>
+        {
+            o.AddPolicy(LabPolicies.Authenticated, p => p
+                .AddAuthenticationSchemes(Scheme)
+                .RequireAuthenticatedUser()
+                .RequireClaim(LabClaims.Role, LabRoles.Customer, LabRoles.Service, LabRoles.Operator, LabRoles.Admin));
+            o.AddPolicy(LabPolicies.Staff, p => p
+                .AddAuthenticationSchemes(Scheme)
+                .RequireAuthenticatedUser()
+                .RequireClaim(LabClaims.Role, LabRoles.Operator, LabRoles.Admin));
         });
-        services.AddAuthorization(o => o.AddPolicy(LabPolicies.Authenticated, p => p
-            .AddAuthenticationSchemes(Scheme)
-            .RequireAuthenticatedUser()
-            .RequireClaim(LabClaims.Role, LabRoles.Customer, LabRoles.Service)));
         return services;
+    }
+
+    private static bool IssuedBy(HttpRequest request, string authority, string? issuerOverride)
+    {
+        var header = request.Headers.Authorization.ToString();
+        if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        try
+        {
+            var raw = header["Bearer ".Length..].Trim();
+            return string.Equals(new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(raw).Issuer, issuerOverride ?? authority, StringComparison.Ordinal);
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static void ConfigureInternal(JwtBearerOptions o, AuthSettings settings)
+    {
+        o.MapInboundClaims = false;
+        o.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = settings.Issuer,
+            ValidateAudience = true,
+            ValidAudience = settings.Audience,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = settings.Key,
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+            ClockSkew = TimeSpan.FromSeconds(30),
+            NameClaimType = LabClaims.Subject,
+            RoleClaimType = LabClaims.Role,
+        };
     }
 
     public static WebApplication UseLabAuth(this WebApplication app)
@@ -115,6 +183,23 @@ public static class AuthExtensions
         builder.WithMetadata(new BearerRequired());
         return builder.RequireAuthorization(LabPolicies.Authenticated);
     }
+
+    public static TBuilder RequireStaff<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder
+    {
+        builder.WithMetadata(new BearerRequired());
+        return builder.RequireAuthorization(LabPolicies.Staff);
+    }
+
+    public static string? Tenant(this ClaimsPrincipal user) => user.FindFirstValue(LabClaims.Tenant);
+
+    /// <summary>A service token without a tenant belongs to the platform itself (tools and operations). A tenant-bound one never leaves its tenant.</summary>
+    public static bool IsPlatformService(this ClaimsPrincipal user) => user.IsService() && user.Tenant() is null;
+
+    public static bool IsStaff(this ClaimsPrincipal user) => user.IsInRole(LabRoles.Operator) || user.IsInRole(LabRoles.Admin);
+
+    /// <summary>True when the caller may see anything of this tenant. Platform services and auth-off runs see all, everyone else only their own.</summary>
+    public static bool TenantAllows(this ClaimsPrincipal user, IConfiguration configuration, string tenantId) =>
+        !configuration.IsEnabled() || user.IsPlatformService() || string.Equals(user.Tenant(), tenantId, StringComparison.OrdinalIgnoreCase);
 
     public static string? Subject(this ClaimsPrincipal user) => user.FindFirstValue(LabClaims.Subject);
 

@@ -16,8 +16,8 @@ public sealed class AccountAuthTests : IClassFixture<WebApplicationFactory<Progr
     public AccountAuthTests(WebApplicationFactory<Program> factory) =>
         _factory = factory.WithWebHostBuilder(b => b.UseSetting("Auth:SigningKey", Settings.SigningKey));
 
-    private static string Token(string subject, string role = LabRoles.Customer, AuthSettings? settings = null, TimeSpan? lifetime = null) =>
-        new TokenIssuer(settings ?? Settings, TimeProvider.System).Issue(subject, role, lifetime ?? TimeSpan.FromMinutes(5)).Value;
+    private static string Token(string subject, string role = LabRoles.Customer, AuthSettings? settings = null, TimeSpan? lifetime = null, string? tenant = "default") =>
+        new TokenIssuer(settings ?? Settings, TimeProvider.System).Issue(subject, role, lifetime ?? TimeSpan.FromMinutes(5), tenant).Value;
 
     private static HttpRequestMessage Request(HttpMethod method, string url, string? token, object? body = null, bool idempotent = false)
     {

@@ -3,14 +3,15 @@ using Lab.SharedKernel;
 
 namespace Lab.Transfers.Application;
 
-public sealed record TransferContext(Guid TransferId, Guid FromAccountId, Guid ToAccountId, decimal Amount)
+public sealed record TransferContext(Guid TransferId, Guid FromAccountId, Guid ToAccountId, decimal Amount, string TenantId = "default")
 {
     public void Trace() =>
         LabTelemetry.Tags(
             ("transfer.id", TransferId.ToString()),
             ("transfer.from", FromAccountId.ToString()),
             ("transfer.to", ToAccountId.ToString()),
-            ("transfer.amount", (double)Amount));
+            ("transfer.amount", (double)Amount),
+            ("tenant.id", TenantId));
 }
 
 /// <summary>Port to the Accounts service. Every call carries a reference, so it is idempotent on the other side.</summary>
@@ -35,12 +36,14 @@ public sealed class DebitSourceStep(IAccountsGateway accounts) : SagaStep<Transf
     public override Task<Result> ExecuteAsync(TransferContext c, SagaStepContext step, CancellationToken ct)
     {
         c.Trace();
+        using var tenant = TenantContext.Begin(c.TenantId);
         return accounts.DebitAsync(c.FromAccountId, c.ToAccountId, c.Amount, $"{step.IdempotencyKey}:debit", ct);
     }
 
     public override async Task CompensateAsync(TransferContext c, SagaStepContext step, CancellationToken ct)
     {
         c.Trace();
+        using var tenant = TenantContext.Begin(c.TenantId);
         var refund = await accounts.CreditAsync(c.FromAccountId, c.Amount, $"{step.IdempotencyKey}:refund", ct);
         if (refund.IsFailure)
         {
@@ -58,6 +61,7 @@ public sealed class CreditDestinationStep(IAccountsGateway accounts) : SagaStep<
     public override Task<Result> ExecuteAsync(TransferContext c, SagaStepContext step, CancellationToken ct)
     {
         c.Trace();
+        using var tenant = TenantContext.Begin(c.TenantId);
         return accounts.CreditAsync(c.ToAccountId, c.Amount, $"{step.IdempotencyKey}:credit", ct);
     }
 }
