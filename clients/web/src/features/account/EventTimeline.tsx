@@ -12,7 +12,7 @@ export function EventTimeline({ lines, applied }: Props) {
     <ol className="timeline" aria-label="Eventos da conta">
       {lines.map((line, i) => (
         <li key={`${line.at}-${i}`} data-future={applied !== undefined && i >= applied}>
-          <span className="kind">{labelFor(line.kind)}</span>
+          <span className="kind">{labelFor(line.kind)}{line.merchant ? <span className="merchant"> · {line.merchant}</span> : null}</span>
           <span className="amount" data-sign={line.amount < 0 ? "out" : "in"}>
             {line.amount === 0 ? "" : `${line.amount < 0 ? "−" : "+"}${formatMoney(Math.abs(line.amount))}`}
           </span>

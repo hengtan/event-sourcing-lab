@@ -19,7 +19,7 @@ describe.skipIf(!live)("the real Accounts service, as the screen reads it", () =
     await lab.accounts.POST("/accounts/{id}/card-purchases", { params: { path, header: header() }, body: { amount: 5, merchant: "Loja" } });
 
     const ledger = await lab.accounts.GET("/accounts/{id}/ledger", { params: { path, header: {} } });
-    let lines: { kind: string; amount: number; at: string }[] = [];
+    let lines: { kind: string; amount: number; at: string; merchant?: string | null }[] = [];
     for (let i = 0; i < 20 && lines.length - 1 < ledger.data!.version; i++) {
       await new Promise((r) => setTimeout(r, 300));
       lines = (await lab.accounts.GET("/accounts/{id}/statement", { params: { path, header: {} } })).data!.lines;
@@ -29,6 +29,8 @@ describe.skipIf(!live)("the real Accounts service, as the screen reads it", () =
     for (const line of lines) expect(Object.keys(kindLabel)).toContain(line.kind);
     expect(lines.find((l) => l.kind === "withdrawal")!.amount).toBe(-30);
     expect(lines.find((l) => l.kind === "card-purchase")!.amount).toBe(-5);
+    expect(lines.find((l) => l.kind === "card-purchase")!.merchant).toBe("Loja");
+    expect(lines.filter((l) => l.kind !== "card-purchase").every((l) => !l.merchant)).toBe(true);
     expect(lines.reduce((sum, l) => sum + l.amount, 0)).toBe(ledger.data!.balance);
   });
 

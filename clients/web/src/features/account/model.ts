@@ -10,6 +10,7 @@ export interface Line {
   amount: number;
   at: string;
   reference: string | null;
+  merchant?: string | null;
 }
 
 export type Intent = "deposit" | "withdraw" | "card";

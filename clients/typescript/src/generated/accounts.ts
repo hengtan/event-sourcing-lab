@@ -242,6 +242,8 @@ export interface components {
             /** Format: date-time */
             at: string;
             kind: string;
+            /** @default null */
+            merchant: string | null;
             reference: string | null;
         };
         StatementResponse: {

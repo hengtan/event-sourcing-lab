@@ -56,6 +56,7 @@ public sealed class PlaceOrder(
             return placed.Error;
         }
 
+        LabTelemetry.Tags(("order.id", orderId.ToString()), ("order.total", (double)placed.Value.Total), ("order.lines", placed.Value.Lines.Count));
         var protectedEmail = await protector.ProtectAsync(request.CustomerId, request.CustomerEmail, ct);
         return await unitOfWork.ExecuteAsync<Result<Order>>(async token =>
         {
@@ -84,6 +85,7 @@ internal static class Cancellation
             return;
         }
 
+        LabTelemetry.Tags(("order.id", orderId.ToString()), ("order.cancelled.reason", reason));
         await outbox.EmitAsync(
             clock, CheckoutEvents.OrderCancelled, new OrderCancelled(orderId, order.CustomerId, order.CustomerEmail, reason), orderId.ToString(), ct);
     }

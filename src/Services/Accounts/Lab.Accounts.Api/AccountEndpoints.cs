@@ -138,7 +138,7 @@ public static class AccountEndpoints
         return model is null
             ? NotFound(id)
             : Results.Ok(new StatementResponse(
-                id, model.Balance, [.. model.Statement.Select(l => new StatementLineResponse(l.Kind, l.Amount, l.At, l.Reference))]));
+                id, model.Balance, [.. model.Statement.Select(l => new StatementLineResponse(l.Kind, l.Amount, l.At, l.Reference, l.Merchant))]));
     }
 
     private static async Task<IResult> GetSpendingAsync(Guid id, string month, IAccountQueries queries, CancellationToken ct)

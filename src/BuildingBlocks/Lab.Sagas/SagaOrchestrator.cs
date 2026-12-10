@@ -70,6 +70,7 @@ public sealed class SagaOrchestrator<TContext>(
         LabMetrics.SagaStep(definition.Name, step.Name, outcome.IsSuccess ? "done" : "failed");
         if (outcome.IsFailure)
         {
+            span?.SetTag("saga.step.error", outcome.Error.Code);
             span?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, outcome.Error.Message);
         }
 

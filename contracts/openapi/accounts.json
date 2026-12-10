@@ -171,6 +171,11 @@
           "kind": {
             "type": "string"
           },
+          "merchant": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
           "reference": {
             "nullable": true,
             "type": "string"

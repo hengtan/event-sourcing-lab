@@ -30,7 +30,8 @@ public sealed class DepositHandler(AggregateExecutor<Account, Guid> executor, Ti
             command.AccountId,
             account => account.Deposit(command.Amount, time.GetUtcNow(), command.Reference),
             new EventMetadata(CausationId: command.IdempotencyKey),
-            ct);
+            ct,
+            [("command", "deposit"), ("command.amount", (double)command.Amount)]);
         return result.IsSuccess ? Unit.Value : result.Error;
     }
 }
@@ -44,7 +45,8 @@ public sealed class WithdrawHandler(AggregateExecutor<Account, Guid> executor, T
             command.AccountId,
             account => account.Withdraw(command.Amount, time.GetUtcNow(), command.Reference),
             new EventMetadata(CausationId: command.IdempotencyKey),
-            ct);
+            ct,
+            [("command", "withdraw"), ("command.amount", (double)command.Amount)]);
         return result.IsSuccess ? Unit.Value : result.Error;
     }
 }
@@ -58,7 +60,8 @@ public sealed class AuthorizeCardPurchaseHandler(AggregateExecutor<Account, Guid
             command.AccountId,
             account => account.AuthorizeCardPurchase(command.Amount, command.Merchant, time.GetUtcNow(), command.Reference),
             new EventMetadata(CausationId: command.IdempotencyKey),
-            ct);
+            ct,
+            [("command", "card-purchase"), ("command.amount", (double)command.Amount), ("command.merchant", command.Merchant)]);
         return result.IsSuccess ? Unit.Value : result.Error;
     }
 }
@@ -72,7 +75,8 @@ public sealed class TransferOutHandler(AggregateExecutor<Account, Guid> executor
             command.AccountId,
             account => account.TransferOut(command.DestinationAccountId, command.Amount, time.GetUtcNow(), command.Reference),
             new EventMetadata(CausationId: command.Reference),
-            ct);
+            ct,
+            [("command", "transfer-out"), ("command.amount", (double)command.Amount), ("command.destination", command.DestinationAccountId.ToString())]);
         return result.IsSuccess ? Unit.Value : result.Error;
     }
 }
