@@ -1,38 +1,63 @@
 import { useEffect, useState } from "react";
 import { AccountPicker } from "./features/account/AccountPicker";
 import { AccountScreen } from "./features/account/AccountScreen";
-import { lab, type AccountsApi } from "./lib/lab";
+import { CommandBar } from "./features/command/CommandBar";
+import { OrderForm } from "./features/order/OrderForm";
+import { OrderRun } from "./features/order/OrderRun";
+import { TransferForm } from "./features/transfer/TransferForm";
+import { TransferRun } from "./features/transfer/TransferRun";
+import { lab, type LabApi } from "./lib/lab";
 import { isAccountId } from "./lib/money";
 import { forgetAccount, knownAccounts, rememberAccount } from "./lib/storage";
 
-const route = (): string | undefined => {
-  const match = /^#\/accounts\/([^/]+)$/.exec(window.location.hash);
-  return match?.[1] && isAccountId(match[1]) ? match[1] : undefined;
+export type Route = { page: "home" } | { page: "account"; id: string } | { page: "transfers"; id?: string } | { page: "orders"; id?: string };
+
+export function parseRoute(hash: string): Route {
+  const match = /^#\/(accounts|transfers|orders)(?:\/([^/]+))?$/.exec(hash);
+  const id = match?.[2] && isAccountId(match[2]) ? match[2].toLowerCase() : undefined;
+  if (match?.[1] === "accounts" && id) return { page: "account", id };
+  if (match?.[1] === "transfers") return { page: "transfers", id };
+  if (match?.[1] === "orders") return { page: "orders", id };
+  return { page: "home" };
+}
+
+const go = (hash: string) => {
+  window.location.hash = hash.replace(/^#/, "");
 };
 
-export function App({ api = lab }: { api?: AccountsApi }) {
-  const [id, setId] = useState(route);
+export function App({ api = lab }: { api?: LabApi }) {
+  const [route, setRoute] = useState(() => parseRoute(window.location.hash));
   const [known, setKnown] = useState(() => knownAccounts());
 
   useEffect(() => {
-    const onHash = () => setId(route());
+    const onHash = () => setRoute(parseRoute(window.location.hash));
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
   const open = (next: string) => {
     setKnown(rememberAccount(next));
-    window.location.hash = `/accounts/${next}`;
+    go(`/accounts/${next}`);
   };
+
+  const current = (page: Route["page"]) => (route.page === page || (page === "home" && route.page === "account") ? "page" : undefined);
 
   return (
     <>
       <nav className="bar" aria-label="Principal">
         <strong>Console do Lab</strong>
-        {id && <a href="#/">Todas as contas</a>}
+        <div className="links">
+          <a href="#/" aria-current={current("home")}>Contas</a>
+          <a href="#/transfers" aria-current={current("transfers")}>Transferências</a>
+          <a href="#/orders" aria-current={current("orders")}>Pedidos</a>
+          <CommandBar api={api} navigate={go} />
+        </div>
       </nav>
       <main>
-        {id ? <AccountScreen api={api} id={id} /> : <AccountPicker api={api} known={known} onOpen={open} onForget={(x) => setKnown(forgetAccount(x))} />}
+        {route.page === "account" && <AccountScreen api={api} id={route.id} />}
+        {route.page === "home" && <AccountPicker api={api} known={known} onOpen={open} onForget={(x) => setKnown(forgetAccount(x))} />}
+        {route.page === "transfers" && (route.id ? <TransferRun api={api} id={route.id} /> : <TransferForm api={api} known={known} onStarted={(id) => go(`/transfers/${id}`)} />)}
+        {route.page === "orders" && (route.id ? <OrderRun api={api} id={route.id} /> : <OrderForm api={api} onStarted={(id) => go(`/orders/${id}`)} />)}
       </main>
     </>
   );

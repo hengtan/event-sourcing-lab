@@ -127,3 +127,11 @@ Todo serviço aceita, sem configuração, a origem `http://localhost:5173` (o se
 - `kind` de cada linha é um destes: `account-opened`, `deposit`, `withdrawal`, `card-purchase`, `transfer-out`. O contrato os declara como texto livre, então um tipo novo no backend chega ao front sem aviso. A tela cai no nome cru do tipo.
 - `amount` já vem com sinal: saque, compra no cartão e transferência saem negativos. Não aplique o sinal de novo.
 - Repetir uma `Idempotency-Key` devolve exatamente a mesma resposta, mas **não há sinal** de que foi repetição (nenhum header). A tela não consegue dizer "já recebemos este pedido" sem o backend expor isso.
+
+## Transferência e pedido: o que o front precisa saber
+
+- `history` da transferência é uma lista de textos. Cada item é `passo:estado` (`debit-source:done`, `credit-destination:failed`, `debit-source:compensated`) e o último é o marcador final sem dois pontos (`completed` ou `compensated`). Os passos são `debit-source`, `credit-destination` e `notify-participants`. O contrato declara tudo como texto livre.
+- `failureReason` é texto do servidor, escrito em inglês e com ids dentro. Não mostre direto: mapeie para uma frase sua.
+- `reason` do pedido cancelado tem o formato `out_of_stock:<sku>` ou `payment_declined:<motivo>`.
+- Cada serviço do checkout guarda a sua visão do pedido: `GET /payments/{orderId}`, `/invoices/{orderId}`, `/notifications/{orderId}` e `/flags/{orderId}`. `404` significa "ainda não reagiu" (ou, no antifraude, "sem alerta"), não erro. Um pedido cancelado nunca tem pagamento nem nota.
+- `PUT /stock/{sku}` recebe `{ "available": n }`, não `quantity`. Sem estoque, todo pedido novo é cancelado.

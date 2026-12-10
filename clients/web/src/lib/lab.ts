@@ -1,10 +1,13 @@
 import { createLabClient, type LabClient } from "@lab/api-client";
 
 export type AccountsApi = Pick<LabClient, "accounts">;
+export type TransfersApi = Pick<LabClient, "transfers">;
+export type OrdersApi = Pick<LabClient, "orders" | "payments" | "invoices" | "notifications" | "antifraud" | "inventory">;
+export type LabApi = LabClient;
 
 const env = import.meta.env;
 
-export const lab: AccountsApi = createLabClient(
+export const lab: LabClient = createLabClient(
   env.VITE_ACCOUNTS_URL ? { accounts: env.VITE_ACCOUNTS_URL } : {},
 );
 
