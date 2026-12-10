@@ -72,6 +72,7 @@ make audit      # confere os contratos (regras abaixo)
 - Gere **um UUID por intenção do usuário**, quando ele clica em "Transferir", não a cada tentativa de rede.
 - Reenvie a **mesma** chave em qualquer retry. O servidor devolve o primeiro resultado e não repete o efeito.
 - Mesma chave com corpo diferente devolve `422` com `title: idempotency.key_reuse`: a chave é amarrada ao conteúdo.
+- A resposta repetida traz o header `Idempotency-Replayed: true` (exposto no CORS e declarado nas respostas 2xx do contrato). A primeira execução não o traz. A tela usa isso para dizer "já recebemos este pedido". O registro é durável no Mongo e sobrevive a um restart da API.
 - Em `POST /orders` e `POST /transfers` a chave é um GUID e vira o id do recurso. Guarde-a: ela é o id para consultar depois.
 
 ### Erros
@@ -127,7 +128,6 @@ Todo serviço aceita, sem configuração, a origem `http://localhost:5173` (o se
 - `kind` de cada linha é um destes: `account-opened`, `deposit`, `withdrawal`, `card-purchase`, `transfer-out`. O contrato os declara como texto livre, então um tipo novo no backend chega ao front sem aviso. A tela cai no nome cru do tipo.
 - `merchant` só vem preenchido nas linhas `card-purchase` e é `null` nas demais. Extratos construídos antes desse campo existir só o ganham depois de reconstruir a projeção `accounts-read-model` (tela Oficina).
 - `amount` já vem com sinal: saque, compra no cartão e transferência saem negativos. Não aplique o sinal de novo.
-- Repetir uma `Idempotency-Key` devolve exatamente a mesma resposta, mas **não há sinal** de que foi repetição (nenhum header). A tela não consegue dizer "já recebemos este pedido" sem o backend expor isso.
 
 ## Transferência e pedido: o que o front precisa saber
 

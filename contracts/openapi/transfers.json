@@ -126,7 +126,15 @@
                 }
               }
             },
-            "description": "Accepted"
+            "description": "Accepted",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present and \"true\" when this response is the stored result of an earlier call with the same Idempotency-Key.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {

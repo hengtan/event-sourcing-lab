@@ -19,7 +19,7 @@ interface Shown {
 }
 
 export function AccountScreen({ api, id, wait }: Props) {
-  const { snapshot, lines, synced, busy, error, correlationId, run } = useAccount(api, id, wait);
+  const { snapshot, lines, synced, busy, error, correlationId, replayed, run } = useAccount(api, id, wait);
   const last = Math.max(lines.length - 1, 0);
   const [position, setPosition] = useState<number>();
   const [shown, setShown] = useState<Shown>();
@@ -64,6 +64,7 @@ export function AccountScreen({ api, id, wait }: Props) {
       <section className="card" aria-label="Saldo">
         {snapshot ? <BalanceHero snapshot={snapshot} synced={synced} shown={travelling ? shown : undefined} /> : error ? null : <p className="note">Buscando a conta…</p>}
         {error && <p className="error" role="alert">{error}</p>}
+        {replayed && <p className="note" role="status">Já recebemos este pedido antes. Nada foi repetido.</p>}
       </section>
 
       {snapshot && (

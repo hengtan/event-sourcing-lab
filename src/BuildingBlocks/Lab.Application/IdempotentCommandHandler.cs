@@ -20,6 +20,7 @@ public sealed class IdempotentCommandHandler<TCommand, TResult>(
         {
             case IdempotencyState.Completed:
                 LabMetrics.IdempotencyHit(typeof(TCommand).Name, "replayed");
+                IdempotencyScope.MarkReplayed();
                 return JsonSerializer.Deserialize<TResult>(begin.Payload!)!;
             case IdempotencyState.PayloadMismatch:
                 LabMetrics.IdempotencyHit(typeof(TCommand).Name, "payload_mismatch");

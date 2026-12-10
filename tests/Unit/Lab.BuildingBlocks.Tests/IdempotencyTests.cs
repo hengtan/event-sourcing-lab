@@ -34,6 +34,20 @@ public class IdempotencyTests
     }
 
     [Fact]
+    public async Task A_replay_marks_the_request_scope_and_a_first_run_does_not()
+    {
+        var handler = new IdempotentCommandHandler<PayCommand, int>(new CountingPayHandler(), new InMemoryIdempotencyStore());
+
+        using var firstScope = IdempotencyScope.Begin();
+        await handler.HandleAsync(new PayCommand("r1", 5), CancellationToken.None);
+        firstScope.Replayed.ShouldBeFalse();
+
+        using var secondScope = IdempotencyScope.Begin();
+        await handler.HandleAsync(new PayCommand("r1", 5), CancellationToken.None);
+        secondScope.Replayed.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Different_keys_run_independently()
     {
         var inner = new CountingPayHandler();

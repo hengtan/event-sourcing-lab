@@ -61,11 +61,13 @@ public sealed class AccountsApiTests : IClassFixture<WebApplicationFactory<Progr
         var account = await OpenAsync(client);
         var key = Guid.NewGuid().ToString();
 
-        await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(100m), key));
-        await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(100m), key));
+        var first = await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(100m), key));
+        var second = await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(100m), key));
         var read = await client.GetFromJsonAsync<AccountResponse>($"/accounts/{account.AccountId}/ledger");
 
         read!.Balance.ShouldBe(100m);
+        first.Headers.Contains("Idempotency-Replayed").ShouldBeFalse();
+        second.Headers.GetValues("Idempotency-Replayed").ShouldBe(["true"]);
     }
 
     [Fact]
