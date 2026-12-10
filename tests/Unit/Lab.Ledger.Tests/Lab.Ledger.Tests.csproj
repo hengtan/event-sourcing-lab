@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Services\Ledger\Lab.Ledger.Application\Lab.Ledger.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Ledger\Lab.Ledger.Infrastructure\Lab.Ledger.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.InMemory\Lab.InMemory.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
+  </ItemGroup>
+</Project>

@@ -22,6 +22,8 @@ public sealed class RequiresInfraFactAttribute : FactAttribute
         }
     }
 
+    public static bool IsReachable(int port) => IsOpen(port);
+
     private static bool IsOpen(int port)
     {
         try

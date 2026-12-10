@@ -56,8 +56,9 @@ public class AccountsPersistenceTests
         var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
             client.SendAsync(Post($"/accounts/{id}/withdrawals", new MoneyRequest(30m)))));
 
-        responses.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBe(3);
-        responses.Count(r => r.StatusCode == HttpStatusCode.UnprocessableEntity).ShouldBe(1);
+        var statuses = string.Join(", ", responses.Select(r => (int)r.StatusCode).Order());
+        responses.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBe(3, $"statuses were [{statuses}]");
+        responses.Count(r => r.StatusCode == HttpStatusCode.UnprocessableEntity).ShouldBe(1, $"statuses were [{statuses}]");
         (await client.GetFromJsonAsync<AccountResponse>($"/accounts/{id}/ledger"))!.Balance.ShouldBe(10m);
     }
 }

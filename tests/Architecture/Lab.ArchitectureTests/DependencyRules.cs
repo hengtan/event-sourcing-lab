@@ -130,4 +130,36 @@ public class DependencyRules
         references.ShouldNotContain(name => name.StartsWith("Lab.", StringComparison.Ordinal));
         references.ShouldNotContain(name => name.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal) || name == "Npgsql" || name == "Confluent.Kafka");
     }
+
+    [Fact]
+    public void Ledger_domain_is_pure()
+    {
+        MustNotDependOn(typeof(Lab.Ledger.Domain.Journal).Assembly,
+            ["Lab.Ledger.Application", "Lab.Ledger.Infrastructure", "Lab.Ledger.Api", "Lab.Ledger.Contracts", "Lab.InMemory", "Lab.Web", .. Frameworks]);
+    }
+
+    [Fact]
+    public void Ledger_application_does_not_know_infrastructure_or_http()
+    {
+        MustNotDependOn(typeof(Lab.Ledger.Application.Books).Assembly,
+            ["Lab.Ledger.Infrastructure", "Lab.Ledger.Api", "Lab.InMemory", "Lab.Mongo", "Lab.Kafka", "Lab.Postgres", "Lab.Web", .. Frameworks]);
+    }
+
+    [Fact]
+    public void Ledger_contracts_depend_on_nothing_of_ours()
+    {
+        var references = typeof(Lab.Ledger.Contracts.WalletResponse).Assembly.GetReferencedAssemblies().Select(a => a.Name!).ToList();
+
+        references.ShouldNotContain(name => name.StartsWith("Lab.", StringComparison.Ordinal));
+        references.ShouldNotContain(name => name.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal) || name == "Npgsql");
+    }
+
+    [Fact]
+    public void The_ledger_never_references_another_service()
+    {
+        foreach (var assembly in new[] { typeof(Lab.Ledger.Domain.Journal).Assembly, typeof(Lab.Ledger.Application.Books).Assembly, typeof(Lab.Ledger.Infrastructure.PostgresJournalStore).Assembly })
+        {
+            MustNotDependOn(assembly, "Lab.Accounts", "Lab.Transfers", "Lab.Orders", "Lab.Inventory", "Lab.Payments", "Lab.Invoices", "Lab.Notifications", "Lab.Antifraud", "Lab.Identity");
+        }
+    }
 }

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\Lab.Ledger.Application\Lab.Ledger.Application.csproj" />
+    <ProjectReference Include="..\Lab.Ledger.Infrastructure\Lab.Ledger.Infrastructure.csproj" />
+    <ProjectReference Include="..\Lab.Ledger.Contracts\Lab.Ledger.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Web\Lab.Web.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Auth\Lab.Auth.csproj" />
+  </ItemGroup>
+</Project>
