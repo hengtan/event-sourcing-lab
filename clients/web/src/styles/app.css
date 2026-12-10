@@ -236,8 +236,8 @@ main > .card { max-width: 760px; }
 .side a[aria-current="page"] { background: var(--text); color: var(--bg); }
 .side a[aria-current="page"] svg { color: var(--bg); }
 .eyebrow { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.09em; }
-h1 { font-family: var(--font-display); font-size: clamp(34px, 4.4vw, 48px); font-weight: 500; line-height: 1.04; letter-spacing: -0.03em; margin: 8px 0 12px; }
-.card h2 { font-family: var(--font-display); font-size: 24px; font-weight: 500; letter-spacing: -0.02em; }
+h1 { font-size: 32px; font-weight: 650; line-height: 1.12; letter-spacing: -0.025em; margin: 6px 0 8px; }
+.card h2 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
 .seg { padding: 4px; gap: 4px; border-radius: 999px; background: transparent; border: 1px solid var(--hairline); box-shadow: inset 0 0 0 1px var(--hairline); }
 .seg button { border-radius: 999px; padding: 9px 16px; }
 .seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); box-shadow: none; }
@@ -250,7 +250,7 @@ h1 { font-family: var(--font-display); font-size: clamp(34px, 4.4vw, 48px); font
 .wallet::after { display: none; }
 .wallet-brand { color: var(--text-2); font-size: 13px; font-weight: 600; }
 .wallet .eyebrow { color: var(--text-2); margin-top: 18px; }
-.balance-big { font-family: var(--font-display); font-weight: 450; font-size: clamp(40px, 5.2vw, 60px); letter-spacing: -0.035em; line-height: 1.05; margin-top: 2px; }
+.balance-big { font-weight: 600; font-size: 48px; letter-spacing: -0.035em; line-height: 1.05; margin-top: 4px; }
 .wallet-foot { padding-top: 10px; color: var(--text-2); }
 .wallet-foot .mono { color: var(--text-2); }
 .wallet .chip { background: var(--fill); color: var(--text-2); }
@@ -262,14 +262,34 @@ h1 { font-family: var(--font-display); font-size: clamp(34px, 4.4vw, 48px); font
 .travel-box summary::-webkit-details-marker { display: none; }
 .travel-box[open] summary { margin-bottom: 14px; }
 
-.cols > *, main > .card { animation: rise 0.65s var(--ease) both; }
-.cols > :nth-child(2) { animation-delay: 0.07s; }
-.cols > :nth-child(3) { animation-delay: 0.14s; }
-@media (prefers-reduced-motion: reduce) {
-  .cols > *, main > .card { animation: none; }
-  .pill:hover, .pill:active { transform: none; }
-}
 @media (max-width: 860px) {
   .shell { padding: 0; gap: 0; grid-template-columns: minmax(0, 1fr); }
   .side { top: 0; height: auto; border-radius: 0; }
 }
+
+.summary { display: flex; gap: 36px; margin: 2px 0 20px; }
+.sum, .sum.in, .sum.out { padding: 0; border-radius: 0; background: none; }
+.sum-value { font-size: 20px; }
+.first-run { margin: 4px 0 8px; padding: 18px 20px; border-radius: 16px; background: var(--fill); color: var(--text); font-size: 15px; }
+.first-card { max-width: 520px; margin: 56px auto 0; padding: 36px; text-align: center; }
+.first-card .lede { margin: 6px auto 22px; }
+.first-card .row { justify-content: center; }
+
+.cents { font-size: 0.55em; font-weight: 500; letter-spacing: -0.01em; color: var(--text-2); margin-left: 1px; }
+.seg, .seg button[aria-pressed="true"] { box-shadow: none; }
+.seg { display: flex; gap: 22px; padding: 0; border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0; background: none; margin-bottom: 18px; }
+.seg button { padding: 10px 2px; border-radius: 0; background: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.seg button[aria-pressed="true"] { background: none; color: var(--text); border-bottom-color: var(--text); }
+.area-timeline.card { background: none; border: 0; box-shadow: none; padding: 0; margin-top: 28px; }
+.rows { background: none; padding: 0; border-radius: 0; border-top: 1px solid var(--hairline); }
+.row-item { padding: 14px 4px; }
+.rows .row-item:first-child { border-top: 0; }
+.accounts { display: block; margin-top: 18px; border-top: 1px solid var(--hairline); }
+.acct { min-height: 0; flex-direction: row; align-items: center; padding: 6px 4px; border-radius: 0; background: none; color: var(--text); box-shadow: none; border-bottom: 1px solid var(--hairline); transition: background 0.2s var(--ease); }
+.acct:hover { transform: none; box-shadow: none; background: var(--fill); }
+.acct-open { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name balance" "mono balance"; align-items: center; column-gap: 16px; padding: 12px 0; }
+.acct-open .wallet-brand { grid-area: name; color: var(--text); font-size: 15px; font-weight: 600; }
+.acct-open .mono { grid-area: mono; color: var(--text-2); letter-spacing: 0.06em; }
+.acct-balance { grid-area: balance; margin: 0; font-size: 20px; font-weight: 600; }
+.acct .ghost { background: var(--fill); color: var(--text-2); }
+.acct .ghost:hover { background: var(--fill-hover); }

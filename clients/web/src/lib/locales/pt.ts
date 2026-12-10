@@ -133,6 +133,8 @@ export const pt = {
   "kind.transfer-out": "Transferência enviada",
 
   "statement.empty": "Nenhum evento ainda.",
+  "statement.firstRun": "Nenhuma movimentação ainda. Faça um depósito para ver o saldo andar.",
+  "picker.startLede": "Abra uma conta para ver o saldo e cada movimentação por trás dele.",
   "statement.summary": "Resumo do extrato",
   "statement.in": "Entradas",
   "statement.out": "Saídas",

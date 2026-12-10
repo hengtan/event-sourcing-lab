@@ -9,6 +9,17 @@ interface Props {
   shown?: { balance: number; eventsApplied: number };
 }
 
+function Amount({ text }: { text: string }) {
+  const match = /^(.*?)([.,]\d{2})$/.exec(text);
+  if (!match) return <>{text}</>;
+  return (
+    <>
+      {match[1]}
+      <span className="cents">{match[2]}</span>
+    </>
+  );
+}
+
 export function BalanceHero({ snapshot, synced, shown }: Props) {
   const past = shown !== undefined;
   return (
@@ -28,7 +39,7 @@ export function BalanceHero({ snapshot, synced, shown }: Props) {
       </div>
       <p className="eyebrow">{past ? t("account.balanceThen") : t("account.balanceLabel")}</p>
       <p className="balance-big" aria-live="polite" data-testid="balance">
-        {formatMoney(past ? shown.balance : snapshot.balance, snapshot.currency)}
+        <Amount text={formatMoney(past ? shown.balance : snapshot.balance, snapshot.currency)} />
       </p>
       <div className="wallet-foot">
         <span className="mono" aria-hidden="true">•••• {snapshot.accountId.slice(-4)}</span>
