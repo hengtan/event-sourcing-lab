@@ -12,7 +12,7 @@ public static class BrokerFactory
     public static IMessageBroker Create(BrokerSettings settings, ILoggerFactory? loggers = null) =>
         settings.Provider switch
         {
-            BrokerProviders.Kafka => new KafkaBroker(settings.KafkaBootstrap, loggers),
+            BrokerProviders.Kafka => new KafkaBroker(settings.KafkaBootstrap, loggers, settings.KafkaPartitions),
             BrokerProviders.ServiceBusSimulated => new ServiceBusBroker(new HttpTransport(NewClient(settings)), loggers),
             _ => throw new InvalidOperationException(
                 $"Unknown Broker:Provider '{settings.Provider}'. Use {BrokerProviders.Kafka} or {BrokerProviders.ServiceBusSimulated}."),

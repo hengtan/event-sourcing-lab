@@ -29,8 +29,37 @@ public sealed class KafkaConsumerHost(
     KafkaConsumerOptions options, IMessageHandler handler, KafkaMessagePublisher deadLetters, ILogger<KafkaConsumerHost> logger)
     : BackgroundService
 {
+    private readonly object _assignmentLock = new();
+    private readonly HashSet<TopicPartition> _assigned = [];
+
+    public IReadOnlyCollection<TopicPartition> Assignment
+    {
+        get
+        {
+            lock (_assignmentLock)
+            {
+                return [.. _assigned];
+            }
+        }
+    }
+
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         Task.Factory.StartNew(() => Run(stoppingToken), stoppingToken, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+
+    private void Track(IEnumerable<TopicPartition> partitions, bool owned)
+    {
+        lock (_assignmentLock)
+        {
+            if (owned)
+            {
+                _assigned.UnionWith(partitions);
+            }
+            else
+            {
+                _assigned.ExceptWith(partitions);
+            }
+        }
+    }
 
     private async Task Run(CancellationToken ct)
     {
@@ -41,37 +70,76 @@ public sealed class KafkaConsumerHost(
             EnableAutoCommit = false,
             AutoOffsetReset = AutoOffsetReset.Earliest,
             AllowAutoCreateTopics = options.AllowAutoCreateTopics,
-        }).Build();
+        })
+            .SetPartitionsAssignedHandler((_, partitions) =>
+            {
+                Track(partitions, owned: true);
+                logger.LogInformation("Group {Group} assigned {Partitions}.", options.GroupId, string.Join(",", partitions.Select(p => $"{p.Topic}[{p.Partition.Value}]")));
+            })
+            .SetPartitionsRevokedHandler((_, partitions) => Track(partitions.Select(p => p.TopicPartition), owned: false))
+            .SetPartitionsLostHandler((_, partitions) => Track(partitions.Select(p => p.TopicPartition), owned: false))
+            .Build();
         consumer.Subscribe(options.Topics);
 
-        while (!ct.IsCancellationRequested)
+        try
         {
-            ConsumeResult<string?, string>? result;
-            try
+            while (!ct.IsCancellationRequested)
             {
-                result = consumer.Consume(TimeSpan.FromMilliseconds(500));
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            catch (ConsumeException ex)
-            {
-                logger.LogWarning(ex, "Kafka consume error on {Topics}; retrying.", string.Join(",", options.Topics));
-                await Task.Delay(options.Delay, CancellationToken.None);
-                continue;
-            }
+                ConsumeResult<string?, string>? result;
+                try
+                {
+                    result = consumer.Consume(TimeSpan.FromMilliseconds(500));
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (ConsumeException ex)
+                {
+                    logger.LogWarning(ex, "Kafka consume error on {Topics}; retrying.", string.Join(",", options.Topics));
+                    await Task.Delay(options.Delay, CancellationToken.None);
+                    continue;
+                }
 
-            if (result is null)
-            {
-                continue;
-            }
+                if (result is null)
+                {
+                    continue;
+                }
 
-            await HandleWithRetryAsync(result, ct);
+                await HandleWithRetryAsync(result, ct);
+                Commit(consumer, result);
+            }
+        }
+        finally
+        {
+            Close(consumer);
+        }
+    }
+
+    private void Commit(IConsumer<string?, string> consumer, ConsumeResult<string?, string> result)
+    {
+        try
+        {
             consumer.Commit(result);
         }
+        catch (KafkaException ex)
+        {
+            logger.LogWarning(ex, "Offset commit for {Topic}[{Partition}]@{Offset} failed; the message will be delivered again.", result.Topic, result.Partition.Value, result.Offset.Value);
+        }
+    }
 
-        consumer.Close();
+    private void Close(IConsumer<string?, string> consumer)
+    {
+        try
+        {
+            consumer.Close();
+        }
+        catch (KafkaException ex)
+        {
+            logger.LogWarning(ex, "Closing the consumer of group {Group} failed.", options.GroupId);
+        }
+
+        Track(Assignment, owned: false);
     }
 
     private async Task HandleWithRetryAsync(ConsumeResult<string?, string> result, CancellationToken ct)

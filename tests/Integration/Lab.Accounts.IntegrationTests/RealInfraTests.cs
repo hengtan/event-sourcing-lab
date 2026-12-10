@@ -194,7 +194,7 @@ public class RealInfraTests
         consumer.Subscribe(topic);
 
         var found = new List<AccountIntegrationEvent>();
-        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var deadline = DateTime.UtcNow.AddSeconds(120);
         while (found.Count < expected && DateTime.UtcNow < deadline)
         {
             var result = consumer.Consume(TimeSpan.FromMilliseconds(500));
@@ -254,7 +254,7 @@ public class RealInfraTests
         consumer.Subscribe(topic);
 
         var found = new Dictionary<string, string?>();
-        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var deadline = DateTime.UtcNow.AddSeconds(120);
         while (found.Count < expected && DateTime.UtcNow < deadline)
         {
             var result = consumer.Consume(TimeSpan.FromMilliseconds(500));

@@ -53,6 +53,55 @@ LAB_BROKER=servicebus dotnet test tests/Integration/Lab.Checkout.IntegrationTest
 dotnet test tests/Integration/Lab.Messaging.IntegrationTests --filter BrokerContract
 ```
 
+## Kafka: partições, chave e grupos
+
+**Contagem.** Todo tópico que os serviços criam (`KafkaTopics.EnsureAsync`, o `KafkaBroker` e o inicializador de tópicos dos produtores e consumidores) nasce com `KAFKA_TOPIC_PARTITIONS` partições, padrão 6. Também vale `Broker:Kafka:Partitions`. O compose passa a mesma variável aos serviços e ao broker (`KAFKA_NUM_PARTITIONS`), então os tópicos que o broker cria sozinho (o do Accounts, os `outbox.*` do Debezium) seguem o mesmo número. Fator de replicação 1.
+
+**Tópico que já existia com menos partições.** `EnsureAsync` é idempotente: se o tópico existe com menos partições, sobe para o número pedido e registra um aviso (`Topic X raised from 1 to 6 partitions`). Nunca diminui, porque o Kafka não permite. Subir partições não move nada do que já foi gravado, mas muda para qual partição a chave vai nas mensagens novas.
+
+**A chave é o id do agregado.**
+
+| Produtor | Chave | Onde |
+|---|---|---|
+| Accounts (publicador sobre o event store) | id da conta | `AccountIntegrationMapper.Map` |
+| Checkout (Orders, Inventory, Payments, Antifraud, Invoices, Notifications) | id do pedido | todo `outbox.EmitAsync(..., orderId.ToString())` |
+| Dead letter de qualquer consumidor | a chave original da mensagem | `KafkaConsumerHost` |
+| Debezium (`infra/debezium/outbox-connector.json`) | coluna `key` do outbox | `table.field.event.key` |
+| Transfers e Ledger | não publicam no Kafka (o Ledger só consome `.dlq`) | n/a |
+
+Nenhum produtor usava outra chave, então nada foi corrigido.
+
+**Por que a ordem por agregado continua valendo no fluxo do outbox.** O relay lê o outbox por `created_at`, publica uma mensagem por vez esperando o ack (`acks=all`, produtor idempotente) e só então marca como publicada. O Accounts faz o mesmo, em ordem de posição do event store. Mensagens da mesma chave vão para a mesma partição, e dentro de uma partição o Kafka preserva a ordem. O que não é garantido: ordem entre agregados diferentes, e a ordem de uma chave que tem histórico numa partição e mensagens novas em outra (logo depois de subir partições, até o consumidor esvaziar o atraso). Dois relays do mesmo serviço rodando ao mesmo tempo também podem inverter a ordem, e o lab roda um por serviço.
+
+**Grupos de consumidores.** Um grupo por responsabilidade, nomeado pelo serviço. Instâncias do mesmo serviço dividem as partições; serviços diferentes recebem cada um a sua cópia.
+
+| Grupo | Lê | Responsabilidade |
+|---|---|---|
+| `orders` | inventory, payments e invoices | cancelar ou concluir o pedido |
+| `inventory` | orders e payments | reservar e liberar estoque |
+| `payments` | inventory | cobrar |
+| `invoices` | payments | emitir nota |
+| `antifraud` | orders | pontuar o pedido |
+| `notifications` | orders | avisar o cliente |
+| `ledger-ops-watcher` | tópicos `.dlq` configurados | abrir item de operação por mensagem morta |
+
+(com `Kafka:TopicPrefix` o nome do grupo e dos tópicos ganha o prefixo.) O grupo `lab-connect` é o do próprio Kafka Connect, não de um consumidor do lab.
+
+**Offset só depois do sucesso.** `KafkaConsumerHost` desliga o auto commit e só chama `Commit` depois que `HandleWithRetryAsync` volta: ou o handler passou, ou a mensagem esgotou as tentativas e já foi para o `.dlq`. Um cancelamento no meio do handler sobe sem commit, e o `consumer.Close()` agora roda sempre (antes era pulado nesse caminho, e o grupo só se reorganizava depois do timeout de sessão). Um commit que perde a corrida com um rebalance só gera um aviso: a mensagem volta e o inbox a absorve.
+
+**Provas** (`tests/Integration/Lab.Messaging.IntegrationTests/KafkaPartitionTests.cs`, contra o Kafka do compose):
+
+| Teste | O que prova | Medido aqui |
+|---|---|---|
+| ordem por chave | 12 agregados x 20 eventos publicados intercalados, consumidos pelo `KafkaConsumerHost` real: cada chave chega na ordem, cada chave está em uma partição só | 240 de 240; 6 de 6 partições usadas em 3 execuções e 4 de 6 em uma |
+| escala | dois consumidores no mesmo grupo dividem as 6 partições sem sobreposição; um para no meio da publicação e o outro assume as 6; efeito aplicado uma vez por mensagem e na ordem de cada chave | divisão 3 e 3 nas 4 execuções; 240 efeitos distintos, 240 entregas, 0 reentregas |
+| commit | handler bloqueado e cancelado: a mensagem volta para o mesmo grupo; depois de processada, não volta | passa; trocar a ordem para commit antes do handler faz o teste falhar |
+| partições | tópico novo nasce com o número pedido; um com 1 sobe para 6 uma vez; pedir menos não diminui | passa |
+
+No ambiente vivo, ao subir os seis serviços do checkout os tópicos que estavam com 1 partição foram para 6 (`orders.events`, `payments.events`, `inventory.events`, `invoices.events`, `antifraud.events`, `notifications.events` e os `.dlq`) e cada grupo recebeu as 6 partições.
+
+**Limites.** Um broker só e fator de replicação 1: perder o broker para tudo e pode perder dados, e as 6 partições provam divisão de trabalho e ordem por chave, não tolerância a falha. Os testes param um consumidor de forma limpa (`Close`), então o caminho de reentrega depois de queda abrupta, onde o inbox deduplica, não foi exercitado nesta medição (0 reentregas). Não há medição de vazão nem de tempo de rebalance. Numa das 4 execuções o teste de ordem usou 4 de 6 partições: com 12 chaves, nem todas as partições são garantidas.
+
 ## O que não está provado
 
 - **Azure de verdade.** Nada aqui falou com um Service Bus real. A semântica foi escrita a partir da documentação, e um desvio entre o simulador e o serviço real só aparece contra o serviço real.
