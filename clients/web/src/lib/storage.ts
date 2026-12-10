@@ -40,3 +40,11 @@ export function customerId(storage: Storage = localStorage): string {
   storage.setItem(CUSTOMER_KEY, created);
   return created;
 }
+
+const ORDER_KEY = "lab.lastOrder";
+
+export const lastOrder = (storage: Storage = localStorage): string => storage.getItem(ORDER_KEY) ?? "";
+
+export function rememberOrder(id: string, storage: Storage = localStorage): void {
+  storage.setItem(ORDER_KEY, id);
+}

@@ -92,3 +92,8 @@ h1 { font-size: clamp(40px, 8vw, 64px); line-height: 1.05; font-weight: 600; let
 @media (prefers-reduced-motion: reduce) {
   .saga li, .saga-dot, .palette { transition: none; animation: none; }
 }
+
+.bar .links { flex-wrap: wrap; justify-content: flex-end; gap: 6px 16px; }
+.pill.danger { background: var(--err-t); }
+.confirm { margin-top: 16px; padding: 16px; border-radius: 14px; background: var(--surface-2); }
+.confirm p { margin-bottom: 12px; font-size: 14px; }

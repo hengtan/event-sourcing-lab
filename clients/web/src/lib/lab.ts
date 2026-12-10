@@ -12,6 +12,8 @@ export const lab: LabClient = createLabClient(
 );
 
 export const traceUrl = (correlationId: string): string =>
-  `${env.VITE_JAEGER_URL ?? "http://localhost:16687"}/search?service=Lab.Accounts.Api&tags=${encodeURIComponent(
+  `${jaegerUrl}/search?service=Lab.Accounts.Api&tags=${encodeURIComponent(
     JSON.stringify({ correlation_id: correlationId }),
   )}`;
+
+export const jaegerUrl: string = env.VITE_JAEGER_URL ?? "http://localhost:16687";
