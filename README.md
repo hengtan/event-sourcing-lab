@@ -86,6 +86,7 @@ make smoke          # chama as 22 operacoes da API pelo client TypeScript
 | [Perguntas de entrevista](docs/ENTREVISTA.md) | 21 perguntas respondidas com o que foi construído |
 | [Cronograma](docs/ROADMAP.md) | As 8 fases e o que foi provado em cada uma |
 | [Design](docs/DESIGN.md) | Princípios visuais, cores, tipografia e ícones |
+| [Agentes de IA](docs/AGENTES.md) | Regras para agentes, varredura de segredos, servidor MCP somente leitura e auditoria |
 
 ## Serviços
 

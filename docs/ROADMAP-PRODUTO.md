@@ -101,7 +101,7 @@ Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 - Autorização, compensação, liquidação e estorno como mensagens separadas
 - **Prova:** o valor compensado pode diferir do autorizado e o razão continua fechando
 
-### Fase 20. Agentes de IA (M)
+### Fase 20. Agentes de IA (M) [concluída, ver AGENTES.md]
 - `AGENTS.md`, regras de revisão, varredura de segredos no CI e gancho de pré-commit
 - Servidor MCP somente leitura (saldo, extrato, conciliação), com token de escopo restrito e registro de auditoria
 - **Prova:** o agente sem escopo é recusado e toda chamada fica no registro

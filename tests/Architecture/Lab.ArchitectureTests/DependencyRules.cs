@@ -80,6 +80,13 @@ public class DependencyRules
     }
 
     [Fact]
+    public void Agent_tools_can_only_describe_and_audit_never_reach_a_store_a_broker_or_a_domain()
+    {
+        MustNotDependOn(typeof(Lab.AgentTools.McpServer).Assembly,
+            ["Lab.Kafka", "Lab.ServiceBus", "Lab.Broker", "Lab.Postgres", "Lab.Mongo", "Lab.InMemory", "Lab.EventSourcing", "Lab.Choreography", "Lab.Web", "Lab.Accounts", "Lab.Orders", "Lab.Transfers", "Lab.Ledger", "Lab.Providers", "Lab.CardNetwork"]);
+    }
+
+    [Fact]
     public void Privacy_is_pure_cryptography_with_no_adapter_and_no_service_knowledge()
     {
         MustNotDependOn(typeof(Lab.Privacy.IKeyStore).Assembly,

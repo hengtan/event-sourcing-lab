@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.AgentTools\Lab.AgentTools.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Auth\Lab.Auth.csproj" />
+  </ItemGroup>
+</Project>

@@ -25,8 +25,8 @@ Legenda: **Feito** existe e tem teste. **Parcial** existe a ideia, mas falta o q
 | Open Banking e PSP (Stripe) | Simulado | portas com falsos no formato do Plaid e do Stripe, adaptadores reais escritos e testados contra respostas documentadas, a mesma suíte de contrato nos dois | rodar os adaptadores nos sandboxes (precisa das chaves do usuário). Ver [PROVEDORES.md](PROVEDORES.md) |
 | Rede de cartão | Simulado | autorização, compensação, liquidação e estorno como mensagens separadas, com valor compensado diferente do autorizado e razão fechando. Ver [CARTOES-REDE.md](CARTOES-REDE.md) | entrada por HTTP ou fila, diretório de cartões durável, parcelas e disputa |
 | Trilha de auditoria imutável | Parcial | o event store já é imutável | registro de auditoria explícito de quem fez o quê, inclusive para agentes |
-| Práticas de código com IA e guardrails | Falta | nada documentado | `AGENTS.md`, regras de revisão, varredura de segredos no CI, gancho de pré-commit |
-| APIs e ferramentas para agentes de IA com permissão restrita e auditoria | Falta | nada | servidor MCP somente leitura, token com escopo, registro de auditoria |
+| Práticas de código com IA e guardrails | Feito | `AGENTS.md`, regras de revisão, varredura de segredos no CI, gancho de pré-commit. Ver [AGENTES.md](AGENTES.md) | gitleaks no histórico, e medir se um agente de verdade segue as regras |
+| APIs e ferramentas para agentes de IA com permissão restrita e auditoria | Feito | servidor MCP somente leitura com token de escopo, audiência própria, tenant vindo do token e auditoria encadeada por hash. Ver [AGENTES.md](AGENTES.md) | cliente MCP de verdade, revogação de token, âncora externa da cadeia |
 | Inglês forte | Falta | documentos em português | roteiro de entrevista em inglês |
 
 ## Um desenho que combina com a empresa da vaga

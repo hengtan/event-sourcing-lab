@@ -283,6 +283,27 @@ services:
     ports:
       - "127.0.0.1:${LEDGER_PORT:-5089}:8080"
 
+  agenttools:
+    profiles: [agents]
+    build:
+      context: ..
+      dockerfile: src/Services/AgentTools/Lab.AgentTools.Api/Dockerfile
+    environment:
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
+      Auth__Authority: ${AUTH_AUTHORITY:-}
+      Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
+      Auth__Audience: ${AUTH_AUDIENCE:-lab}
+      Auth__RequireHttpsMetadata: "false"
+      Ledger__BaseUrl: http://ledger:8080
+      AgentTools__AuditPath: /data/audit.jsonl
+    volumes:
+      - agenttools-audit:/data
+    depends_on:
+      ledger:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${AGENTTOOLS_PORT:-5092}:8080"
+
   fakeservicebus:
     profiles: [servicebus, checkout]
     build:
@@ -371,3 +392,4 @@ volumes:
   eventstore-data:
   mongo-data:
   postgres-data:
+  agenttools-audit:

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <ProjectReference Include="..\..\..\src\Services\AgentTools\Lab.AgentTools.Api\Lab.AgentTools.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Ledger\Lab.Ledger.Api\Lab.Ledger.Api.csproj" Aliases="ledger" />
+  </ItemGroup>
+</Project>
