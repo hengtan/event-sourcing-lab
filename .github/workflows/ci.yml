@@ -15,6 +15,10 @@ jobs:
           global-json-file: global.json
       - name: No secret in the repository
         run: scripts/secret-scan.sh --all
+      - name: Alert rules, SLO burn rates and the Alertmanager config
+        run: make slo-test
+      - name: Kubernetes manifests render
+        run: kubectl kustomize deploy/k8s > /dev/null
       - run: dotnet build EventSourcingLab.sln --nologo -warnaserror
       - name: Tests (the ones that need real infrastructure skip themselves)
         run: dotnet test EventSourcingLab.sln --no-build --nologo

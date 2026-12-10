@@ -1,0 +1,87 @@
+groups:
+  - name: lab-slo-recording
+    interval: 30s
+    rules:
+      - record: lab:http_error_ratio:rate5m
+        expr: |
+          sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count[5m]))
+      - record: lab:http_error_ratio:rate30m
+        expr: |
+          sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[30m]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count[30m]))
+      - record: lab:http_error_ratio:rate1h
+        expr: |
+          sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[1h]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count[1h]))
+      - record: lab:http_error_ratio:rate6h
+        expr: |
+          sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[6h]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count[6h]))
+      - record: lab:http_error_ratio:rate1d
+        expr: |
+          sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[1d]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count[1d]))
+      - record: lab:http_slow_ratio:rate5m
+        expr: |
+          1 - (sum by (job) (rate(http_server_request_duration_seconds_bucket{le="0.5"}[5m]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count[5m])))
+      - record: lab:http_slow_ratio:rate30m
+        expr: |
+          1 - (sum by (job) (rate(http_server_request_duration_seconds_bucket{le="0.5"}[30m]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count[30m])))
+      - record: lab:http_slow_ratio:rate1h
+        expr: |
+          1 - (sum by (job) (rate(http_server_request_duration_seconds_bucket{le="0.5"}[1h]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count[1h])))
+      - record: lab:http_slow_ratio:rate6h
+        expr: |
+          1 - (sum by (job) (rate(http_server_request_duration_seconds_bucket{le="0.5"}[6h]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count[6h])))
+
+  - name: lab-slo-alerts
+    rules:
+      - alert: SLOAvailabilityFastBurn
+        expr: |
+          lab:http_error_ratio:rate1h > (14.4 * 0.005)
+            and lab:http_error_ratio:rate5m > (14.4 * 0.005)
+        labels: {severity: critical, slo: availability}
+        annotations:
+          summary: "{{ $labels.job }}: availability burning the error budget 14.4 times too fast over 1h"
+          description: "At this speed the whole month of budget lasts about two days. Runbook: docs/SLO.md#disponibilidade"
+
+      - alert: SLOAvailabilityBurn
+        expr: |
+          lab:http_error_ratio:rate6h > (6 * 0.005)
+            and lab:http_error_ratio:rate30m > (6 * 0.005)
+        labels: {severity: critical, slo: availability}
+        annotations:
+          summary: "{{ $labels.job }}: availability burning the error budget 6 times too fast over 6h"
+          description: "At this speed the month of budget lasts about five days. Runbook: docs/SLO.md#disponibilidade"
+
+      - alert: SLOAvailabilitySlowBurn
+        expr: |
+          lab:http_error_ratio:rate1d > (3 * 0.005)
+            and lab:http_error_ratio:rate6h > (3 * 0.005)
+        labels: {severity: warning, slo: availability}
+        annotations:
+          summary: "{{ $labels.job }}: availability burning the error budget 3 times too fast over 1d"
+          description: "A slow leak: the month of budget lasts about ten days. Runbook: docs/SLO.md#disponibilidade"
+
+      - alert: SLOLatencyFastBurn
+        expr: |
+          lab:http_slow_ratio:rate1h > (6 * 0.05)
+            and lab:http_slow_ratio:rate5m > (6 * 0.05)
+        labels: {severity: critical, slo: latency}
+        annotations:
+          summary: "{{ $labels.job }}: latency burning the error budget 6 times too fast over 1h"
+          description: "More than a third of requests are slower than 500 ms. Runbook: docs/SLO.md#latencia"
+
+      - alert: SLOLatencyBurn
+        expr: |
+          lab:http_slow_ratio:rate6h > (3 * 0.05)
+            and lab:http_slow_ratio:rate30m > (3 * 0.05)
+        labels: {severity: warning, slo: latency}
+        annotations:
+          summary: "{{ $labels.job }}: latency burning the error budget 3 times too fast over 6h"
+          description: "More than 15 percent of requests are slower than 500 ms. Runbook: docs/SLO.md#latencia"

@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fakebank
+  namespace: lab
+  labels:
+    app: fakebank
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: fakebank
+  template:
+    metadata:
+      labels:
+        app: fakebank
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: fakebank
+          image: lab/fakebank:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ASPNETCORE_URLS
+              value: http://+:8080
+            - name: Bank__ApiKey
+              valueFrom:
+                secretKeyRef:
+                  name: lab-secrets
+                  key: BANK_API_KEY
+            - name: Webhook__Url
+              value: "http://ledger:8080/webhooks/bank"
+            - name: Webhook__Secret
+              valueFrom:
+                secretKeyRef:
+                  name: lab-secrets
+                  key: BANK_WEBHOOK_SECRET
+            - name: Dispatch__IntervalMs
+              value: "250"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fakebank
+  namespace: lab
+  labels:
+    app: fakebank
+spec:
+  selector:
+    app: fakebank
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

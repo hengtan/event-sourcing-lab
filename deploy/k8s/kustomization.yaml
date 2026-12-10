@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: lab
+resources:
+  - namespace.yaml
+  - fakebank.yaml
+  - ledger.yaml
+  - agenttools.yaml
+  - networkpolicy.yaml

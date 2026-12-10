@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ledger
+  namespace: lab
+  labels:
+    app: ledger
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ledger
+  template:
+    metadata:
+      labels:
+        app: ledger
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ledger
+          image: lab/ledger:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ASPNETCORE_URLS
+              value: http://+:8080
+            - name: Auth__SigningKey
+              valueFrom:
+                secretKeyRef:
+                  name: lab-secrets
+                  key: AUTH_SIGNING_KEY
+            - name: Bank__BaseUrl
+              value: "http://fakebank:8080"
+            - name: Bank__ApiKey
+              valueFrom:
+                secretKeyRef:
+                  name: lab-secrets
+                  key: BANK_API_KEY
+            - name: Bank__WebhookSecret
+              valueFrom:
+                secretKeyRef:
+                  name: lab-secrets
+                  key: BANK_WEBHOOK_SECRET
+            - name: Auth__Audience
+              value: "lab"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledger
+  namespace: lab
+  labels:
+    app: ledger
+spec:
+  selector:
+    app: ledger
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

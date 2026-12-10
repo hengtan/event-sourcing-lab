@@ -1,0 +1,61 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: lab
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ledger-from-agenttools-and-fakebank
+  namespace: lab
+spec:
+  podSelector:
+    matchLabels:
+      app: ledger
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: agenttools
+        - podSelector:
+            matchLabels:
+              app: fakebank
+      ports:
+        - port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fakebank-from-ledger
+  namespace: lab
+spec:
+  podSelector:
+    matchLabels:
+      app: fakebank
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: ledger
+      ports:
+        - port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agenttools-from-outside-the-namespace
+  namespace: lab
+spec:
+  podSelector:
+    matchLabels:
+      app: agenttools
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - port: 8080

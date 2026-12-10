@@ -1,4 +1,4 @@
-.PHONY: hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
+.PHONY: k8s-up k8s-down slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -10,7 +10,7 @@ client:
 smoke:
 	set -a; . ./.env; set +a; cd clients/typescript && npm run smoke
 up-tracing:
-	$(C) --profile observability up -d jaeger prometheus grafana
+	$(C) --profile observability up -d --build jaeger prometheus alertmanager alertsink grafana
 up-infra:
 	$(C) --profile core --profile saga up -d eventstore mongo postgres kafka
 up-services:
@@ -21,6 +21,14 @@ up-checkout:
 	$(C) --profile saga --profile checkout up -d --build postgres kafka orders inventory payments invoices notifications antifraud
 up-transfers:
 	$(C) --profile core --profile saga --profile services --profile transfers up -d --build eventstore mongo postgres accounts-api identity transfers
+k8s-up:
+	/bin/bash scripts/k8s-up.sh
+k8s-down:
+	/bin/bash scripts/k8s-down.sh
+slo-test:
+	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 check rules /o/slo.yml /o/alerts.yml
+	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 test rules /o/tests/slo_test.yml
+	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint amtool prom/alertmanager:v0.28.1 check-config /o/alertmanager.yml
 hooks:
 	git config core.hooksPath .githooks
 	@echo "pre-commit hook active"
