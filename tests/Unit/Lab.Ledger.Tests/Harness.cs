@@ -1,4 +1,5 @@
 using Lab.Application;
+using Lab.Banking;
 using Lab.EventSourcing;
 using Lab.InMemory;
 using Lab.Ledger.Application;
@@ -17,8 +18,53 @@ public sealed class FakeTime(DateTimeOffset start) : TimeProvider
     public void Advance(TimeSpan by) => _now += by;
 }
 
+public enum BankMode
+{
+    Pending,
+    SettleNow,
+    Unavailable,
+    Reject,
+}
+
+/// <summary>A bank whose answer the test chooses. Like a real one it returns the same transfer when the same reference comes twice.</summary>
+public sealed class ScriptedBank : IBankingProvider
+{
+    private readonly Dictionary<string, BankTransfer> _byReference = [];
+
+    public BankMode Mode { get; set; } = BankMode.Pending;
+
+    public int Calls { get; private set; }
+
+    public IReadOnlyCollection<BankTransfer> Transfers => _byReference.Values;
+
+    public Task<BankTransfer> CreateTransferAsync(BankTransferRequest request, CancellationToken ct)
+    {
+        Calls++;
+        switch (Mode)
+        {
+            case BankMode.Unavailable:
+                throw new BankUnavailableException("down");
+            case BankMode.Reject:
+                throw new BankRejectedException("bank.destination_closed", "closed");
+        }
+
+        if (!_byReference.TryGetValue(request.Reference, out var transfer))
+        {
+            transfer = new BankTransfer($"tr_{_byReference.Count + 1}", request.Reference, Mode == BankMode.SettleNow ? BankTransferStatus.Settled : BankTransferStatus.Pending, request.AmountMinor, request.Currency);
+            _byReference[request.Reference] = transfer;
+        }
+
+        return Task.FromResult(transfer);
+    }
+
+    public Task<BankTransfer?> GetTransferAsync(string reference, CancellationToken ct) =>
+        Task.FromResult(_byReference.GetValueOrDefault(reference));
+}
+
 public sealed class Harness
 {
+    public ScriptedBank Bank { get; } = new();
+
     public const string Tenant = "uk";
     public const string Ccy = "GBP";
 
@@ -34,6 +80,7 @@ public sealed class Harness
         services.AddSingleton<TimeProvider>(Time);
         services.AddInMemoryEventStore().AddInMemoryIdempotency();
         services.AddSingleton(store ?? new Lab.Ledger.Infrastructure.InMemoryJournalStore());
+        services.AddSingleton<IBankingProvider>(Bank);
         services.AddLedgerApplication();
         Sp = services.BuildServiceProvider();
     }

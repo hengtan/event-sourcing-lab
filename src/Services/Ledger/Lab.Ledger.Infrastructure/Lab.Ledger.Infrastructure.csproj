@@ -3,6 +3,8 @@
     <ProjectReference Include="..\Lab.Ledger.Application\Lab.Ledger.Application.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.InMemory\Lab.InMemory.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.EventSourcing.EventStoreDb\Lab.EventSourcing.EventStoreDb.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Resilience\Lab.Resilience.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />

@@ -1,3 +1,4 @@
+using Lab.Banking;
 using Lab.Ledger.Application;
 using Lab.Ledger.Domain;
 using Lab.SharedKernel;
@@ -20,11 +21,12 @@ public class LedgerPropertyTests
         var customers = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToArray();
         var deposits = new List<Guid>();
         var cards = new List<Guid>();
+        var payouts = new List<(Guid Id, long Amount)>();
 
         for (var step = 0; step < 300; step++)
         {
             var customer = customers[rng.Next(customers.Length)];
-            switch (rng.Next(9))
+            switch (rng.Next(11))
             {
                 case 0:
                     await h.Send<FundWalletCommand, Unit>(new(Harness.Tenant, customer, Harness.Ccy, rng.Next(1, 500_00), Guid.NewGuid().ToString()));
@@ -59,6 +61,20 @@ public class LedgerPropertyTests
                     break;
                 case 7 when cards.Count > 0:
                     await h.Send<RefundCardCommand, Unit>(new(cards[rng.Next(cards.Count)], Guid.NewGuid().ToString()));
+                    break;
+                case 9:
+                    var amount = rng.Next(1, 400_00);
+                    var payout = await h.Send<RequestPayoutCommand, Guid>(new(Harness.Tenant, customer, Harness.Ccy, amount, "dest", Guid.NewGuid().ToString()));
+                    if (payout.IsSuccess)
+                    {
+                        payouts.Add((payout.Value, amount));
+                    }
+
+                    break;
+                case 10 when payouts.Count > 0:
+                    var (payoutId, payoutAmount) = payouts[rng.Next(payouts.Count)];
+                    var type = new[] { BankEventTypes.Created, BankEventTypes.Settled, BankEventTypes.Failed }[rng.Next(3)];
+                    await h.Send<ApplyBankEventCommand, Unit>(new(type, payoutId.ToString("N"), "tr", payoutAmount, Harness.Ccy, Guid.NewGuid().ToString()));
                     break;
                 case 8:
                     h.Time.Advance(TimeSpan.FromDays(rng.Next(1, 40)));

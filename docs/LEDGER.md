@@ -45,7 +45,7 @@ O lançamento é postado **antes** do evento do agregado, com referência igual 
 
 ## API
 
-`POST /wallets/fund` (só banco), `GET /wallets/{cliente}/{moeda}` e `/statement`, `POST /deposits` e `/{id}/advance|redeem|cancel`, `POST /card-payments` e `/{id}/capture|settle|reverse|refund`, `GET /ledger/trial-balance` (só equipe). Toda escrita exige `Idempotency-Key` e responde `Idempotency-Replayed: true` quando é repetição. Contrato em `contracts/openapi/ledger.json`, client tipado em `clients/typescript`.
+`POST /wallets/fund` (só banco), `GET /wallets/{cliente}/{moeda}` e `/statement`, `POST /deposits` e `/{id}/advance|redeem|cancel`, `POST /card-payments` e `/{id}/capture|settle|reverse|refund`, `POST /payouts` e `/{id}/advance`, `GET /ledger/trial-balance` (só equipe) e o webhook do banco (ver [BANCO-SIMULADO](BANCO-SIMULADO.md)). Toda escrita exige `Idempotency-Key` e responde `Idempotency-Replayed: true` quando é repetição. Contrato em `contracts/openapi/ledger.json`, client tipado em `clients/typescript`.
 
 ## O que está provado
 

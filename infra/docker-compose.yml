@@ -260,6 +260,9 @@ services:
       EventStore__Provider: EventStoreDb
       EventStore__ConnectionString: esdb://eventstore:2113?tls=false
       Postgres__ConnectionString: Host=postgres;Port=5432;Username=${POSTGRES_USER:-lab};Password=${POSTGRES_PASSWORD:-lab};Database=${POSTGRES_DB:-ledger}
+      Bank__BaseUrl: http://fakebank:8080
+      Bank__ApiKey: ${BANK_API_KEY:-dev-bank-key}
+      Bank__WebhookSecret: ${BANK_WEBHOOK_SECRET:-dev-webhook-secret}
       Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
       Auth__Authority: ${AUTH_AUTHORITY:-}
       Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
@@ -273,8 +276,23 @@ services:
         condition: service_started
       postgres:
         condition: service_healthy
+      fakebank:
+        condition: service_started
     ports:
       - "127.0.0.1:${LEDGER_PORT:-5089}:8080"
+
+  fakebank:
+    profiles: [ledger]
+    build:
+      context: ..
+      dockerfile: src/Services/FakeBank/Lab.FakeBank.Api/Dockerfile
+    environment:
+      Bank__ApiKey: ${BANK_API_KEY:-dev-bank-key}
+      Webhook__Url: http://ledger:8080/webhooks/bank
+      Webhook__Secret: ${BANK_WEBHOOK_SECRET:-dev-webhook-secret}
+      Dispatch__IntervalMs: "250"
+    ports:
+      - "127.0.0.1:${FAKEBANK_PORT:-5090}:8080"
 
   transfers:
     profiles: [transfers]

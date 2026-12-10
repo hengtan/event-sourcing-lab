@@ -162,4 +162,29 @@ public class DependencyRules
             MustNotDependOn(assembly, "Lab.Accounts", "Lab.Transfers", "Lab.Orders", "Lab.Inventory", "Lab.Payments", "Lab.Invoices", "Lab.Notifications", "Lab.Antifraud", "Lab.Identity");
         }
     }
+
+    [Fact]
+    public void The_banking_port_and_resilience_depend_on_nothing_of_ours_or_of_any_framework()
+    {
+        foreach (var assembly in new[] { typeof(Lab.Banking.IBankingProvider).Assembly, typeof(Lab.Resilience.CircuitBreaker).Assembly })
+        {
+            var references = assembly.GetReferencedAssemblies().Select(a => a.Name!).ToList();
+
+            references.ShouldNotContain(name => name.StartsWith("Lab.", StringComparison.Ordinal) && name != assembly.GetName().Name);
+            references.ShouldNotContain(name => name.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal) || name == "Npgsql" || name == "Confluent.Kafka");
+        }
+    }
+
+    [Fact]
+    public void The_fake_bank_knows_only_the_banking_port()
+    {
+        MustNotDependOn(typeof(Lab.FakeBank.Api.FakeBankEngine).Assembly,
+            "Lab.Ledger", "Lab.Accounts", "Lab.Transfers", "Lab.Orders", "Lab.Identity", "Lab.Web", "Lab.Auth", "Lab.EventSourcing", "Lab.Resilience");
+    }
+
+    [Fact]
+    public void The_ledger_application_reaches_a_bank_only_through_the_port()
+    {
+        MustNotDependOn(typeof(Lab.Ledger.Application.Books).Assembly, "Lab.FakeBank", "Lab.Resilience", "System.Net.Http");
+    }
 }

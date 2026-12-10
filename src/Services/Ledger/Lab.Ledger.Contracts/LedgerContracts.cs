@@ -24,3 +24,8 @@ public sealed record JournalResponse(Guid JournalId, string Reference, string Me
 public sealed record JournalsResponse(string Account, long BalanceMinor, IReadOnlyList<JournalResponse> Journals);
 
 public sealed record TrialBalanceResponse(string TenantId, bool Balanced, long SumMinor, IReadOnlyDictionary<string, long> Balances);
+
+public sealed record RequestPayoutRequest(Guid CustomerId, string Currency, long AmountMinor, string Destination);
+
+public sealed record PayoutResponse(
+    Guid PayoutId, Guid CustomerId, string TenantId, string Currency, long AmountMinor, string Destination, string Status, string? TransferId, string? FailureReason);

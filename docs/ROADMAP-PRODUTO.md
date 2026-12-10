@@ -73,7 +73,7 @@ Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 - Cartão com autorização, captura, liquidação e estorno como estados explícitos
 - **Prova:** testes de propriedade (soma zero, nunca negativo) e reconstrução do saldo só a partir dos lançamentos
 
-### Fase 15. Banco simulado e webhooks (M)
+### Fase 15. Banco simulado e webhooks (M) [concluída, ver BANCO-SIMULADO.md]
 - Porta neutra de provedor e um serviço de banco falso em container
 - Webhook com assinatura, deduplicação por id do provedor e reentrega fora de ordem
 - Retry com recuo e circuit breaker nas chamadas de saída

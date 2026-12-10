@@ -26,3 +26,12 @@ public sealed record SettleCardCommand(Guid PaymentId, string IdempotencyKey) : 
 public sealed record ReverseCardCommand(Guid PaymentId, string IdempotencyKey) : ICommand<Unit>, IIdempotentCommand;
 
 public sealed record RefundCardCommand(Guid PaymentId, string IdempotencyKey) : ICommand<Unit>, IIdempotentCommand;
+
+public sealed record RequestPayoutCommand(string TenantId, Guid CustomerId, string Currency, long AmountMinor, string Destination, string IdempotencyKey)
+    : ICommand<Guid>, IIdempotentCommand;
+
+public sealed record AdvancePayoutCommand(Guid PayoutId, string IdempotencyKey) : ICommand<Unit>, IIdempotentCommand;
+
+/// <summary>A webhook from the bank. The provider's event id is the idempotency key, so the same event twice is applied once.</summary>
+public sealed record ApplyBankEventCommand(string Type, string Reference, string TransferId, long AmountMinor, string Currency, string IdempotencyKey)
+    : ICommand<Unit>, IIdempotentCommand;
