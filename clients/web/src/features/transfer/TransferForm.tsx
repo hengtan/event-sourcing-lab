@@ -49,13 +49,22 @@ export function TransferForm({ api, known, onStarted }: Props) {
       <section className="card" aria-label="Nova transferência">
         <form onSubmit={submit} noValidate>
           <div className="stack">
-            <input className="field" list="known-accounts" aria-label="Conta de origem" placeholder="Conta de origem" value={from} onChange={(e) => setFrom(e.target.value)} />
-            <input className="field" list="known-accounts" aria-label="Conta de destino" placeholder="Conta de destino" value={to} onChange={(e) => setTo(e.target.value)} />
+            <label className="stack">
+              <span className="fl">De</span>
+              <input className="field" list="known-accounts" aria-label="Conta de origem" placeholder="Conta de origem" value={from} onChange={(e) => setFrom(e.target.value)} />
+            </label>
+            <label className="stack">
+              <span className="fl">Para</span>
+              <input className="field" list="known-accounts" aria-label="Conta de destino" placeholder="Conta de destino" value={to} onChange={(e) => setTo(e.target.value)} />
+            </label>
             <datalist id="known-accounts">{known.map((a) => <option key={a.id} value={a.id} />)}</datalist>
-            <input className="field" inputMode="decimal" aria-label="Valor" placeholder="Valor, por exemplo 50,00" value={value} onChange={(e) => setValue(e.target.value)} />
+            <label className="stack">
+              <span className="fl">Valor</span>
+              <input className="field" inputMode="decimal" aria-label="Valor" placeholder="Valor, por exemplo 50,00" value={value} onChange={(e) => setValue(e.target.value)} />
+            </label>
           </div>
           <div className="row" style={{ marginTop: 16 }}>
-            <button className="pill" type="submit" disabled={busy}>{busy ? "Enviando" : "Transferir"}</button>
+            <button className="pill wide" type="submit" disabled={busy}>{busy ? "Enviando" : "Transferir"}</button>
           </div>
         </form>
         {(problem ?? error) && <p className="error" role="alert">{problem ?? error}</p>}

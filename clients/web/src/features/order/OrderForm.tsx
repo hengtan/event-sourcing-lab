@@ -61,11 +61,23 @@ export function OrderForm({ api, onStarted }: Props) {
       <section className="card" aria-label="Novo pedido">
         <form onSubmit={submit} noValidate>
           <div className="stack">
-            <input className="field" type="email" aria-label="E-mail do cliente" placeholder="E-mail do cliente" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <input className="field" aria-label="SKU" placeholder="SKU" value={sku} onChange={(e) => setSku(e.target.value)} />
+            <label className="stack">
+              <span className="fl">E-mail do cliente</span>
+              <input className="field" type="email" aria-label="E-mail do cliente" placeholder="E-mail do cliente" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label className="stack">
+              <span className="fl">SKU</span>
+              <input className="field" aria-label="SKU" placeholder="SKU" value={sku} onChange={(e) => setSku(e.target.value)} />
+            </label>
             <div className="row">
-              <input className="field" inputMode="numeric" aria-label="Quantidade" placeholder="Quantidade" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-              <input className="field" inputMode="decimal" aria-label="Preço unitário" placeholder="Preço unitário" value={price} onChange={(e) => setPrice(e.target.value)} />
+              <label className="stack">
+                <span className="fl">Quantidade</span>
+                <input className="field" inputMode="numeric" aria-label="Quantidade" placeholder="Quantidade" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+              </label>
+              <label className="stack">
+                <span className="fl">Preço unitário</span>
+                <input className="field" inputMode="decimal" aria-label="Preço unitário" placeholder="Preço unitário" value={price} onChange={(e) => setPrice(e.target.value)} />
+              </label>
             </div>
           </div>
           <div className="row" style={{ marginTop: 16 }}>

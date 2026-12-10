@@ -12,6 +12,18 @@ const phrases: Record<string, string> = {
   "card.merchant_required": "Informe o estabelecimento da compra.",
   "idempotency.in_progress": "Esta operação ainda está sendo processada.",
   "idempotency.key_reuse": "Esta chave já foi usada com outro pedido.",
+  "account.forbidden": "Essa conta pertence a outro cliente.",
+  "order.forbidden": "Esse pedido pertence a outro cliente.",
+  "transfer.forbidden": "A conta de origem pertence a outro cliente.",
+  "identity.invalid_credentials": "E-mail ou senha incorretos.",
+  "identity.invalid_email": "Informe um e-mail válido.",
+  "identity.weak_password": "A senha precisa ter de 12 a 128 caracteres.",
+  "identity.email_taken": "Já existe uma conta com esse e-mail.",
+  "identity.locked": "Muitas tentativas erradas. Aguarde alguns minutos e tente de novo.",
+  "identity.totp_required": "Informe o código de seis dígitos do aplicativo autenticador.",
+  "identity.totp_invalid": "Esse código está errado ou expirou.",
+  "identity.totp_already_enabled": "A verificação em duas etapas já está ligada.",
+  "identity.totp_not_started": "Comece a ativação antes de confirmar o código.",
   "spending.invalid_month": "Use o mês no formato AAAA-MM.",
 };
 

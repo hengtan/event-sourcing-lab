@@ -68,8 +68,14 @@ export function PrivacyScreen({ api }: { api: OrdersApi }) {
 
       <section className="card" aria-label="Apagar dados pessoais">
         <div className="stack">
-          <input className="field" aria-label="Identificador do cliente" placeholder="Identificador do cliente" value={customer} onChange={(e) => setCustomer(e.target.value)} />
-          <input className="field" aria-label="Identificador do pedido" placeholder="Pedido para conferir" value={order} onChange={(e) => setOrder(e.target.value)} />
+          <label className="stack">
+            <span className="fl">Identificador do cliente</span>
+            <input className="field" aria-label="Identificador do cliente" placeholder="Identificador do cliente" value={customer} onChange={(e) => setCustomer(e.target.value)} />
+          </label>
+          <label className="stack">
+            <span className="fl">Identificador do pedido</span>
+            <input className="field" aria-label="Identificador do pedido" placeholder="Pedido para conferir" value={order} onChange={(e) => setOrder(e.target.value)} />
+          </label>
         </div>
         <div className="row" style={{ marginTop: 16 }}>
           <button className="ghost" type="button" onClick={() => void consult()} disabled={busy}>Consultar pedido</button>

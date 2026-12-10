@@ -1,42 +1,69 @@
 :root {
+  color-scheme: light dark;
   --accent: #0071e3;
   --accent-fill: #0071e3;
+  --accent-ink: #0066cc;
+  --accent-soft: rgba(0, 113, 227, 0.1);
+  --accent-ring: rgba(0, 113, 227, 0.22);
   --err-fill: #c4201b;
   --ok-t: #1b7f3a;
+  --ok-ink: #166a31;
   --warn-t: #9a5b00;
   --err-t: #c4201b;
+  --ok-soft: rgba(27, 127, 58, 0.1);
+  --err-soft: rgba(196, 32, 27, 0.09);
   --bg: #f5f5f7;
+  --side: #fbfbfd;
   --surface: #ffffff;
   --surface-2: #f5f5f7;
+  --fill: #efeff2;
+  --fill-hover: #e6e6ea;
   --text: #1d1d1f;
-  --text-2: #6e6e73;
+  --text-2: #66666b;
   --text-3: #86868b;
+  --placeholder: #636366;
   --hairline: rgba(0, 0, 0, 0.07);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 16px 48px rgba(0, 0, 0, 0.06);
-  --glass: rgba(245, 245, 247, 0.72);
-  --radius: 20px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 16px 48px rgba(0, 0, 0, 0.07);
+  --glass: rgba(251, 251, 253, 0.78);
+  --radius: 24px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", Inter, system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --graphite: radial-gradient(120% 120% at 100% 0%, rgba(255, 255, 255, 0.16), transparent 55%), linear-gradient(150deg, #34363d 0%, #16171b 55%, #0b0b0d 100%);
+  --graphite-past: radial-gradient(120% 120% at 100% 0%, rgba(120, 170, 255, 0.22), transparent 55%), linear-gradient(150deg, #2b3856 0%, #141a2b 60%, #0a0d16 100%);
+  --on-graphite: #f5f5f7;
+  --on-graphite-2: #c7c7cc;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --accent: #2997ff;
     --accent-fill: #0a67c9;
+    --accent-ink: #2997ff;
+    --accent-soft: rgba(41, 151, 255, 0.16);
+    --accent-ring: rgba(41, 151, 255, 0.32);
     --err-fill: #d70015;
     --ok-t: #30d158;
+    --ok-ink: #30d158;
     --warn-t: #ff9f0a;
     --err-t: #ff6961;
+    --ok-soft: rgba(48, 209, 88, 0.14);
+    --err-soft: rgba(255, 105, 97, 0.14);
     --bg: #000000;
+    --side: #0c0c0e;
     --surface: #1c1c1e;
     --surface-2: #2c2c2e;
+    --fill: #2c2c2e;
+    --fill-hover: #3a3a3c;
     --text: #f5f5f7;
     --text-2: #a1a1a6;
     --text-3: #6e6e73;
+    --placeholder: #98989d;
     --hairline: rgba(255, 255, 255, 0.09);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 48px rgba(0, 0, 0, 0.5);
-    --glass: rgba(28, 28, 30, 0.72);
+    --glass: rgba(12, 12, 14, 0.78);
   }
 }
 

@@ -41,12 +41,12 @@ export function CommandForm({ busy, onSubmit }: Props) {
           </button>
         ))}
       </div>
-      <div className="row">
+      <div className="stack">
         <input className="field" inputMode="decimal" placeholder="Valor, ex. 150,00" aria-label="Valor" value={amount} onChange={(e) => setAmount(e.target.value)} />
         {intent === "card" && (
           <input className="field" placeholder="Estabelecimento" aria-label="Estabelecimento" value={merchant} onChange={(e) => setMerchant(e.target.value)} />
         )}
-        <button className="pill" type="submit" disabled={busy}>
+        <button className="pill wide" type="submit" disabled={busy}>
           {busy ? "Enviando" : "Confirmar"}
         </button>
       </div>

@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { AccountsApi, LabApi, OrdersApi, TransfersApi } from "../lib/lab";
+import type { AccountsApi, AuthApi, LabApi, OrdersApi, TransfersApi } from "../lib/lab";
 import type { OrderView, Reactions } from "../features/order/model";
 import type { TransferView } from "../features/transfer/model";
 
@@ -116,4 +116,35 @@ export function fakeWorkshop(status: number, error?: unknown) {
     return { data: undefined, error, response: new Response(null, { status }) };
   });
   return { api: { accounts: { POST } } as unknown as AccountsApi, POST };
+}
+
+export function fakeIdentity(options: { totpEnabled?: boolean; validCode?: string } = {}) {
+  const users = new Map<string, string>();
+  const validCode = options.validCode ?? "123456";
+  let enabled = options.totpEnabled ?? false;
+  if (enabled) users.set("ana@example.com", "uma senha bem longa");
+  const failure = (title: string, status: number) => ({ data: undefined, error: { title, status }, response: new Response(null, { status }) });
+  const POST = vi.fn(async (path: string, init?: { body?: { email?: string; password?: string; totpCode?: string; code?: string } }) => {
+    const body = init?.body ?? {};
+    if (path === "/customers") {
+      if ((body.password ?? "").length < 12) return failure("identity.weak_password", 400);
+      if (users.has(body.email ?? "")) return failure("identity.email_taken", 409);
+      users.set(body.email ?? "", body.password ?? "");
+      return found({ customerId: "c-1" });
+    }
+    if (path === "/sessions") {
+      if (users.get(body.email ?? "") !== body.password) return failure("identity.invalid_credentials", 401);
+      if (enabled && !body.totpCode) return failure("identity.totp_required", 401);
+      if (enabled && body.totpCode !== validCode) return failure("identity.invalid_credentials", 401);
+      return found({ accessToken: "token-1", tokenType: "Bearer", expiresInSeconds: 1800, customerId: "c-1" });
+    }
+    if (path === "/me/totp") return found({ secret: "JBSWY3DPEHPK3PXP", otpauthUri: "otpauth://totp/Lab:ana?secret=JBSWY3DPEHPK3PXP" });
+    if (body.code === validCode) {
+      enabled = true;
+      return { data: undefined, error: undefined, response: new Response(null, { status: 204 }) };
+    }
+    return failure("identity.totp_invalid", 400);
+  });
+  const GET = vi.fn(async () => found({ customerId: "c-1", email: "ana@example.com", totpEnabled: enabled }));
+  return { api: { identity: { GET, POST } } as unknown as AuthApi, GET, POST };
 }
