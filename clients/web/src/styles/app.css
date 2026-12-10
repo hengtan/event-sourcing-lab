@@ -101,3 +101,5 @@ h1 { font-size: clamp(40px, 8vw, 64px); line-height: 1.05; font-weight: 600; let
 .skip { position: absolute; left: 16px; top: -64px; z-index: 30; padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--hairline); text-decoration: none; transition: top 0.2s var(--ease); }
 .skip:focus { top: 12px; }
 h1:focus { outline: none; }
+
+.timeline .merchant { font-weight: 400; color: var(--text-2); }

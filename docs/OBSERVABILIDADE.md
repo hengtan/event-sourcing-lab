@@ -117,3 +117,18 @@ Sem as métricas, o único sinal seria um pedido que nunca avança.
 - **Dead letter provado só no teste.** O caminho de mensagem envenenada tem teste automatizado, mas eu não o provoquei na pilha em containers.
 - **Retenção de 2 dias** e dados em memória do Jaeger: serve para treinar, não para produção.
 
+
+## O que cada span diz sobre o negócio
+
+Um trace sem dados de negócio mostra só o caminho. Estes atributos mostram o que aconteceu, e nenhum deles é dado pessoal:
+
+| Span | Atributos |
+|---|---|
+| `Account.execute` | `command` (`deposit`, `withdraw`, `card-purchase`, `transfer-out`), `command.amount`, `command.merchant` (só no cartão), `command.destination` (só na transferência), `aggregate.version.before`, `aggregate.version.after`, `aggregate.events` (os tipos gravados), `command.rejected` (o código do erro, quando a regra recusa) |
+| `saga.step ...` e `saga.compensate ...` | `transfer.id`, `transfer.from`, `transfer.to`, `transfer.amount`, `saga.step.outcome` e, quando falha, `saga.step.error` |
+| `POST /orders` | `order.id`, `order.total`, `order.lines` |
+| consumo que cancela | `order.cancelled.reason` (por exemplo `out_of_stock:<sku>`) |
+| pagamento | `payment.status`, `payment.amount`, `payment.reason` |
+| nota fiscal | `invoice.number`, `invoice.amount` |
+
+O e-mail do cliente e qualquer outro dado pessoal ficam de fora de propósito: um trace é copiado e guardado fora do controle do apagamento por chave. Um teste confere que o span do agregado carrega o comando, o valor, o estabelecimento, as versões e o evento, e que uma recusa registra o motivo e nenhum evento.

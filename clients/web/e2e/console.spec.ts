@@ -70,6 +70,13 @@ test("opens an account, deposits and withdraws, and the timeline matches the bal
   await expect(timeline).not.toContainText("−-");
   await expect(page.getByText("Sincronizado")).toBeVisible();
   await expect(page.getByLabel("Voltar no tempo")).toBeVisible();
+
+  await page.getByRole("button", { name: "Cartão" }).click();
+  await page.getByLabel("Estabelecimento").fill("Padaria Central");
+  await page.getByLabel("Valor").fill("20,00");
+  await page.getByRole("button", { name: "Confirmar" }).click();
+  await expect(page.getByTestId("balance")).toContainText("90,00");
+  await expect(timeline).toContainText("Compra no cartão · Padaria Central");
 });
 
 test("refuses an overdraft in plain words and keeps the balance", async ({ page, request }) => {

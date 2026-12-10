@@ -3,7 +3,15 @@ using Lab.SharedKernel;
 
 namespace Lab.Transfers.Application;
 
-public sealed record TransferContext(Guid TransferId, Guid FromAccountId, Guid ToAccountId, decimal Amount);
+public sealed record TransferContext(Guid TransferId, Guid FromAccountId, Guid ToAccountId, decimal Amount)
+{
+    public void Trace() =>
+        LabTelemetry.Tags(
+            ("transfer.id", TransferId.ToString()),
+            ("transfer.from", FromAccountId.ToString()),
+            ("transfer.to", ToAccountId.ToString()),
+            ("transfer.amount", (double)Amount));
+}
 
 /// <summary>Port to the Accounts service. Every call carries a reference, so it is idempotent on the other side.</summary>
 public interface IAccountsGateway
@@ -24,11 +32,15 @@ public sealed class DebitSourceStep(IAccountsGateway accounts) : SagaStep<Transf
     public override string Name => "debit-source";
     public override StepKind Kind => StepKind.Compensable;
 
-    public override Task<Result> ExecuteAsync(TransferContext c, SagaStepContext step, CancellationToken ct) =>
-        accounts.DebitAsync(c.FromAccountId, c.ToAccountId, c.Amount, $"{step.IdempotencyKey}:debit", ct);
+    public override Task<Result> ExecuteAsync(TransferContext c, SagaStepContext step, CancellationToken ct)
+    {
+        c.Trace();
+        return accounts.DebitAsync(c.FromAccountId, c.ToAccountId, c.Amount, $"{step.IdempotencyKey}:debit", ct);
+    }
 
     public override async Task CompensateAsync(TransferContext c, SagaStepContext step, CancellationToken ct)
     {
+        c.Trace();
         var refund = await accounts.CreditAsync(c.FromAccountId, c.Amount, $"{step.IdempotencyKey}:refund", ct);
         if (refund.IsFailure)
         {
@@ -43,8 +55,11 @@ public sealed class CreditDestinationStep(IAccountsGateway accounts) : SagaStep<
     public override string Name => "credit-destination";
     public override StepKind Kind => StepKind.Pivot;
 
-    public override Task<Result> ExecuteAsync(TransferContext c, SagaStepContext step, CancellationToken ct) =>
-        accounts.CreditAsync(c.ToAccountId, c.Amount, $"{step.IdempotencyKey}:credit", ct);
+    public override Task<Result> ExecuteAsync(TransferContext c, SagaStepContext step, CancellationToken ct)
+    {
+        c.Trace();
+        return accounts.CreditAsync(c.ToAccountId, c.Amount, $"{step.IdempotencyKey}:credit", ct);
+    }
 }
 
 /// <summary>Retryable: a failed notification never undoes a completed transfer.</summary>
@@ -53,8 +68,11 @@ public sealed class NotifyParticipantsStep(ITransferNotifier notifier) : SagaSte
     public override string Name => "notify-participants";
     public override StepKind Kind => StepKind.Retryable;
 
-    public override Task<Result> ExecuteAsync(TransferContext c, SagaStepContext step, CancellationToken ct) =>
-        notifier.NotifyAsync(c, step.IdempotencyKey, ct);
+    public override Task<Result> ExecuteAsync(TransferContext c, SagaStepContext step, CancellationToken ct)
+    {
+        c.Trace();
+        return notifier.NotifyAsync(c, step.IdempotencyKey, ct);
+    }
 }
 
 public static class TransferSaga

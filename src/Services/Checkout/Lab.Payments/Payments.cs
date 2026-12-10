@@ -1,5 +1,6 @@
 using Lab.Checkout.Contracts;
 using Lab.Messaging;
+using Lab.SharedKernel;
 
 namespace Lab.Payments;
 
@@ -41,6 +42,9 @@ public sealed class ChargeOnStockReserved(IPaymentGateway gateway, IPaymentRepos
         var result = await gateway.ChargeAsync(@event.OrderId, @event.CustomerId, @event.Total, ct);
         var payment = new Payment(
             Guid.NewGuid(), @event.OrderId, @event.Total, result.Approved ? PaymentStatus.Approved : PaymentStatus.Declined, result.Reason);
+        LabTelemetry.Tags(
+            ("order.id", @event.OrderId.ToString()), ("payment.status", payment.Status.ToString()),
+            ("payment.amount", (double)payment.Amount), ("payment.reason", result.Reason));
         if (!await payments.TryAddAsync(payment, ct))
         {
             return;

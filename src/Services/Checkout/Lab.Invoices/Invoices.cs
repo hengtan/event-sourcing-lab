@@ -1,5 +1,6 @@
 using Lab.Checkout.Contracts;
 using Lab.Messaging;
+using Lab.SharedKernel;
 
 namespace Lab.Invoices;
 
@@ -31,6 +32,7 @@ public sealed class IssueInvoiceOnPaymentApproved(IInvoiceIssuer issuer, IInvoic
     public async Task HandleAsync(PaymentApproved @event, ConsumedMessage message, CancellationToken ct)
     {
         var number = await issuer.IssueAsync(@event.OrderId, @event.Amount, ct);
+        LabTelemetry.Tags(("order.id", @event.OrderId.ToString()), ("invoice.number", number), ("invoice.amount", (double)@event.Amount));
         if (!await invoices.TryAddAsync(new Invoice(@event.OrderId, number, @event.Amount), ct))
         {
             return;

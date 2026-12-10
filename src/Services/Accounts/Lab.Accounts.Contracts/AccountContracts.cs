@@ -10,7 +10,7 @@ public sealed record TransferOutRequest(Guid DestinationAccountId, decimal Amoun
 
 public sealed record AccountResponse(Guid AccountId, Guid HolderId, string Currency, decimal Balance, long Version);
 
-public sealed record StatementLineResponse(string Kind, decimal Amount, DateTimeOffset At, string? Reference);
+public sealed record StatementLineResponse(string Kind, decimal Amount, DateTimeOffset At, string? Reference, string? Merchant = null);
 
 public sealed record StatementResponse(Guid AccountId, decimal Balance, IReadOnlyList<StatementLineResponse> Lines);
 

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { fakeAccounts } from "../../test/fakeAccounts";
 import { AccountScreen } from "./AccountScreen";
+import { EventTimeline } from "./EventTimeline";
 
 const id = "0b0c3f2e-0a4f-4d3c-9d3e-8b7d6a5c4b3a";
 const instant = () => Promise.resolve();
@@ -118,5 +119,21 @@ describe("AccountScreen", () => {
     (api.accounts.GET as unknown as { mockRejectedValue: (e: unknown) => void }).mockRejectedValue(new TypeError("fetch failed"));
     render(<AccountScreen api={api} id={id} wait={instant} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Não conseguimos falar com o serviço");
+  });
+});
+
+describe("EventTimeline", () => {
+  it("names the merchant of a card purchase and leaves other lines without one", () => {
+    render(
+      <EventTimeline
+        lines={[
+          { kind: "deposit", amount: 100, at: "2026-12-10T12:00:00Z", reference: null },
+          { kind: "card-purchase", amount: -30, at: "2026-12-10T12:01:00Z", reference: null, merchant: "Padaria Central" },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Compra no cartão")).toBeInTheDocument();
+    expect(screen.getByText(/Padaria Central/)).toBeInTheDocument();
+    expect(screen.getByText("Depósito").textContent).toBe("Depósito");
   });
 });

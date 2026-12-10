@@ -5,7 +5,7 @@ namespace Lab.Accounts.Application;
 
 public sealed record AccountView(Guid AccountId, Guid HolderId, string Currency, decimal Balance, long Version);
 
-public sealed record StatementLine(string Kind, decimal Amount, DateTimeOffset At, string? Reference);
+public sealed record StatementLine(string Kind, decimal Amount, DateTimeOffset At, string? Reference, string? Merchant = null);
 
 public sealed record AccountReadModel(
     string Id, Guid HolderId, string Currency, decimal Balance, long Version, StatementLine[] Statement);
@@ -36,18 +36,18 @@ public static class AccountProjector
             MoneyDeposited d => Move(model, e, "deposit", d.Amount, d.OccurredAt, d.Reference),
             MoneyWithdrawn w => Move(model, e, "withdrawal", -w.Amount, w.OccurredAt, w.Reference),
             MoneyTransferred t => Move(model, e, "transfer-out", -t.Amount, t.OccurredAt, t.Reference),
-            CardPurchaseAuthorized c => Move(model, e, "card-purchase", -c.Amount, c.OccurredAt, c.Reference),
+            CardPurchaseAuthorized c => Move(model, e, "card-purchase", -c.Amount, c.OccurredAt, c.Reference, c.Merchant),
             _ => model with { Version = e.Revision },
         };
     }
 
     private static AccountReadModel Move(
-        AccountReadModel model, SubscribedEvent e, string kind, decimal signedAmount, DateTimeOffset at, string? reference) =>
+        AccountReadModel model, SubscribedEvent e, string kind, decimal signedAmount, DateTimeOffset at, string? reference, string? merchant = null) =>
         model with
         {
             Balance = model.Balance + signedAmount,
             Version = e.Revision,
-            Statement = [.. model.Statement, new StatementLine(kind, signedAmount, at, reference)],
+            Statement = [.. model.Statement, new StatementLine(kind, signedAmount, at, reference, merchant)],
         };
 }
 

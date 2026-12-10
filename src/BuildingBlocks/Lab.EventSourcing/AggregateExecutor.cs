@@ -19,10 +19,16 @@ public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAgg
         TId id,
         Func<TAggregate, Result> decide,
         EventMetadata? metadata,
-        CancellationToken ct)
+        CancellationToken ct,
+        (string Key, object? Value)[]? tags = null)
     {
         using var span = LabTelemetry.Source.StartActivity($"{typeof(TAggregate).Name}.execute");
         span?.SetTag("aggregate.id", $"{id}");
+        foreach (var (key, value) in tags ?? [])
+        {
+            span?.SetTag(key, value);
+        }
+
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
             span?.SetTag("aggregate.attempts", attempt);
@@ -33,16 +39,20 @@ public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAgg
                 return Error.NotFound("aggregate.not_found", $"{typeof(TAggregate).Name} '{id}' was not found.");
             }
 
+            span?.SetTag("aggregate.version.before", aggregate.Version);
             var outcome = decide(aggregate);
             if (outcome.IsFailure)
             {
+                span?.SetTag("command.rejected", outcome.Error.Code);
                 LabMetrics.CommandExecuted(typeof(TAggregate).Name, "rejected");
                 return outcome;
             }
 
             try
             {
+                span?.SetTag("aggregate.events", string.Join(",", aggregate.UncommittedEvents.Select(e => e.GetType().Name)));
                 await repository.SaveAsync(aggregate, WithCorrelation(metadata), ct);
+                span?.SetTag("aggregate.version.after", aggregate.Version);
                 LabMetrics.CommandExecuted(typeof(TAggregate).Name, "ok");
                 return outcome;
             }
