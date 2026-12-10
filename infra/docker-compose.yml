@@ -17,6 +17,7 @@ x-checkout: &checkout
   environment:
     Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
     Kafka__BootstrapServers: kafka:29092
+    KAFKA_TOPIC_PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-6}
     Broker__Provider: ${BROKER_PROVIDER:-Kafka}
     Broker__ServiceBus__BaseUrl: http://fakeservicebus:8080
     Privacy__MasterKey: ${PRIVACY_MASTER_KEY:?set PRIVACY_MASTER_KEY in .env (openssl rand -base64 32)}
@@ -70,6 +71,7 @@ services:
       Auth__Audience: ${AUTH_AUDIENCE:-lab}
       Auth__RequireHttpsMetadata: "false"
       Kafka__BootstrapServers: ${ACCOUNTS_KAFKA_BOOTSTRAP:-}
+      KAFKA_TOPIC_PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-6}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
@@ -171,6 +173,7 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_NUM_PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-6}
     ports:
       - "127.0.0.1:${KAFKA_PORT:-9092}:9092"
 
