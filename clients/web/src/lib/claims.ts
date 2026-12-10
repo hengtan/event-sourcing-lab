@@ -42,7 +42,6 @@ export function setEngineeringShown(on: boolean): void {
   try {
     localStorage.setItem(KEY, on ? "1" : "0");
   } catch {
-    // kept only for this load
   }
   listeners.forEach((l) => l());
 }

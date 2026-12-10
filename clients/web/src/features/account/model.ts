@@ -8,11 +8,16 @@ export interface Snapshot {
 }
 
 export interface Line {
+  id: string;
   kind: string;
+  eventType: string;
   amount: number;
   at: string;
   reference: string | null;
   merchant?: string | null;
+  counterpartyAccountId?: string | null;
+  correlationId?: string | null;
+  revision?: number | null;
 }
 
 export type Intent = "deposit" | "withdraw" | "card";

@@ -51,7 +51,24 @@
       },
       "TransferResponse": {
         "properties": {
+          "amount": {
+            "default": null,
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "correlationId": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
           "failureReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "fromAccountId": {
+            "default": null,
+            "format": "uuid",
             "nullable": true,
             "type": "string"
           },
@@ -61,11 +78,37 @@
             },
             "type": "array"
           },
+          "startedAt": {
+            "default": null,
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "status": {
+            "type": "string"
+          },
+          "steps": {
+            "default": null,
+            "items": {
+              "$ref": "#/components/schemas/TransferStepResponse"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "toAccountId": {
+            "default": null,
+            "format": "uuid",
+            "nullable": true,
             "type": "string"
           },
           "transferId": {
             "format": "uuid",
+            "type": "string"
+          },
+          "updatedAt": {
+            "default": null,
+            "format": "date-time",
+            "nullable": true,
             "type": "string"
           }
         },
@@ -74,6 +117,23 @@
           "status",
           "failureReason",
           "history"
+        ],
+        "type": "object"
+      },
+      "TransferStepResponse": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "entry": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry",
+          "at"
         ],
         "type": "object"
       }

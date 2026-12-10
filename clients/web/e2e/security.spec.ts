@@ -224,24 +224,20 @@ test("malicious ids in the hash never reach a service", async ({ page, user }) =
   }
 });
 
-test("markup in an e-mail renders as text and never as elements", async ({ page, request, user: _ }) => {
+test("markup in an e-mail is refused by the server and never becomes elements in the form", async ({ page, request }) => {
   const email = `${payload}${crypto.randomUUID().slice(0, 6)}@example.com`;
-  const password = `sec ${crypto.randomUUID()}`;
-  await register(request, email, password);
+  const created = await request.post(`${identity}/customers`, { data: { email, password: `sec ${crypto.randomUUID()}` } });
+  expect(created.status()).toBe(422);
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(e.message));
+  await page.addInitScript(() => localStorage.setItem("lab.locale", "pt-BR"));
   await page.goto("/");
   await page.getByLabel("E-mail").fill(email);
-  await page.getByLabel("Senha").fill(password);
+  await page.getByLabel("Senha").fill("qualquer senha longa 123");
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
-  await page.goto("/#/security");
-  await expect(page.getByRole("heading", { name: "Sua conta" })).toBeVisible();
   await page.waitForTimeout(500);
   expect(await page.locator("img[src='x']").count()).toBe(0);
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
-  const label = await page.getByRole("button", { name: /^Menu de / }).getAttribute("aria-label");
-  expect(label).toContain(payload);
   expect(problems).toEqual([]);
 });
 

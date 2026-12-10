@@ -10,7 +10,7 @@ const missing = (title: string) => ({ data: undefined, error: { title, status: 4
 export const completedHistory = ["debit-source:done", "credit-destination:done", "notify-participants:done", "completed"];
 export const compensatedHistory = ["debit-source:done", "credit-destination:failed", "debit-source:compensated", "compensated"];
 
-export const transfer = (status: string, history: string[], failureReason: string | null = null, transferId = "t-1"): TransferView => ({ transferId, status, history, failureReason });
+export const transfer = (status: string, history: string[], failureReason: string | null = null, transferId = "t-1", extra: Partial<TransferView> = {}): TransferView => ({ transferId, status, history, failureReason, ...extra });
 
 function sequence<T>(items: readonly T[]) {
   let index = 0;
@@ -163,7 +163,6 @@ export function opsItem(partial: Partial<OpsItem> & { subject: string }): OpsIte
   };
 }
 
-/** A stateful stand-in for the ledger's operations queue that enforces the same rules the service does. */
 export function fakeOps(initial: OpsItem[] = [], reconcileFinds: OpsItem[] = []) {
   const items = [...initial];
   const summary = () => ({

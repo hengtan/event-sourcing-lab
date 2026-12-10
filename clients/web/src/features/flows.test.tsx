@@ -44,6 +44,24 @@ describe("TransferRun", () => {
     expect(document.body.textContent).not.toContain(a);
   });
 
+  it("renders the whole receipt from the server alone, with no draft in memory", async () => {
+    const stamp = (entry: string, second: number) => ({ entry, at: `2026-12-10T16:04:${String(second).padStart(2, "0")}Z` });
+    const { api } = fakeTransfers([
+      transfer("Completed", completedHistory, null, "t-9", {
+        fromAccountId: a, toAccountId: b, amount: 1250, startedAt: "2026-12-10T16:04:10Z",
+        steps: [stamp("debit-source:done", 11), stamp("credit-destination:done", 11), stamp("notify-participants:done", 12), stamp("completed", 12)],
+      }),
+    ]);
+    render(<TransferRun api={api} id="t-9" wait={instant} />);
+    expect(await screen.findByRole("heading", { name: "Transferência concluída" })).toBeInTheDocument();
+    expect(screen.getByTestId("transfer-amount").textContent).toMatch(/1\.250/);
+    expect(screen.getAllByText(`•••• ${a.slice(-4)}`).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(`•••• ${b.slice(-4)}`).length).toBeGreaterThan(0);
+    const steps = screen.getByRole("list", { name: "Etapas da transferência" });
+    expect(steps.querySelectorAll("time")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Ver no extrato" })).toBeInTheDocument();
+  });
+
   it("flags a saga that needs attention", async () => {
     const { api } = fakeTransfers([transfer("NeedsAttention", ["debit-source:done", "credit-destination:failed", "debit-source:failed"])]);
     render(<TransferRun api={api} id="t-1" wait={instant} />);

@@ -28,7 +28,7 @@ public sealed class DepositHandler(AggregateExecutor<Account, Guid> executor, Ti
     {
         var result = await executor.ExecuteAsync(
             command.AccountId,
-            account => account.Deposit(command.Amount, time.GetUtcNow(), command.Reference),
+            account => account.Deposit(command.Amount, time.GetUtcNow(), command.Reference, command.CounterpartyAccountId),
             new EventMetadata(CausationId: command.IdempotencyKey),
             ct,
             [("command", "deposit"), ("command.amount", (double)command.Amount)]);

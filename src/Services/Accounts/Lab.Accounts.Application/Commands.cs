@@ -5,7 +5,7 @@ namespace Lab.Accounts.Application;
 public sealed record OpenAccountCommand(Guid HolderId, string Currency, string IdempotencyKey, string TenantId = "default")
     : ICommand<Guid>, IIdempotentCommand;
 
-public sealed record DepositCommand(Guid AccountId, decimal Amount, string IdempotencyKey, string? Reference = null)
+public sealed record DepositCommand(Guid AccountId, decimal Amount, string IdempotencyKey, string? Reference = null, Guid? CounterpartyAccountId = null)
     : ICommand<Lab.SharedKernel.Unit>, IIdempotentCommand;
 
 public sealed record WithdrawCommand(Guid AccountId, decimal Amount, string IdempotencyKey, string? Reference = null)

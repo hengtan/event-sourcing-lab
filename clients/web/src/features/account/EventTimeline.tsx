@@ -105,7 +105,7 @@ export function EventTimeline({ lines, applied, currency, filter: controlled, on
                   </>
                 );
                 return (
-                  <li key={`${line.at}-${index}`} className="row-item" data-tone={tone} data-future={future} data-selected={openIndex === index ? "true" : undefined}>
+                  <li key={line.id} className="row-item" data-tone={tone} data-future={future} data-selected={openIndex === index ? "true" : undefined}>
                     {onOpen ? (
                       <button type="button" className="tx" aria-haspopup="dialog" onClick={() => onOpen(index)}>{body}</button>
                     ) : (

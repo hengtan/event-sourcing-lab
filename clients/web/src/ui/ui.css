@@ -158,6 +158,7 @@
 .step-label { font-weight: 450; }
 .step[data-state="waiting"] .step-label { color: var(--t2); }
 .step-status { font-size: var(--fs-sm); line-height: 20px; color: var(--t3); text-align: right; display: flex; align-items: center; gap: 8px; }
+.step-time { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .step[data-state="done"] .step-status { color: var(--t2); }
 .step[data-state="failed"] .step-status { color: var(--out); }
 .step[data-state="compensated"] .step-status { color: var(--warn); }

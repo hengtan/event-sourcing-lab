@@ -16,7 +16,7 @@ public sealed class TransferTenantTests
             return Task.FromResult(Result.Success());
         }
 
-        public Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct)
+        public Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct, Guid? counterpartyAccountId = null)
         {
             Seen.Add((reference.EndsWith(":refund", StringComparison.Ordinal) ? "refund" : "credit", TenantContext.Current));
             return Task.FromResult(Result.Success());

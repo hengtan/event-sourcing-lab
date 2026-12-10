@@ -12,14 +12,14 @@ public class TransferOrchestrationTests
         public Task<Result> DebitAsync(Guid accountId, Guid destinationAccountId, decimal amount, string reference, CancellationToken ct) =>
             inner.DebitAsync(accountId, destinationAccountId, amount, reference, ct);
 
-        public async Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct)
+        public async Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct, Guid? counterpartyAccountId = null)
         {
             if (reference.EndsWith(":credit", StringComparison.Ordinal))
             {
                 await Task.Delay(Timeout.Infinite, ct);
             }
 
-            return await inner.CreditAsync(accountId, amount, reference, ct);
+            return await inner.CreditAsync(accountId, amount, reference, ct, counterpartyAccountId);
         }
     }
 
@@ -32,8 +32,8 @@ public class TransferOrchestrationTests
                 ? throw new HttpRequestException("Accounts is unreachable")
                 : inner.DebitAsync(accountId, destinationAccountId, amount, reference, ct);
 
-        public Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct) =>
-            inner.CreditAsync(accountId, amount, reference, ct);
+        public Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct, Guid? counterpartyAccountId = null) =>
+            inner.CreditAsync(accountId, amount, reference, ct, counterpartyAccountId);
     }
 
     private static Task<TransferResponse> InTerminalAsync(TransferHarness harness, Guid id) =>

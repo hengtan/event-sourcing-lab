@@ -2,6 +2,8 @@ namespace Lab.Sagas;
 
 public enum SagaStatus { Running, Compensating, Completed, Compensated, NeedsAttention }
 
+public sealed record SagaHistoryEntry(string Entry, DateTimeOffset At);
+
 public sealed record SagaInstance(
     Guid Id,
     string Name,
@@ -13,7 +15,9 @@ public sealed record SagaInstance(
     string? FailureReason,
     IReadOnlyList<string> History,
     DateTimeOffset UpdatedAt,
-    string? CorrelationId = null)
+    string? CorrelationId = null,
+    DateTimeOffset? StartedAt = null,
+    IReadOnlyList<SagaHistoryEntry>? Timeline = null)
 {
     public bool IsTerminal => Status is SagaStatus.Completed or SagaStatus.Compensated or SagaStatus.NeedsAttention;
 }

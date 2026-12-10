@@ -56,7 +56,7 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
     }
 
     /// <summary>A repeated reference is a no-op, which keeps saga steps and retries idempotent inside the aggregate.</summary>
-    public Result Deposit(decimal amount, DateTimeOffset now, string? reference = null)
+    public Result Deposit(decimal amount, DateTimeOffset now, string? reference = null, Guid? counterpartyAccountId = null)
     {
         if (amount <= 0)
         {
@@ -68,7 +68,7 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             return Result.Success();
         }
 
-        Raise(new MoneyDeposited(Guid.CreateVersion7(), now, amount, reference));
+        Raise(new MoneyDeposited(Guid.CreateVersion7(), now, amount, reference, DepositChannels.Api, counterpartyAccountId));
         return Result.Success();
     }
 

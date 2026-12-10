@@ -15,8 +15,8 @@ public sealed class HttpAccountsGateway(HttpClient http) : IAccountsGateway
     public Task<Result> DebitAsync(Guid accountId, Guid destinationAccountId, decimal amount, string reference, CancellationToken ct) =>
         PostAsync($"/accounts/{accountId}/transfers-out", new TransferOutRequest(destinationAccountId, amount, reference), reference, ct);
 
-    public Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct) =>
-        PostAsync($"/accounts/{accountId}/deposits", new MoneyRequest(amount, reference), reference, ct);
+    public Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct, Guid? counterpartyAccountId = null) =>
+        PostAsync($"/accounts/{accountId}/deposits", new MoneyRequest(amount, reference, counterpartyAccountId), reference, ct);
 
     private async Task<Result> PostAsync<TBody>(string url, TBody body, string idempotencyKey, CancellationToken ct)
     {

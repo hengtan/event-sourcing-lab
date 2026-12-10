@@ -94,15 +94,21 @@ public static class AccountEndpoints
     }
 
     private static async Task<IResult> DepositAsync(
-        Guid id, MoneyRequest body, HttpRequest request, ICommandHandler<DepositCommand, Unit> handler,
-        IAccountLedger ledger, CancellationToken ct)
+        Guid id, MoneyRequest body, HttpRequest request, ClaimsPrincipal user, IConfiguration configuration,
+        ICommandHandler<DepositCommand, Unit> handler, IAccountLedger ledger, CancellationToken ct)
     {
         if (!request.TryGetIdempotencyKey(out var key))
         {
             return LabWebExtensions.MissingIdempotencyKey();
         }
 
-        return await RespondAsync(await handler.HandleAsync(new DepositCommand(id, body.Amount, key, body.Reference), ct), id, ledger, ct);
+        if (body.CounterpartyAccountId is not null && configuration.IsEnabled() && !user.IsService())
+        {
+            return Error.Forbidden("deposit.counterparty_forbidden", "Only platform services may state the counterparty of a deposit.").ToProblem();
+        }
+
+        return await RespondAsync(
+            await handler.HandleAsync(new DepositCommand(id, body.Amount, key, body.Reference, body.CounterpartyAccountId), ct), id, ledger, ct);
     }
 
     private static async Task<IResult> CardPurchaseAsync(
@@ -178,8 +184,20 @@ public static class AccountEndpoints
         return model is null
             ? NotFound(id)
             : Results.Ok(new StatementResponse(
-                id, model.Balance, [.. model.Statement.Select(l => new StatementLineResponse(l.Kind, l.Amount, l.At, l.Reference, l.Merchant))]));
+                id, model.Balance, [.. model.Statement.Select((l, i) => new StatementLineResponse(
+                    l.Revision is { } r ? JournalProjector.IdOf(id, r) : $"{id}:legacy-{i:D6}", l.Kind, l.EventType ?? LegacyEventType(l.Kind),
+                    l.Amount, l.At, l.Reference, l.Merchant, l.CounterpartyAccountId, l.CorrelationId, l.Revision))]));
     }
+
+    private static string LegacyEventType(string kind) => kind switch
+    {
+        "account-opened" => nameof(Domain.AccountOpened),
+        "deposit" => nameof(Domain.MoneyDeposited),
+        "withdrawal" => nameof(Domain.MoneyWithdrawn),
+        "transfer-out" => nameof(Domain.MoneyTransferred),
+        "card-purchase" => nameof(Domain.CardPurchaseAuthorized),
+        _ => kind,
+    };
 
     private static async Task<IResult> GetSpendingAsync(Guid id, string month, IAccountQueries queries, CancellationToken ct)
     {
@@ -207,8 +225,9 @@ public static class AccountEndpoints
 
         var entries = await journal.ForAccountAsync(id, ct);
         return Results.Ok(new JournalResponse(id, [.. entries.Select(e => new JournalEntryResponse(
-            e.Revision, e.Kind, e.At, e.Reference,
-            [.. e.Postings.Select(p => new PostingResponse(p.Ledger, Chart.Names[p.Ledger], p.AccountId, p.Debit, p.Credit))]))]));
+            e.Id, e.Revision, e.Kind, e.EventType ?? LegacyEventType(e.Kind), e.At, e.Reference,
+            [.. e.Postings.Select(p => new PostingResponse(p.Ledger, Chart.Names[p.Ledger], p.AccountId, p.Debit, p.Credit))],
+            e.CounterpartyAccountId, e.CorrelationId))]));
     }
 
     private static async Task<IResult> ReconcileAsync(HttpRequest request, IConfiguration configuration, IJournalQueries journal, CancellationToken ct)

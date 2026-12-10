@@ -9,7 +9,7 @@ public sealed record AccountOpened(
 
 [EventType("account.money-deposited.v2")]
 public sealed record MoneyDeposited(
-    Guid EventId, DateTimeOffset OccurredAt, decimal Amount, string? Reference, string Channel = DepositChannels.Api)
+    Guid EventId, DateTimeOffset OccurredAt, decimal Amount, string? Reference, string Channel = DepositChannels.Api, Guid? CounterpartyAccountId = null)
     : DomainEvent(EventId, OccurredAt);
 
 public static class DepositChannels

@@ -23,7 +23,8 @@ public static class Chart
 public sealed record Posting(string Ledger, Guid? AccountId, decimal Debit, decimal Credit);
 
 public sealed record JournalEntry(
-    string Id, Guid AccountId, long Revision, string Kind, DateTimeOffset At, string? Reference, Posting[] Postings);
+    string Id, Guid AccountId, long Revision, string Kind, DateTimeOffset At, string? Reference, Posting[] Postings,
+    string? EventType = null, Guid? CounterpartyAccountId = null, string? CorrelationId = null);
 
 public static class JournalProjector
 {
@@ -32,7 +33,7 @@ public static class JournalProjector
     public static bool IsInternalTransfer(string? reference) =>
         reference is not null && (reference.EndsWith(":credit", StringComparison.Ordinal) || reference.EndsWith(":refund", StringComparison.Ordinal));
 
-    private sealed record Parts(string Kind, DateTimeOffset At, string? Reference, Posting[] Postings);
+    private sealed record Parts(string Kind, DateTimeOffset At, string? Reference, Posting[] Postings, Guid? Counterparty = null);
 
     public static bool TryEntry(SubscribedEvent e, out JournalEntry entry)
     {
@@ -40,9 +41,9 @@ public static class JournalProjector
         var parts = e.Data switch
         {
             MoneyDeposited d => new Parts("deposit", d.OccurredAt, d.Reference, Balanced(
-                IsInternalTransfer(d.Reference) ? Chart.TransferClearing : Chart.Cash, null, Chart.CustomerDeposits, account, d.Amount)),
+                IsInternalTransfer(d.Reference) ? Chart.TransferClearing : Chart.Cash, null, Chart.CustomerDeposits, account, d.Amount), d.CounterpartyAccountId),
             MoneyWithdrawn w => new Parts("withdrawal", w.OccurredAt, w.Reference, Balanced(Chart.CustomerDeposits, account, Chart.Cash, null, w.Amount)),
-            MoneyTransferred t => new Parts("transfer-out", t.OccurredAt, t.Reference, Balanced(Chart.CustomerDeposits, account, Chart.TransferClearing, null, t.Amount)),
+            MoneyTransferred t => new Parts("transfer-out", t.OccurredAt, t.Reference, Balanced(Chart.CustomerDeposits, account, Chart.TransferClearing, null, t.Amount), t.DestinationAccountId),
             CardPurchaseAuthorized c => new Parts("card-purchase", c.OccurredAt, c.Reference, Balanced(Chart.CustomerDeposits, account, Chart.CardNetworkPayable, null, c.Amount)),
             _ => null,
         };
@@ -53,7 +54,9 @@ public static class JournalProjector
             return false;
         }
 
-        entry = new JournalEntry(IdOf(account, e.Revision), account, e.Revision, parts.Kind, parts.At, parts.Reference, parts.Postings);
+        entry = new JournalEntry(
+            IdOf(account, e.Revision), account, e.Revision, parts.Kind, parts.At, parts.Reference, parts.Postings,
+            e.Data.GetType().Name, parts.Counterparty, e.Metadata.CorrelationId);
         return true;
     }
 

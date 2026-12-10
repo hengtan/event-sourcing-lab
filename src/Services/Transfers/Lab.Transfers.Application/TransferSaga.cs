@@ -19,7 +19,7 @@ public interface IAccountsGateway
 {
     Task<Result> DebitAsync(Guid accountId, Guid destinationAccountId, decimal amount, string reference, CancellationToken ct);
 
-    Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct);
+    Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct, Guid? counterpartyAccountId = null);
 }
 
 public interface ITransferNotifier
@@ -62,7 +62,7 @@ public sealed class CreditDestinationStep(IAccountsGateway accounts) : SagaStep<
     {
         c.Trace();
         using var tenant = TenantContext.Begin(c.TenantId);
-        return accounts.CreditAsync(c.ToAccountId, c.Amount, $"{step.IdempotencyKey}:credit", ct);
+        return accounts.CreditAsync(c.ToAccountId, c.Amount, $"{step.IdempotencyKey}:credit", ct, c.FromAccountId);
     }
 }
 

@@ -13,6 +13,7 @@ public class TransferSagaTests
         public HashSet<string> Applied { get; } = [];
         public bool DestinationRejects { get; set; }
         public bool SourceRejects { get; set; }
+        public Dictionary<string, Guid?> Counterparties { get; } = [];
 
         public Task<Result> DebitAsync(Guid accountId, Guid destinationAccountId, decimal amount, string reference, CancellationToken ct)
         {
@@ -29,13 +30,14 @@ public class TransferSagaTests
             return Task.FromResult(Result.Success());
         }
 
-        public Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct)
+        public Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct, Guid? counterpartyAccountId = null)
         {
             if (DestinationRejects && reference.EndsWith(":credit", StringComparison.Ordinal))
             {
                 return Task.FromResult<Result>(Error.BusinessRule("account.closed", "destination closed"));
             }
 
+            Counterparties[reference] = counterpartyAccountId;
             if (Applied.Add(reference))
             {
                 Balances[accountId] = Balances.GetValueOrDefault(accountId) + amount;
@@ -81,6 +83,25 @@ public class TransferSagaTests
         accounts.Balances[ctx.FromAccountId].ShouldBe(300m);
         accounts.Balances[ctx.ToAccountId].ShouldBe(200m);
         notifier.Calls.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_credit_names_the_source_as_counterparty_and_every_step_is_timestamped_in_order()
+    {
+        var (saga, accounts, _, ctx) = await Run();
+
+        accounts.Counterparties.Single(c => c.Key.EndsWith(":credit", StringComparison.Ordinal)).Value.ShouldBe(ctx.FromAccountId);
+        saga.StartedAt.ShouldNotBeNull();
+        saga.Timeline!.Select(t => t.Entry).ShouldBe(saga.History);
+        saga.Timeline!.Select(t => t.At).ShouldBe(saga.Timeline!.Select(t => t.At).OrderBy(x => x));
+    }
+
+    [Fact]
+    public async Task A_refund_states_no_counterparty()
+    {
+        var (_, accounts, _, _) = await Run(a => a.DestinationRejects = true);
+
+        accounts.Counterparties.Single(c => c.Key.EndsWith(":refund", StringComparison.Ordinal)).Value.ShouldBeNull();
     }
 
     [Fact]
