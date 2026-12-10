@@ -12,11 +12,14 @@ public interface IAccountQueries
     Task<AccountReadModel?> GetStatementAsync(Guid accountId, CancellationToken ct);
 
     Task<MonthlySpending?> GetSpendingAsync(Guid accountId, string month, CancellationToken ct);
+
+    Task<IReadOnlyList<HolderAccount>> ListForHolderAsync(Guid holderId, CancellationToken ct);
 }
 
 public sealed class AccountQueries(
     IReadModelStore<AccountReadModel> accounts,
-    IReadModelStore<MonthlySpending> spending) : IAccountQueries
+    IReadModelStore<MonthlySpending> spending,
+    IReadModelStore<HolderAccount> holders) : IAccountQueries
 {
     public async Task<AccountView?> GetAsync(Guid accountId, CancellationToken ct)
     {
@@ -29,6 +32,9 @@ public sealed class AccountQueries(
 
     public Task<MonthlySpending?> GetSpendingAsync(Guid accountId, string month, CancellationToken ct) =>
         spending.GetAsync($"{accountId}:{month}", ct);
+
+    public Task<IReadOnlyList<HolderAccount>> ListForHolderAsync(Guid holderId, CancellationToken ct) =>
+        holders.ListAsync($"{holderId}:", ct);
 }
 
 public sealed record BalanceAt(decimal Balance, long EventsApplied);

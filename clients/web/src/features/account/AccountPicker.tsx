@@ -15,7 +15,7 @@ interface Props {
   onForget: (id: string) => void;
 }
 
-function AccountCard({ api, id, onOpen, onForget }: { api: AccountsApi; id: string; onOpen: (id: string) => void; onForget: (id: string) => void }) {
+function AccountCard({ api, id, canForget, onOpen, onForget }: { api: AccountsApi; id: string; canForget: boolean; onOpen: (id: string) => void; onForget: (id: string) => void }) {
   const [balance, setBalance] = useState<number>();
   const [currency, setCurrency] = useState<string>();
   useEffect(() => {
@@ -38,12 +38,12 @@ function AccountCard({ api, id, onOpen, onForget }: { api: AccountsApi; id: stri
 
   return (
     <li className="acct">
-      <button className="acct-open" type="button" onClick={() => onOpen(id)} aria-label={t("picker.cardOpen", { id })}>
+      <button className="acct-open" type="button" onClick={() => onOpen(id)}>
         <span className="wallet-brand"><Mark />{t("picker.current")}</span>
-        <span className="acct-balance" aria-hidden="true">{balance === undefined ? "—" : formatMoney(balance, currency)}</span>
-        <span className="mono" aria-hidden="true">•••• {id.slice(-4)}</span>
+        <span className="acct-balance">{balance === undefined ? "—" : formatMoney(balance, currency)}</span>
+        <span className="mono">•••• {id.slice(-4)}</span>
       </button>
-      <button className="ghost" type="button" onClick={() => onForget(id)} aria-label={t("picker.cardForget", { id })}>{t("common.forget")}</button>
+      {canForget && <button className="ghost" type="button" onClick={() => onForget(id)} aria-label={t("picker.cardForget", { id })}>{t("common.forget")}</button>}
     </li>
   );
 }
@@ -52,6 +52,24 @@ export function AccountPicker({ api, known, onOpen, onForget }: Props) {
   const [pasted, setPasted] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [mine, setMine] = useState<string[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await api.accounts.GET("/accounts", { params: { header: {} } });
+        if (!cancelled && result.data) setMine(result.data.accounts.map((a) => a.accountId));
+      } catch {
+        return;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  const ids = [...new Set([...mine, ...known.map((a) => a.id)])];
 
   async function create() {
     setBusy(true);
@@ -85,15 +103,15 @@ export function AccountPicker({ api, known, onOpen, onForget }: Props) {
       <h1>{t("picker.title")}</h1>
       <p className="lede">{t("picker.lede")}</p>
 
-      {known.length > 0 && (
+      {ids.length > 0 && (
         <ul className="accounts" aria-label={t("picker.listLabel")}>
-          {known.map((a) => <AccountCard key={a.id} api={api} id={a.id} onOpen={onOpen} onForget={onForget} />)}
+          {ids.map((id) => <AccountCard key={id} api={api} id={id} canForget={!mine.includes(id)} onOpen={onOpen} onForget={onForget} />)}
         </ul>
       )}
 
-      <section className={known.length > 0 ? "card" : "card first-card"} aria-label={t("picker.openLabel")}>
-        <h2>{known.length > 0 ? t("picker.another") : t("picker.start")}</h2>
-        {known.length === 0 && <p className="lede">{t("picker.startLede")}</p>}
+      <section className={ids.length > 0 ? "card" : "card first-card"} aria-label={t("picker.openLabel")}>
+        <h2>{ids.length > 0 ? t("picker.another") : t("picker.start")}</h2>
+        {ids.length === 0 && <p className="lede">{t("picker.startLede")}</p>}
         <div className="row">
           <button className="pill" type="button" onClick={create} disabled={busy}>{busy ? t("picker.opening") : t("picker.openButton")}</button>
         </div>
