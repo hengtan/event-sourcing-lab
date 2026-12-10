@@ -22,7 +22,7 @@ up-checkout:
 up-transfers:
 	$(C) --profile core --profile saga --profile services --profile transfers up -d --build eventstore mongo postgres accounts-api identity transfers
 up-ledger:
-	$(C) --profile core --profile saga --profile ledger up -d --build eventstore postgres ledger
+	$(C) --profile core --profile saga --profile ledger up -d --build eventstore postgres fakebank ledger
 down-checkout:
 	$(C) --profile checkout stop orders inventory payments invoices notifications antifraud
 down:

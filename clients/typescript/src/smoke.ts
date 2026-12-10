@@ -261,6 +261,20 @@ async function ledger() {
   const reversed = await call("reverseCardPayment", () => lab.ledger.POST("/card-payments/{id}/reverse", { params: { path: { id: voided.data!.paymentId }, header: key() }, headers: mine }));
   expect(reversed.data?.status === "Reversed", "reverseCardPayment");
 
+  const payout = await call("requestPayout", () =>
+    lab.ledger.POST("/payouts", { params: { header: key() }, body: { customerId, currency: "GBP", amountMinor: 50_000, destination: "GB29NWBK60161331926819" }, headers: mine }));
+  expect(payout.response.status === 201 && ["Submitted", "Settled"].includes(payout.data!.status), "requestPayout");
+  const payoutId = payout.data!.payoutId;
+  const closed = await lab.ledger.POST("/payouts", { params: { header: key() }, body: { customerId, currency: "GBP", amountMinor: 10_000, destination: "closed-account" }, headers: mine });
+  expect(closed.data?.status === "Failed" && closed.data.failureReason === "bank.destination_closed", "a closed destination fails the payout");
+  const settledPayout = await eventually("payout settled by the bank webhook", async () => {
+    const r = await call("getPayout", () => lab.ledger.GET("/payouts/{id}", { params: { path: { id: payoutId }, header: {} }, headers: mine }));
+    return r.data?.status === "Settled" ? r : undefined;
+  });
+  expect(settledPayout.data!.transferId!.startsWith("tr_"), "the payout carries the bank's transfer id");
+  const advancedPayout = await call("advancePayout", () => lab.ledger.POST("/payouts/{id}/advance", { params: { path: { id: payoutId }, header: key() }, headers: mine }));
+  expect(advancedPayout.response.status === 200 && advancedPayout.data?.status === "Settled", "advancePayout leaves a settled payout alone");
+
   const trial = await call("getTrialBalance", () => lab.ledger.GET("/ledger/trial-balance", { params: { header: {} }, headers: { Authorization: `Bearer ${serviceToken("ops", "operator", tenant)}` } }));
   expect(trial.data?.balanced === true && trial.data.sumMinor === 0, "the book is balanced");
 }

@@ -1,8 +1,10 @@
 using EventStore.Client;
+using Lab.Banking;
 using Lab.EventSourcing;
 using Lab.EventSourcing.EventStoreDb;
 using Lab.InMemory;
 using Lab.Ledger.Application;
+using Lab.Resilience;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -45,6 +47,31 @@ public static class ServiceCollectionExtensions
             services.AddSingleton<IJournalStore, InMemoryJournalStore>();
         }
 
+        return services.AddBank(configuration);
+    }
+
+    /// <summary>
+    /// Bank:BaseUrl and Bank:ApiKey point the ledger at a bank. Without them payouts are still accepted and held, and wait for a bank.
+    /// Bank:RetryAttempts, Bank:BreakAfter and Bank:BreakSeconds tune the retry and the breaker.
+    /// </summary>
+    public static IServiceCollection AddBank(this IServiceCollection services, IConfiguration configuration)
+    {
+        var baseUrl = configuration["Bank:BaseUrl"];
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            return services.AddSingleton<IBankingProvider, UnconfiguredBankingProvider>();
+        }
+
+        services.AddSingleton(sp => new ResiliencePipeline(
+            new RetryPolicy(new RetryOptions(configuration.GetValue("Bank:RetryAttempts", 4), TimeSpan.FromMilliseconds(configuration.GetValue("Bank:RetryBaseMs", 200)))),
+            new CircuitBreaker("bank", configuration.GetValue("Bank:BreakAfter", 5), TimeSpan.FromSeconds(configuration.GetValue("Bank:BreakSeconds", 30)), sp.GetRequiredService<TimeProvider>()),
+            HttpBankingProvider.IsTransient));
+        services.AddHttpClient<IBankingProvider, HttpBankingProvider>(client =>
+        {
+            client.BaseAddress = new Uri(baseUrl);
+            client.Timeout = TimeSpan.FromSeconds(configuration.GetValue("Bank:TimeoutSeconds", 10));
+            client.DefaultRequestHeaders.Add("X-Api-Key", configuration["Bank:ApiKey"] ?? string.Empty);
+        });
         return services;
     }
 }

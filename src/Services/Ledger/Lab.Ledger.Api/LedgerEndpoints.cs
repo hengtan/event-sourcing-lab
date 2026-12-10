@@ -10,7 +10,7 @@ using Lab.Web;
 
 namespace Lab.Ledger.Api;
 
-public static class LedgerEndpoints
+public static partial class LedgerEndpoints
 {
     public static IEndpointRouteBuilder MapLedgerEndpoints(this IEndpointRouteBuilder app)
     {
@@ -60,6 +60,8 @@ public static class LedgerEndpoints
         cards.MapPost("/{id:guid}/refund", (Guid id, HttpContext http, ICommandHandler<RefundCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
                 CardStepAsync(id, http, q, c, staffOnly: true, key => h.HandleAsync(new RefundCardCommand(id, key), ct), ct))
             .WithName("refundCardPayment").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+
+        MapPayoutEndpoints(app);
 
         app.MapGet("/ledger/trial-balance", TrialBalanceAsync).WithTags("Ledger").WithName("getTrialBalance").RequireStaff()
             .Produces<TrialBalanceResponse>();

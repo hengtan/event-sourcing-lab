@@ -77,4 +77,16 @@ public static class Books
     public static Result<Journal> Refund(CardPayment c, DateTimeOffset now) =>
         Journal.Create($"card:{c.Id}:refund", c.TenantId, c.Currency, $"Refund from {c.Merchant}", now,
             [new(AccountCode.Merchant(c.TenantId, c.Merchant, c.Currency), -c.Captured), new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), c.Captured)]);
+
+    public static Result<Journal> HoldPayout(Payout p, DateTimeOffset now) =>
+        Journal.Create($"payout:{p.Id}:request", p.TenantId, p.Currency, $"Payout requested to {p.Destination}", now,
+            [new(AccountCode.Wallet(p.TenantId, p.CustomerId, p.Currency), -p.Amount), new(AccountCode.Hold(p.TenantId, p.CustomerId, p.Currency), p.Amount)]);
+
+    public static Result<Journal> SettlePayout(Payout p, DateTimeOffset now) =>
+        Journal.Create($"payout:{p.Id}:settle", p.TenantId, p.Currency, "Payout settled by the bank", now,
+            [new(AccountCode.Hold(p.TenantId, p.CustomerId, p.Currency), -p.Amount), new(AccountCode.Clearing(p.TenantId, p.Currency), p.Amount)]);
+
+    public static Result<Journal> ReleasePayout(Payout p, DateTimeOffset now) =>
+        Journal.Create($"payout:{p.Id}:fail", p.TenantId, p.Currency, "Payout failed, money returned", now,
+            [new(AccountCode.Hold(p.TenantId, p.CustomerId, p.Currency), -p.Amount), new(AccountCode.Wallet(p.TenantId, p.CustomerId, p.Currency), p.Amount)]);
 }

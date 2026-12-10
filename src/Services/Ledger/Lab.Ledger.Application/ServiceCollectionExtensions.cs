@@ -10,16 +10,20 @@ public static class ServiceCollectionExtensions
 {
     public const string DepositCategory = "term-deposit";
     public const string CardCategory = "card-payment";
+    public const string PayoutCategory = "payout";
 
     public static IServiceCollection AddLedgerApplication(this IServiceCollection services) =>
         services
             .AddEventSourcing(typeof(TermDeposit).Assembly)
             .AddEventSourcedAggregate<TermDeposit, Guid>(DepositCategory)
             .AddEventSourcedAggregate<CardPayment, Guid>(CardCategory)
+            .AddEventSourcedAggregate<Payout, Guid>(PayoutCategory)
             .AddScoped<LedgerExecutor<TermDeposit>>()
             .AddScoped<LedgerExecutor<CardPayment>>()
+            .AddScoped<LedgerExecutor<Payout>>()
             .AddScoped<DepositHandlers>()
             .AddScoped<CardHandlers>()
+            .AddScoped<PayoutHandlers>()
             .AddCommandHandler<FundWalletCommand, Unit, FundWalletHandler>()
             .AddCommandHandler<OpenDepositCommand, Guid, DepositHandlers>()
             .AddCommandHandler<AdvanceDepositCommand, Unit, DepositHandlers>()
@@ -30,5 +34,8 @@ public static class ServiceCollectionExtensions
             .AddCommandHandler<SettleCardCommand, Unit, CardHandlers>()
             .AddCommandHandler<ReverseCardCommand, Unit, CardHandlers>()
             .AddCommandHandler<RefundCardCommand, Unit, CardHandlers>()
+            .AddCommandHandler<RequestPayoutCommand, Guid, PayoutHandlers>()
+            .AddCommandHandler<AdvancePayoutCommand, Unit, PayoutHandlers>()
+            .AddCommandHandler<ApplyBankEventCommand, Unit, PayoutHandlers>()
             .AddScoped<ILedgerQueries, LedgerQueries>();
 }

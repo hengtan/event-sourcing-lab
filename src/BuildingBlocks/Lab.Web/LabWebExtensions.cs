@@ -80,6 +80,9 @@ public static class LabWebExtensions
             detail: $"Send a unique '{IdempotencyKeyHeader}' (up to 128 characters) on every write.",
             statusCode: StatusCodes.Status400BadRequest);
 
+    public static IResult ToProblem(this Error error, int statusCode) =>
+        Results.Problem(title: error.Code, detail: error.Message, statusCode: statusCode);
+
     public static IResult ToProblem(this Error error) =>
         Results.Problem(
             title: error.Code,

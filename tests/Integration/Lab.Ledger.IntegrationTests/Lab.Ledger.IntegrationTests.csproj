@@ -3,6 +3,7 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Npgsql" />
     <ProjectReference Include="..\..\..\src\Services\Ledger\Lab.Ledger.Api\Lab.Ledger.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\FakeBank\Lab.FakeBank.Api\Lab.FakeBank.Api.csproj" />
     <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
   </ItemGroup>
 </Project>

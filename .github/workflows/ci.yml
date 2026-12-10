@@ -52,7 +52,7 @@ jobs:
       - name: Start every service
         run: |
           make up-checkout up-transfers up-ledger
-          for port in 5080 5081 5082 5083 5084 5085 5086 5087 5088 5089; do
+          for port in 5080 5081 5082 5083 5084 5085 5086 5087 5088 5089 5090; do
             timeout 180 bash -c "until curl -fs http://localhost:$port/health; do sleep 2; done"
           done
       - name: Contracts are up to date and complete for the front
