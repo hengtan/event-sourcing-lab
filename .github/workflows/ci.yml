@@ -74,6 +74,7 @@ jobs:
           npm ci
           npm run check
           npm test
+          export LAB_ADMIN_KEY="$(grep '^ADMIN_API_KEY=' ../../.env | cut -d= -f2-)"
           npm run test:live
           npm run build
       - if: failure()

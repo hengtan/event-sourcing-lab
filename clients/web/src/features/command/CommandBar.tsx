@@ -14,6 +14,9 @@ export const commands: readonly Command[] = [
   { label: "Contas", hint: "Abrir ou ver uma conta", hash: "#/", words: "contas conta abrir saldo" },
   { label: "Nova transferência", hint: "Saga orquestrada", hash: "#/transfers", words: "transferir transferencia saga mover" },
   { label: "Novo pedido", hint: "Coreografia entre serviços", hash: "#/orders", words: "pedido comprar checkout loja" },
+  { label: "Estoque", hint: "Ver e ajustar um SKU", hash: "#/stock", words: "estoque sku produto quantidade" },
+  { label: "Privacidade", hint: "Apagar dados pessoais", hash: "#/privacy", words: "privacidade apagar lgpd dados pessoais" },
+  { label: "Oficina", hint: "Reconstruir uma projeção", hash: "#/workshop", words: "oficina projecao reconstruir rebuild replay" },
 ];
 
 const fold = (text: string): string => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();

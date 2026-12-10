@@ -24,6 +24,7 @@ export interface InvoiceView {
 export interface NotificationView {
   kind: string;
   body: string;
+  recipient?: string | null;
 }
 
 export interface Reactions {

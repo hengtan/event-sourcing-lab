@@ -107,7 +107,7 @@ O destaque claro é `#0071E3` e não o `#0A84FF` do guia, porque `#0A84FF` com t
 | F0 | Protótipo estático e este documento | Está pronto |
 | F1 | App React com Vite e TypeScript, os tokens e o client `@lab/api-client`, tela Conta ao vivo | Depositar atualiza o saldo e a linha do tempo contra os serviços reais. **Feita no código** (`clients/web`), ver abaixo o que foi provado |
 | F2 | Transferência e Pedido ao vivo, `CommandBar` | A saga compensada aparece como no protótipo, só que com dado real. **Feita no código**, ver abaixo |
-| F3 | Privacidade, Estoque, Oficina, link para o Jaeger | Apagar o dado pessoal mantém o pedido visível |
+| F3 | Privacidade, Estoque, Oficina, link para o Jaeger | Apagar o dado pessoal mantém o pedido visível. **Feita no código**, ver abaixo |
 | F4 | Acessibilidade e testes | Navegação por teclado completa, contraste AA e teste de ponta a ponta no CI |
 
 ### F1: o que existe e o que foi provado
@@ -128,6 +128,15 @@ Um erro que o teste contra o serviço real pegou: o serviço simulado usava nome
 - **Provado**: 39 testes com serviços simulados que usam os formatos reais capturados (histórico `passo:estado`, motivos `out_of_stock:<sku>`), e 6 testes `LAB_LIVE=1` contra os serviços de verdade: transferência concluída, transferência compensada com o saldo devolvido, pedido cancelado por falta de estoque e pedido concluído com pagamento, nota e aviso. Os testes "sem `wait`" reprovam se o valor padrão deixar de ser estável.
 - **Não provado**: nenhum clique em navegador real. A extensão do Chrome não respondeu de forma estável, então a interação, o tema claro, o celular, o Safari e o leitor de tela continuam sem verificação.
 - **Lacunas do contrato que a tela contorna**: `history` é uma lista de textos `passo:estado` (sem tipo), `404` em `/flags/{orderId}` não distingue "sem alerta" de "ainda não analisado", e não existe endpoint que reúna as reações de um pedido, então a tela faz cinco leituras por ciclo.
+
+## F3: o que existe e o que foi provado
+
+- **Estoque** (`#/stock`): consulta e define a quantidade de um SKU. É o que decide se um pedido segue ou é cancelado.
+- **Privacidade** (`#/privacy`): apaga os dados pessoais de um cliente, com confirmação em duas etapas porque a chave é descartada e não há volta. Depois do apagamento a tela relê o pedido e mostra que ele, o total e a nota continuam, enquanto o destinatário aparece como "Dado apagado".
+- **Oficina** (`#/workshop`): pede a reconstrução de uma das três projeções. A chave de operador é digitada, vive só na memória da tela e é apagada depois de cada envio. A tela distingue chave errada (401) de serviço sem chave configurada (404 sem corpo).
+- **Rastros**: o link do menu abre o Jaeger. O link por operação (conta, transferência, pedido) continua só na tela Conta, porque as outras telas abrem por id e não têm o `X-Correlation-Id` de quem iniciou.
+- **Provado**: 49 testes com serviços simulados, e 9 testes `LAB_LIVE=1` contra os serviços de verdade, entre eles apagar o e-mail de um pedido real (o pedido, o total e a nota ficam e o destinatário vira `[erased]`) e reconstruir a projeção de saldo com o extrato idêntico antes e depois.
+- **Não provado**: clique em navegador real, como na F2.
 
 ## O que o protótipo não prova
 

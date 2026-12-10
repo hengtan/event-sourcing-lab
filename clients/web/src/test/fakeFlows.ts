@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { LabApi, OrdersApi, TransfersApi } from "../lib/lab";
+import type { AccountsApi, LabApi, OrdersApi, TransfersApi } from "../lib/lab";
 import type { OrderView, Reactions } from "../features/order/model";
 import type { TransferView } from "../features/transfer/model";
 
@@ -79,4 +79,41 @@ export function fakeOrders(scenes: readonly OrderScene[]) {
 export function fakeLab(parts: { account?: boolean; transfer?: boolean; order?: boolean }): LabApi {
   const hit = (on?: boolean) => ({ GET: vi.fn(async () => (on ? found({ id: "x" }) : missing("aggregate.not_found"))) });
   return { accounts: hit(parts.account), transfers: hit(parts.transfer), orders: hit(parts.order) } as unknown as LabApi;
+}
+
+export function fakeStock(initial = 10) {
+  let available = initial;
+  const GET = vi.fn(async (_path: string, init: { params: { path: { sku: string } } }) => found({ sku: init.params.path.sku, available }));
+  const PUT = vi.fn(async (_path: string, init: { params: { path: { sku: string } }; body: { available: number } }) => {
+    available = init.body.available;
+    return found({ sku: init.params.path.sku, available });
+  });
+  return { api: { inventory: { GET, PUT } } as unknown as OrdersApi, GET, PUT };
+}
+
+export function fakePrivacy() {
+  let erased = false;
+  const email = "cliente@example.com";
+  const ORDER = vi.fn(async () => found(completedScene.order));
+  const DELETE = vi.fn(async (_path: string, init: { params: { path: { customerId: string } } }) => {
+    void init;
+    erased = true;
+    return { data: undefined, error: undefined, response: new Response(null, { status: 204 }) };
+  });
+  const api = {
+    orders: { GET: ORDER, DELETE },
+    payments: { GET: vi.fn(async () => found(completedScene.reactions.payment)) },
+    antifraud: { GET: vi.fn(async () => missing("fraud_flag.not_found")) },
+    invoices: { GET: vi.fn(async () => found(completedScene.reactions.invoice)) },
+    notifications: { GET: vi.fn(async () => found([{ kind: "order.completed", body: "Your order is confirmed.", recipient: erased ? "[erased]" : email }])) },
+  } as unknown as OrdersApi;
+  return { api, DELETE, email };
+}
+
+export function fakeWorkshop(status: number, error?: unknown) {
+  const POST = vi.fn(async (_path: string, init: { params: { header: { "X-Admin-Key": string } } }) => {
+    void init;
+    return { data: undefined, error, response: new Response(null, { status }) };
+  });
+  return { api: { accounts: { POST } } as unknown as AccountsApi, POST };
 }

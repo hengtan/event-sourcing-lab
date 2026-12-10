@@ -117,3 +117,65 @@ describe.skipIf(!live)("the real Transfers and Checkout services, as the screens
     expect(snapshot.reactions.notifications.length).toBeGreaterThan(0);
   });
 });
+
+
+describe.skipIf(!live)("privacy, stock and the workshop on the real services", () => {
+  const lab = createLabClient();
+  const header = () => ({ "Idempotency-Key": newIdempotencyKey() });
+  const adminKey = process.env.LAB_ADMIN_KEY;
+  const settle = async <T,>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
+    let value = await read();
+    for (let i = 0; i < 40 && !done(value); i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      value = await read();
+    }
+    return value;
+  };
+
+  it("erases the personal data and the order stays, with the recipient unreadable", async () => {
+    const sku = `SKU-PRIV-${Date.now()}`;
+    const customerId = crypto.randomUUID();
+    await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 3 } });
+    const placed = await lab.orders.POST("/orders", {
+      params: { header: header() },
+      body: { customerId, customerEmail: "privacidade@example.com", lines: [{ sku, quantity: 1, unitPrice: 20 }] },
+    });
+    const orderId = placed.data!.orderId;
+    const before = await settle(() => readOrder(lab, orderId), isSettled);
+    expect(before.reactions.notifications[0]?.recipient).toBe("privacidade@example.com");
+
+    const erased = await lab.orders.DELETE("/customers/{customerId}/personal-data", { params: { path: { customerId }, header: {} } });
+    expect(erased.response.ok).toBe(true);
+
+    const after = await readOrder(lab, orderId);
+    expect(after.order.status).toBe("Completed");
+    expect(after.order.total).toBe(before.order.total);
+    expect(after.reactions.invoice?.number).toBe(before.reactions.invoice?.number);
+    expect(after.reactions.notifications[0]?.recipient).toBe("[erased]");
+  });
+
+  it("reads and sets the stock of a sku", async () => {
+    const sku = `SKU-STOCK-${Date.now()}`;
+    const set = await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 7 } });
+    expect(set.data).toEqual({ sku, available: 7 });
+    const read = await lab.inventory.GET("/stock/{sku}", { params: { path: { sku }, header: {} } });
+    expect(read.data?.available).toBe(7);
+  });
+
+  it.skipIf(!adminKey)("rejects a wrong operator key and rebuilds the read model so the statement comes back identical", async () => {
+    const denied = await lab.accounts.POST("/admin/projections/{name}/rebuild", { params: { path: { name: "accounts-read-model" }, header: { "X-Admin-Key": "chave-errada" } } });
+    expect(denied.response.status).toBe(401);
+
+    const opened = await lab.accounts.POST("/accounts", { params: { header: header() }, body: { holderId: crypto.randomUUID(), currency: "BRL" } });
+    const path = { id: opened.data!.accountId };
+    await lab.accounts.POST("/accounts/{id}/deposits", { params: { path, header: header() }, body: { amount: 80 } });
+    const lines = async () => (await lab.accounts.GET("/accounts/{id}/statement", { params: { path, header: {} } })).data?.lines ?? [];
+    const before = await settle(lines, (l) => l.length === 2);
+    expect(before).toHaveLength(2);
+
+    const accepted = await lab.accounts.POST("/admin/projections/{name}/rebuild", { params: { path: { name: "accounts-read-model" }, header: { "X-Admin-Key": adminKey! } } });
+    expect(accepted.response.status).toBe(202);
+    const after = await settle(lines, (l) => l.length === 2);
+    expect(after.map((l) => [l.kind, l.amount])).toEqual(before.map((l) => [l.kind, l.amount]));
+  });
+});
