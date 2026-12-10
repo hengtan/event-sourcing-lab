@@ -105,12 +105,20 @@ O destaque claro é `#0071E3` e não o `#0A84FF` do guia, porque `#0A84FF` com t
 | Fase | Entrega | Prova |
 |---|---|---|
 | F0 | Protótipo estático e este documento | Está pronto |
-| F1 | App React com Vite e TypeScript, os tokens e o client `@lab/api-client`, tela Conta ao vivo | Depositar atualiza o saldo e a linha do tempo contra os serviços reais |
+| F1 | App React com Vite e TypeScript, os tokens e o client `@lab/api-client`, tela Conta ao vivo | Depositar atualiza o saldo e a linha do tempo contra os serviços reais. **Feita no código** (`clients/web`), ver abaixo o que foi provado |
 | F2 | Transferência e Pedido ao vivo, `CommandBar` | A saga compensada aparece como no protótipo, só que com dado real |
 | F3 | Privacidade, Estoque, Oficina, link para o Jaeger | Apagar o dado pessoal mantém o pedido visível |
 | F4 | Acessibilidade e testes | Navegação por teclado completa, contraste AA e teste de ponta a ponta no CI |
 
-A F1 exige instalar pacotes do npm (React, Vite, o conjunto de testes), então só começa com o seu OK. O client TypeScript já existe e foi validado nas 22 operações.
+### F1: o que existe e o que foi provado
+
+O app está em `clients/web` (`make web` sobe em `http://localhost:5173`, a origem que o CORS dos serviços aceita). Tem a tela Conta com saldo, versão, estado "Sincronizado" ou "Sincronizando", operações de depósito, saque e cartão, linha do tempo e viagem no tempo por `getBalanceAt`. A chave de idempotência nasce por intenção e é reaproveitada no retry.
+
+Provado: type-check, 21 testes contra um serviço simulado, 2 testes contra o Accounts real (`make web-test`, também no CI) e o build de produção (cerca de 75 KB comprimido).
+
+**Não provado:** a tela rodando num navegador de ponta a ponta. A extensão do Chrome deixou de responder na tentativa e eu não insisti. O que se viu foi só o carregamento da primeira tela, no tema escuro. Interação, tema claro, celular e leitor de tela continuam sem verificação.
+
+Um erro que o teste contra o serviço real pegou: o serviço simulado usava nomes de evento e valores que o Accounts não devolve. Os tipos de linha reais são `account-opened`, `deposit`, `withdrawal`, `card-purchase` e `transfer-out`, e as saídas vêm com valor negativo. Por isso o teste opt-in existe.
 
 ## O que o protótipo não prova
 
