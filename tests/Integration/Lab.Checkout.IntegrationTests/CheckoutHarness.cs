@@ -129,7 +129,27 @@ internal sealed class CheckoutHarness : IAsyncDisposable
     /// Reads a topic from the beginning, the way a new consumer or a replay would. A new consumer needs time to join its group on a cold broker,
     /// so it waits for the first message before it treats silence as the end of the topic.
     /// </summary>
-    public List<string> ReadTopic(string topic)
+    public List<string> ReadTopic(string topic) => LabBroker.IsServiceBus ? ReadServiceBusLog(Prefix + topic) : ReadKafkaTopic(topic);
+
+    private static List<string> ReadServiceBusLog(string topic)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(LabBroker.ServiceBusUrl) };
+        List<string> Read() =>
+            http.GetFromJsonAsync<List<System.Text.Json.Nodes.JsonObject>>($"/topics/{Uri.EscapeDataString(topic)}/log").GetAwaiter().GetResult()!
+                .Select(m => m["payload"]!.GetValue<string>()).ToList();
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var values = Read();
+        while (values.Count == 0 && DateTime.UtcNow < deadline)
+        {
+            Thread.Sleep(500);
+            values = Read();
+        }
+
+        Thread.Sleep(2000);
+        return Read();
+    }
+
+    private List<string> ReadKafkaTopic(string topic)
     {
         using var consumer = new ConsumerBuilder<string?, string>(new ConsumerConfig
         {
@@ -163,15 +183,22 @@ internal sealed class CheckoutHarness : IAsyncDisposable
     private async Task<HttpClient> StartServiceAsync(
         string service, Func<string[], HostOverrides?, WebApplication> build, Action<IServiceCollection>? services = null)
     {
+        var config = new Dictionary<string, string?>
+        {
+            ["Postgres:Database"] = $"{service}_{_suffix}",
+            ["Kafka:TopicPrefix"] = Prefix,
+            ["Privacy:Database"] = $"privacy_{_suffix}",
+            ["Privacy:MasterKey"] = _masterKey,
+            ["Payments:Limit"] = _paymentLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        if (LabBroker.IsServiceBus)
+        {
+            config["Broker:Provider"] = "ServiceBusSimulated";
+            config["Broker:ServiceBus:BaseUrl"] = LabBroker.ServiceBusUrl;
+        }
+
         var app = build([], new HostOverrides(
-            Config: new Dictionary<string, string?>
-            {
-                ["Postgres:Database"] = $"{service}_{_suffix}",
-                ["Kafka:TopicPrefix"] = Prefix,
-                ["Privacy:Database"] = $"privacy_{_suffix}",
-                ["Privacy:MasterKey"] = _masterKey,
-                ["Payments:Limit"] = _paymentLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            },
+            Config: config,
             WebHost: host => host.UseTestServer(),
             Services: services));
         await app.StartAsync();
@@ -210,6 +237,13 @@ internal sealed class CheckoutHarness : IAsyncDisposable
                 await using var drop = admin.CreateCommand($"DROP DATABASE IF EXISTS \"{service}_{_suffix}\" WITH (FORCE)");
                 await drop.ExecuteNonQueryAsync();
             }
+        }
+
+        if (LabBroker.IsServiceBus)
+        {
+            using var http = new HttpClient { BaseAddress = new Uri(LabBroker.ServiceBusUrl) };
+            (await http.DeleteAsync($"/topics?prefix={Uri.EscapeDataString(Prefix)}")).EnsureSuccessStatusCode();
+            return;
         }
 
         await Lab.Kafka.KafkaTopics.DeleteByPrefixAsync(RequiresInfraFactAttribute.KafkaBootstrap, Prefix);

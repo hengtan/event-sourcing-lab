@@ -17,6 +17,8 @@ x-checkout: &checkout
   environment:
     Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
     Kafka__BootstrapServers: kafka:29092
+    Broker__Provider: ${BROKER_PROVIDER:-Kafka}
+    Broker__ServiceBus__BaseUrl: http://fakeservicebus:8080
     Privacy__MasterKey: ${PRIVACY_MASTER_KEY:?set PRIVACY_MASTER_KEY in .env (openssl rand -base64 32)}
     Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
     Auth__Authority: ${AUTH_AUTHORITY:-}
@@ -280,6 +282,14 @@ services:
         condition: service_started
     ports:
       - "127.0.0.1:${LEDGER_PORT:-5089}:8080"
+
+  fakeservicebus:
+    profiles: [servicebus, checkout]
+    build:
+      context: ..
+      dockerfile: src/Services/FakeServiceBus/Lab.FakeServiceBus.Api/Dockerfile
+    ports:
+      - "127.0.0.1:${FAKESERVICEBUS_PORT:-5091}:8080"
 
   fakebank:
     profiles: [ledger]

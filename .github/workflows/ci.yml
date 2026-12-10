@@ -49,6 +49,11 @@ jobs:
           timeout 240 bash -c 'until curl -sf http://localhost:8180/realms/lab/.well-known/openid-configuration >/dev/null; do sleep 4; done'
       - name: Tests against the real infrastructure
         run: LAB_KEYCLOAK_URL=http://localhost:8180 dotnet test EventSourcingLab.sln --nologo
+      - name: Checkout choreography on the simulated Service Bus (only the broker configuration changes)
+        run: |
+          make up-servicebus
+          timeout 120 bash -c 'until curl -fs http://localhost:5091/health; do sleep 2; done'
+          LAB_BROKER=servicebus dotnet test tests/Integration/Lab.Checkout.IntegrationTests --nologo
       - name: Start every service
         run: |
           make up-checkout up-transfers up-ledger

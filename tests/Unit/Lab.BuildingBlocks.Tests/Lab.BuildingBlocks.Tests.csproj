@@ -9,6 +9,7 @@
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Web\Lab.Web.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Resilience\Lab.Resilience.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Banking\Lab.Banking.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.ServiceBus.Simulated\Lab.ServiceBus.Simulated.csproj" />
     <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
   </ItemGroup>
 </Project>

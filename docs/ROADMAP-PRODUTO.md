@@ -85,7 +85,7 @@ Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 - Tela no console de operações
 - **Prova:** uma divergência provocada aparece na fila, ganha dono e fecha dentro do prazo
 
-### Fase 17. Mensageria neutra e Service Bus simulado (M)
+### Fase 17. Mensageria neutra e Service Bus simulado (M) [concluída, ver MENSAGERIA.md]
 - Interface de mensageria com adaptadores Kafka e Service Bus simulado
 - Mesma suíte de contrato nos dois, com peek-lock, devolução, fila de mortas, deduplicação e mensagem agendada
 - Emulador oficial como perfil opcional

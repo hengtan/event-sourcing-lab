@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <ProjectReference Include="..\..\..\src\Services\FakeServiceBus\Lab.FakeServiceBus.Api\Lab.FakeServiceBus.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.ServiceBus.Simulated\Lab.ServiceBus.Simulated.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Postgres\Lab.Postgres.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Privacy\Lab.Privacy.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Kafka\Lab.Kafka.csproj" />
