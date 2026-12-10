@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Lab.SharedKernel\Lab.SharedKernel.csproj" />
+    <ProjectReference Include="..\Lab.Banking\Lab.Banking.csproj" />
+  </ItemGroup>
+</Project>

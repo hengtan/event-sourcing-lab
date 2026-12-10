@@ -91,7 +91,7 @@ Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 - Emulador oficial como perfil opcional
 - **Prova:** o checkout inteiro roda trocando só a configuração do broker
 
-### Fase 18. KYC, Open Banking e Stripe (M)
+### Fase 18. KYC, Open Banking e Stripe (M) [concluída, ver PROVEDORES.md]
 - Onboarding como máquina de estado, com porta de verificação e provedor falso
 - Porta de agregação de contas, com adaptador no formato do Plaid e Sandbox opcional
 - Adaptador Stripe com assinatura de webhook verificada, modo de teste opcional

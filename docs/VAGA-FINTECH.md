@@ -21,8 +21,8 @@ Legenda: **Feito** existe e tem teste. **Parcial** existe a ideia, mas falta o q
 | Keycloak e RBAC | Parcial | JWT próprio, papéis `customer` e `service`, posse por agregado | Keycloak em container, validação por JWKS, papéis de operação e de administração, tenant no token |
 | PostgreSQL e nuvem | Parcial | Postgres no outbox e nas sagas | razão em Postgres e um desenho de implantação em Azure (Container Apps e Bicep) |
 | CI/CD, testes, observabilidade | Parcial | CI com testes reais, traces, métricas, Grafana | etapa de entrega (imagem publicada e implantação), Alertmanager e SLOs |
-| KYC e KYB | Falta | nada | onboarding como máquina de estado, com porta de verificação e um provedor simulado |
-| Open Banking e PSP (Stripe) | Falta | nada | adaptador de agregação de contas simulado e um adaptador Stripe em modo de teste |
+| KYC e KYB | Simulado | máquina de estado de onboarding com porta de verificação, provedor falso e webhook assinado | um provedor de KYC de verdade, e API e tela de revisão. Ver [PROVEDORES.md](PROVEDORES.md) |
+| Open Banking e PSP (Stripe) | Simulado | portas com falsos no formato do Plaid e do Stripe, adaptadores reais escritos e testados contra respostas documentadas, a mesma suíte de contrato nos dois | rodar os adaptadores nos sandboxes (precisa das chaves do usuário). Ver [PROVEDORES.md](PROVEDORES.md) |
 | Rede de cartão | Falta | compra no cartão debita na hora | autorização, compensação e liquidação como mensagens separadas |
 | Trilha de auditoria imutável | Parcial | o event store já é imutável | registro de auditoria explícito de quem fez o quê, inclusive para agentes |
 | Práticas de código com IA e guardrails | Falta | nada documentado | `AGENTS.md`, regras de revisão, varredura de segredos no CI, gancho de pré-commit |
