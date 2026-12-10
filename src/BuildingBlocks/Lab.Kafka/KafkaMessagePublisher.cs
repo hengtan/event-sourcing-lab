@@ -23,7 +23,7 @@ public sealed class KafkaMessagePublisher : IMessagePublisher, IDisposable
             BootstrapServers = options.BootstrapServers,
             Acks = Acks.All,
             EnableIdempotence = true,
-            MessageTimeoutMs = 15_000,
+            MessageTimeoutMs = 60_000,
         }).Build();
     }
 
