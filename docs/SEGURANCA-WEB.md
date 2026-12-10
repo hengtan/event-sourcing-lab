@@ -24,9 +24,9 @@ Auditoria e endurecimento do SPA em `clients/web`. Nada aqui promete "invioláve
 | 5 | Média | Caminhos de API montados com valores livres (ex.: SKU em `/stock/{sku}`). | Corrigido na camada de API. |
 | 6 | Média | URLs de serviço vindas do ambiente sem validação; só `accounts` era configurável. | Corrigido: `VITE_<SERVICO>_URL` para todos, https obrigatório fora de loopback, falha ao subir se inválida. |
 | 7 | Baixa | `VITE_JAEGER_URL` sem checagem de esquema. | Corrigido (`safeHttpUrl`). |
-| 8 | Baixa (back-end) | O Identity aceita marcação HTML no e-mail (`<img/src=x/onerror=...>@example.com` retorna 201). O front escapa, outros consumidores podem não escapar. | Aberto, fora do escopo do front. |
-| 9 | Alta (back-end) | Não há endpoint de logout nem revogação: "Sair" só apaga o token do navegador; o JWT segue válido até `exp`. | Aberto. |
-| 10 | Média (back-end) | O bloqueio de força bruta é por conta (5 falhas, depois `LockedUntil`). Não há limite por IP nem por rota no Identity. Isso permite negar acesso a uma conta alheia e não barra varredura de e-mails. | Aberto. |
+| 8 | Baixa (back-end) | O Identity aceita marcação HTML no e-mail (`<img/src=x/onerror=...>@example.com` retorna 201). O front escapa, outros consumidores podem não escapar. | Corrigido no back-end: 422 (ver `SEGURANCA-IDENTIDADE.md`). |
+| 9 | Alta (back-end) | Não há endpoint de logout nem revogação: "Sair" só apaga o token do navegador; o JWT segue válido até `exp`. | Parcial: `DELETE /sessions/current` revoga; vale nos serviços que compartilham a lista (`SEGURANCA-IDENTIDADE.md`). |
+| 10 | Média (back-end) | O bloqueio de força bruta é por conta (5 falhas, depois `LockedUntil`). Não há limite por IP nem por rota no Identity. Isso permite negar acesso a uma conta alheia e não barra varredura de e-mails. | Parcial: limite por IP e login não enumerável; negação de acesso por conta segue possível (`SEGURANCA-IDENTIDADE.md`). |
 | 11 | Baixa | `npm audit` (produção e dev): 0 vulnerabilidades. `package-lock.json` v3 com `integrity` em todos os 180 pacotes. | Sem ação. |
 
 Sem `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, `javascript:` ou `postMessage` em `src`. Os dois `target="_blank"` têm `rel` com `noopener` ou `noreferrer`. Texto de erro do servidor nunca é renderizado: `messageFor` só devolve frases do dicionário local.

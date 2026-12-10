@@ -51,17 +51,21 @@ public sealed record Session(string AccessToken, int ExpiresInSeconds, Guid Cust
 
 public sealed record TotpEnrollment(string Secret, string OtpauthUri);
 
-public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, TimeProvider time, TenantCatalog? tenantCatalog = null)
+public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, TimeProvider time, TenantCatalog? tenantCatalog = null, TimeSpan? sessionLifetime = null)
 {
     public const int MaxFailedAttempts = 5;
     public static readonly TimeSpan LockFor = TimeSpan.FromMinutes(15);
-    public static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan DefaultSessionLifetime = TimeSpan.FromMinutes(30);
 
     private static readonly string DummyHash = Passwords.Hash("not-a-real-password");
 
     private static readonly Error Invalid = Error.Unauthorized("identity.invalid_credentials", "The e-mail or the password is wrong.");
 
+    private static readonly Error Locked = Error.TooManyRequests("identity.locked", "Too many failed attempts. Try again later.");
+
     private readonly TenantCatalog _tenants = tenantCatalog ?? TenantCatalog.Demo();
+    private readonly TimeSpan _sessionLifetime = sessionLifetime ?? DefaultSessionLifetime;
+    private readonly UnknownLoginTracker _unknown = new(time, MaxFailedAttempts, LockFor);
 
     public Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct) => RegisterAsync(email, password, null, ct);
 
@@ -73,10 +77,9 @@ public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, Ti
             return Error.Validation("identity.unknown_tenant", $"The bank '{tenantId}' does not exist.");
         }
 
-        var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
-        if (normalized.Length is 0 or > 254 || !normalized.Contains('@', StringComparison.Ordinal) || normalized.StartsWith('@') || normalized.EndsWith('@'))
+        if (!EmailAddress.TryNormalize(email, out var normalized))
         {
-            return Error.Validation("identity.invalid_email", "Send a valid e-mail address.");
+            return Error.BusinessRule("identity.invalid_email", "Send a valid e-mail address.");
         }
 
         if (password is null || password.Length < Passwords.MinimumLength || password.Length > 128)
@@ -93,16 +96,23 @@ public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, Ti
     public async Task<Result<Session>> LoginAsync(string email, string password, string? totpCode, CancellationToken ct)
     {
         var now = time.GetUtcNow();
-        var customer = await store.FindByEmailAsync((email ?? string.Empty).Trim().ToLowerInvariant(), ct);
+        var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+        var customer = await store.FindByEmailAsync(normalized, ct);
         if (customer is null)
         {
+            if (_unknown.IsLocked(normalized))
+            {
+                return Locked;
+            }
+
             Passwords.Verify(password ?? string.Empty, DummyHash);
+            _unknown.RecordFailure(normalized);
             return Invalid;
         }
 
         if (customer.LockedUntil is { } until && until > now)
         {
-            return Error.TooManyRequests("identity.locked", "Too many failed attempts. Try again later.");
+            return Locked;
         }
 
         if (!Passwords.Verify(password ?? string.Empty, customer.PasswordHash))
@@ -129,8 +139,8 @@ public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, Ti
         }
 
         await store.SaveAsync(customer with { FailedAttempts = 0, LockedUntil = null, LastTotpStep = lastStep }, ct);
-        var token = issuer.Issue(customer.Id.ToString(), LabRoles.Customer, SessionLifetime, customer.TenantId);
-        return new Session(token.Value, (int)SessionLifetime.TotalSeconds, customer.Id, customer.TenantId);
+        var token = issuer.Issue(customer.Id.ToString(), LabRoles.Customer, _sessionLifetime, customer.TenantId);
+        return new Session(token.Value, (int)_sessionLifetime.TotalSeconds, customer.Id, customer.TenantId);
     }
 
     public IReadOnlyCollection<TenantSettings> Banks() => [.. _tenants.Ids.Where(id => id != TenantCatalog.DefaultTenant).Select(id => _tenants.Find(id)!)];

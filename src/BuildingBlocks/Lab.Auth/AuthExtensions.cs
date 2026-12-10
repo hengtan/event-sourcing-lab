@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
@@ -16,6 +17,8 @@ public sealed record BearerRequired;
 public static class AuthExtensions
 {
     public const string Scheme = "Bearer";
+
+    public static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
 
     public static bool IsEnabled(this IConfiguration configuration) =>
         !string.IsNullOrWhiteSpace(configuration["Auth:SigningKey"]) || !string.IsNullOrWhiteSpace(configuration["Auth:Authority"]);
@@ -82,6 +85,7 @@ public static class AuthExtensions
             return services;
         }
 
+        services.TryAddSingleton<ITokenRevocationStore>(sp => new InMemoryTokenRevocationStore(sp.GetRequiredService<TimeProvider>()));
         if (settings is not null)
         {
             services.AddSingleton(settings);
@@ -109,7 +113,8 @@ public static class AuthExtensions
                 o.RequireHttpsMetadata = !string.Equals(configuration["Auth:RequireHttpsMetadata"], "false", StringComparison.OrdinalIgnoreCase);
                 o.MapInboundClaims = false;
                 o.TokenValidationParameters.ValidIssuer = configuration["Auth:OidcIssuer"] ?? authority;
-                o.TokenValidationParameters.ClockSkew = TimeSpan.FromSeconds(30);
+                o.Events = TokenRevocationExtensions.RevocationEvents();
+                o.TokenValidationParameters.ClockSkew = ClockSkew;
                 o.TokenValidationParameters.NameClaimType = LabClaims.Subject;
                 o.TokenValidationParameters.RoleClaimType = LabClaims.Role;
             });
@@ -151,6 +156,7 @@ public static class AuthExtensions
     private static void ConfigureInternal(JwtBearerOptions o, AuthSettings settings)
     {
         o.MapInboundClaims = false;
+        o.Events = TokenRevocationExtensions.RevocationEvents();
         o.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -161,7 +167,7 @@ public static class AuthExtensions
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = settings.Key,
             ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
-            ClockSkew = TimeSpan.FromSeconds(30),
+            ClockSkew = ClockSkew,
             NameClaimType = LabClaims.Subject,
             RoleClaimType = LabClaims.Role,
         };

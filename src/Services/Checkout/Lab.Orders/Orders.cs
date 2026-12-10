@@ -29,8 +29,13 @@ public static class OrderRules
             return Error.Validation("order.invalid_line", "Every line needs a SKU, a positive quantity and a price.");
         }
 
+        if (!EmailAddress.TryNormalize(request.CustomerEmail, out var email))
+        {
+            return Error.Validation("order.invalid_customer_email", "Send a valid customer e-mail address.");
+        }
+
         var total = request.Lines.Sum(l => l.Quantity * l.UnitPrice);
-        return new Order(id, request.CustomerId, request.CustomerEmail, total, OrderStatus.Pending, null, request.Lines);
+        return new Order(id, request.CustomerId, email, total, OrderStatus.Pending, null, request.Lines);
     }
 }
 

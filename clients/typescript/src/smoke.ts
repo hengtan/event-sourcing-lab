@@ -77,6 +77,15 @@ async function identity() {
   expect(anonymous.response.status === 401, "tenant settings without a token is a 401");
 }
 
+async function logout() {
+  const out = await call("logout", () => lab.identity.DELETE("/sessions/current", { params: { header: {} } }));
+  expect(out.response.status === 204, "logout answers 204");
+  const after = await lab.accounts.GET("/accounts", { params: { header: {} } });
+  expect(after.response.status === 401, "a revoked token is refused by the accounts service");
+  const again = await lab.identity.DELETE("/sessions/current", { params: { header: {} } });
+  expect(again.response.status === 204, "logging out twice is still a 204");
+}
+
 async function withoutATokenEveryProtectedRouteIs401() {
   const bare = createLabClient();
   const id = crypto.randomUUID();
@@ -384,6 +393,7 @@ await transfers(from, to);
 await ledger();
 await unknownIdsAnswerWithAProblem();
 await corsFromTheFrontOrigin();
+await logout();
 
 const all = contractOperations();
 const missing = all.filter((id) => !covered.has(id));

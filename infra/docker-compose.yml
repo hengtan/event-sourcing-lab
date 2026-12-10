@@ -94,6 +94,10 @@ services:
       Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
       Auth__Audience: ${AUTH_AUDIENCE:-lab}
       Auth__RequireHttpsMetadata: "false"
+      Auth__SessionMinutes: ${AUTH_SESSION_MINUTES:-30}
+      RateLimit__Global__Permit: ${RATE_LIMIT_GLOBAL_PERMIT:-300}
+      RateLimit__Login__Permit: ${RATE_LIMIT_LOGIN_PERMIT:-10}
+      RateLimit__Register__Permit: ${RATE_LIMIT_REGISTER_PERMIT:-5}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
