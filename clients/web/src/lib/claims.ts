@@ -56,3 +56,8 @@ export function useEngineeringShown(): boolean {
     engineeringShown,
   );
 }
+
+export function useDetailsShown(): boolean {
+  const engineering = useEngineeringShown();
+  return engineering || isStaff(claimsOf(getSession()?.token));
+}

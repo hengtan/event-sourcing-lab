@@ -1,14 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { messageFor } from "../../lib/errors";
 import { t } from "../../lib/i18n";
 import { localeFor } from "../../lib/money";
 import { traceUrl, type AccountsApi } from "../../lib/lab";
-import { Badge, Card, CardBody, CardHeader, Description, Notice, PageGrid, Skeleton, Tabs } from "../../ui";
+import { buildSeries, dayIndexOfPosition, positionAtEndOfDay, rangeTotals, RANGES, type Range } from "../../lib/series";
+import { Amount, Badge, Card, CardBody, CardHeader, Description, ErrorState, Notice, Section, Segmented, Skeleton, StatStrip, Tabs } from "../../ui";
+import { BalanceChart } from "./BalanceChart";
 import { BalanceHero } from "./BalanceHero";
 import { CommandForm } from "./CommandForm";
-import { EventTimeline } from "./EventTimeline";
+import { EventTimeline, filterOptions } from "./EventTimeline";
+import { LineDrawer } from "./LineDrawer";
 import { TimeTravelSlider } from "./TimeTravelSlider";
+import { matchJournal, useJournal } from "./journal";
+import type { Filter } from "./statement";
+import { withBalance } from "./statement";
 import { useAccount } from "./useAccount";
+import { useDetailsShown } from "../../lib/claims";
 
 interface Props {
   api: AccountsApi;
@@ -19,21 +26,27 @@ interface Props {
 interface Shown {
   balance: number;
   eventsApplied: number;
+  at: string;
 }
 
 export function AccountScreen({ api, id, wait }: Props) {
-  const { snapshot, lines, synced, busy, error, correlationId, replayed, run } = useAccount(api, id, wait);
+  const { snapshot, lines, synced, busy, error, correlationId, replayed, run, refresh } = useAccount(api, id, wait);
   const last = Math.max(lines.length - 1, 0);
   const [position, setPosition] = useState<number>();
   const [shown, setShown] = useState<Shown>();
   const [travelError, setTravelError] = useState<string>();
   const [tab, setTab] = useState("transactions");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [range, setRange] = useState<Range>(30);
+  const [open, setOpen] = useState<number>();
+  const details = useDetailsShown();
   const at = position === undefined || position >= last ? last : position;
   const travelling = position !== undefined && position < last;
 
   useEffect(() => {
     setPosition(undefined);
     setShown(undefined);
+    setOpen(undefined);
   }, [id, lines.length]);
 
   useEffect(() => {
@@ -43,76 +56,114 @@ export function AccountScreen({ api, id, wait }: Props) {
       return;
     }
     let cancelled = false;
-    void api.accounts
-      .GET("/accounts/{id}/balance-at", { params: { path: { id }, query: { at: line.at }, header: {} } })
-      .then((result) => {
-        if (cancelled) return;
-        if (result.data) {
-          setShown({ balance: result.data.balance, eventsApplied: result.data.eventsApplied });
-          setTravelError(undefined);
-        } else {
-          setTravelError(messageFor(result.error));
-        }
-      });
+    const timer = setTimeout(() => {
+      void api.accounts
+        .GET("/accounts/{id}/balance-at", { params: { path: { id }, query: { at: line.at }, header: {} } })
+        .then((result) => {
+          if (cancelled) return;
+          if (result.data) {
+            setShown({ balance: result.data.balance, eventsApplied: result.data.eventsApplied, at: line.at });
+            setTravelError(undefined);
+          } else {
+            setTravelError(messageFor(result.error));
+          }
+        });
+    }, 120);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [api, id, lines, at, travelling]);
 
+  const buckets = useMemo(() => buildSeries(lines, range), [lines, range]);
+  const totals = useMemo(() => rangeTotals(buckets), [buckets]);
+  const merchants = useMemo(() => new Map(lines.flatMap((l, i) => (l.merchant ? [[i, l.merchant] as [number, string]] : []))), [lines]);
+  const entries = useMemo(() => withBalance(lines), [lines]);
+  const journal = useJournal(api, id, open !== undefined && details, lines.length);
+  const matched = useMemo(() => (journal.entries ? matchJournal(lines, journal.entries) : new Map()), [lines, journal.entries]);
+
+  const selectDay = (index: number | undefined) => {
+    if (index === undefined) return setPosition(undefined);
+    const bucket = buckets[index];
+    if (!bucket) return;
+    const next = positionAtEndOfDay(lines, bucket.endsAt);
+    setPosition(next >= last ? undefined : next);
+  };
+
   const title = snapshot || error ? t("account.title") : t("common.loading");
   const opened = lines[0]?.at;
+  const moved = lines.some((l) => l.amount !== 0);
 
-  const aside = snapshot && (
+  const stats = (
+    <StatStrip
+      label={t("statement.summary")}
+      items={[
+        { label: `${t("statement.in")}, ${t("chart.days", { count: range })}`, value: <Amount value={totals.inCents / 100} currency={snapshot?.currency} size="md" signed /> },
+        { label: `${t("statement.out")}, ${t("chart.days", { count: range })}`, value: <Amount value={-totals.outCents / 100} currency={snapshot?.currency} size="md" signed /> },
+      ]}
+    />
+  );
+
+  const operation = snapshot && (
     <Card aria-label={t("account.newOperation")}>
       <CardHeader title={t("account.newOperation")} />
       <CardBody>
         <CommandForm busy={busy} currency={snapshot.currency} onSubmit={run} />
-        {correlationId && (
-          <a className="trace-link" href={traceUrl(correlationId)} target="_blank" rel="noreferrer">{t("account.trace")}</a>
-        )}
+        {correlationId && <a className="trace-link" href={traceUrl(correlationId)} target="_blank" rel="noopener noreferrer">{t("account.trace")}</a>}
       </CardBody>
     </Card>
   );
 
+  const openEntry = open === undefined ? undefined : entries[open];
+
   return (
-    <PageGrid aside={aside}>
-      <section className="hero-wrap" aria-label={t("account.balanceLabel")}>
-        {snapshot ? (
-          <BalanceHero snapshot={snapshot} synced={synced} title={title} shown={travelling ? shown : undefined} />
-        ) : (
-          <header className="hero">
-            <h1 className="hero-label">{title}</h1>
-            {!error && <Skeleton width={280} height={50} />}
-            {!error && <span className="sr" role="status">{t("account.fetching")}</span>}
-          </header>
-        )}
-        {error && <Notice tone="error">{error}</Notice>}
-        {replayed && <Notice tone="info">{t("account.replayed")}</Notice>}
-      </section>
+    <div className="stack stack-6">
+      {snapshot ? (
+        <BalanceHero snapshot={snapshot} synced={synced} title={title} shown={travelling ? shown : undefined} onBack={() => setPosition(undefined)} stats={moved ? stats : null} />
+      ) : (
+        <header className="hero">
+          <h1 className="hero-label">{title}</h1>
+          {!error && <Skeleton width={280} height={50} />}
+          {!error && <span className="sr" role="status">{t("account.fetching")}</span>}
+        </header>
+      )}
+      {error && !snapshot && <ErrorState onRetry={() => void refresh()}>{error}</ErrorState>}
+      {error && snapshot && <Notice tone="error">{error}</Notice>}
+      {replayed && <Notice tone="info">{t("account.replayed")}</Notice>}
 
       {snapshot && (
-        <Tabs
-          label={t("account.views")}
-          value={tab}
-          onValueChange={setTab}
-          items={[
-            {
-              value: "transactions",
-              label: t("account.timeline"),
-              content: (
-                <section aria-label={t("account.timeline")}>
-                  <TimeTravelSlider lines={lines} position={at} onChange={setPosition} />
-                  {travelError && <Notice tone="error">{travelError}</Notice>}
-                  <EventTimeline lines={lines} applied={travelling ? shown?.eventsApplied : undefined} currency={snapshot.currency} />
-                </section>
-              ),
-            },
-            {
-              value: "details",
-              label: t("account.detailsTab"),
-              content: (
-                <Card>
-                  <CardBody>
+        <Section title={t("chart.title")}>
+          <div className="chart-bar">
+            <Segmented label={t("chart.range")} options={RANGES.map((r) => ({ value: String(r) as `${Range}`, label: t("chart.days", { count: r }) }))} value={String(range) as `${Range}`} onChange={(v) => setRange(Number(v) as Range)} />
+          </div>
+          <BalanceChart buckets={buckets} currency={snapshot.currency} selected={travelling ? dayIndexOfPosition(buckets, lines, at) : undefined} onSelect={selectDay} label={t("chart.label")} merchants={merchants} />
+          <TimeTravelSlider lines={lines} position={at} onChange={(p) => setPosition(p >= last ? undefined : p)} />
+          {travelError && <Notice tone="error">{travelError}</Notice>}
+        </Section>
+      )}
+
+      {snapshot && (
+        <div className="grid">
+          <div className="col-main">
+            <Tabs
+              label={t("account.views")}
+              value={tab}
+              onValueChange={setTab}
+              trailing={tab === "transactions" && moved ? <Segmented label={t("statement.filter")} options={filterOptions()} value={filter} onChange={setFilter} /> : undefined}
+              items={[
+                {
+                  value: "transactions",
+                  label: t("account.timeline"),
+                  content: (
+                    <section aria-label={t("account.timeline")}>
+                      <EventTimeline lines={lines} applied={travelling ? shown?.eventsApplied : undefined} currency={snapshot.currency} filter={filter} onFilterChange={setFilter} toolbar={false} onOpen={setOpen} openIndex={open} />
+                    </section>
+                  ),
+                },
+                {
+                  value: "details",
+                  label: t("account.detailsTab"),
+                  content: (
                     <Description
                       label={t("account.detailsTab")}
                       items={[
@@ -124,13 +175,27 @@ export function AccountScreen({ api, id, wait }: Props) {
                         { term: t("account.versionLabel"), value: snapshot.version },
                       ]}
                     />
-                  </CardBody>
-                </Card>
-              ),
-            },
-          ]}
-        />
+                  ),
+                },
+              ]}
+            />
+          </div>
+          <aside className="col-aside">{operation}</aside>
+        </div>
       )}
-    </PageGrid>
+
+      <LineDrawer
+        open={open !== undefined}
+        onOpenChange={(next) => !next && setOpen(undefined)}
+        line={openEntry?.line}
+        balance={openEntry?.balance}
+        currency={snapshot?.currency ?? "BRL"}
+        accountId={id}
+        entry={open === undefined ? undefined : matched.get(open)}
+        journalLoading={journal.entries === undefined && !journal.failed}
+        correlationId={correlationId}
+        isLatest={open === lines.length - 1}
+      />
+    </div>
   );
 }

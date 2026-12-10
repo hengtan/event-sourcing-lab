@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { t } from "../../lib/i18n";
-import { currencySymbol, parseAmount } from "../../lib/money";
+import { parseAmount } from "../../lib/money";
 import { Button, Input, MoneyInput, Notice, Segmented, notify } from "../../ui";
 import type { CommandInput } from "./useAccount";
 import type { Intent } from "./model";
@@ -41,7 +41,7 @@ export function CommandForm({ busy, currency, onSubmit }: Props) {
   return (
     <form onSubmit={submit} noValidate className="op-form">
       <Segmented fill label={t("command.kind")} options={options()} value={intent} onChange={setIntent} />
-      <MoneyInput label={t("command.amountLabel")} currency={currencySymbol(currency)} placeholder={t("command.amountPlaceholder")} value={amount} onChange={(e) => setAmount(e.target.value)} />
+      <MoneyInput label={t("command.amountLabel")} suffixCode={currency} placeholder={t("command.amountPlaceholder")} value={amount} onChange={(e) => setAmount(e.target.value)} />
       {intent === "card" && <Input label={t("command.merchant")} value={merchant} onChange={(e) => setMerchant(e.target.value)} />}
       <Button variant="primary" size="lg" block type="submit" loading={busy}>{busy ? t("common.sending") : t("common.confirm")}</Button>
       {invalid && <Notice tone="error">{intent === "card" ? t("command.invalidCard") : t("command.invalid")}</Notice>}

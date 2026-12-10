@@ -87,7 +87,7 @@ describe("the shell", () => {
     render(<App api={fakeLab({ account: true })} />);
     const nav = screen.getByRole("navigation", { name: "Principal" });
     expect(within(nav).queryByRole("link", { name: /Oficina/ })).toBeNull();
-    await userEvent.click(within(nav).getByRole("checkbox", { name: /detalhes de engenharia/i }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /detalhes de engenharia/i }));
     expect(within(screen.getByRole("navigation", { name: "Principal" })).getByRole("link", { name: /Oficina/ })).toBeInTheDocument();
     localStorage.removeItem("lab.engineering");
   });
@@ -103,11 +103,15 @@ describe("the shell", () => {
   it("switches to English and back, and the menu follows", async () => {
     signIn("customer");
     render(<App api={fakeLab({ account: true })} />);
-    await userEvent.click(screen.getByRole("button", { name: "EN" }));
+    await userEvent.click(screen.getByRole("button", { name: /Menu de/ }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /Idioma/ }));
+    await userEvent.click(await screen.findByRole("menuitemradio", { name: "English" }));
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your accounts");
     expect(document.title).toBe("Accounts · Meridian");
-    await userEvent.click(screen.getByRole("button", { name: "PT" }));
+    await userEvent.click(screen.getByRole("button", { name: /Menu for/ }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /Language/ }));
+    await userEvent.click(await screen.findByRole("menuitemradio", { name: /Português|Portuguese/ }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Suas contas");
   });
 });

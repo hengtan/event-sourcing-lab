@@ -1,9 +1,9 @@
-export function Mark({ size = 20 }: { size?: number }) {
+export function Mark({ size = 24 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" strokeWidth="1.6" opacity="0.55" />
-      <circle cx="12" cy="12" r="3.4" fill="currentColor" />
-      <circle cx="18.2" cy="6.6" r="1.5" fill="currentColor" />
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.75" opacity="0.5" />
+      <path d="M12 3v18" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      <circle cx="12" cy="12" r="3.25" fill="currentColor" />
     </svg>
   );
 }

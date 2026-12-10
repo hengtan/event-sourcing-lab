@@ -28,9 +28,10 @@ export function FieldShell({ label, hint, error, className, hideLabel, id, hintI
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement>, FieldShellProps {
   prefixText?: string;
+  suffixText?: string;
 }
 
-export const Input = forwardRef<HTMLInputElement, InputProps>(function Input({ label, hint, error, className, hideLabel, prefixText, ...rest }, ref) {
+export const Input = forwardRef<HTMLInputElement, InputProps>(function Input({ label, hint, error, className, hideLabel, prefixText, suffixText, ...rest }, ref) {
   const ids = useFieldIds();
   const describedBy = error ? ids.errorId : hint ? ids.hintId : undefined;
   return (
@@ -38,6 +39,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input({ l
       <div className={cn("control", error && "has-error")}>
         {prefixText && <span className="control-prefix" aria-hidden="true">{prefixText}</span>}
         <input ref={ref} id={ids.id} className="control-input" aria-invalid={error ? true : undefined} aria-describedby={describedBy} {...rest} />
+        {suffixText && <span className="control-prefix" aria-hidden="true">{suffixText}</span>}
       </div>
     </FieldShell>
   );
@@ -56,11 +58,12 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
   );
 });
 
-export interface MoneyInputProps extends Omit<InputProps, "prefixText" | "inputMode" | "size"> {
+export interface MoneyInputProps extends Omit<InputProps, "prefixText" | "suffixText" | "inputMode" | "size"> {
   currency?: string;
+  suffixCode?: string;
   large?: boolean;
 }
 
-export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(function MoneyInput({ currency, large, className, ...rest }, ref) {
-  return <Input ref={ref} inputMode="decimal" autoComplete="off" prefixText={currency} className={cn(large && "field-large", className)} {...rest} />;
+export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(function MoneyInput({ currency, suffixCode, large, className, ...rest }, ref) {
+  return <Input ref={ref} inputMode="decimal" autoComplete="off" prefixText={currency} suffixText={suffixCode} className={cn(large && "field-large", className)} {...rest} />;
 });

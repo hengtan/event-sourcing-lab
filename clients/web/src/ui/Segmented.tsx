@@ -16,9 +16,9 @@ interface Props<T extends string> {
 
 export function Segmented<T extends string>({ label, options, value, onChange, className, fill }: Props<T>) {
   return (
-    <div className={cn("segmented", fill && "segmented-fill", className)} role="group" aria-label={label}>
+    <div className={cn("seg", fill && "seg-fill", className)} role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} type="button" className="segmented-item" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+        <button key={o.value} type="button" className="seg-item" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}

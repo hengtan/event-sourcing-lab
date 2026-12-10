@@ -11,9 +11,9 @@ export function SkeletonRows({ rows = 3, label }: { rows?: number; label: string
     <ul className="skeleton-rows" aria-busy="true" aria-label={label}>
       {Array.from({ length: rows }, (_, i) => (
         <li key={i} className="skeleton-row">
-          <Skeleton width={36} height={36} className="skeleton-round" />
-          <span className="skeleton-text"><Skeleton width="42%" /><Skeleton width="24%" height={11} /></span>
-          <Skeleton width={84} />
+          <Skeleton width={40} height={40} className="skeleton-round" />
+          <span className="skeleton-text"><Skeleton width="42%" height={12} /><Skeleton width="24%" height={10} /></span>
+          <Skeleton width={84} height={14} />
         </li>
       ))}
     </ul>

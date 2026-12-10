@@ -52,6 +52,15 @@ const titles: Record<Route["page"], Key> = {
   security: "page.security",
 };
 
+async function signOut(api: LabApi): Promise<void> {
+  try {
+    await api.identity?.DELETE("/sessions/current", { params: { header: {} } });
+  } catch {
+    return endSession();
+  }
+  endSession();
+}
+
 const go = (hash: string) => {
   window.location.hash = hash.replace(/^#/, "");
 };
@@ -99,11 +108,6 @@ export function App({ api = lab }: { api?: LabApi }) {
     heading?.focus();
   }, [where, locale]);
 
-  const [wasSignedIn, setWasSignedIn] = useState(false);
-  useEffect(() => {
-    if (session) setWasSignedIn(true);
-  }, [session]);
-
   const skip = <button className="skip" type="button" onClick={() => main.current?.focus()}>{t("common.skip")}</button>;
 
   if (!session) {
@@ -111,7 +115,7 @@ export function App({ api = lab }: { api?: LabApi }) {
       <Fragment key={locale}>
         {skip}
         <main ref={main} className="main-bare" tabIndex={-1} style={{ outline: "none" }}>
-          <SignInScreen api={api} expired={wasSignedIn} />
+          <SignInScreen api={api} />
         </main>
       </Fragment>
     );
@@ -130,7 +134,7 @@ export function App({ api = lab }: { api?: LabApi }) {
         engineeringOn={engineering}
         onEngineering={setEngineeringShown}
         email={session.email}
-        onSignOut={() => endSession()}
+        onSignOut={() => void signOut(api)}
         search={<CommandBar api={api} navigate={go} />}
         main={main}
         skip={skip}

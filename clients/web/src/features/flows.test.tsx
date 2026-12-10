@@ -67,8 +67,9 @@ describe("TransferForm", () => {
     await user.clear(screen.getByLabelText("Conta de destino"));
     await user.type(screen.getByLabelText("Conta de destino"), to);
     await user.type(screen.getByLabelText("Valor"), value);
-    await user.click(screen.getByRole("button", { name: "Transferir" }));
+    await user.click(screen.getByRole("button", { name: "Revisar transferência" }));
   };
+  const confirm = async () => userEvent.setup().click(await screen.findByRole("button", { name: "Confirmar transferência" }));
 
   it("refuses the same account on both sides without calling the service", async () => {
     const { api, POST } = fakeTransfers([]);
@@ -83,8 +84,9 @@ describe("TransferForm", () => {
     let started = "";
     render(<TransferForm api={api} known={[]} onStarted={(id) => (started = id)} />);
     await fill(a, b, "25,00");
+    await confirm();
     expect(await screen.findByRole("alert")).toHaveTextContent("ainda está sendo processada");
-    await userEvent.setup().click(screen.getByRole("button", { name: "Transferir" }));
+    await confirm();
     await waitFor(() => expect(started).toBe("t-1"));
     expect(keys).toHaveLength(2);
     expect(keys[1]).toBe(keys[0]);

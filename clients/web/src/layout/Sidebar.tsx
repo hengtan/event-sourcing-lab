@@ -1,8 +1,7 @@
 import { brand } from "../brand";
-import { LanguageSwitch } from "../components/LanguageSwitch";
 import { t } from "../lib/i18n";
 import { jaegerUrl } from "../lib/lab";
-import { Button, Mark, Switch } from "../ui";
+import { Mark, Switch, UserMenu } from "../ui";
 import { account, commerce, engineering, money, operations, TracesIcon, type NavItem } from "./nav";
 
 interface Props {
@@ -34,7 +33,7 @@ function Group({ label, items, current, onNavigate, extra }: { label: string; it
 export function Sidebar({ current, staff, details, engineeringOn, onEngineering, email, onSignOut, onNavigate }: Props) {
   return (
     <>
-      <div className="brand"><span className="brand-mark"><Mark size={18} /></span><span>{brand.name}</span></div>
+      <div className="brand"><span className="brand-mark"><Mark size={24} /></span><span>{brand.name}</span></div>
       <nav className="nav" aria-label={t("nav.main")}>
         <Group label={t("nav.money")} items={money} current={current} onNavigate={onNavigate} />
         <Group label={t("nav.commerce")} items={commerce} current={current} onNavigate={onNavigate} />
@@ -49,15 +48,10 @@ export function Sidebar({ current, staff, details, engineeringOn, onEngineering,
             extra={<a className="nav-link" href={jaegerUrl} target="_blank" rel="noopener noreferrer"><TracesIcon size={16} aria-hidden="true" />{t("nav.traces")}</a>}
           />
         )}
-        <div className="nav-prefs">
-          <LanguageSwitch />
-          {!staff && <Switch label={t("nav.engineeringToggle")} checked={engineeringOn} onChange={(e) => onEngineering(e.target.checked)} />}
-        </div>
       </nav>
-      <div className="me">
-        <span className="avatar" aria-hidden="true">{email.slice(0, 2).toUpperCase()}</span>
-        <span className="me-email">{email}</span>
-        <Button variant="quiet" size="sm" onClick={onSignOut} aria-label={t("nav.signOutOf", { email })}>{t("nav.signOut")}</Button>
+      <div className="side-foot">
+        {!staff && <Switch label={t("nav.engineeringToggle")} checked={engineeringOn} onChange={(e) => onEngineering(e.target.checked)} />}
+        <UserMenu email={email} onSignOut={onSignOut} />
       </div>
     </>
   );

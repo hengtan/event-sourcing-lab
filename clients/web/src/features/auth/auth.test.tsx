@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
@@ -138,10 +138,27 @@ describe("App", () => {
 
     signedIn();
     expect(await screen.findByRole("navigation", { name: "Principal" })).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: /Sair de ana@example.com/ }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Menu de ana@example.com/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Sair" }));
 
     expect(await screen.findByRole("heading", { level: 1, name: "Entrar" })).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Sua sessão terminou");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+});
+
+describe("session notice", () => {
+  it.each([
+    ["idle", "Sessão encerrada por inatividade"],
+    ["expired", "Sua sessão expirou"],
+    ["unauthorized", "Entre de novo"],
+  ] as const)("explains a %s sign out on the sign in screen", async (reason, title) => {
+    const api = { ...fakeLab({}), ...fakeIdentity().api };
+    signedIn();
+    render(<App api={api} />);
+    await screen.findByRole("navigation", { name: "Principal" });
+    act(() => endSession(sessionStorage, reason));
+    expect(await screen.findByRole("status")).toHaveTextContent(title);
   });
 });
 

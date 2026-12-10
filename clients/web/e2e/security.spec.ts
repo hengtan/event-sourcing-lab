@@ -113,7 +113,7 @@ test("the token never reaches a URL, local storage, or a log, and storage holds 
   await page.getByLabel("E-mail").fill(user.email);
   await page.getByLabel("Senha").fill(user.password);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("button", { name: /^Sair de / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
 
   const live = await page.evaluate(() => ({ href: location.href, local: JSON.stringify({ ...localStorage }), session: JSON.stringify({ ...sessionStorage }), cookie: document.cookie }));
   expect(live.href).not.toContain(user.token.slice(0, 20));
@@ -124,11 +124,12 @@ test("the token never reaches a URL, local storage, or a log, and storage holds 
   expect(live.cookie).toBe("");
 
   await page.reload();
-  await expect(page.getByRole("button", { name: /^Sair de / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
   const afterReload = await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
   expect(afterReload).not.toMatch(/eyJ/);
 
-  await page.getByRole("button", { name: /^Sair de / }).click();
+  await page.getByRole("button", { name: /^Menu de / }).click();
+  await page.getByRole("menuitem", { name: "Sair" }).click();
   await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }))).not.toMatch(/eyJ/);
 
@@ -157,7 +158,7 @@ test("an idle session is signed out, flagged, and keeps no token", async ({ page
   await page.clock.install();
   await inject(page, user);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /^Sair de / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
   await page.clock.fastForward("16:00");
   await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
   const state = await page.evaluate(() => ({ session: sessionStorage.getItem("lab.session"), ended: sessionStorage.getItem("lab.session.ended") }));
@@ -171,11 +172,11 @@ test("activity keeps a session alive past the idle window", async ({ page, user 
   await page.clock.install();
   await inject(page, user, 60);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /^Sair de / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
   await page.clock.fastForward("10:00");
   await page.keyboard.press("Shift");
   await page.clock.fastForward("10:00");
-  await expect(page.getByRole("button", { name: /^Sair de / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
 });
 
 test("a session past its expiry is refused on load", async ({ page, user }) => {
@@ -233,13 +234,13 @@ test("markup in an e-mail renders as text and never as elements", async ({ page,
   await page.getByLabel("E-mail").fill(email);
   await page.getByLabel("Senha").fill(password);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("button", { name: /^Sair de / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
   await page.goto("/#/security");
   await expect(page.getByRole("heading", { name: "Sua conta" })).toBeVisible();
   await page.waitForTimeout(500);
   expect(await page.locator("img[src='x']").count()).toBe(0);
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
-  const label = await page.getByRole("button", { name: /^Sair de / }).getAttribute("aria-label");
+  const label = await page.getByRole("button", { name: /^Menu de / }).getAttribute("aria-label");
   expect(label).toContain(payload);
   expect(problems).toEqual([]);
 });

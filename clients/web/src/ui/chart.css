@@ -1,0 +1,30 @@
+.spark { display: block; overflow: visible; }
+.spark-stop { stop-color: var(--accent); stop-opacity: 0.2; }
+.spark-stop-end { stop-opacity: 0; }
+.spark-line { stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.spark-dot { fill: var(--accent); }
+
+.chart { position: relative; width: 100%; height: 260px; cursor: crosshair; user-select: none; touch-action: pan-y; border-radius: var(--r-ctl); }
+.chart svg { position: absolute; inset: 0; display: block; overflow: visible; }
+.chart-stop { stop-color: var(--accent); stop-opacity: 0.22; }
+.chart-stop-end { stop-opacity: 0; }
+.chart-grid { stroke: var(--line); stroke-width: 1; }
+.chart-base { stroke: var(--line-2); stroke-width: 1; }
+.chart-tick { fill: var(--t3); font-family: var(--sans); font-size: 13px; font-weight: 450; }
+.chart-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; animation: chart-draw 0.9s var(--ease) both; }
+.chart-future .chart-line { opacity: 0.35; stroke-dasharray: none; animation: none; }
+.chart-area { animation: chart-fade 0.9s var(--ease) both; }
+.chart-cross { stroke: var(--accent); stroke-width: 1; }
+.chart-dot { fill: var(--bg); stroke: var(--accent); stroke-width: 2; }
+.chart-halo { fill: var(--accent-soft); }
+.chart-end { fill: var(--accent); }
+.bar-in { fill: var(--in); }
+.bar-out { fill: var(--out); }
+.chart-tip { position: absolute; top: 8px; z-index: 3; width: 224px; padding: 16px; display: flex; flex-direction: column; border-radius: var(--r-fld); background: var(--raised); box-shadow: var(--sh-tip), var(--hi); pointer-events: none; }
+.chart-tip-date { font-size: var(--fs-sm); line-height: 20px; color: var(--t3); }
+.chart-tip-move { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); line-height: 20px; color: var(--t2); }
+@keyframes chart-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes chart-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 900px) {
+  .chart { height: 260px; }
+}
