@@ -2,140 +2,118 @@
 
 # Event Sourcing Lab
 
-Laboratório de estudo de **Event Sourcing, CQRS, Saga e Outbox** em .NET 9, construído a partir de dois vídeos de Renato Augusto e do diagrama que acompanha cada um. Um nó de cada coisa, sem load balance. O foco é entender, quebrar e consertar, com testes contra EventStoreDB, MongoDB, Postgres e Kafka reais.
+A multi-tenant, event-sourced money platform built to study and demonstrate **event sourcing, CQRS, sagas, the outbox, a double-entry ledger, reconciliation and agent-safe tooling** on .NET 9. Everything external (core bank, card network, service bus, KYC) is simulated behind ports, and this README says exactly where that stops being true.
 
-## Em uma imagem
+Portuguese version: [README.pt-BR.md](README.pt-BR.md). The deeper docs are written in Portuguese, and the interview material is in English.
+
+## What is proven, simulated and not proven
+
+| Area | Proven by tests or a live run | Simulated | Not proven |
+|---|---|---|---|
+| Event sourcing and CQRS | Append with expected revision, snapshot, replay, upcasting, projections rebuilt from the stream, against real EventStoreDB and MongoDB | | |
+| Sagas | Orchestrated transfer with compensation and a pivot, restart mid-saga without a double debit. Six-service choreography over Kafka | | Behaviour under sustained load |
+| Messaging | Outbox, inbox, dead letter, correlation id and trace propagation, against real Postgres and Kafka | Azure Service Bus (an in-process simulator behind the same contract suite) | The real Service Bus |
+| Double-entry ledger | Balanced journals, trial balance sums to zero, term deposits and card payments as state machines | | Production volumes |
+| Reconciliation | Bank lines against books, divergences become ops items, idempotent webhooks | The core bank (FakeBank, with programmable faults) | A real BaaS provider |
+| Card network | Authorization, clearing, settlement and reversal messages, orphan and duplicate clearings | The network itself | Real scheme rules and timings |
+| Multi-tenancy and access | Tenant from the token on every command, event and query. Roles. Tenant isolation tests | Identity (an internal issuer) | Keycloak tests need a running realm and skip without it |
+| Agent tooling | MCP over HTTP, scoped short-lived agent tokens, read-only ledger access, hash-chained audit log, live in a container | | A third-party MCP client |
+| Observability | Traces across 6 services in containers, metrics, SLO burn-rate alerts that reached Alertmanager and resolved, promtool tests | | Real paging, log aggregation |
+| Delivery | CI on every push, secret scan in a pre-commit hook and in CI, local Kubernetes (k3s) with restricted pod security and network policies | | The Azure Bicep design was never compiled or deployed. Images publish only on a version tag |
+| Open banking, PSP, KYC | Provider contract suite runs against the simulators | Plaid-style, Stripe-style and KYC adapters | Sandbox adapters never ran, they need your keys |
+| Performance and scale | | | Latency, throughput and multi-node behaviour were not measured |
+| Compliance | | | The lab shows the shape of controls, not a certification |
+
+Test run at the last full execution: about 600 tests passed, 17 were skipped (Keycloak not running, provider sandboxes without keys, broker-specific cases), and one Accounts integration test failed once in a parallel run and passed on its own and on repeat. The cause is unknown and it is listed here on purpose.
+
+## At a glance
 
 ```mermaid
 flowchart LR
-    FE[Front React<br/>via OpenAPI] --> ACC[Accounts API]
-    FE --> TRF[Transfers<br/>saga orquestrada]
+    FE[React console] --> ACC[Accounts]
+    FE --> LED[Ledger]
+    FE --> TRF[Transfers saga]
     FE --> ORD[Orders]
 
     ACC --> ES[(EventStoreDB)]
-    ES -->|subscription + checkpoint| MG[(MongoDB<br/>read model)]
-    ES -->|subscription| KA{{Kafka<br/>accounts.events}}
-    TRF -->|HTTP| ACC
-    TRF --> PGT[(Postgres<br/>saga + outbox)]
+    ES -->|subscription| MG[(MongoDB read model)]
+    TRF --> ACC
+    LED --> PG[(Postgres journals)]
+    LED <-->|payouts, webhooks, statements| FB[FakeBank]
+    LED -->|events| BUS{{Kafka or simulated Service Bus}}
 
-    ORD --> PGO[(Postgres + outbox)]
-    PGO -->|relay ou Debezium| KO{{Kafka}}
-    KO --> INV[Inventory]
-    KO --> PAY[Payments]
-    KO --> INF[Invoices]
-    KO --> NOT[Notifications]
-    KO --> ANT[Antifraud]
-    INV & PAY & INF -->|eventos de volta| KO
-    KO --> ORD
+    ORD --> BUS
+    BUS --> INV[Inventory]
+    BUS --> PAY[Payments]
+    BUS --> INF[Invoices]
+    BUS --> NOT[Notifications]
+    BUS --> ANT[Antifraud]
+
+    AG[AI agent] -->|MCP, scoped token| AGT[AgentTools]
+    AGT -->|GET only| LED
+    AGT --> AUD[(Hash-chained audit log)]
 ```
 
-Três estilos no mesmo repositório, para comparar com evidência: **estado como fonte de eventos** no Accounts, **orquestração** na transferência e **coreografia** no checkout de seis serviços.
-
-## Comece em quatro comandos
+## Quick start
 
 ```bash
-make key            # gera a chave mestra; cole em PRIVACY_MASTER_KEY no .env (sem ela o checkout nao sobe)
-make up-checkout    # Postgres, Kafka e os 6 servicos do checkout em containers
-make up-transfers   # Accounts, orquestrador de transferencias, EventStoreDB e Mongo
-make demo           # percorre tudo em cerca de 9 segundos e mostra o resultado
-make smoke          # chama as 22 operacoes da API pelo client TypeScript
+cp .env.example .env
+make key              # paste the value into PRIVACY_MASTER_KEY
+openssl rand -base64 48   # paste into AUTH_SIGNING_KEY
+make up-agents        # EventStoreDB, Postgres, FakeBank, Ledger, AgentTools
+make demo-product     # fund, term deposit, card payment, reconcile, agent read
+make web              # the console at http://localhost:5173
+make test
 ```
 
-`make test` roda **199 testes**. Os que dependem de infraestrutura real se pulam sozinhos quando EventStoreDB, MongoDB, Postgres ou Kafka não estão no ar.
+Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned to it.
 
-## O que cada parte ensina
+## Services
 
-<table>
-<tr>
-<td align="center" width="140"><img src="assets/icons/stream.svg" width="44"><br><sub>Event sourcing</sub></td>
-<td align="center" width="140"><img src="assets/icons/snapshot.svg" width="44"><br><sub>Snapshot</sub></td>
-<td align="center" width="140"><img src="assets/icons/projection.svg" width="44"><br><sub>Projeção e CQRS</sub></td>
-<td align="center" width="140"><img src="assets/icons/replay.svg" width="44"><br><sub>Replay</sub></td>
-<td align="center" width="140"><img src="assets/icons/timetravel.svg" width="44"><br><sub>Consulta no tempo</sub></td>
-</tr>
-<tr>
-<td align="center"><img src="assets/icons/orchestrator.svg" width="44"><br><sub>Orquestração</sub></td>
-<td align="center"><img src="assets/icons/choreography.svg" width="44"><br><sub>Coreografia</sub></td>
-<td align="center"><img src="assets/icons/compensation.svg" width="44"><br><sub>Compensação</sub></td>
-<td align="center"><img src="assets/icons/outbox.svg" width="44"><br><sub>Outbox e CDC</sub></td>
-<td align="center"><img src="assets/icons/eventual.svg" width="44"><br><sub>Consistência eventual</sub></td>
-</tr>
-</table>
+| Service | Port | Role |
+|---|---|---|
+| Accounts | 5080 | Event-sourced accounts, read model in MongoDB |
+| Orders, Inventory, Payments, Invoices, Notifications, Antifraud | 5081 to 5086 | Checkout choreography |
+| Transfers | 5087 | Orchestrated transfer saga |
+| Identity | 5088 | Customers, sessions, tokens |
+| Ledger | 5089 | Double-entry ledger, deposits, card payments, payouts, reconciliation, ops items |
+| FakeBank | 5090 | Simulated core bank with programmable faults |
+| FakeServiceBus | 5091 | Simulated Service Bus |
+| AgentTools | 5092 | MCP server and agent audit log |
+| AlertSink | 5093 | Receives Alertmanager routes for the demo |
 
-| Domínio | Ensina |
-|---------|--------|
-| Conta bancária (Accounts) | Event sourcing, snapshot, projeção, CQRS, replay, upcasting |
-| Transferência (Transfers) | Saga orquestrada: compensable, pivot, retryable, recuperação de queda |
-| Checkout (6 serviços) | Coreografia por Kafka, dead letter, crypto-shredding de dado pessoal |
-| Os três | Dual write, outbox, inbox, CDC, idempotência, correlation id |
+## Documentation
 
-## Documentação
+| Document | Language | What it covers |
+|---|---|---|
+| [Interview guide](docs/INTERVIEW-EN.md) | EN | The job spec mapped to evidence, and what not to claim |
+| [Ten-minute demo](docs/DEMO-EN.md) | EN | Script, failure drills and recovery |
+| [Role fit](docs/VAGA-FINTECH.md) | PT | Requirement by requirement, with what is missing |
+| [Product roadmap](docs/ROADMAP-PRODUTO.md) | PT | Phases 12 to 22 |
+| [Ledger](docs/LEDGER.md), [Razao](docs/RAZAO.md) | PT | Journals, accounts, state machines |
+| [Simulated bank](docs/BANCO-SIMULADO.md), [Card network](docs/CARTOES-REDE.md), [Providers](docs/PROVEDORES.md) | PT | The ports and what simulates them |
+| [Multi-tenancy](docs/MULTITENANCY.md), [Authentication](docs/AUTENTICACAO.md) | PT | Tenant isolation, roles, Keycloak |
+| [Messaging](docs/MENSAGERIA.md), [Dual write](docs/DUAL-WRITE.md) | PT | Outbox, inbox, brokers |
+| [Agents](docs/AGENTES.md), [Review rules](docs/REVIEW-RULES.md) | PT | AGENTS.md, secret scan, MCP, audit |
+| [Delivery](docs/ENTREGA.md), [SLOs](docs/SLO.md), [Observability](docs/OBSERVABILIDADE.md) | PT | Images, k3s, Alertmanager, burn rates, traces |
+| [Concepts](docs/CONCEITOS.md), [Architecture](docs/ARQUITETURA.md) | PT | The ideas from the two source videos |
+| [Front contract](docs/FRONT-CONTRACT.md), [Front design](docs/FRONT-DESIGN.md) | PT | OpenAPI, typed client, screens |
 
-| Documento | Para quê |
-|-----------|----------|
-| [Conceitos](docs/CONCEITOS.md) | Tudo o que os vídeos ensinam, com tempo, e o que eles não cobrem |
-| [Arquitetura](docs/ARQUITETURA.md) | Diagramas e as regras de dependência |
-| [Dual write](docs/DUAL-WRITE.md) | O problema, o outbox e os três pontos do laboratório |
-| [Saga do checkout](docs/SAGA-CHECKOUT.md) | A coreografia entre 6 serviços e o custo real |
-| [Orquestração vs coreografia](docs/ORQUESTRACAO-VS-COREOGRAFIA.md) | Os dois estilos lado a lado, com a evidência de cada teste |
-| [Hardening](docs/HARDENING.md) | Versionamento de evento, crypto-shredding, correlation id |
-| [Observabilidade](docs/OBSERVABILIDADE.md) | Traces, métricas, dashboard no Grafana e alertas do que falha em silêncio |
-| [Front: o console do lab](docs/FRONT-DESIGN.md) | Telas, comportamento imposto pela API, sistema visual e [protótipo](docs/prototype/index.html) |
-| [Contrato para o front](docs/FRONT-CONTRACT.md) | OpenAPI, client TypeScript, idempotência, erros e consistência eventual |
-| [Roteiro de demo](docs/DEMO.md) | 10 minutos, minuto a minuto, com o que quebrar de propósito |
-| [Perguntas de entrevista](docs/ENTREVISTA.md) | 21 perguntas respondidas com o que foi construído |
-| [Cronograma](docs/ROADMAP.md) | As 8 fases e o que foi provado em cada uma |
-| [Design](docs/DESIGN.md) | Princípios visuais, cores, tipografia e ícones |
-| [Agentes de IA](docs/AGENTES.md) | Regras para agentes, varredura de segredos, servidor MCP somente leitura e auditoria |
-| [Entrega e operação](docs/ENTREGA.md) | Imagens, cluster local, Alertmanager, SLOs e o desenho para o Azure |
-| [SLOs](docs/SLO.md) | Metas, alertas de queima de orçamento e o que cada um prova |
-
-## Serviços
-
-| Serviço | Porta | Endpoints principais |
-|---------|-------|----------------------|
-| Accounts | 5080 | `POST /accounts`, `/{id}/deposits`, `/{id}/withdrawals`, `/{id}/card-purchases`, `GET /{id}/ledger`, `/statement`, `/spending/{month}`, `/balance-at` |
-| Orders | 5081 | `POST /orders`, `GET /orders/{id}`, `DELETE /customers/{id}/personal-data` |
-| Inventory | 5082 | `PUT /stock/{sku}`, `GET /stock/{sku}` |
-| Payments | 5083 | `GET /payments/{orderId}` |
-| Invoices | 5084 | `GET /invoices/{orderId}` |
-| Notifications | 5085 | `GET /notifications/{orderId}` |
-| Antifraud | 5086 | `GET /flags/{orderId}` |
-| Transfers | 5087 | `POST /transfers`, `GET /transfers/{id}` |
-
-Toda escrita exige o header `Idempotency-Key`. Todo serviço expõe `/health` e `/openapi/v1.json`. Os contratos versionados ficam em [`contracts/openapi/`](contracts/openapi), e `make openapi` os regenera.
-
-| Infraestrutura | Endereço |
-|----------------|----------|
-| EventStoreDB | http://localhost:2113 |
-| MongoDB | `mongodb://localhost:27017/?replicaSet=rs0` |
-| Postgres | `localhost:5432` (usuário `lab`) |
-| Kafka | `localhost:9092` |
-| Kafka UI, Debezium Connect | http://localhost:8080, http://localhost:8083 (perfil `saga`, `make up-all`) |
-| Jaeger (traces) | http://localhost:16687 (`make up-tracing`, veja [Observabilidade](docs/OBSERVABILIDADE.md)) |
-| Grafana (dashboard) | http://localhost:3100 |
-| Prometheus (métricas e alertas) | http://localhost:9091 |
-
-## Estrutura
+## Layout
 
 ```
-src/BuildingBlocks/    pecas reutilizaveis: event store, idempotencia, outbox, saga, privacidade, web
-src/Services/Accounts  um servico em camadas: Domain, Application, Contracts, Infrastructure, Api
-src/Services/Transfers orquestrador da transferencia: aplicacao (saga), contratos e host
-src/Services/Checkout  seis servicos, cada um com biblioteca de dominio e host; so os contratos sao compartilhados
+src/BuildingBlocks/    reusable pieces: event store, idempotency, outbox, sagas, brokers, auth, tenancy, agent tools
+src/Services/          Accounts, Transfers, Checkout (6 services), Identity, Ledger, FakeBank, FakeServiceBus, AgentTools, AlertSink
 tests/                 Unit, Architecture, Integration, Support
-contracts/openapi/     um documento OpenAPI por servico
-clients/typescript/    client tipado para o React, gerado dos contratos
-clients/web/           console React (Vite, TypeScript): tela Conta ao vivo, make web
-infra/                 docker-compose e conector Debezium
-scripts/               demo.sh e openapi.sh
-docs/  assets/         documentacao, icones, diagramas e prompts de imagem
+contracts/openapi/     one OpenAPI document per service
+clients/typescript/    typed client generated from the contracts
+clients/web/           React console (Vite, TypeScript)
+infra/                 docker-compose, Debezium connector, observability rules
+deploy/                Kubernetes manifests and the Azure Bicep design
+scripts/               demo, secret scan, contract audit, k3s helpers
+docs/  assets/         documentation, icons, image prompts
 ```
 
-Regras de dependência travadas por 28 testes de arquitetura: o Domain não conhece infraestrutura, os building blocks não conhecem serviço e os contratos não dependem de nada nosso.
-
-## Status
-
-As 8 fases estão prontas e validadas contra EventStoreDB, MongoDB, Postgres e Kafka reais. O que ficou de fora, de propósito, está escrito no fim de cada documento: vários nós, medição de latência e rotação da chave mestra. Tracing, métricas e alertas com OpenTelemetry, Prometheus e Grafana estão em [Observabilidade](docs/OBSERVABILIDADE.md).
+Dependency rules are pinned by architecture tests: the domain knows no infrastructure, building blocks know no service, and contracts depend on nothing.
 
 Engineering by MocktStudio.

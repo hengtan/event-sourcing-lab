@@ -110,7 +110,7 @@ Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 - Imagens publicadas e implantação num cluster local, com Alertmanager e metas de nível de serviço (SLOs)
 - Desenho em Bicep para o Azure, revisado e marcado como não implantado
 
-### Fase 22. Entrevista (P)
+### Fase 22. Entrevista (P) [concluída, ver INTERVIEW-EN.md e DEMO-EN.md]
 - Roteiro e demonstração de 10 minutos em inglês
 - Matriz Provado, Simulado e Não provado no README
 

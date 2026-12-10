@@ -67,12 +67,12 @@ resource signingKey 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   }
 }
 
-var keyVaultSecretsUser = '4633458b-17de-408a-b874-0445c86b69e6'
+var kvReaderRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 resource secretsRead 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   scope: vault
-  name: guid(vault.id, identity.id, keyVaultSecretsUser)
+  name: guid(vault.id, identity.id, kvReaderRoleId)
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUser)
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', kvReaderRoleId)
     principalId: identity.properties.principalId
     principalType: 'ServicePrincipal'
   }
