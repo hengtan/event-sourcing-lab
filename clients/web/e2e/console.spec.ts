@@ -69,6 +69,12 @@ async function noViolations(page: Page, label: string) {
   ).toEqual([]);
 }
 
+async function tallFields(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll("input.field")].filter((i) => i.getBoundingClientRect().height > 72).map((i) => i.getAttribute("aria-label") ?? (i as HTMLInputElement).type),
+  );
+}
+
 test("opens an account, deposits and withdraws, and the timeline matches the balance", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Abrir uma conta" }).click();
@@ -227,9 +233,15 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto(url);
       await expect(page.getByRole("heading", { name: heading })).toBeVisible();
       await noViolations(page, `${label} (${scheme})`);
+      await expect(await tallFields(page), `campos altos demais em ${label} (${scheme})`).toEqual([]);
     }
     await page.keyboard.press("ControlOrMeta+k");
     await expect(page.getByRole("dialog", { name: "Comandos" })).toBeVisible();
     await noViolations(page, `barra de comandos (${scheme})`);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /^Sair de / }).click();
+    await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
+    await noViolations(page, `entrada (${scheme})`);
+    await expect(await tallFields(page), `campos altos demais na entrada (${scheme})`).toEqual([]);
   });
 }

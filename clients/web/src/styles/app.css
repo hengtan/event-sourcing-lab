@@ -73,11 +73,11 @@ main > .card { max-width: 760px; }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
-.stack .row > label.stack { flex: 1 1 160px; min-width: 0; }
+.row > label.stack { flex: 1 1 160px; min-width: 0; }
 .card p + .pill, .card p + .row, .card p + .ghost { margin-top: 14px; }
-.field { flex: none; }
 .stack label, label.stack { gap: 6px; }
-.field { flex: 1 1 160px; min-width: 0; padding: 13px 16px; border-radius: 14px; border: 1px solid transparent; background: var(--fill); font-size: 16px; transition: background 0.2s var(--ease), box-shadow 0.2s var(--ease), border-color 0.2s var(--ease); }
+.row > .field { flex: 1 1 160px; }
+.field { min-width: 0; padding: 13px 16px; border-radius: 14px; border: 1px solid transparent; background: var(--fill); font-size: 16px; transition: background 0.2s var(--ease), box-shadow 0.2s var(--ease), border-color 0.2s var(--ease); }
 .field::placeholder { color: var(--placeholder); }
 .field:focus { outline: none; background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-ring); }
 .pill { border: 0; border-radius: 999px; padding: 13px 24px; background: var(--accent-fill); color: #fff; font-weight: 600; cursor: pointer; transition: transform 0.2s var(--ease), filter 0.2s var(--ease), opacity 0.2s; }
