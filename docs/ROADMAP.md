@@ -111,39 +111,8 @@ Cada serviço é um projeto próprio, com banco próprio, sem referência entre 
 ## Fase 11. Identidade e autenticação
 - [x] Serviço de identidade, JWT, posse por agregado e TOTP. Detalhes em [AUTENTICACAO.md](AUTENTICACAO.md)
 
-## Próximas fases, a partir da vaga
-O mapa completo está em [VAGA-FINTECH.md](VAGA-FINTECH.md).
-
-## Fase 12. Multi-tenant e Keycloak
-- [ ] Tenant no token, no comando, no evento, no stream e na projeção
-- [ ] Configuração hierárquica por tenant (moeda, fuso, regras de KYC)
-- [ ] Teste de isolamento: um tenant nunca lê nem escreve no outro
-- [ ] Keycloak em container, validação por JWKS, papéis de cliente, operação e administração
-
-## Fase 13. Razão como fonte da verdade e depósito a prazo
-- [ ] Serviço de razão em Postgres, lançamentos append-only com invariante de partidas dobradas
-- [ ] Depósito a prazo como agregado com máquina de estado e recompensa antecipada de comerciante
-- [ ] Autorização, captura, liquidação e estorno do cartão como estados explícitos
-
-## Fase 14. Provedor, webhooks e conciliação externa
-- [ ] Porta neutra de provedor e adaptador simulado, com retry e circuit breaker
-- [ ] Webhook com assinatura, deduplicação e reentrega fora de ordem
-- [ ] Importação de extrato externo, casamento e fila de operações com dono e prazo
-
-## Fase 15. Azure Service Bus
-- [ ] Adaptador atrás da interface de mensageria, validado contra o emulador
-
-## Fase 16. KYC, Open Banking e PSP
-- [ ] Onboarding como máquina de estado com porta de verificação
-- [ ] Adaptador de agregação de contas simulado e adaptador Stripe em modo de teste
-
-## Fase 17. Agentes de IA
-- [ ] `AGENTS.md`, regras de revisão, varredura de segredos no CI e gancho de pré-commit
-- [ ] Servidor MCP somente leitura, com token de escopo restrito e registro de auditoria
-
-## Fase 18. Console de operações e entrevista
-- [ ] Tela da fila de divergências, explorador do razão e troca de tenant
-- [ ] Roteiro de entrevista em inglês
+## Próximas fases
+As fases 12 a 22, com o que é simulado, o que roda de verdade e o que não dá para provar, estão em [ROADMAP-PRODUTO.md](ROADMAP-PRODUTO.md). O mapa da vaga que originou o plano está em [VAGA-FINTECH.md](VAGA-FINTECH.md).
 
 ## Definição de pronto
 1. Teste automatizado cobrindo a entrega
