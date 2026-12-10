@@ -16,6 +16,14 @@ async function deposit(value: string) {
 }
 
 describe("AccountScreen", () => {
+  it("carrega a conta sem receber o wait de fora, sem refazer a leitura em loop", async () => {
+    const { api, GET } = fakeAccounts(id);
+    render(<AccountScreen api={api} id={id} />);
+    expect(await screen.findByTestId("balance")).toHaveTextContent("R$ 0,00");
+    await new Promise((r) => setTimeout(r, 150));
+    expect(GET.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
   it("shows the balance and the opening event", async () => {
     const { api } = fakeAccounts(id);
     render(<AccountScreen api={api} id={id} wait={instant} />);
