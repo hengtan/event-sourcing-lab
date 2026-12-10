@@ -72,6 +72,8 @@ services:
       Auth__RequireHttpsMetadata: "false"
       Kafka__BootstrapServers: ${ACCOUNTS_KAFKA_BOOTSTRAP:-}
       KAFKA_TOPIC_PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-6}
+      Redis__ConnectionString: ${ACCOUNTS_REDIS_CONNECTION:-}
+      Cache__HotRead__TtlSeconds: ${ACCOUNTS_HOT_CACHE_TTL_SECONDS:-5}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
@@ -138,6 +140,18 @@ services:
         "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27017'}]}).ok }"
       interval: 5s
       timeout: 10s
+      retries: 20
+
+  redis:
+    profiles: [core]
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
       retries: 20
 
   postgres:

@@ -111,7 +111,7 @@ public sealed class AccountChangeNotifierTests
     {
         var store = new InMemoryReadModelStore<AccountReadModel>();
         var notifier = new InProcessAccountChangeNotifier();
-        var projection = new AccountReadModelProjection(store, notifier);
+        var projection = new AccountReadModelProjection(store, notifier, HotCaches.Default());
         var id = Guid.NewGuid();
         using var watching = notifier.Subscribe(id);
 

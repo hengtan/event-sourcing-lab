@@ -29,6 +29,11 @@ public static class LabMetrics
     private static readonly Counter<long> Commands = Meter.CreateCounter<long>("lab.aggregate.commands", description: "Aggregate commands, by outcome.");
     private static readonly Counter<long> ConcurrencyRetries = Meter.CreateCounter<long>("lab.aggregate.concurrency_retries", description: "Commands retried after losing an expected-revision race.");
 
+    private static readonly Counter<long> HotCacheReads = Meter.CreateCounter<long>("lab.cache.reads", description: "Hot read cache lookups, by outcome (hit, miss, error, bypassed).");
+
+    private static readonly Lock LagGate = new();
+    private static readonly Dictionary<(string Group, string Topic), long> ConsumerLags = [];
+
     private static long _outboxPending;
     private static long _outboxOldestAgeMs;
 
@@ -36,7 +41,37 @@ public static class LabMetrics
     {
         Meter.CreateObservableGauge("lab.outbox.pending", () => Interlocked.Read(ref _outboxPending), description: "Outbox rows not yet published.");
         Meter.CreateObservableGauge("lab.outbox.oldest_age", () => Interlocked.Read(ref _outboxOldestAgeMs) / 1000.0, unit: "s", description: "Age of the oldest unpublished outbox row.");
+        Meter.CreateObservableGauge("lab.kafka.consumer_lag", ObserveConsumerLag, description: "Messages a consumer group has not committed yet, summed over the partitions of a topic (high watermark minus committed offset).");
     }
+
+    private static IEnumerable<Measurement<long>> ObserveConsumerLag()
+    {
+        lock (LagGate)
+        {
+            return [.. ConsumerLags.Select(l => new Measurement<long>(l.Value, new TagList { { "group", l.Key.Group }, { "topic", l.Key.Topic } }))];
+        }
+    }
+
+    public static void ConsumerLag(string group, string topic, long lag)
+    {
+        lock (LagGate)
+        {
+            ConsumerLags[(group, topic)] = lag;
+        }
+    }
+
+    public static void ConsumerLagForgotten(string group)
+    {
+        lock (LagGate)
+        {
+            foreach (var key in ConsumerLags.Keys.Where(k => k.Group == group).ToList())
+            {
+                ConsumerLags.Remove(key);
+            }
+        }
+    }
+
+    public static void HotCacheRead(string outcome) => HotCacheReads.Add(1, new TagList { { "outcome", outcome } });
 
     public static void OutboxBacklog(long pending, double oldestAgeSeconds)
     {

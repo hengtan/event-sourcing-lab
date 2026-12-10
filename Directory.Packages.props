@@ -13,6 +13,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.23" />
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
     <PackageVersion Include="MongoDB.Driver" Version="3.14.1" />
+    <PackageVersion Include="StackExchange.Redis" Version="2.13.23" />
     <PackageVersion Include="Npgsql" Version="9.0.5" />
     <PackageVersion Include="Confluent.Kafka" Version="2.16.0" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="9.0.23" />

@@ -9,6 +9,7 @@ public sealed class RequiresInfraFactAttribute : FactAttribute
     public const string MongoConnection = "mongodb://localhost:27017/?directConnection=true";
     public const string PostgresHost = "localhost";
     public const string KafkaBootstrap = "localhost:9092";
+    public const string RedisConnection = "localhost:6379";
 
     public RequiresInfraFactAttribute(params int[] ports)
     {

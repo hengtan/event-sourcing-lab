@@ -69,6 +69,8 @@ Todos os serviços exportam métricas por OTLP direto para o Prometheus, sem col
 | `lab_saga_steps_total`, `lab_saga_outcomes_total` | Passos e desfechos das sagas, incluindo as que pararam esperando uma pessoa |
 | `lab_aggregate_commands_total`, `lab_aggregate_concurrency_retries_total` | Comandos por resultado e corridas de concorrência perdidas |
 | `lab_idempotency_hits_total` | Respostas repetidas por `Idempotency-Key` |
+| `lab_kafka_consumer_lag` | Mensagens que um grupo ainda não confirmou, por grupo e tópico. Ver [Atraso Kafka](LAG-KAFKA.md) |
+| `lab_cache_reads_total` | Leituras do cache quente por resultado (`hit`, `miss`, `error`, `bypassed`). Ver [Cache quente](CACHE-QUENTE.md) |
 | `http_server_*`, `dotnet_*` | Latência, erro e memória, das instrumentações padrão |
 
 Os rótulos são de baixa cardinalidade de propósito (tópico, saga, resultado). Nada de id de conta ou de pedido, porque isso explode o Prometheus.

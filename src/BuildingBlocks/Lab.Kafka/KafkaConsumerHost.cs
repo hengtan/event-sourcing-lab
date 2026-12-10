@@ -43,8 +43,12 @@ public sealed class KafkaConsumerHost(
         }
     }
 
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.Factory.StartNew(() => Run(stoppingToken), stoppingToken, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var consuming = Task.Factory.StartNew(() => Run(stoppingToken), stoppingToken, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
+        var lag = KafkaLagMonitor.FromEnvironment(options, logger);
+        return lag is null ? consuming : Task.WhenAll(consuming, lag.RunAsync(stoppingToken));
+    }
 
     private void Track(IEnumerable<TopicPartition> partitions, bool owned)
     {

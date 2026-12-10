@@ -5,7 +5,9 @@
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Mongo\Lab.Mongo.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Kafka\Lab.Kafka.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.EventSourcing.EventStoreDb\Lab.EventSourcing.EventStoreDb.csproj" />
+    <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>
 </Project>
