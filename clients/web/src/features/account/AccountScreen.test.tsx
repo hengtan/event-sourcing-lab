@@ -123,17 +123,63 @@ describe("AccountScreen", () => {
 });
 
 describe("EventTimeline", () => {
-  it("names the merchant of a card purchase and leaves other lines without one", () => {
-    render(
-      <EventTimeline
-        lines={[
-          { kind: "deposit", amount: 100, at: "2026-12-10T12:00:00Z", reference: null },
-          { kind: "card-purchase", amount: -30, at: "2026-12-10T12:01:00Z", reference: null, merchant: "Padaria Central" },
-        ]}
-      />,
-    );
-    expect(screen.getByText("Compra no cartão")).toBeInTheDocument();
-    expect(screen.getByText(/Padaria Central/)).toBeInTheDocument();
+  const lines = [
+    { kind: "account-opened", amount: 0, at: "2026-12-01T12:00:00", reference: null },
+    { kind: "deposit", amount: 1000, at: "2026-12-01T12:05:00", reference: null },
+    { kind: "card-purchase", amount: -30, at: "2026-12-01T18:00:00", reference: null, merchant: "Padaria Central" },
+    { kind: "withdrawal", amount: -200, at: "2026-12-02T09:00:00", reference: null },
+  ];
+
+  it("names the merchant as the title of a card purchase and keeps the kind as the subtitle", () => {
+    render(<EventTimeline lines={lines} />);
+    expect(screen.getByText("Padaria Central")).toBeInTheDocument();
+    expect(screen.getByText(/^Compra no cartão/)).toBeInTheDocument();
     expect(screen.getByText("Depósito").textContent).toBe("Depósito");
+  });
+
+  it("marks inflows and outflows with a sign and a tone, so color is never the only signal", () => {
+    render(<EventTimeline lines={lines} />);
+    const deposit = screen.getByText("Depósito").closest("li")!;
+    const purchase = screen.getByText("Padaria Central").closest("li")!;
+    expect(deposit).toHaveAttribute("data-tone", "in");
+    expect(deposit.querySelector(".amount")).toHaveTextContent(/^\+R\$/);
+    expect(purchase).toHaveAttribute("data-tone", "out");
+    expect(purchase.querySelector(".amount")).toHaveTextContent(/^−R\$/);
+    expect(purchase.querySelector(".amount")!.textContent).not.toContain("−-");
+  });
+
+  it("summarizes the inflows and outflows and the balance at the end of each day, newest day first", () => {
+    render(<EventTimeline lines={lines} />);
+    const summary = screen.getByLabelText("Resumo do extrato");
+    expect(summary).toHaveTextContent("+R$ 1.000,00");
+    expect(summary).toHaveTextContent("−R$ 230,00");
+    const days = screen.getAllByRole("heading", { level: 3 });
+    expect(days).toHaveLength(2);
+    expect(days[0]!.parentElement).toHaveTextContent("Saldo do dia R$ 770,00");
+    expect(days[1]!.parentElement).toHaveTextContent("Saldo do dia R$ 970,00");
+  });
+
+  it("shows the running balance after each line, even when a filter hides the lines in between", async () => {
+    render(<EventTimeline lines={lines} />);
+    const rows = screen.getAllByRole("listitem").filter((li) => li.classList.contains("row-item"));
+    const text = (r: Element): string => (r.querySelector(".balance")!.textContent ?? "").replace(/\s/g, " ");
+    const balances = rows.map(text);
+    expect(balances).toEqual(["Saldo R$ 770,00", "Saldo R$ 970,00", "Saldo R$ 1.000,00", "Saldo R$ 0,00"]);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Saídas" }));
+    const out = screen.getAllByRole("listitem").filter((li) => li.classList.contains("row-item"));
+    expect(out.map(text)).toEqual(["Saldo R$ 770,00", "Saldo R$ 970,00"]);
+  });
+
+  it("filters to inflows or outflows only", async () => {
+    render(<EventTimeline lines={lines} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Entradas" }));
+    expect(screen.getByText("Depósito")).toBeInTheDocument();
+    expect(screen.queryByText("Padaria Central")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Saídas" }));
+    expect(screen.queryByText("Depósito")).not.toBeInTheDocument();
+    expect(screen.getByText("Padaria Central")).toBeInTheDocument();
+    expect(screen.getByText("Saque")).toBeInTheDocument();
   });
 });

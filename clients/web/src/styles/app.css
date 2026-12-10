@@ -42,14 +42,32 @@ h1 { font-size: clamp(40px, 8vw, 64px); line-height: 1.05; font-weight: 600; let
 .error { margin-top: 14px; color: var(--err-t); font-size: 14px; }
 .note { margin-top: 14px; color: var(--text-2); font-size: 14px; }
 
-.timeline { list-style: none; padding: 0; }
-.timeline li { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 12px 0; border-top: 1px solid var(--hairline); transition: opacity 0.3s var(--ease); }
-.timeline li:first-child { border-top: 0; }
-.timeline li[data-future="true"] { opacity: 0.35; }
-.timeline .kind { font-weight: 500; }
-.timeline .meta { color: var(--text-2); font-size: 13px; font-family: var(--mono); }
-.timeline .amount { font-variant-numeric: tabular-nums; font-weight: 500; text-align: right; }
-.timeline .amount[data-sign="out"] { color: var(--text-2); }
+.summary { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 18px 0 16px; }
+.sum { padding: 14px 16px; border-radius: 16px; background: var(--surface-2); display: flex; flex-direction: column; gap: 2px; }
+.sum-label { font-size: 13px; color: var(--text-2); }
+.sum-value { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.sum.in .sum-value { color: var(--ok-t); }
+.sum.out .sum-value { color: var(--err-t); }
+
+.statement, .rows { list-style: none; padding: 0; }
+.day { margin-top: 22px; }
+.day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--hairline); }
+.day-head h3 { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+.day-balance { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.row-item { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--hairline); transition: opacity 0.3s var(--ease); }
+.rows .row-item:first-child { border-top: 0; }
+.row-item[data-future="true"] { opacity: 0.35; }
+.glyph { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; background: var(--surface-2); color: var(--text-2); }
+.row-item[data-tone="in"] .glyph { color: var(--ok-t); }
+.row-item[data-tone="out"] .glyph { color: var(--err-t); }
+.what { display: flex; flex-direction: column; min-width: 0; }
+.kind { font-weight: 500; overflow-wrap: anywhere; }
+.meta { color: var(--text-2); font-size: 13px; }
+.figures { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.balance { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amount { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; white-space: nowrap; }
+.amount[data-sign="in"] { color: var(--ok-t); }
+.amount[data-sign="out"] { color: var(--err-t); }
 
 .slider { width: 100%; accent-color: var(--accent); }
 .travel { margin-top: 10px; display: flex; justify-content: space-between; color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -102,4 +120,3 @@ h1 { font-size: clamp(40px, 8vw, 64px); line-height: 1.05; font-weight: 600; let
 .skip:focus { top: 12px; }
 h1:focus { outline: none; }
 
-.timeline .merchant { font-weight: 400; color: var(--text-2); }
