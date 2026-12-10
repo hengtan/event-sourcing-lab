@@ -12,6 +12,9 @@ public sealed record BankTransferRequest(string Reference, string TenantId, stri
 
 public sealed record BankTransfer(string TransferId, string Reference, BankTransferStatus Status, long AmountMinor, string Currency);
 
+/// <summary>One settled outbound transfer as the bank's own statement lists it. Reconciliation compares these with our book.</summary>
+public sealed record BankStatementLine(string Reference, string TransferId, long AmountMinor, string Currency, DateTimeOffset BookedAt);
+
 /// <summary>The provider refused for good (bad destination, not allowed, over a limit). Retrying cannot help.</summary>
 public sealed class BankRejectedException(string code, string message) : Exception(message)
 {
@@ -30,6 +33,9 @@ public interface IBankingProvider
     Task<BankTransfer> CreateTransferAsync(BankTransferRequest request, CancellationToken ct);
 
     Task<BankTransfer?> GetTransferAsync(string reference, CancellationToken ct);
+
+    /// <summary>The bank's own record of every transfer it settled. This is the other side of reconciliation.</summary>
+    Task<IReadOnlyList<BankStatementLine>> GetStatementAsync(CancellationToken ct);
 }
 
 public static class BankEventTypes

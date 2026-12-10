@@ -28,6 +28,48 @@ public sealed class HttpBankingProvider(HttpClient http, ResiliencePipeline pipe
         }
     }
 
+    public async Task<IReadOnlyList<BankStatementLine>> GetStatementAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await pipeline.ExecuteAsync(async token =>
+            {
+                HttpResponseMessage response;
+                try
+                {
+                    response = await http.GetAsync("/statement", token);
+                }
+                catch (HttpRequestException ex)
+                {
+                    throw new BankUnavailableException("The bank could not be reached.", ex);
+                }
+                catch (TaskCanceledException ex) when (!token.IsCancellationRequested)
+                {
+                    throw new BankUnavailableException("The bank did not answer in time.", ex);
+                }
+
+                using (response)
+                {
+                    if ((int)response.StatusCode >= 500)
+                    {
+                        throw new BankUnavailableException($"The bank answered {(int)response.StatusCode}.");
+                    }
+
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        throw new BankRejectedException($"bank.http_{(int)response.StatusCode}", $"The bank refused the request ({(int)response.StatusCode}).");
+                    }
+
+                    return (IReadOnlyList<BankStatementLine>)(await response.Content.ReadFromJsonAsync<List<BankStatementLine>>(BankJson.Options, token) ?? []);
+                }
+            }, ct);
+        }
+        catch (BrokenCircuitException open)
+        {
+            throw new BankUnavailableException(open.Message, open);
+        }
+    }
+
     private async Task<BankTransfer> Guarded(Func<CancellationToken, Task<BankTransfer>> call, CancellationToken ct)
     {
         try
@@ -83,5 +125,8 @@ public sealed class UnconfiguredBankingProvider : IBankingProvider
         throw new BankUnavailableException("No bank is configured (Bank:BaseUrl).");
 
     public Task<BankTransfer?> GetTransferAsync(string reference, CancellationToken ct) =>
+        throw new BankUnavailableException("No bank is configured (Bank:BaseUrl).");
+
+    public Task<IReadOnlyList<BankStatementLine>> GetStatementAsync(CancellationToken ct) =>
         throw new BankUnavailableException("No bank is configured (Bank:BaseUrl).");
 }

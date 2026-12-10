@@ -17,6 +17,7 @@ export const commands = (): readonly Command[] => [
   { label: t("palette.order"), hint: t("palette.orderHint"), hash: "#/orders", words: t("palette.orderWords") },
   { label: t("palette.stock"), hint: t("palette.stockHint"), hash: "#/stock", words: t("palette.stockWords") },
   { label: t("palette.privacy"), hint: t("palette.privacyHint"), hash: "#/privacy", words: t("palette.privacyWords") },
+  { label: t("palette.operations"), hint: t("palette.operationsHint"), hash: "#/operations", words: t("palette.operationsWords") },
   { label: t("palette.workshop"), hint: t("palette.workshopHint"), hash: "#/workshop", words: t("palette.workshopWords") },
 ];
 

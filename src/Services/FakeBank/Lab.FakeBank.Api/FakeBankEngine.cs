@@ -121,6 +121,18 @@ public sealed class FakeBankEngine(TimeProvider time)
         }
     }
 
+    public IReadOnlyList<BankStatementLine> Statement()
+    {
+        lock (_gate)
+        {
+            var now = time.GetUtcNow();
+            return [.. _byReference.Values
+                .Where(r => r.FinalStatus == BankTransferStatus.Settled && now >= r.SettlesAt)
+                .OrderBy(r => r.SettlesAt)
+                .Select(r => new BankStatementLine(r.Request.Reference, r.TransferId, r.Request.AmountMinor, r.Request.Currency, r.SettlesAt))];
+        }
+    }
+
     public IReadOnlyList<TransferRecord> Transfers()
     {
         lock (_gate)

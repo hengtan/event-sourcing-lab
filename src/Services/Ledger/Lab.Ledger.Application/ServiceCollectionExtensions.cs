@@ -37,5 +37,7 @@ public static class ServiceCollectionExtensions
             .AddCommandHandler<RequestPayoutCommand, Guid, PayoutHandlers>()
             .AddCommandHandler<AdvancePayoutCommand, Unit, PayoutHandlers>()
             .AddCommandHandler<ApplyBankEventCommand, Unit, PayoutHandlers>()
+            .AddScoped<OpsService>()
+            .AddScoped<ReconciliationService>()
             .AddScoped<ILedgerQueries, LedgerQueries>();
 }

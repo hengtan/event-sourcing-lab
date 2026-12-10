@@ -62,6 +62,19 @@ app.MapGet("/transfers/{reference}", (string reference, HttpContext http, FakeBa
     !Authorized(http) ? Results.Json(new { code = "bank.unauthorized" }, statusCode: StatusCodes.Status401Unauthorized)
         : bank.Find(reference) is { } found ? Results.Ok(found) : Results.Json(new { code = "bank.not_found" }, statusCode: StatusCodes.Status404NotFound));
 
+app.MapGet("/statement", (HttpContext http, FakeBankEngine bank) =>
+{
+    if (!Authorized(http))
+    {
+        return Results.Json(new { code = "bank.unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    bank.CountRequest();
+    return bank.Roll(bank.Chaos.FailBeforeRate)
+        ? Results.Json(new { code = "bank.unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable)
+        : Results.Ok(bank.Statement());
+});
+
 app.MapPost("/_chaos", (ChaosSettings settings, HttpContext http, FakeBankEngine bank) =>
 {
     if (!Authorized(http))

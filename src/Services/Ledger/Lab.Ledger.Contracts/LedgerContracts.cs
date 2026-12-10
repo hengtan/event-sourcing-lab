@@ -29,3 +29,22 @@ public sealed record RequestPayoutRequest(Guid CustomerId, string Currency, long
 
 public sealed record PayoutResponse(
     Guid PayoutId, Guid CustomerId, string TenantId, string Currency, long AmountMinor, string Destination, string Status, string? TransferId, string? FailureReason);
+
+public sealed record RunReconciliationRequest(string Currency);
+
+public sealed record DivergenceResponse(string Kind, string Subject, string Detail, long? BookMinor, long? BankMinor);
+
+public sealed record ReconciliationResponse(
+    string TenantId, string Currency, int BankLines, int BookLines, int Opened, int AutoResolved, DateTimeOffset At, IReadOnlyList<DivergenceResponse> Divergences);
+
+public sealed record OpsHistoryResponse(DateTimeOffset At, string Actor, string Action, string? Note);
+
+public sealed record OpsItemResponse(
+    Guid Id, string TenantId, string Kind, string Subject, string Detail, DateTimeOffset OpenedAt, DateTimeOffset DueAt, string? Owner, string Status,
+    string? Resolution, DateTimeOffset? ResolvedAt, bool Overdue, int Version, IReadOnlyList<OpsHistoryResponse> History);
+
+public sealed record AssignOpsItemRequest(string Owner);
+
+public sealed record ResolveOpsItemRequest(string Resolution);
+
+public sealed record OpsSummaryResponse(int Open, int InProgress, int Overdue, int Resolved, int ResolvedInTime);

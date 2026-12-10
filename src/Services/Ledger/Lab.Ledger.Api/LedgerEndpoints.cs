@@ -62,6 +62,7 @@ public static partial class LedgerEndpoints
             .WithName("refundCardPayment").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
 
         MapPayoutEndpoints(app);
+        MapOpsEndpoints(app);
 
         app.MapGet("/ledger/trial-balance", TrialBalanceAsync).WithTags("Ledger").WithName("getTrialBalance").RequireStaff()
             .Produces<TrialBalanceResponse>();

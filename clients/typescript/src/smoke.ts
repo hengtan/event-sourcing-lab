@@ -277,6 +277,49 @@ async function ledger() {
 
   const trial = await call("getTrialBalance", () => lab.ledger.GET("/ledger/trial-balance", { params: { header: {} }, headers: { Authorization: `Bearer ${serviceToken("ops", "operator", tenant)}` } }));
   expect(trial.data?.balanced === true && trial.data.sumMinor === 0, "the book is balanced");
+
+  await operations(tenant);
+}
+
+async function operations(tenant: string) {
+  const key = () => ({ "Idempotency-Key": newIdempotencyKey() });
+  const staff = { Authorization: `Bearer ${serviceToken("ops", "operator", tenant)}` };
+  const customerToken = { Authorization: `Bearer ${serviceToken(crypto.randomUUID(), "customer", tenant)}` };
+  const refused = await lab.ledger.GET("/ops/summary", { params: { header: {} }, headers: customerToken });
+  expect(refused.response.status === 403, "a customer cannot see the operations queue");
+
+  const stray = crypto.randomUUID().replaceAll("-", "");
+  const planted = await fetch(`http://localhost:${process.env.FAKEBANK_PORT ?? "5090"}/transfers`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Api-Key": process.env.BANK_API_KEY ?? "" },
+    body: JSON.stringify({ reference: stray, tenantId: tenant, currency: "GBP", amountMinor: 1234, destination: "GB29NWBK60161331926819" }),
+  });
+  expect(planted.status === 201 || planted.status === 200, "the fake bank accepts a transfer the ledger knows nothing about");
+
+  const run = await call("runReconciliation", () =>
+    lab.ledger.POST("/ops/reconciliations", { params: { header: key() }, body: { currency: "GBP" }, headers: staff }));
+  expect(run.response.status === 200 && run.data!.divergences.some((d) => d.subject === stray && d.kind === "UnknownAtLedger"), "reconciliation finds the stray transfer");
+
+  const items = await call("listOpsItems", () => lab.ledger.GET("/ops/items", { params: { query: { status: "Open" }, header: {} }, headers: staff }));
+  const item = items.data!.find((i) => i.subject === stray);
+  expect(item !== undefined && item.owner == null && !item.overdue, "the divergence is an open item with no owner and a deadline");
+
+  const read = await call("getOpsItem", () => lab.ledger.GET("/ops/items/{id}", { params: { path: { id: item!.id }, header: {} }, headers: staff }));
+  expect(read.data?.dueAt !== undefined && read.data.history[0]?.action === "opened", "getOpsItem");
+
+  const tooEarly = await lab.ledger.POST("/ops/items/{id}/resolve", { params: { path: { id: item!.id }, header: key() }, body: { resolution: "closing it unowned" }, headers: staff });
+  expect(tooEarly.response.status === 422 && errorCode(tooEarly.error) === "ops.needs_owner", "an item nobody owns cannot be closed");
+
+  const taken = await call("assignOpsItem", () =>
+    lab.ledger.POST("/ops/items/{id}/assign", { params: { path: { id: item!.id }, header: key() }, body: { owner: "ana" }, headers: staff }));
+  expect(taken.data?.status === "InProgress" && taken.data.owner === "ana", "assignOpsItem");
+
+  const done = await call("resolveOpsItem", () =>
+    lab.ledger.POST("/ops/items/{id}/resolve", { params: { path: { id: item!.id }, header: key() }, body: { resolution: "Smoke test transfer, nothing to fix." }, headers: staff }));
+  expect(done.data?.status === "Resolved" && done.data.history.map((h) => h.action).join() === "opened,assigned,resolved", "resolveOpsItem leaves the whole story");
+
+  const summary = await call("getOpsSummary", () => lab.ledger.GET("/ops/summary", { params: { header: {} }, headers: staff }));
+  expect(summary.data!.resolvedInTime >= 1, "the summary counts it closed in time");
 }
 
 async function transfers(from: string, to: string) {

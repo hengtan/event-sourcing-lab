@@ -3,6 +3,7 @@ import { endSession, getToken } from "./session";
 
 export type AccountsApi = Pick<LabClient, "accounts">;
 export type AuthApi = Pick<LabClient, "identity">;
+export type LedgerApi = Pick<LabClient, "ledger">;
 export type TransfersApi = Pick<LabClient, "transfers">;
 export type OrdersApi = Pick<LabClient, "orders" | "payments" | "invoices" | "notifications" | "antifraud" | "inventory">;
 export type LabApi = LabClient;
