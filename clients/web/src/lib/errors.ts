@@ -25,3 +25,5 @@ export function messageFor(error: unknown): string {
 }
 
 export const unreachableMessage = unreachable;
+
+export const explain = (error: unknown): string => (error instanceof TypeError ? unreachableMessage : messageFor(error));

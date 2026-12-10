@@ -68,7 +68,7 @@ jobs:
           git diff --exit-code src/generated
           npm run check
           npm run smoke
-      - name: Front compiles, passes its tests and reads the real Accounts service
+      - name: Front compiles, passes its tests and reads the real services
         working-directory: clients/web
         run: |
           npm ci

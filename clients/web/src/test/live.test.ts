@@ -1,6 +1,9 @@
 import { createLabClient, newIdempotencyKey } from "@lab/api-client";
 import { describe, expect, it } from "vitest";
 import { kindLabel } from "../features/account/model";
+import { isSettled } from "../features/order/model";
+import { readOrder } from "../features/order/useOrder";
+import { failureText, isFinal, stepsFrom, type TransferView } from "../features/transfer/model";
 
 const live = process.env.LAB_LIVE === "1";
 
@@ -40,5 +43,77 @@ describe.skipIf(!live)("the real Accounts service, as the screen reads it", () =
     }
     const first = await lab.accounts.GET("/accounts/{id}/balance-at", { params: { path, query: { at: lines[0]!.at }, header: {} } });
     expect(first.data).toMatchObject({ balance: 0, eventsApplied: 1 });
+  });
+});
+
+
+describe.skipIf(!live)("the real Transfers and Checkout services, as the screens read them", () => {
+  const lab = createLabClient();
+  const header = () => ({ "Idempotency-Key": newIdempotencyKey() });
+  const settle = async <T,>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
+    let value = await read();
+    for (let i = 0; i < 40 && !done(value); i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      value = await read();
+    }
+    return value;
+  };
+  const openFunded = async (amount: number) => {
+    const opened = await lab.accounts.POST("/accounts", { params: { header: header() }, body: { holderId: crypto.randomUUID(), currency: "BRL" } });
+    const id = opened.data!.accountId;
+    await lab.accounts.POST("/accounts/{id}/deposits", { params: { path: { id }, header: header() }, body: { amount } });
+    return id;
+  };
+  const runTransfer = async (fromAccountId: string, toAccountId: string, amount: number): Promise<TransferView> => {
+    const started = await lab.transfers.POST("/transfers", { params: { header: header() }, body: { fromAccountId, toAccountId, amount } });
+    const id = started.data!.transferId;
+    return settle(async () => (await lab.transfers.GET("/transfers/{id}", { params: { path: { id }, header: {} } })).data!, isFinal);
+  };
+
+  it("completes a transfer and the timeline labels every step as done", async () => {
+    const from = await openFunded(100);
+    const to = await openFunded(0);
+    const result = await runTransfer(from, to, 40);
+    expect(result.status).toBe("Completed");
+    expect(stepsFrom(result.history).map((s) => s.state)).toEqual(["done", "done", "done"]);
+  });
+
+  it("compensates a transfer to a missing account and the screen can explain it", async () => {
+    const from = await openFunded(100);
+    const result = await runTransfer(from, crypto.randomUUID(), 25);
+    expect(result.status).toBe("Compensated");
+    const steps = stepsFrom(result.history);
+    expect(steps.map((s) => s.state)).toEqual(["compensated", "failed", "waiting"]);
+    expect(steps[0]!.wasDone).toBe(true);
+    expect(failureText(result.failureReason)).toBe("Uma das contas não existe.");
+    const ledger = await lab.accounts.GET("/accounts/{id}/ledger", { params: { path: { id: from }, header: {} } });
+    expect(ledger.data!.balance).toBe(100);
+  });
+
+  it("cancels an order without stock and reads every reaction without errors", async () => {
+    const sku = `SKU-LIVE-${Date.now()}`;
+    const placed = await lab.orders.POST("/orders", {
+      params: { header: header() },
+      body: { customerId: crypto.randomUUID(), customerEmail: "live@example.com", lines: [{ sku, quantity: 1, unitPrice: 10 }] },
+    });
+    const snapshot = await settle(() => readOrder(lab, placed.data!.orderId), isSettled);
+    expect(snapshot.order.status).toBe("Cancelled");
+    expect(snapshot.order.reason).toBe(`out_of_stock:${sku}`);
+    expect(snapshot.reactions.payment).toBeUndefined();
+    expect(snapshot.reactions.notifications.length).toBeGreaterThan(0);
+  });
+
+  it("completes an order with stock and shows payment, invoice and notification", async () => {
+    const sku = `SKU-LIVE-${Date.now()}`;
+    await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 5 } });
+    const placed = await lab.orders.POST("/orders", {
+      params: { header: header() },
+      body: { customerId: crypto.randomUUID(), customerEmail: "live@example.com", lines: [{ sku, quantity: 1, unitPrice: 49.9 }] },
+    });
+    const snapshot = await settle(() => readOrder(lab, placed.data!.orderId), isSettled);
+    expect(snapshot.order.status).toBe("Completed");
+    expect(snapshot.reactions.payment?.status).toBe("Approved");
+    expect(snapshot.reactions.invoice?.number).toMatch(/^NF-/);
+    expect(snapshot.reactions.notifications.length).toBeGreaterThan(0);
   });
 });

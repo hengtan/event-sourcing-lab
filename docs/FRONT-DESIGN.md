@@ -106,7 +106,7 @@ O destaque claro é `#0071E3` e não o `#0A84FF` do guia, porque `#0A84FF` com t
 |---|---|---|
 | F0 | Protótipo estático e este documento | Está pronto |
 | F1 | App React com Vite e TypeScript, os tokens e o client `@lab/api-client`, tela Conta ao vivo | Depositar atualiza o saldo e a linha do tempo contra os serviços reais. **Feita no código** (`clients/web`), ver abaixo o que foi provado |
-| F2 | Transferência e Pedido ao vivo, `CommandBar` | A saga compensada aparece como no protótipo, só que com dado real |
+| F2 | Transferência e Pedido ao vivo, `CommandBar` | A saga compensada aparece como no protótipo, só que com dado real. **Feita no código**, ver abaixo |
 | F3 | Privacidade, Estoque, Oficina, link para o Jaeger | Apagar o dado pessoal mantém o pedido visível |
 | F4 | Acessibilidade e testes | Navegação por teclado completa, contraste AA e teste de ponta a ponta no CI |
 
@@ -119,6 +119,15 @@ Provado: type-check, 21 testes contra um serviço simulado, 2 testes contra o Ac
 **Não provado:** a tela rodando num navegador de ponta a ponta. A extensão do Chrome deixou de responder na tentativa e eu não insisti. O que se viu foi só o carregamento da primeira tela, no tema escuro. Interação, tema claro, celular e leitor de tela continuam sem verificação.
 
 Um erro que o teste contra o serviço real pegou: o serviço simulado usava nomes de evento e valores que o Accounts não devolve. Os tipos de linha reais são `account-opened`, `deposit`, `withdrawal`, `card-purchase` e `transfer-out`, e as saídas vêm com valor negativo. Por isso o teste opt-in existe.
+
+## F2: o que existe e o que foi provado
+
+- **Transferência** (`#/transfers`, `#/transfers/<id>`): formulário com `Idempotency-Key` por pedido (a mesma chave é reaproveitada se o envio falhar e for repetido) e a tela da saga, que acompanha o estado com backoff até `Completed`, `Compensated` ou `NeedsAttention`. A linha do tempo mostra cada etapa como feita, falhou ou desfeita, e a razão técnica do servidor nunca aparece: vira uma frase em português.
+- **Pedido** (`#/orders`, `#/orders/<id>`): formulário com reposição de estoque e a tela "Quem já reagiu", que lê pedido, pagamento, antifraude, nota fiscal e notificações a cada ciclo e para só quando o pedido está de fato fechado.
+- **CommandBar** (`⌘K` ou `Ctrl+K`): cola um id e a tela descobre sozinha se é conta, transferência ou pedido; digita uma ação e vai para ela. `Esc` fecha.
+- **Provado**: 39 testes com serviços simulados que usam os formatos reais capturados (histórico `passo:estado`, motivos `out_of_stock:<sku>`), e 6 testes `LAB_LIVE=1` contra os serviços de verdade: transferência concluída, transferência compensada com o saldo devolvido, pedido cancelado por falta de estoque e pedido concluído com pagamento, nota e aviso. Os testes "sem `wait`" reprovam se o valor padrão deixar de ser estável.
+- **Não provado**: nenhum clique em navegador real. A extensão do Chrome não respondeu de forma estável, então a interação, o tema claro, o celular, o Safari e o leitor de tela continuam sem verificação.
+- **Lacunas do contrato que a tela contorna**: `history` é uma lista de textos `passo:estado` (sem tipo), `404` em `/flags/{orderId}` não distingue "sem alerta" de "ainda não analisado", e não existe endpoint que reúna as reações de um pedido, então a tela faz cinco leituras por ciclo.
 
 ## O que o protótipo não prova
 

@@ -30,3 +30,13 @@ export function forgetAccount(id: string, storage: Storage = localStorage): Know
   storage.setItem(KEY, JSON.stringify(next));
   return next;
 }
+
+const CUSTOMER_KEY = "lab.customer";
+
+export function customerId(storage: Storage = localStorage): string {
+  const saved = storage.getItem(CUSTOMER_KEY);
+  if (saved) return saved;
+  const created = crypto.randomUUID();
+  storage.setItem(CUSTOMER_KEY, created);
+  return created;
+}
