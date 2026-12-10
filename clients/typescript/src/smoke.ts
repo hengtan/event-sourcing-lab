@@ -1,8 +1,10 @@
+import { createHmac } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createLabClient, errorCode, newIdempotencyKey } from "./index.js";
 
-const lab = createLabClient();
+const session: { token?: string; customerId?: string } = {};
+const lab = createLabClient({}, { token: () => session.token });
 const ORIGIN = { Origin: "http://localhost:5173" };
 const adminKey = process.env.ADMIN_API_KEY ?? "dev-admin-key";
 const covered = new Map<string, number>();
@@ -27,11 +29,65 @@ function expect(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`smoke failed: ${message}`);
 }
 
+function totp(secret: string, at = Date.now()): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0;
+  let value = 0;
+  const key: number[] = [];
+  for (const c of secret) {
+    value = (value << 5) | alphabet.indexOf(c);
+    bits += 5;
+    if (bits >= 8) {
+      key.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30000)));
+  const hash = createHmac("sha1", Buffer.from(key)).update(counter).digest();
+  const offset = hash[hash.length - 1]! & 0x0f;
+  const binary = ((hash[offset]! & 0x7f) << 24) | (hash[offset + 1]! << 16) | (hash[offset + 2]! << 8) | hash[offset + 3]!;
+  return String(binary % 1_000_000).padStart(6, "0");
+}
+
+async function identity() {
+  const email = `smoke-${crypto.randomUUID().slice(0, 8)}@example.com`;
+  const password = `smoke ${crypto.randomUUID()}`;
+  const registered = await call("register", () => lab.identity.POST("/customers", { body: { email, password } }));
+  expect(registered.response.status === 201 && !!registered.data?.customerId, "register");
+  const taken = await lab.identity.POST("/customers", { body: { email, password } });
+  expect(taken.response.status === 409 && errorCode(taken.error) === "identity.email_taken", "a second registration is refused");
+  const wrong = await lab.identity.POST("/sessions", { body: { email, password: `${password}x` } });
+  expect(wrong.response.status === 401, "a wrong password is a 401");
+  const login = await call("login", () => lab.identity.POST("/sessions", { body: { email, password } }));
+  expect(login.response.status === 200 && !!login.data?.accessToken, "login");
+  session.token = login.data!.accessToken;
+  session.customerId = registered.data!.customerId;
+  const profile = await call("getProfile", () => lab.identity.GET("/me", { params: { header: {} } }));
+  expect(profile.data?.email === email && profile.data.totpEnabled === false, "getProfile");
+  const enrollment = await call("enrollTotp", () => lab.identity.POST("/me/totp", { params: { header: {} } }));
+  expect(enrollment.response.status === 200 && !!enrollment.data?.secret, "enrollTotp");
+  const confirmed = await call("confirmTotp", () => lab.identity.POST("/me/totp/confirm", { body: { code: totp(enrollment.data!.secret) } }));
+  expect(confirmed.response.status === 204, "confirmTotp");
+}
+
+async function withoutATokenEveryProtectedRouteIs401() {
+  const bare = createLabClient();
+  const id = crypto.randomUUID();
+  const refused = [
+    await bare.accounts.GET("/accounts/{id}/ledger", { params: { path: { id }, header: {} } }),
+    await bare.orders.GET("/orders/{id}", { params: { path: { id }, header: {} } }),
+    await bare.transfers.GET("/transfers/{id}", { params: { path: { id }, header: {} } }),
+    await bare.identity.GET("/me", { params: { header: {} } }),
+  ];
+  expect(refused.every((r) => r.response.status === 401), "no token, no access");
+}
+
 const header = (extra: Record<string, string> = {}) => ({ ...ORIGIN, ...extra });
 const month = new Date().toISOString().slice(0, 7);
 
 async function accounts() {
-  const holderId = crypto.randomUUID();
+  const holderId = session.customerId!;
   const opened = await call("openAccount", () =>
     lab.accounts.POST("/accounts", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { holderId, currency: "BRL" } }));
   const id = opened.data?.accountId;
@@ -52,7 +108,7 @@ async function accounts() {
     params: { path, header: { "Idempotency-Key": newIdempotencyKey() } }, body: { amount: 999_999 } });
   expect(overdraw.response.status === 422 && errorCode(overdraw.error) === "account.insufficient_funds", "a refused write exposes its stable error code");
 
-  const other = await lab.accounts.POST("/accounts", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { holderId: crypto.randomUUID(), currency: "BRL" } });
+  const other = await lab.accounts.POST("/accounts", { params: { header: { "Idempotency-Key": newIdempotencyKey() } }, body: { holderId, currency: "BRL" } });
   const transferOut = await call("transferOut", () =>
     lab.accounts.POST("/accounts/{id}/transfers-out", { params: { path, header: {} }, body: { destinationAccountId: other.data!.accountId, amount: 10, reference: `smoke:${crypto.randomUUID()}` } }));
   expect(transferOut.response.status === 200, "transferOut");
@@ -72,6 +128,13 @@ async function accounts() {
     const r = await call("getSpending", () => lab.accounts.GET("/accounts/{id}/spending/{month}", { params: { path: { id, month }, header: {} } }));
     return r.data?.spent === 160 ? r : undefined;
   });
+  const journal = await eventually("journal", async () => {
+    const r = await call("getJournal", () => lab.accounts.GET("/accounts/{id}/journal", { params: { path, header: {} } }));
+    return (r.data?.entries.length ?? 0) >= 4 ? r : undefined;
+  });
+  expect(journal.data!.entries.every((e) => e.postings.reduce((sum, p) => sum + p.debit - p.credit, 0) === 0), "every journal entry balances");
+  const reconciliation = await call("reconcile", () => lab.accounts.GET("/admin/reconciliation", { params: { header: { "X-Admin-Key": adminKey } } }));
+  expect(reconciliation.data?.healthy === true && reconciliation.data.balanced, "the reconciliation is healthy");
   const balanceAt = await call("getBalanceAt", () =>
     lab.accounts.GET("/accounts/{id}/balance-at", { params: { path, query: { at: new Date().toISOString() }, header: {} } }));
   expect(balanceAt.data?.balance === 840, "time travel balance");
@@ -88,7 +151,7 @@ async function checkout() {
   const sku = `smoke-${crypto.randomUUID().slice(0, 8)}`;
   const stock = await call("setStock", () => lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 5 } }));
   expect(stock.data?.available === 5, "setStock");
-  const customerId = crypto.randomUUID();
+  const customerId = session.customerId!;
   const orderId = newIdempotencyKey();
   const placed = await call("placeOrder", () =>
     lab.orders.POST("/orders", { params: { header: { "Idempotency-Key": orderId } }, body: { customerId, customerEmail: "smoke@example.com", lines: [{ sku, quantity: 1, unitPrice: 25 }] } }));
@@ -154,7 +217,7 @@ async function unknownIdsAnswerWithAProblem() {
 }
 
 async function corsFromTheFrontOrigin() {
-  for (const [name, port] of Object.entries({ accounts: 5080, orders: 5081, inventory: 5082, payments: 5083, invoices: 5084, notifications: 5085, antifraud: 5086, transfers: 5087 })) {
+  for (const [name, port] of Object.entries({ accounts: 5080, orders: 5081, inventory: 5082, payments: 5083, invoices: 5084, notifications: 5085, antifraud: 5086, transfers: 5087, identity: 5088 })) {
     const r = await fetch(`http://localhost:${port}/health`, {
       method: "OPTIONS",
       headers: { ...header(), "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,idempotency-key" },
@@ -174,6 +237,8 @@ function contractOperations(): string[] {
   return ids.sort();
 }
 
+await identity();
+await withoutATokenEveryProtectedRouteIs401();
 const { from, to } = await accounts();
 await checkout();
 await transfers(from, to);

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Lab.SharedKernel;
 using System.Text.Json;
 using Lab.Checkout.Contracts;
@@ -5,6 +6,7 @@ using Lab.Choreography;
 using Lab.Messaging;
 using Lab.Postgres;
 using Lab.Privacy;
+using Lab.Auth;
 using Lab.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -44,8 +46,13 @@ public static class OrdersService
 
     private static void MapEndpoints(WebApplication app)
     {
-        app.MapPost("/orders", async (HttpRequest http, PlaceOrderRequest body, PlaceOrder place, CancellationToken ct) =>
+        app.MapPost("/orders", async (HttpRequest http, ClaimsPrincipal user, IConfiguration configuration, PlaceOrderRequest body, PlaceOrder place, CancellationToken ct) =>
         {
+            if (!user.MayActFor(configuration, body.CustomerId))
+            {
+                return Error.Forbidden("order.forbidden", "An order can only be placed for the signed in customer.").ToProblem();
+            }
+
             if (!http.Headers.TryGetValue("Idempotency-Key", out var key) || !Guid.TryParse(key, out var orderId))
             {
                 return Results.Problem(
@@ -57,21 +64,32 @@ public static class OrdersService
             var placed = await place.ExecuteAsync(orderId, body, ct);
             return placed.IsFailure ? placed.Error.ToProblem() : Results.Accepted($"/orders/{orderId}", ToResponse(placed.Value));
         })
-            .RequiresIdempotencyKey()
+            .RequiresIdempotencyKey().RequireCustomer()
             .Produces<OrderResponse>(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .WithName("placeOrder");
 
-        app.MapDelete("/customers/{customerId:guid}/personal-data", async (Guid customerId, IPersonalDataProtector protector, CancellationToken ct) =>
+        app.MapDelete("/customers/{customerId:guid}/personal-data", async (Guid customerId, ClaimsPrincipal user, IConfiguration configuration, IPersonalDataProtector protector, CancellationToken ct) =>
         {
+            if (!user.MayActFor(configuration, customerId))
+            {
+                return Error.Forbidden("order.forbidden", "Personal data can only be erased by its owner.").ToProblem();
+            }
+
             await protector.EraseAsync(customerId, ct);
             return Results.NoContent();
         })
+            .RequireCustomer()
             .Produces(StatusCodes.Status204NoContent)
             .WithName("erasePersonalData");
 
-        app.MapGet("/orders/{id:guid}", async (Guid id, IOrderRepository orders, CancellationToken ct) =>
-            await orders.GetAsync(id, ct) is { } order ? Results.Ok(ToResponse(order)) : Error.NotFound("order.not_found", $"Order '{id}' was not found.").ToProblem())
+        app.MapGet("/orders/{id:guid}", async (Guid id, ClaimsPrincipal user, IConfiguration configuration, IOrderRepository orders, CancellationToken ct) =>
+            await orders.GetAsync(id, ct) is not { } order
+                ? Error.NotFound("order.not_found", $"Order '{id}' was not found.").ToProblem()
+                : user.MayActFor(configuration, order.CustomerId)
+                    ? Results.Ok(ToResponse(order))
+                    : Error.Forbidden("order.forbidden", "This order belongs to another customer.").ToProblem())
+            .RequireCustomer()
             .Produces<OrderResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("getOrder");

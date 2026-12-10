@@ -1,3 +1,7 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using Lab.Auth;
 using Lab.Postgres;
 using Lab.SharedKernel;
 using Lab.Sagas;
@@ -20,6 +24,8 @@ public static class TransfersService
 {
     public const string Name = "transfers";
 
+    private const string CallerClient = "accounts-as-caller";
+
     private const string Schema = SagaSchema.Ddl + """
         CREATE TABLE IF NOT EXISTS transfer_notifications (reference text PRIMARY KEY, transfer_id uuid NOT NULL, body text NOT NULL);
         """;
@@ -37,6 +43,8 @@ public static class TransfersService
         services.AddSingleton<ISagaStateStore, PostgresSagaStateStore>();
         services.AddSingleton<ITransferNotifier, PostgresTransferNotifier>();
         services.AddHttpClient<IAccountsGateway, HttpAccountsGateway>(client =>
+            client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "http://localhost:5080")).AddCorrelationPropagation().AddServiceToken(Name);
+        services.AddHttpClient(CallerClient, client =>
             client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "http://localhost:5080")).AddCorrelationPropagation();
         services.AddSingleton(sp => new SagaOrchestrator<TransferContext>(
             TransferSaga.Define(sp.GetRequiredService<IAccountsGateway>(), sp.GetRequiredService<ITransferNotifier>()),
@@ -48,7 +56,9 @@ public static class TransfersService
 
     private static void MapEndpoints(WebApplication app)
     {
-        app.MapPost("/transfers", async (HttpRequest http, StartTransferRequest body, SagaOrchestrator<TransferContext> orchestrator, CancellationToken ct) =>
+        app.MapPost("/transfers", async (
+            HttpRequest http, ClaimsPrincipal user, IConfiguration configuration, IHttpClientFactory clients,
+            StartTransferRequest body, SagaOrchestrator<TransferContext> orchestrator, CancellationToken ct) =>
         {
             if (!http.Headers.TryGetValue("Idempotency-Key", out var key) || !Guid.TryParse(key, out var transferId))
             {
@@ -63,20 +73,40 @@ public static class TransfersService
                 return Error.Validation("transfer.invalid", "The amount must be positive and the accounts must differ.").ToProblem();
             }
 
+            if (configuration.IsEnabled() && !user.IsService() && await OwnershipProblemAsync(http, clients, body.FromAccountId, ct) is { } refused)
+            {
+                return refused;
+            }
+
             var saga = await orchestrator.StartAsync(
                 transferId, new TransferContext(transferId, body.FromAccountId, body.ToAccountId, body.Amount), ct);
             return Results.Accepted($"/transfers/{transferId}", ToResponse(saga));
         })
-            .RequiresIdempotencyKey()
+            .RequiresIdempotencyKey().RequireCustomer()
             .Produces<TransferResponse>(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .WithName("startTransfer");
 
         app.MapGet("/transfers/{id:guid}", async (Guid id, ISagaStateStore store, CancellationToken ct) =>
             await store.LoadAsync(id, ct) is { } saga ? Results.Ok(ToResponse(saga)) : Error.NotFound("transfer.not_found", $"Transfer '{id}' was not found.").ToProblem())
+            .RequireCustomer()
             .Produces<TransferResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("getTransfer");
+    }
+
+    private static async Task<IResult?> OwnershipProblemAsync(HttpRequest http, IHttpClientFactory clients, Guid fromAccountId, CancellationToken ct)
+    {
+        using var probe = new HttpRequestMessage(HttpMethod.Get, $"/accounts/{fromAccountId}/ledger");
+        probe.Headers.Authorization = AuthenticationHeaderValue.Parse(http.Headers.Authorization.ToString());
+        using var response = await clients.CreateClient(CallerClient).SendAsync(probe, ct);
+        return response.StatusCode switch
+        {
+            HttpStatusCode.Forbidden => Error.Forbidden("transfer.forbidden", "The source account belongs to another customer.").ToProblem(),
+            HttpStatusCode.NotFound => Error.NotFound("account.not_found", $"Account '{fromAccountId}' was not found.").ToProblem(),
+            _ when response.IsSuccessStatusCode => null,
+            _ => Results.Problem(title: "accounts.unavailable", detail: "The source account could not be checked.", statusCode: StatusCodes.Status503ServiceUnavailable),
+        };
     }
 
     private static TransferResponse ToResponse(SagaInstance saga) => new(saga.Id, saga.Status.ToString(), saga.FailureReason, saga.History);

@@ -29,6 +29,7 @@ jobs:
         run: |
           cp .env.example .env
           sed -i "s|^PRIVACY_MASTER_KEY=.*|PRIVACY_MASTER_KEY=$(openssl rand -base64 32)|" .env
+          sed -i "s|^AUTH_SIGNING_KEY=.*|AUTH_SIGNING_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
       - name: Start EventStoreDB, MongoDB, Postgres and Kafka
         run: make up-infra
       - name: Wait for the ports
@@ -47,7 +48,7 @@ jobs:
       - name: Start every service
         run: |
           make up-checkout up-transfers
-          for port in 5080 5081 5082 5083 5084 5085 5086 5087; do
+          for port in 5080 5081 5082 5083 5084 5085 5086 5087 5088; do
             timeout 180 bash -c "until curl -fs http://localhost:$port/health; do sleep 2; done"
           done
       - name: Contracts are up to date and complete for the front

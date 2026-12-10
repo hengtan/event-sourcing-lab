@@ -432,6 +432,14 @@
         ],
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "bearerFormat": "JWT",
+        "description": "Access token from POST /sessions on the identity service.",
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -501,6 +509,12 @@
             },
             "description": "Bad Request"
           },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
           "409": {
             "content": {
               "application/problem+json": {
@@ -548,6 +562,11 @@
             "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
           }
         },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
         "tags": [
           "Accounts"
         ]
@@ -585,6 +604,12 @@
               }
             },
             "description": "OK"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
           },
           "404": {
             "content": {
@@ -633,6 +658,11 @@
             "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
           }
         },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
         "tags": [
           "Accounts"
         ]
@@ -680,6 +710,12 @@
             },
             "description": "OK"
           },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -727,6 +763,11 @@
             "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
           }
         },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
         "tags": [
           "Accounts"
         ]
@@ -802,6 +843,12 @@
             },
             "description": "Bad Request"
           },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -869,6 +916,11 @@
             "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
           }
         },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
         "tags": [
           "Accounts"
         ]
@@ -934,6 +986,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -1001,6 +1059,11 @@
             "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
           }
         },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
         "tags": [
           "Accounts"
         ]
@@ -1039,6 +1102,12 @@
             },
             "description": "OK"
           },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -1086,6 +1155,11 @@
             "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
           }
         },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
         "tags": [
           "Accounts"
         ]
@@ -1124,6 +1198,12 @@
             },
             "description": "OK"
           },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -1171,6 +1251,11 @@
             "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
           }
         },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
         "tags": [
           "Accounts"
         ]
@@ -1227,6 +1312,12 @@
             },
             "description": "Bad Request"
           },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
           "default": {
             "content": {
               "application/problem+json": {
@@ -1264,6 +1355,11 @@
             "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
           }
         },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
         "tags": [
           "Accounts"
         ]
@@ -1301,6 +1397,12 @@
               }
             },
             "description": "OK"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
           },
           "404": {
             "content": {
@@ -1349,6 +1451,11 @@
             "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
           }
         },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
         "tags": [
           "Accounts"
         ]
@@ -1396,6 +1503,12 @@
               }
             },
             "description": "OK"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
           },
           "404": {
             "content": {
@@ -1464,6 +1577,11 @@
             "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
           }
         },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
         "tags": [
           "Accounts"
         ]
@@ -1529,6 +1647,12 @@
               }
             }
           },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
           "404": {
             "content": {
               "application/problem+json": {
@@ -1596,6 +1720,11 @@
             "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
           }
         },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
         "tags": [
           "Accounts"
         ]
