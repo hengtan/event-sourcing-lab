@@ -23,6 +23,8 @@ public static class LabMetrics
     private static readonly Counter<long> SagaOutcomes = Meter.CreateCounter<long>("lab.saga.outcomes", description: "Sagas that reached a final status, including needs_attention.");
     private static readonly Counter<long> ProjectionApplied = Meter.CreateCounter<long>("lab.projection.applied", description: "Events applied to a read model.");
     private static readonly Histogram<double> ProjectionAge = Meter.CreateHistogram<double>("lab.projection.event_age", unit: "s", description: "Time between an event happening and its read model showing it.");
+    private static readonly Counter<long> Reconciliations = Meter.CreateCounter<long>("lab.reconciliation.runs", description: "Reconciliation runs, by outcome.");
+    private static readonly Counter<long> ReconciliationDivergences = Meter.CreateCounter<long>("lab.reconciliation.divergences", description: "Accounts whose journal disagreed with their balance.");
     private static readonly Counter<long> IdempotencyHits = Meter.CreateCounter<long>("lab.idempotency.hits", description: "Writes answered from the idempotency record instead of running again.");
     private static readonly Counter<long> Commands = Meter.CreateCounter<long>("lab.aggregate.commands", description: "Aggregate commands, by outcome.");
     private static readonly Counter<long> ConcurrencyRetries = Meter.CreateCounter<long>("lab.aggregate.concurrency_retries", description: "Commands retried after losing an expected-revision race.");
@@ -64,6 +66,15 @@ public static class LabMetrics
     {
         ProjectionApplied.Add(1, new TagList { { "projection", projection } });
         ProjectionAge.Record(Math.Max(0, (clock.GetUtcNow() - occurredAt).TotalSeconds), new TagList { { "projection", projection } });
+    }
+
+    public static void Reconciliation(bool healthy, int divergences)
+    {
+        Reconciliations.Add(1, new TagList { { "outcome", healthy ? "healthy" : "divergent" } });
+        if (divergences > 0)
+        {
+            ReconciliationDivergences.Add(divergences);
+        }
     }
 
     public static void IdempotencyHit(string command, string kind) =>

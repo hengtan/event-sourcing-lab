@@ -36,6 +36,10 @@ public static class AccountEndpoints
         accounts.MapGet("/{id:guid}/spending/{month}", GetSpendingAsync).WithName("getSpending").Produces<SpendingResponse>().ProducesProblem(StatusCodes.Status400BadRequest);
         accounts.MapGet("/{id:guid}/balance-at", GetBalanceAtAsync).WithName("getBalanceAt").Produces<BalanceAtResponse>().ProducesProblem(StatusCodes.Status404NotFound);
 
+        accounts.MapGet("/{id:guid}/journal", GetJournalAsync).WithName("getJournal").Produces<JournalResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+
+        app.MapGet("/admin/reconciliation", ReconcileAsync).WithTags("Admin").WithName("reconcile").RequiresAdminKey()
+            .Produces<ReconciliationResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         app.MapPost("/admin/projections/{name}/rebuild", RebuildAsync).WithTags("Admin").WithName("rebuildProjection").RequiresAdminKey()
             .Produces(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status404NotFound);
         return app;
@@ -156,6 +160,40 @@ public static class AccountEndpoints
     {
         var result = await ledger.GetBalanceAtAsync(id, at, ct);
         return result is null ? NotFound(id) : Results.Ok(new BalanceAtResponse(id, at, result.Balance, result.EventsApplied));
+    }
+
+    private static async Task<IResult> GetJournalAsync(Guid id, IAccountQueries queries, IJournalQueries journal, CancellationToken ct)
+    {
+        if (await queries.GetAsync(id, ct) is null)
+        {
+            return NotFound(id);
+        }
+
+        var entries = await journal.ForAccountAsync(id, ct);
+        return Results.Ok(new JournalResponse(id, [.. entries.Select(e => new JournalEntryResponse(
+            e.Revision, e.Kind, e.At, e.Reference,
+            [.. e.Postings.Select(p => new PostingResponse(p.Ledger, Chart.Names[p.Ledger], p.AccountId, p.Debit, p.Credit))]))]));
+    }
+
+    private static async Task<IResult> ReconcileAsync(HttpRequest request, IConfiguration configuration, IJournalQueries journal, CancellationToken ct)
+    {
+        var expected = configuration["Admin:ApiKey"];
+        if (string.IsNullOrEmpty(expected))
+        {
+            return Results.NotFound();
+        }
+
+        if (request.Headers["X-Admin-Key"] != expected)
+        {
+            return Results.Unauthorized();
+        }
+
+        var r = await journal.ReconcileAsync(ct);
+        LabMetrics.Reconciliation(r.Healthy, r.Divergences.Count);
+        return Results.Ok(new ReconciliationResponse(
+            r.At, r.Healthy, r.Balanced, r.Entries, r.Accounts, r.Lagging, r.Debits, r.Credits, r.InTransit,
+            [.. r.Trial.Select(t => new TrialLineResponse(t.Ledger, t.Name, t.Debit, t.Credit))],
+            [.. r.Divergences.Select(d => new DivergenceResponse(d.AccountId, d.Reason, d.Journal, d.ReadModel))]));
     }
 
     private static async Task<IResult> RebuildAsync(

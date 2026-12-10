@@ -23,7 +23,9 @@ public static class ServiceCollectionExtensions
             .AddCommandHandler<TransferOutCommand, Unit, TransferOutHandler>()
             .AddScoped<IAccountQueries, AccountQueries>()
             .AddScoped<IAccountLedger, AccountLedger>()
+            .AddScoped<IJournalQueries, JournalQueries>()
             .AddProjectionHost()
             .AddProjection<AccountReadModelProjection>(StreamCategory)
-            .AddProjection<MonthlySpendingProjection>(StreamCategory);
+            .AddProjection<MonthlySpendingProjection>(StreamCategory)
+            .AddProjection<JournalProjection>(StreamCategory);
 }

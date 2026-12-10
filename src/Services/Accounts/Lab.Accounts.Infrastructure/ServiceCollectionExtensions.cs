@@ -43,7 +43,8 @@ public static class ServiceCollectionExtensions
             services
                 .AddMongo(mongo, database)
                 .AddMongoReadModel<AccountReadModel>(database, "accounts")
-                .AddMongoReadModel<MonthlySpending>(database, "monthly_spending");
+                .AddMongoReadModel<MonthlySpending>(database, "monthly_spending")
+                .AddMongoReadModel<JournalEntry>(database, "journal");
         }
         else
         {
@@ -51,7 +52,8 @@ public static class ServiceCollectionExtensions
                 .AddInMemoryIdempotency()
                 .AddInMemoryCheckpointStore()
                 .AddInMemoryReadModel<AccountReadModel>()
-                .AddInMemoryReadModel<MonthlySpending>();
+                .AddInMemoryReadModel<MonthlySpending>()
+                .AddInMemoryReadModel<JournalEntry>();
         }
 
         var kafka = configuration["Kafka:BootstrapServers"];

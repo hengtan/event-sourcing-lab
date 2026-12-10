@@ -120,6 +120,46 @@ public class RealInfraTests
     }
 
     [RequiresInfraFact(2113, 27017)]
+    public async Task The_journal_balances_reconciles_with_every_balance_and_is_rebuilt_from_the_events()
+    {
+        var database = NewDatabase();
+        await using var host = NewHost(database);
+        using var client = host.CreateClient();
+        var id = await OpenAsync(client);
+        (await client.SendAsync(Post($"/accounts/{id}/deposits", new MoneyRequest(1000m)))).EnsureSuccessStatusCode();
+        (await client.SendAsync(Post($"/accounts/{id}/withdrawals", new MoneyRequest(250m)))).EnsureSuccessStatusCode();
+        (await client.SendAsync(Post($"/accounts/{id}/card-purchases", new CardPurchaseRequest(90m, "Padaria Central")))).EnsureSuccessStatusCode();
+
+        var journal = await Eventually.AsyncValue(async () =>
+            await GetOrNull<JournalResponse>(client, $"/accounts/{id}/journal") is { Entries.Count: 3 } j ? j : null);
+        journal.Entries.ShouldAllBe(e => e.Postings.Sum(p => p.Debit) == e.Postings.Sum(p => p.Credit));
+
+        var denied = await client.GetAsync("/admin/reconciliation");
+        var request = new HttpRequestMessage(HttpMethod.Get, "/admin/reconciliation");
+        request.Headers.Add("X-Admin-Key", AdminKey);
+        var report = (await (await client.SendAsync(request)).Content.ReadFromJsonAsync<ReconciliationResponse>())!;
+
+        denied.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        report.Healthy.ShouldBeTrue();
+        report.Debits.ShouldBe(report.Credits);
+        report.Divergences.ShouldBeEmpty();
+        journal.Entries.SelectMany(e => e.Postings).Where(p => p.Ledger == "2010" && p.AccountId == id).Sum(p => p.Credit - p.Debit).ShouldBe(660m);
+        (await client.GetFromJsonAsync<AccountResponse>($"/accounts/{id}/ledger"))!.Balance.ShouldBe(660m);
+
+        var mongo = new MongoClient(RequiresInfraFactAttribute.MongoConnection);
+        await mongo.GetDatabase(database).DropCollectionAsync("journal");
+        await mongo.GetDatabase(database).DropCollectionAsync("checkpoints");
+        var rebuild = new HttpRequestMessage(HttpMethod.Post, "/admin/projections/accounts-journal/rebuild");
+        rebuild.Headers.Add("X-Admin-Key", AdminKey);
+        (await client.SendAsync(rebuild)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+
+        var rebuilt = await Eventually.AsyncValue(async () =>
+            await GetOrNull<JournalResponse>(client, $"/accounts/{id}/journal") is { Entries.Count: 3 } j ? j : null);
+        rebuilt.Entries.Select(e => e.Kind).ShouldBe(["deposit", "withdrawal", "card-purchase"]);
+        await mongo.DropDatabaseAsync(database);
+    }
+
+    [RequiresInfraFact(2113, 27017)]
     public async Task Snapshot_stream_appears_in_the_event_store_and_loads_stay_correct()
     {
         var database = NewDatabase();

@@ -17,3 +17,17 @@ public sealed record StatementResponse(Guid AccountId, decimal Balance, IReadOnl
 public sealed record SpendingResponse(Guid AccountId, string Month, decimal Spent);
 
 public sealed record BalanceAtResponse(Guid AccountId, DateTimeOffset At, decimal Balance, long EventsApplied);
+
+public sealed record PostingResponse(string Ledger, string LedgerName, Guid? AccountId, decimal Debit, decimal Credit);
+
+public sealed record JournalEntryResponse(long Revision, string Kind, DateTimeOffset At, string? Reference, IReadOnlyList<PostingResponse> Postings);
+
+public sealed record JournalResponse(Guid AccountId, IReadOnlyList<JournalEntryResponse> Entries);
+
+public sealed record TrialLineResponse(string Ledger, string Name, decimal Debit, decimal Credit);
+
+public sealed record DivergenceResponse(Guid AccountId, string Reason, decimal Journal, decimal ReadModel);
+
+public sealed record ReconciliationResponse(
+    DateTimeOffset At, bool Healthy, bool Balanced, int Entries, int Accounts, int Lagging, decimal Debits, decimal Credits, decimal InTransit,
+    IReadOnlyList<TrialLineResponse> Trial, IReadOnlyList<DivergenceResponse> Divergences);
