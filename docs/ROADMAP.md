@@ -96,6 +96,55 @@ Cada serviço é um projeto próprio, com banco próprio, sem referência entre 
 - [x] Roteiro de demo de 10 minutos: [DEMO.md](DEMO.md) e `make demo`
 - [x] Perguntas de entrevista respondidas com o que foi construído: [ENTREVISTA.md](ENTREVISTA.md)
 
+## Fase 8. Console React
+- [x] F1 a F4: contas, transferência e pedido ao vivo, privacidade e oficina, acessibilidade AA e testes de ponta a ponta
+- [x] Entrada com e-mail e senha, verificação em duas etapas e sessão
+- [x] Redesenho no estilo Apple: menu lateral, cartão de saldo, extrato de banco, temas claro e escuro
+
+## Fase 9. Idempotência durável e sinal de repetição
+- [x] Registro da chave em Mongo, sobrevive ao reinício
+- [x] Cabeçalho `Idempotency-Replayed` na resposta repetida
+
+## Fase 10. Razão em partidas dobradas
+- [x] Projeção do diário com plano de contas e reconciliação ao vivo. Detalhes em [RAZAO.md](RAZAO.md)
+
+## Fase 11. Identidade e autenticação
+- [x] Serviço de identidade, JWT, posse por agregado e TOTP. Detalhes em [AUTENTICACAO.md](AUTENTICACAO.md)
+
+## Próximas fases, a partir da vaga
+O mapa completo está em [VAGA-FINTECH.md](VAGA-FINTECH.md).
+
+## Fase 12. Multi-tenant e Keycloak
+- [ ] Tenant no token, no comando, no evento, no stream e na projeção
+- [ ] Configuração hierárquica por tenant (moeda, fuso, regras de KYC)
+- [ ] Teste de isolamento: um tenant nunca lê nem escreve no outro
+- [ ] Keycloak em container, validação por JWKS, papéis de cliente, operação e administração
+
+## Fase 13. Razão como fonte da verdade e depósito a prazo
+- [ ] Serviço de razão em Postgres, lançamentos append-only com invariante de partidas dobradas
+- [ ] Depósito a prazo como agregado com máquina de estado e recompensa antecipada de comerciante
+- [ ] Autorização, captura, liquidação e estorno do cartão como estados explícitos
+
+## Fase 14. Provedor, webhooks e conciliação externa
+- [ ] Porta neutra de provedor e adaptador simulado, com retry e circuit breaker
+- [ ] Webhook com assinatura, deduplicação e reentrega fora de ordem
+- [ ] Importação de extrato externo, casamento e fila de operações com dono e prazo
+
+## Fase 15. Azure Service Bus
+- [ ] Adaptador atrás da interface de mensageria, validado contra o emulador
+
+## Fase 16. KYC, Open Banking e PSP
+- [ ] Onboarding como máquina de estado com porta de verificação
+- [ ] Adaptador de agregação de contas simulado e adaptador Stripe em modo de teste
+
+## Fase 17. Agentes de IA
+- [ ] `AGENTS.md`, regras de revisão, varredura de segredos no CI e gancho de pré-commit
+- [ ] Servidor MCP somente leitura, com token de escopo restrito e registro de auditoria
+
+## Fase 18. Console de operações e entrevista
+- [ ] Tela da fila de divergências, explorador do razão e troca de tenant
+- [ ] Roteiro de entrevista em inglês
+
 ## Definição de pronto
 1. Teste automatizado cobrindo a entrega
 2. Documento atualizado
