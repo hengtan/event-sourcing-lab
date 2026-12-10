@@ -27,5 +27,6 @@ public static class ServiceCollectionExtensions
             .AddProjectionHost()
             .AddProjection<AccountReadModelProjection>(StreamCategory)
             .AddProjection<MonthlySpendingProjection>(StreamCategory)
+            .AddProjection<HolderAccountsProjection>(StreamCategory)
             .AddProjection<JournalProjection>(StreamCategory);
 }

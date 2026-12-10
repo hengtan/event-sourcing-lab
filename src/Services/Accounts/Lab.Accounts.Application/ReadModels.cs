@@ -10,6 +10,8 @@ public sealed record StatementLine(string Kind, decimal Amount, DateTimeOffset A
 public sealed record AccountReadModel(
     string Id, Guid HolderId, string Currency, decimal Balance, long Version, StatementLine[] Statement, string TenantId = "default");
 
+public sealed record HolderAccount(string Id, Guid HolderId, Guid AccountId, string Currency, string TenantId);
+
 public sealed record MonthlySpending(string Id, Guid AccountId, string Month, decimal Spent);
 
 public static class AccountKeys

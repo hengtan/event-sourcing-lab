@@ -33,6 +33,7 @@ public static class AccountEndpoints
             .Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+        accounts.MapGet("/", ListAsync).WithName("listAccounts").Produces<AccountListResponse>();
         accounts.MapGet("/{id:guid}", GetAsync).WithName("getAccount").Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         accounts.MapGet("/{id:guid}/ledger", GetLedgerAsync).WithName("getLedger").Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         accounts.MapGet("/{id:guid}/statement", GetStatementAsync).WithName("getStatement").Produces<StatementResponse>().ProducesProblem(StatusCodes.Status404NotFound);
@@ -145,6 +146,18 @@ public static class AccountEndpoints
 
         var view = await ledger.GetAsync(id, ct);
         return view is null ? NotFound(id) : Results.Ok(ToResponse(view));
+    }
+
+    private static async Task<IResult> ListAsync(ClaimsPrincipal user, IConfiguration configuration, IAccountQueries queries, CancellationToken ct)
+    {
+        if (!Guid.TryParse(user.FindFirst(LabClaims.Subject)?.Value, out var holder))
+        {
+            return Results.Ok(new AccountListResponse([]));
+        }
+
+        var owned = await queries.ListForHolderAsync(holder, ct);
+        var visible = owned.Where(a => user.TenantAllows(configuration, a.TenantId)).Select(a => new AccountSummary(a.AccountId, a.Currency, a.TenantId));
+        return Results.Ok(new AccountListResponse([.. visible]));
     }
 
     private static async Task<IResult> GetAsync(Guid id, IAccountQueries queries, CancellationToken ct)

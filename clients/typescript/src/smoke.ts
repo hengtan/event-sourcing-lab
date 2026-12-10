@@ -119,6 +119,11 @@ async function accounts() {
     lab.accounts.POST("/accounts/{id}/transfers-out", { params: { path, header: {} }, body: { destinationAccountId: other.data!.accountId, amount: 10, reference: `smoke:${crypto.randomUUID()}` } }));
   expect(transferOut.response.status === 200, "transferOut");
 
+  await eventually("accounts by holder", async () => {
+    const r = await call("listAccounts", () => lab.accounts.GET("/accounts", { params: { header: {} } }));
+    return r.data?.accounts.some((a) => a.accountId === id) ? r : undefined;
+  });
+
   const ledger = await call("getLedger", () => lab.accounts.GET("/accounts/{id}/ledger", { params: { path, header: {} } }));
   expect(ledger.data?.balance === 840, "ledger balance");
   await eventually("account read model", async () => {

@@ -90,7 +90,6 @@ export const pt = {
   "picker.title": "Suas contas",
   "picker.lede": "Abra uma conta e acompanhe cada movimento que forma o seu saldo.",
   "picker.listLabel": "Contas neste aparelho",
-  "picker.cardOpen": "Abrir conta {id}",
   "picker.cardForget": "Esquecer {id}",
   "picker.current": "Conta corrente",
   "picker.another": "Outra conta",

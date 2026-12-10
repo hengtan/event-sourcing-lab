@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Lab.Accounts.Contracts;
 using Lab.Auth;
+using Lab.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Lab.Accounts.IntegrationTests;
@@ -64,6 +65,35 @@ public sealed class AccountAuthTests : IClassFixture<WebApplicationFactory<Progr
 
         deposit.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await ledger.Content.ReadFromJsonAsync<AccountResponse>())!.Balance.ShouldBe(100m);
+    }
+
+    [Fact]
+    public async Task A_customer_lists_only_the_accounts_it_holds()
+    {
+        using var client = _factory.CreateClient();
+        var (holder, first) = await OpenAsync(client);
+        var second = (await (await client.SendAsync(Request(HttpMethod.Post, "/accounts", Token(holder.ToString()), new OpenAccountRequest(holder, "BRL"), idempotent: true))).Content.ReadFromJsonAsync<AccountResponse>())!.AccountId;
+        await OpenAsync(client);
+
+        var listed = await Eventually.AsyncValue(async () =>
+        {
+            var response = await client.SendAsync(Request(HttpMethod.Get, "/accounts", Token(holder.ToString())));
+            var body = await response.Content.ReadFromJsonAsync<AccountListResponse>();
+            return body is { Accounts.Count: 2 } ? body : null;
+        });
+
+        listed.Accounts.Select(a => a.AccountId).OrderBy(x => x).ShouldBe(new[] { first, second }.OrderBy(x => x));
+    }
+
+    [Fact]
+    public async Task A_customer_with_no_accounts_gets_an_empty_list_not_an_error()
+    {
+        using var client = _factory.CreateClient();
+
+        var response = await client.SendAsync(Request(HttpMethod.Get, "/accounts", Token(Guid.NewGuid().ToString())));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadFromJsonAsync<AccountListResponse>())!.Accounts.ShouldBeEmpty();
     }
 
     [Fact]

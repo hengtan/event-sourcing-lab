@@ -44,6 +44,7 @@ public static class ServiceCollectionExtensions
                 .AddMongo(mongo, database)
                 .AddMongoReadModel<AccountReadModel>(database, "accounts")
                 .AddMongoReadModel<MonthlySpending>(database, "monthly_spending")
+                .AddMongoReadModel<HolderAccount>(database, "holder_accounts")
                 .AddMongoReadModel<JournalEntry>(database, "journal");
         }
         else
@@ -53,6 +54,7 @@ public static class ServiceCollectionExtensions
                 .AddInMemoryCheckpointStore()
                 .AddInMemoryReadModel<AccountReadModel>()
                 .AddInMemoryReadModel<MonthlySpending>()
+                .AddInMemoryReadModel<HolderAccount>()
                 .AddInMemoryReadModel<JournalEntry>();
         }
 

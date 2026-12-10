@@ -92,7 +92,6 @@ export const en: Record<Key, string> = {
   "picker.title": "Your accounts",
   "picker.lede": "Open an account and follow every movement that makes up your balance.",
   "picker.listLabel": "Accounts on this device",
-  "picker.cardOpen": "Open account {id}",
   "picker.cardForget": "Forget {id}",
   "picker.current": "Current account",
   "picker.another": "Another account",
