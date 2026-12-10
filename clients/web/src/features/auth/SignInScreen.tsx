@@ -1,12 +1,13 @@
 import { errorCode } from "@lab/api-client";
 import { useEffect, useState, type FormEvent } from "react";
-import { Icon, Mark } from "../../components/Icon";
+import { BookText, Inbox, Workflow } from "lucide-react";
 import { brand } from "../../brand";
 import { LanguageSwitch } from "../../components/LanguageSwitch";
 import { explain } from "../../lib/errors";
 import { t } from "../../lib/i18n";
 import type { AuthApi } from "../../lib/lab";
 import { startSession } from "../../lib/session";
+import { Button, Input, Mark, Notice, Select, type SelectOption } from "../../ui";
 
 type Mode = "signin" | "register";
 
@@ -74,62 +75,43 @@ export function SignInScreen({ api, expired = false }: { api: AuthApi; expired?:
   }
 
   const registering = mode === "register";
+  const points = [
+    { icon: BookText, text: t("signin.point1") },
+    { icon: Workflow, text: t("signin.point2") },
+    { icon: Inbox, text: t("signin.point3") },
+  ];
+  const bankOptions: SelectOption[] = banks.map((b) => ({ value: b.id, label: b.name }));
   return (
     <div className="auth">
       <div className="auth-brand">
-        <div className="brand"><span className="mark"><Mark /></span><span>{brand.name}</span></div>
+        <div className="brand"><span className="brand-mark"><Mark size={18} /></span><span>{brand.name}</span></div>
         <div className="auth-pitch">
           <h2>{t("signin.pitchTitle")}</h2>
           <p>{t("signin.pitchBody")}</p>
         </div>
         <ul className="auth-points">
-          <li><Icon name="ledger" />{t("signin.point1")}</li>
-          <li><Icon name="saga" />{t("signin.point2")}</li>
-          <li><Icon name="outbox" />{t("signin.point3")}</li>
+          {points.map((p) => (
+            <li key={p.text}><p.icon size={16} aria-hidden="true" />{p.text}</li>
+          ))}
         </ul>
       </div>
       <div className="auth-form">
         <div className="auth-form-inner">
-          <LanguageSwitch />
-          <p className="eyebrow">{registering ? t("signin.eyebrowRegister") : t("signin.eyebrowSignIn")}</p>
-          <h1>{registering ? t("signin.titleRegister") : t("signin.titleSignIn")}</h1>
-          <p className="lede">
-            {registering ? t("signin.ledeRegister") : t("signin.ledeSignIn")}
-          </p>
-          {expired && <p className="note" role="status">{t("signin.expired")}</p>}
-          <section className="card" aria-label={registering ? t("signin.submitRegister") : t("signin.submitSignIn")}>
-            <form onSubmit={submit} noValidate>
-              <div className="stack">
-                <label className="stack">
-                  <span className="sum-label">{t("signin.email")}</span>
-                  <input className="field" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
-                </label>
-                <label className="stack">
-                  <span className="sum-label">{t("signin.password")}</span>
-                  <input className="field" type="password" autoComplete={registering ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
-                </label>
-                {registering && banks.length > 1 && (
-                  <label className="stack">
-                    <span className="sum-label">{t("signin.bank")}</span>
-                    <select className="field" value={bank} onChange={(e) => setBank(e.target.value)}>
-                      {banks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                    </select>
-                  </label>
-                )}
-                {needsCode && !registering && (
-                  <label className="stack">
-                    <span className="sum-label">{t("signin.code")}</span>
-                    <input className="field" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} />
-                  </label>
-                )}
-                <button className="pill wide" type="submit" disabled={busy || !email || !password}>{busy ? t("common.wait") : registering ? t("signin.submitRegister") : t("signin.submitSignIn")}</button>
-                <button className="link" type="button" style={{ alignSelf: "center", marginTop: 6 }} onClick={() => { setMode(registering ? "signin" : "register"); setError(undefined); setNeedsCode(false); }}>
-                  {registering ? t("signin.haveAccount") : t("signin.createAccount")}
-                </button>
-              </div>
-            </form>
-            {error && <p className="error" role="alert">{error}</p>}
-          </section>
+          <LanguageSwitch className="auth-lang" />
+          <h1 className="auth-title">{registering ? t("signin.titleRegister") : t("signin.titleSignIn")}</h1>
+          <p className="page-desc">{registering ? t("signin.ledeRegister") : t("signin.ledeSignIn")}</p>
+          {expired && <Notice tone="info">{t("signin.expired")}</Notice>}
+          <form onSubmit={submit} noValidate className="form-stack auth-fields" aria-label={registering ? t("signin.submitRegister") : t("signin.submitSignIn")}>
+            <Input label={t("signin.email")} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input label={t("signin.password")} type="password" autoComplete={registering ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} />
+            {registering && banks.length > 1 && <Select label={t("signin.bank")} value={bank} onValueChange={setBank} options={bankOptions} />}
+            {needsCode && !registering && <Input label={t("signin.code")} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} />}
+            <Button variant="primary" size="lg" block type="submit" loading={busy} disabled={!email || !password}>{busy ? t("common.wait") : registering ? t("signin.submitRegister") : t("signin.submitSignIn")}</Button>
+            {error && <Notice tone="error">{error}</Notice>}
+            <Button variant="ghost" onClick={() => { setMode(registering ? "signin" : "register"); setError(undefined); setNeedsCode(false); }}>
+              {registering ? t("signin.haveAccount") : t("signin.createAccount")}
+            </Button>
+          </form>
         </div>
       </div>
     </div>

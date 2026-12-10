@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import type { TransfersApi } from "../../lib/lab";
 import { t } from "../../lib/i18n";
 import { useWatch } from "../../lib/poll";
+import { Badge, Button, Card, CardBody, CardHeader, Description, Notice, PageGrid, PageHeader, Skeleton, type Tone } from "../../ui";
 import { SagaTimeline } from "./SagaTimeline";
 import { failureText, headline, isFinal, outcome, type TransferView } from "./model";
 
@@ -10,6 +11,8 @@ interface Props {
   id: string;
   wait?: (ms: number) => Promise<void>;
 }
+
+const toneOf = (status: string): Tone => (status === "Completed" ? "ok" : status === "Compensated" ? "warn" : status === "NeedsAttention" ? "err" : "accent");
 
 export function TransferRun({ api, id, wait }: Props) {
   const read = useCallback(async (): Promise<TransferView> => {
@@ -21,30 +24,44 @@ export function TransferRun({ api, id, wait }: Props) {
   const status = value?.status;
   const why = failureText(value?.failureReason);
 
+  const aside = (
+    <Card aria-label={t("transfer.details")}>
+      <CardHeader title={t("transfer.details")} />
+      <CardBody>
+        <Description
+          items={[
+            { term: t("transfer.reference"), value: id, mono: true },
+            { term: t("transfer.status"), value: value ? <Badge tone={toneOf(value.status)} dot>{headline(value.status)}</Badge> : <Skeleton width={90} height={18} /> },
+          ]}
+        />
+      </CardBody>
+    </Card>
+  );
+
   return (
     <>
-      <p className="eyebrow">{t("transfer.eyebrow")}</p>
-      <h1>{value ? headline(value.status) : t("common.loading")}</h1>
-      <p className="lede mono">{id}</p>
-      <section className="card" aria-label={t("transfer.cardLabel")}>
-        {value ? (
-          <>
-            <p className="outcome" data-status={status}>{outcome(value.status)}</p>
-            <SagaTimeline history={value.history} running={!settled} />
-            {why && <p className="note">{why}</p>}
-            {!settled && !error && <p className="note" aria-live="polite">{polling ? t("transfer.following") : t("transfer.notDone")}</p>}
-            {!settled && !error && !polling && (
-              <div className="row" style={{ marginTop: 14 }}>
-                <button className="ghost" type="button" onClick={() => void refresh()}>{t("common.refreshNow")}</button>
-              </div>
+      <PageHeader title={value ? headline(value.status) : t("common.loading")} description={value ? <span data-status={status} className="outcome">{outcome(value.status)}</span> : undefined} />
+      <PageGrid aside={aside}>
+        <Card aria-label={t("transfer.cardLabel")}>
+          <CardBody>
+            {value ? (
+              <>
+                <SagaTimeline history={value.history} running={!settled} />
+                {why && <Notice tone="info">{why}</Notice>}
+                {!settled && !error && <p className="following" aria-live="polite">{polling ? t("transfer.following") : t("transfer.notDone")}</p>}
+                {!settled && !error && !polling && <div><Button onClick={() => void refresh()}>{t("common.refreshNow")}</Button></div>}
+              </>
+            ) : error ? null : (
+              <>
+                <Skeleton width="60%" height={16} />
+                <Skeleton width="40%" height={16} />
+                <span className="sr" role="status">{t("transfer.fetching")}</span>
+              </>
             )}
-          </>
-        ) : error ? null : (
-          <p className="note">{t("transfer.fetching")}</p>
-        )}
-        {error && <p className="error" role="alert">{error}</p>}
-      </section>
+            {error && <Notice tone="error">{error}</Notice>}
+          </CardBody>
+        </Card>
+      </PageGrid>
     </>
   );
 }
-

@@ -27,3 +27,8 @@ export function parseAmount(raw: string): number | undefined {
 
 export const isAccountId = (raw: string): boolean =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw.trim());
+
+export function currencySymbol(currency: string = tenantCurrency()): string {
+  const part = new Intl.NumberFormat(intlLocale(currency), { style: "currency", currency }).formatToParts(0).find((p) => p.type === "currency");
+  return part?.value ?? currency;
+}

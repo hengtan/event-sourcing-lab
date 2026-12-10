@@ -58,11 +58,15 @@ async function placeOrder(request: APIRequestContext, email: string) {
     headers: { ...key(), ...bearer() },
     data: { customerId, customerEmail: email, lines: [{ sku, quantity: 1, unitPrice: 30 }] },
   });
-  return { orderId: (await placed.json()).orderId as string, customerId, sku };
+  const orderId = (await placed.json()).orderId as string;
+  await expect
+    .poll(async () => (await (await request.get(`${orders}/orders/${orderId}`, { headers: bearer() })).json()).status, { timeout: 30_000 })
+    .not.toBe("Pending");
+  return { orderId, customerId, sku };
 }
 
 async function noViolations(page: Page, label: string) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)));
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(
     result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`),
@@ -70,9 +74,14 @@ async function noViolations(page: Page, label: string) {
   ).toEqual([]);
 }
 
+async function pickAccount(page: Page, label: string, option: string | RegExp) {
+  await page.getByRole("combobox", { name: label }).click();
+  await page.getByRole("option", { name: option }).click();
+}
+
 async function tallFields(page: Page): Promise<string[]> {
   return page.evaluate(() =>
-    [...document.querySelectorAll("input.field")].filter((i) => i.getBoundingClientRect().height > 72).map((i) => i.getAttribute("aria-label") ?? (i as HTMLInputElement).type),
+    [...document.querySelectorAll(".control-input")].filter((i) => i.getBoundingClientRect().height > 72).map((i) => i.getAttribute("aria-label") ?? (i as HTMLInputElement).type),
   );
 }
 
@@ -131,8 +140,8 @@ test("a transfer between two accounts completes every step of the saga", async (
   const from = await openAccount(request, 100);
   const to = await openAccount(request);
   await page.goto("/#/transfers");
-  await page.getByLabel("Conta de origem").fill(from);
-  await page.getByLabel("Conta de destino").fill(to);
+  await pickAccount(page, "Conta de origem", new RegExp(from.slice(-4)));
+  await pickAccount(page, "Conta de destino", new RegExp(to.slice(-4)));
   await page.getByLabel("Valor").fill("40,00");
   await page.getByRole("button", { name: "Transferir" }).click();
   await expect(page.getByRole("heading", { name: "Transferência concluída" })).toBeVisible();
@@ -143,8 +152,9 @@ test("a transfer between two accounts completes every step of the saga", async (
 test("a transfer to a missing account is compensated and the money comes back", async ({ page, request }) => {
   const from = await openAccount(request, 100);
   await page.goto("/#/transfers");
-  await page.getByLabel("Conta de origem").fill(from);
-  await page.getByLabel("Conta de destino").fill(crypto.randomUUID());
+  await pickAccount(page, "Conta de origem", new RegExp(from.slice(-4)));
+  await pickAccount(page, "Conta de destino", /Outra pessoa/);
+  await page.getByLabel("Identificador da conta de destino").fill(crypto.randomUUID());
   await page.getByLabel("Valor").fill("25,00");
   await page.getByRole("button", { name: "Transferir" }).click();
   await expect(page.getByRole("heading", { name: "Transferência desfeita" })).toBeVisible();
@@ -184,7 +194,7 @@ test("the command bar opens with the keyboard, finds the owner of a pasted id an
   await expect(page.getByLabel("Comando ou identificador")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("button", { name: /^Comandos/ })).toBeFocused();
+  await expect(page.getByRole("button", { name: /^Buscar ou ir para/ })).toBeFocused();
 
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByLabel("Comando ou identificador").fill(orderId);

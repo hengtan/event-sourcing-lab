@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { messageFor } from "../../lib/errors";
 import { t } from "../../lib/i18n";
+import { localeFor } from "../../lib/money";
 import { traceUrl, type AccountsApi } from "../../lib/lab";
+import { Badge, Card, CardBody, CardHeader, Description, Notice, PageGrid, Skeleton, Tabs } from "../../ui";
 import { BalanceHero } from "./BalanceHero";
 import { CommandForm } from "./CommandForm";
 import { EventTimeline } from "./EventTimeline";
@@ -25,6 +27,7 @@ export function AccountScreen({ api, id, wait }: Props) {
   const [position, setPosition] = useState<number>();
   const [shown, setShown] = useState<Shown>();
   const [travelError, setTravelError] = useState<string>();
+  const [tab, setTab] = useState("transactions");
   const at = position === undefined || position >= last ? last : position;
   const travelling = position !== undefined && position < last;
 
@@ -56,42 +59,78 @@ export function AccountScreen({ api, id, wait }: Props) {
     };
   }, [api, id, lines, at, travelling]);
 
-  return (
-    <>
-      <p className="eyebrow">{t("account.eyebrow")}</p>
-      <h1>{snapshot || error ? t("account.title") : t("common.loading")}</h1>
-      <p className="lede id-line"><span className="mono">{id}</span></p>
+  const title = snapshot || error ? t("account.title") : t("common.loading");
+  const opened = lines[0]?.at;
 
-      <div className="cols">
-        <section className="area-wallet" aria-label={t("account.balanceLabel")}>
-          {snapshot ? <BalanceHero snapshot={snapshot} synced={synced} shown={travelling ? shown : undefined} /> : error ? null : <p className="note">{t("account.fetching")}</p>}
-          {error && <p className="error" role="alert">{error}</p>}
-          {replayed && <p className="note" role="status">{t("account.replayed")}</p>}
-        </section>
-
-        {snapshot && (
-          <>
-            <aside className="area-aside" aria-label={t("account.newOperation")}>
-              <div className="card">
-                <h2>{t("account.newOperation")}</h2>
-                <CommandForm busy={busy} onSubmit={run} />
-                {correlationId && (
-                  <p className="note">
-                    <a className="link" href={traceUrl(correlationId)} target="_blank" rel="noreferrer">{t("account.trace")}</a>
-                  </p>
-                )}
-              </div>
-            </aside>
-
-            <section className="card area-timeline" aria-label={t("account.timeline")}>
-              <h2>{t("account.timeline")}</h2>
-              <TimeTravelSlider lines={lines} position={at} onChange={setPosition} />
-              {travelError && <p className="error" role="alert">{travelError}</p>}
-              <EventTimeline lines={lines} applied={travelling ? shown?.eventsApplied : undefined} currency={snapshot.currency} />
-            </section>
-          </>
+  const aside = snapshot && (
+    <Card aria-label={t("account.newOperation")}>
+      <CardHeader title={t("account.newOperation")} />
+      <CardBody>
+        <CommandForm busy={busy} currency={snapshot.currency} onSubmit={run} />
+        {correlationId && (
+          <a className="trace-link" href={traceUrl(correlationId)} target="_blank" rel="noreferrer">{t("account.trace")}</a>
         )}
-      </div>
-    </>
+      </CardBody>
+    </Card>
+  );
+
+  return (
+    <PageGrid aside={aside}>
+      <section className="hero-wrap" aria-label={t("account.balanceLabel")}>
+        {snapshot ? (
+          <BalanceHero snapshot={snapshot} synced={synced} title={title} shown={travelling ? shown : undefined} />
+        ) : (
+          <header className="hero">
+            <h1 className="hero-label">{title}</h1>
+            {!error && <Skeleton width={280} height={50} />}
+            {!error && <span className="sr" role="status">{t("account.fetching")}</span>}
+          </header>
+        )}
+        {error && <Notice tone="error">{error}</Notice>}
+        {replayed && <Notice tone="info">{t("account.replayed")}</Notice>}
+      </section>
+
+      {snapshot && (
+        <Tabs
+          label={t("account.views")}
+          value={tab}
+          onValueChange={setTab}
+          items={[
+            {
+              value: "transactions",
+              label: t("account.timeline"),
+              content: (
+                <section aria-label={t("account.timeline")}>
+                  <TimeTravelSlider lines={lines} position={at} onChange={setPosition} />
+                  {travelError && <Notice tone="error">{travelError}</Notice>}
+                  <EventTimeline lines={lines} applied={travelling ? shown?.eventsApplied : undefined} currency={snapshot.currency} />
+                </section>
+              ),
+            },
+            {
+              value: "details",
+              label: t("account.detailsTab"),
+              content: (
+                <Card>
+                  <CardBody>
+                    <Description
+                      label={t("account.detailsTab")}
+                      items={[
+                        { term: t("account.accountId"), value: snapshot.accountId, mono: true },
+                        { term: t("account.currency"), value: snapshot.currency },
+                        { term: t("account.status"), value: <Badge tone={synced ? "ok" : "warn"} dot>{synced ? t("account.synced") : t("account.syncing")}</Badge> },
+                        { term: t("account.events"), value: lines.length },
+                        ...(opened ? [{ term: t("account.openedAt"), value: new Date(opened).toLocaleDateString(localeFor(snapshot.currency), { day: "numeric", month: "long", year: "numeric" }) }] : []),
+                        { term: t("account.versionLabel"), value: snapshot.version },
+                      ]}
+                    />
+                  </CardBody>
+                </Card>
+              ),
+            },
+          ]}
+        />
+      )}
+    </PageGrid>
   );
 }

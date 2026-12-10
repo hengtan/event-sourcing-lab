@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { explain, messageFor } from "../../lib/errors";
 import { t } from "../../lib/i18n";
 import type { OrdersApi } from "../../lib/lab";
+import { Search } from "lucide-react";
+import { Button, Card, CardBody, CardHeader, Input, Notice, PageGrid, PageHeader } from "../../ui";
 
 interface Level {
   sku: string;
@@ -52,26 +54,38 @@ export function StockScreen({ api }: { api: Pick<OrdersApi, "inventory"> }) {
 
   return (
     <>
-      <p className="eyebrow">{t("stock.eyebrow")}</p>
-      <h1>{t("stock.title")}</h1>
-      <p className="lede">{t("stock.lede")}</p>
-      <section className="card" aria-label={t("stock.cardLabel")}>
-        <form onSubmit={look} className="row" noValidate>
-          <input className="field" aria-label={t("order.sku")} placeholder={t("order.sku")} value={sku} onChange={(e) => setSku(e.target.value)} />
-          <button className="ghost" type="submit" disabled={busy}>{t("stock.look")}</button>
-        </form>
-        {level && (
-          <p className="balance" data-testid="stock-available" style={{ marginTop: 24 }}>
-            {level.available}
-            <span className="note" style={{ fontSize: 15, marginLeft: 10 }}>{level.available === 1 ? t("stock.unitOf") : t("stock.unitsOf")} {level.sku}</span>
-          </p>
-        )}
-        <div className="row" style={{ marginTop: 18 }}>
-          <input className="field" inputMode="numeric" aria-label={t("stock.newQuantity")} placeholder={t("stock.newQuantity")} value={target} onChange={(e) => setTarget(e.target.value)} />
-          <button className="pill" type="button" onClick={() => void save()} disabled={busy}>{t("stock.set")}</button>
-        </div>
-        {error && <p className="error" role="alert">{error}</p>}
-      </section>
+      <PageHeader title={t("stock.title")} description={t("stock.lede")} />
+      <PageGrid
+        aside={
+          <Card aria-label={t("stock.current")}>
+            <CardHeader title={t("stock.current")} />
+            <CardBody>
+              {level ? (
+                <div className="stock-level">
+                  <span className="stock-number num" data-testid="stock-available">{level.available}</span>
+                  <span className="stock-unit">{level.available === 1 ? t("stock.unitOf") : t("stock.unitsOf")} {level.sku}</span>
+                </div>
+              ) : (
+                <p className="aside-note">{t("stock.noneYet")}</p>
+              )}
+            </CardBody>
+          </Card>
+        }
+      >
+        <Card aria-label={t("stock.cardLabel")}>
+          <CardBody>
+            <form onSubmit={look} className="form-line" noValidate>
+              <Input label={t("order.sku")} value={sku} onChange={(e) => setSku(e.target.value)} autoComplete="off" />
+              <Button type="submit" icon={Search} loading={busy}>{t("stock.look")}</Button>
+            </form>
+            <div className="form-line">
+              <Input label={t("stock.newQuantity")} inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} />
+              <Button variant="primary" onClick={() => void save()} loading={busy}>{t("stock.set")}</Button>
+            </div>
+            {error && <Notice tone="error">{error}</Notice>}
+          </CardBody>
+        </Card>
+      </PageGrid>
     </>
   );
 }

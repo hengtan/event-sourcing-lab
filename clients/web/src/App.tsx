@@ -1,7 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { brand } from "./brand";
-import { LanguageSwitch } from "./components/LanguageSwitch";
-import { Icon, Mark } from "./components/Icon";
 import { SecurityScreen } from "./features/auth/SecurityScreen";
 import { SignInScreen } from "./features/auth/SignInScreen";
 import { AccountPicker } from "./features/account/AccountPicker";
@@ -15,20 +13,24 @@ import { WorkshopScreen } from "./features/workshop/WorkshopScreen";
 import { OrderRun } from "./features/order/OrderRun";
 import { TransferForm } from "./features/transfer/TransferForm";
 import { TransferRun } from "./features/transfer/TransferRun";
+import { AppShell } from "./layout/AppShell";
+import type { Crumb } from "./layout/Topbar";
 import { claimsOf, isStaff, setEngineeringShown, useEngineeringShown } from "./lib/claims";
 import { t, useLocale, type Key } from "./lib/i18n";
-import { lab, jaegerUrl, type LabApi } from "./lib/lab";
+import { lab, type LabApi } from "./lib/lab";
 import { isAccountId } from "./lib/money";
 import { endSession, useSession } from "./lib/session";
 import { forgetAccount, knownAccounts, rememberAccount, rememberOrder } from "./lib/storage";
 
-export type Route = { page: "home" } | { page: "stock" } | { page: "privacy" } | { page: "workshop" } | { page: "operations" } | { page: "security" } | { page: "account"; id: string } | { page: "transfers"; id?: string } | { page: "orders"; id?: string };
+export type Route = { page: "home" } | { page: "stock" } | { page: "privacy" } | { page: "workshop" } | { page: "operations" } | { page: "security" } | { page: "account"; id: string } | { page: "transfers"; id?: string; from?: string } | { page: "orders"; id?: string };
 
 export function parseRoute(hash: string): Route {
-  const match = /^#\/(accounts|transfers|orders|stock|privacy|workshop|security|operations)(?:\/([^/]+))?$/.exec(hash);
+  const [path = "", query = ""] = hash.split("?");
+  const match = /^#\/(accounts|transfers|orders|stock|privacy|workshop|security|operations)(?:\/([^/]+))?$/.exec(path);
+  const fromParam = new URLSearchParams(query).get("from") ?? "";
   const id = match?.[2] && isAccountId(match[2]) ? match[2].toLowerCase() : undefined;
   if (match?.[1] === "accounts" && id) return { page: "account", id };
-  if (match?.[1] === "transfers") return { page: "transfers", id };
+  if (match?.[1] === "transfers") return { page: "transfers", id, from: isAccountId(fromParam) ? fromParam.toLowerCase() : undefined };
   if (match?.[1] === "orders") return { page: "orders", id };
   if (match?.[1] === "stock") return { page: "stock" };
   if (match?.[1] === "privacy") return { page: "privacy" };
@@ -54,6 +56,18 @@ const go = (hash: string) => {
   window.location.hash = hash.replace(/^#/, "");
 };
 
+const mask = (id: string): string => `•••• ${id.slice(-4)}`;
+
+function crumbsOf(route: Route): Crumb[] {
+  const own = { label: t(titles[route.page]) };
+  if (route.page === "account") return [{ label: t("page.home"), href: "#/" }, { label: mask(route.id) }];
+  if (route.page === "transfers" && route.id) return [{ label: t("nav.transfers"), href: "#/transfers" }, own];
+  if (route.page === "orders" && route.id) return [{ label: t("nav.orders"), href: "#/orders" }, own];
+  if (route.page === "transfers") return [{ label: t("nav.transfers") }];
+  if (route.page === "orders") return [{ label: t("nav.orders") }];
+  return [own];
+}
+
 export function App({ api = lab }: { api?: LabApi }) {
   const session = useSession();
   const locale = useLocale();
@@ -73,8 +87,8 @@ export function App({ api = lab }: { api?: LabApi }) {
   };
 
   const main = useRef<HTMLElement>(null);
-  const shown = useRef(`${route.page}:${"id" in route ? (route.id ?? "") : ""}`);
   const where = `${route.page}:${"id" in route ? (route.id ?? "") : ""}`;
+  const shown = useRef(where);
 
   useEffect(() => {
     document.title = `${t(titles[route.page])} · ${brand.name}`;
@@ -90,86 +104,47 @@ export function App({ api = lab }: { api?: LabApi }) {
     if (session) setWasSignedIn(true);
   }, [session]);
 
-  const current = (page: Route["page"]) => (route.page === page || (page === "home" && route.page === "account") ? "page" : undefined);
+  const skip = <button className="skip" type="button" onClick={() => main.current?.focus()}>{t("common.skip")}</button>;
 
   if (!session) {
     return (
       <Fragment key={locale}>
-        <button className="skip" type="button" onClick={() => main.current?.focus()}>{t("common.skip")}</button>
-        <main ref={main} className="bare" tabIndex={-1} style={{ outline: "none" }}>
+        {skip}
+        <main ref={main} className="main-bare" tabIndex={-1} style={{ outline: "none" }}>
           <SignInScreen api={api} expired={wasSignedIn} />
         </main>
       </Fragment>
     );
   }
 
-  const initials = session.email.slice(0, 2).toUpperCase();
-  const details = engineering || isStaff(claimsOf(session.token));
+  const staff = isStaff(claimsOf(session.token));
+  const forget = (x: string) => setKnown(forgetAccount(x));
 
   return (
     <Fragment key={locale}>
-      <button className="skip" type="button" onClick={() => main.current?.focus()}>{t("common.skip")}</button>
-      <div className="shell">
-        <nav className="side" aria-label={t("nav.main")}>
-          <div className="brand"><span className="mark"><Mark /></span><span>{brand.name}</span></div>
-          <CommandBar api={api} navigate={go} />
-          <div className="nav-group">
-            <span className="nav-label" aria-hidden="true">{t("nav.money")}</span>
-            <a href="#/" aria-current={current("home")}><Icon name="accounts" />{t("nav.accounts")}</a>
-            <a href="#/transfers" aria-current={current("transfers")}><Icon name="transfer" />{t("nav.transfers")}</a>
-          </div>
-          <div className="nav-group">
-            <span className="nav-label" aria-hidden="true">{t("nav.commerce")}</span>
-            <a href="#/orders" aria-current={current("orders")}><Icon name="orders" />{t("nav.orders")}</a>
-          </div>
-          <div className="nav-group">
-            <span className="nav-label" aria-hidden="true">{t("nav.account")}</span>
-            <a href="#/security" aria-current={current("security")}><Icon name="security" />{t("nav.security")}</a>
-          </div>
-          {isStaff(claimsOf(session.token)) && (
-            <div className="nav-group">
-              <span className="nav-label" aria-hidden="true">{t("nav.operations")}</span>
-              <a href="#/operations" aria-current={current("operations")}><Icon name="operations" />{t("nav.operations")}</a>
-            </div>
-          )}
-          {details && (
-            <div className="nav-group">
-              <span className="nav-label" aria-hidden="true">{t("nav.engineering")}</span>
-              <a href="#/stock" aria-current={current("stock")}><Icon name="stock" />{t("nav.stock")}</a>
-              <a href="#/privacy" aria-current={current("privacy")}><Icon name="privacy" />{t("nav.privacy")}</a>
-              <a href="#/workshop" aria-current={current("workshop")}><Icon name="workshop" />{t("nav.workshop")}</a>
-              <a href={jaegerUrl} target="_blank" rel="noopener noreferrer"><Icon name="traces" />{t("nav.traces")}</a>
-            </div>
-          )}
-          <div className="prefs">
-            <LanguageSwitch />
-            {!isStaff(claimsOf(session.token)) && (
-              <label className="switch">
-                <input type="checkbox" checked={engineering} onChange={(e) => setEngineeringShown(e.target.checked)} />
-                <span>{t("nav.engineeringToggle")}</span>
-              </label>
-            )}
-          </div>
-          <div className="me">
-            <span className="avatar" aria-hidden="true">{initials}</span>
-            <span className="me-text">
-              <span className="me-email">{session.email}</span>
-              <button className="link" type="button" onClick={() => endSession()} aria-label={t("nav.signOutOf", { email: session.email })}>{t("nav.signOut")}</button>
-            </span>
-          </div>
-        </nav>
-      <main ref={main} tabIndex={-1} style={{ outline: "none" }}>
+      <AppShell
+        current={route.page === "account" ? "home" : route.page}
+        crumbs={crumbsOf(route)}
+        staff={staff}
+        details={engineering || staff}
+        engineeringOn={engineering}
+        onEngineering={setEngineeringShown}
+        email={session.email}
+        onSignOut={() => endSession()}
+        search={<CommandBar api={api} navigate={go} />}
+        main={main}
+        skip={skip}
+      >
         {route.page === "account" && <AccountScreen api={api} id={route.id} />}
-        {route.page === "home" && <AccountPicker api={api} known={known} onOpen={open} onForget={(x) => setKnown(forgetAccount(x))} />}
-        {route.page === "transfers" && (route.id ? <TransferRun api={api} id={route.id} /> : <TransferForm api={api} known={known} onStarted={(id) => go(`/transfers/${id}`)} />)}
+        {route.page === "home" && <AccountPicker api={api} known={known} onOpen={open} onForget={forget} />}
+        {route.page === "transfers" && (route.id ? <TransferRun api={api} id={route.id} /> : <TransferForm api={api} known={known} from={route.from} onStarted={(id) => go(`/transfers/${id}`)} />)}
         {route.page === "orders" && (route.id ? <OrderRun api={api} id={route.id} /> : <OrderForm api={api} onStarted={(id) => { rememberOrder(id); go(`/orders/${id}`); }} />)}
         {route.page === "stock" && <StockScreen api={api} />}
         {route.page === "privacy" && <PrivacyScreen api={api} />}
         {route.page === "workshop" && <WorkshopScreen api={api} />}
-        {route.page === "operations" && <OperationsScreen api={api} staff={isStaff(claimsOf(session.token))} me={session.email} />}
+        {route.page === "operations" && <OperationsScreen api={api} staff={staff} me={session.email} />}
         {route.page === "security" && <SecurityScreen api={api} />}
-      </main>
-      </div>
+      </AppShell>
     </Fragment>
   );
 }

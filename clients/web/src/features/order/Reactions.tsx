@@ -1,4 +1,6 @@
+import { Check, Clock, TriangleAlert } from "lucide-react";
 import { t } from "../../lib/i18n";
+import { Badge } from "../../ui";
 import { formatMoney } from "../../lib/money";
 import type { OrderSnapshot } from "./model";
 
@@ -36,16 +38,15 @@ function reactionsOf({ order, reactions }: OrderSnapshot): Reaction[] {
   ];
 }
 
+const iconOf = { ok: Check, warn: TriangleAlert, idle: Clock } as const;
+
 export function Reactions({ snapshot }: { snapshot: OrderSnapshot }) {
   return (
-    <ul className="list reactions" aria-label={t("order.reactedTitle")}>
+    <ul className="react-list" aria-label={t("order.reactedTitle")}>
       {reactionsOf(snapshot).map((r) => (
         <li key={r.service} data-tone={r.tone}>
-          <span>{r.service}</span>
-          <span className={`chip ${r.tone === "idle" ? "" : r.tone}`}>
-            <span className="dot" aria-hidden="true" />
-            {r.text}
-          </span>
+          <span className="react-service">{r.service}</span>
+          <Badge tone={r.tone === "idle" ? "neutral" : r.tone} icon={iconOf[r.tone]}>{r.text}</Badge>
         </li>
       ))}
     </ul>
