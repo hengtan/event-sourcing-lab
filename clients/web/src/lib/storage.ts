@@ -1,0 +1,32 @@
+const KEY = "lab.accounts";
+
+export interface KnownAccount {
+  id: string;
+  openedAt: string;
+}
+
+function read(storage: Storage): KnownAccount[] {
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((a): a is KnownAccount => typeof a?.id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function knownAccounts(storage: Storage = localStorage): KnownAccount[] {
+  return read(storage);
+}
+
+export function rememberAccount(id: string, storage: Storage = localStorage): KnownAccount[] {
+  const rest = read(storage).filter((a) => a.id !== id);
+  const next = [{ id, openedAt: new Date().toISOString() }, ...rest].slice(0, 12);
+  storage.setItem(KEY, JSON.stringify(next));
+  return next;
+}
+
+export function forgetAccount(id: string, storage: Storage = localStorage): KnownAccount[] {
+  const next = read(storage).filter((a) => a.id !== id);
+  storage.setItem(KEY, JSON.stringify(next));
+  return next;
+}

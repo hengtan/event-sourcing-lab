@@ -123,6 +123,7 @@ src/Services/Checkout  seis servicos, cada um com biblioteca de dominio e host; 
 tests/                 Unit, Architecture, Integration, Support
 contracts/openapi/     um documento OpenAPI por servico
 clients/typescript/    client tipado para o React, gerado dos contratos
+clients/web/           console React (Vite, TypeScript): tela Conta ao vivo, make web
 infra/                 docker-compose e conector Debezium
 scripts/               demo.sh e openapi.sh
 docs/  assets/         documentacao, icones, diagramas e prompts de imagem

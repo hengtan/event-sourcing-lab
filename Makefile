@@ -1,4 +1,4 @@
-.PHONY: key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
+.PHONY: web web-test key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -38,6 +38,12 @@ test:
 
 key:
 	@openssl rand -base64 32
+
+web:
+	cd clients/web && npm run dev
+
+web-test:
+	cd clients/web && npm test && npm run test:live
 
 openapi:
 	./scripts/openapi.sh

@@ -68,5 +68,13 @@ jobs:
           git diff --exit-code src/generated
           npm run check
           npm run smoke
+      - name: Front compiles, passes its tests and reads the real Accounts service
+        working-directory: clients/web
+        run: |
+          npm ci
+          npm run check
+          npm test
+          npm run test:live
+          npm run build
       - if: failure()
         run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers logs --tail 80

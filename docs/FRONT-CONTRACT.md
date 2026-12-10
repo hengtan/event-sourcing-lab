@@ -121,3 +121,9 @@ Todo serviço aceita, sem configuração, a origem `http://localhost:5173` (o se
 
 ## 4. Dados pessoais
 `DELETE /customers/{customerId}/personal-data` no Orders apaga a chave do cliente. Depois disso, o e-mail aparece como `[erased]` em qualquer resposta. O front deve tratar esse valor como "dado removido" e não como erro.
+
+## Extrato: o que o front precisa saber
+
+- `kind` de cada linha é um destes: `account-opened`, `deposit`, `withdrawal`, `card-purchase`, `transfer-out`. O contrato os declara como texto livre, então um tipo novo no backend chega ao front sem aviso. A tela cai no nome cru do tipo.
+- `amount` já vem com sinal: saque, compra no cartão e transferência saem negativos. Não aplique o sinal de novo.
+- Repetir uma `Idempotency-Key` devolve exatamente a mesma resposta, mas **não há sinal** de que foi repetição (nenhum header). A tela não consegue dizer "já recebemos este pedido" sem o backend expor isso.
