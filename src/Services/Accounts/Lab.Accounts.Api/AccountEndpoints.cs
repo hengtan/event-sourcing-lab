@@ -2,9 +2,11 @@ using System.Globalization;
 using Lab.Accounts.Application;
 using Lab.Accounts.Contracts;
 using Lab.Application;
+using Lab.Auth;
 using Lab.Projections;
 using Lab.SharedKernel;
 using Lab.Web;
+using System.Security.Claims;
 
 namespace Lab.Accounts.Api;
 
@@ -12,7 +14,7 @@ public static class AccountEndpoints
 {
     public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder app)
     {
-        var accounts = app.MapGroup("/accounts").WithTags("Accounts");
+        var accounts = app.MapGroup("/accounts").WithTags("Accounts").RequireCustomer().AddEndpointFilter<AccountOwnerFilter>();
 
         accounts.MapPost("/", OpenAsync).WithName("openAccount").RequiresIdempotencyKey()
             .Produces<AccountResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
@@ -51,12 +53,17 @@ public static class AccountEndpoints
     private static AccountResponse ToResponse(AccountView v) => new(v.AccountId, v.HolderId, v.Currency, v.Balance, v.Version);
 
     private static async Task<IResult> OpenAsync(
-        OpenAccountRequest body, HttpRequest request, ICommandHandler<OpenAccountCommand, Guid> handler,
-        IAccountLedger ledger, CancellationToken ct)
+        OpenAccountRequest body, HttpRequest request, ClaimsPrincipal user, IConfiguration configuration,
+        ICommandHandler<OpenAccountCommand, Guid> handler, IAccountLedger ledger, CancellationToken ct)
     {
         if (!request.TryGetIdempotencyKey(out var key))
         {
             return LabWebExtensions.MissingIdempotencyKey();
+        }
+
+        if (!user.MayActFor(configuration, body.HolderId))
+        {
+            return Error.Forbidden("account.forbidden", "An account can only be opened for the signed in customer.").ToProblem();
         }
 
         var result = await handler.HandleAsync(new OpenAccountCommand(body.HolderId, body.Currency, key), ct);

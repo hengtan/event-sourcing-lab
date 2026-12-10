@@ -18,6 +18,7 @@ x-checkout: &checkout
     Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
     Kafka__BootstrapServers: kafka:29092
     Privacy__MasterKey: ${PRIVACY_MASTER_KEY:?set PRIVACY_MASTER_KEY in .env (openssl rand -base64 32)}
+    Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
     Otel__Endpoint: ${OTEL_ENDPOINT:-}
     Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
     Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
@@ -57,6 +58,7 @@ services:
       EventStore__ConnectionString: esdb://eventstore:2113?tls=false
       Mongo__ConnectionString: mongodb://mongo:27017/?directConnection=true
       Admin__ApiKey: ${ADMIN_API_KEY:-dev-admin-key}
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
       Kafka__BootstrapServers: ${ACCOUNTS_KAFKA_BOOTSTRAP:-}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
@@ -68,6 +70,24 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${ACCOUNTS_API_PORT:-5080}:8080"
+
+  identity:
+    profiles: [services]
+    build:
+      context: ..
+      dockerfile: src/Services/Identity/Lab.Identity.Host/Dockerfile
+    environment:
+      Mongo__ConnectionString: mongodb://mongo:27017/?directConnection=true
+      Mongo__Database: identity
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
+      Otel__Endpoint: ${OTEL_ENDPOINT:-}
+      Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
+      Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${IDENTITY_PORT:-5088}:8080"
 
   mongo:
     profiles: [core]
@@ -212,6 +232,7 @@ services:
     environment:
       Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
       Accounts__BaseUrl: http://accounts-api:8080
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}

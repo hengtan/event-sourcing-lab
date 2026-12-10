@@ -4,5 +4,6 @@
     <ProjectReference Include="..\Lab.Accounts.Infrastructure\Lab.Accounts.Infrastructure.csproj" />
     <ProjectReference Include="..\Lab.Accounts.Contracts\Lab.Accounts.Contracts.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Web\Lab.Web.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Auth\Lab.Auth.csproj" />
   </ItemGroup>
 </Project>

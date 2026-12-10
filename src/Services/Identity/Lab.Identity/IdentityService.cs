@@ -1,0 +1,172 @@
+using System.Collections.Concurrent;
+using Lab.Auth;
+using Lab.SharedKernel;
+
+namespace Lab.Identity;
+
+public sealed record Customer(
+    Guid Id, string Email, string PasswordHash, string? TotpSecret, bool TotpEnabled, long LastTotpStep, int FailedAttempts, DateTimeOffset? LockedUntil);
+
+public interface ICustomerStore
+{
+    Task<bool> TryInsertAsync(Customer customer, CancellationToken ct);
+
+    Task<Customer?> FindByEmailAsync(string email, CancellationToken ct);
+
+    Task<Customer?> GetAsync(Guid id, CancellationToken ct);
+
+    Task SaveAsync(Customer customer, CancellationToken ct);
+}
+
+public sealed class InMemoryCustomerStore : ICustomerStore
+{
+    private readonly ConcurrentDictionary<Guid, Customer> _byId = new();
+    private readonly ConcurrentDictionary<string, Guid> _byEmail = new();
+
+    public Task<bool> TryInsertAsync(Customer customer, CancellationToken ct)
+    {
+        if (!_byEmail.TryAdd(customer.Email, customer.Id))
+        {
+            return Task.FromResult(false);
+        }
+
+        _byId[customer.Id] = customer;
+        return Task.FromResult(true);
+    }
+
+    public Task<Customer?> FindByEmailAsync(string email, CancellationToken ct) =>
+        Task.FromResult(_byEmail.TryGetValue(email, out var id) ? _byId[id] : null);
+
+    public Task<Customer?> GetAsync(Guid id, CancellationToken ct) => Task.FromResult(_byId.GetValueOrDefault(id));
+
+    public Task SaveAsync(Customer customer, CancellationToken ct)
+    {
+        _byId[customer.Id] = customer;
+        return Task.CompletedTask;
+    }
+}
+
+public sealed record Session(string AccessToken, int ExpiresInSeconds, Guid CustomerId);
+
+public sealed record TotpEnrollment(string Secret, string OtpauthUri);
+
+public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, TimeProvider time)
+{
+    public const int MaxFailedAttempts = 5;
+    public static readonly TimeSpan LockFor = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(30);
+
+    private static readonly string DummyHash = Passwords.Hash("not-a-real-password");
+
+    private static readonly Error Invalid = Error.Unauthorized("identity.invalid_credentials", "The e-mail or the password is wrong.");
+
+    public async Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct)
+    {
+        var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalized.Length is 0 or > 254 || !normalized.Contains('@', StringComparison.Ordinal) || normalized.StartsWith('@') || normalized.EndsWith('@'))
+        {
+            return Error.Validation("identity.invalid_email", "Send a valid e-mail address.");
+        }
+
+        if (password is null || password.Length < Passwords.MinimumLength || password.Length > 128)
+        {
+            return Error.Validation("identity.weak_password", $"The password needs {Passwords.MinimumLength} to 128 characters.");
+        }
+
+        var customer = new Customer(Guid.CreateVersion7(), normalized, Passwords.Hash(password), null, false, 0, 0, null);
+        return await store.TryInsertAsync(customer, ct)
+            ? customer.Id
+            : Error.Conflict("identity.email_taken", "This e-mail is already registered.");
+    }
+
+    public async Task<Result<Session>> LoginAsync(string email, string password, string? totpCode, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var customer = await store.FindByEmailAsync((email ?? string.Empty).Trim().ToLowerInvariant(), ct);
+        if (customer is null)
+        {
+            Passwords.Verify(password ?? string.Empty, DummyHash);
+            return Invalid;
+        }
+
+        if (customer.LockedUntil is { } until && until > now)
+        {
+            return Error.TooManyRequests("identity.locked", "Too many failed attempts. Try again later.");
+        }
+
+        if (!Passwords.Verify(password ?? string.Empty, customer.PasswordHash))
+        {
+            await RecordFailureAsync(customer, now, ct);
+            return Invalid;
+        }
+
+        var lastStep = customer.LastTotpStep;
+        if (customer.TotpEnabled)
+        {
+            if (string.IsNullOrWhiteSpace(totpCode))
+            {
+                return Error.Unauthorized("identity.totp_required", "Send the six digit code from the authenticator app.");
+            }
+
+            if (Totp.Verify(customer.TotpSecret!, totpCode.Trim(), now, customer.LastTotpStep) is not { } step)
+            {
+                await RecordFailureAsync(customer, now, ct);
+                return Invalid;
+            }
+
+            lastStep = step;
+        }
+
+        await store.SaveAsync(customer with { FailedAttempts = 0, LockedUntil = null, LastTotpStep = lastStep }, ct);
+        var token = issuer.Issue(customer.Id.ToString(), LabRoles.Customer, SessionLifetime);
+        return new Session(token.Value, (int)SessionLifetime.TotalSeconds, customer.Id);
+    }
+
+    public async Task<Result<Customer>> GetAsync(Guid id, CancellationToken ct) =>
+        await store.GetAsync(id, ct) is { } customer ? customer : Error.NotFound("identity.not_found", "Customer not found.");
+
+    public async Task<Result<TotpEnrollment>> EnrollTotpAsync(Guid id, CancellationToken ct)
+    {
+        if (await store.GetAsync(id, ct) is not { } customer)
+        {
+            return Error.NotFound("identity.not_found", "Customer not found.");
+        }
+
+        if (customer.TotpEnabled)
+        {
+            return Error.Conflict("identity.totp_already_enabled", "Two factor is already on for this account.");
+        }
+
+        var secret = Totp.NewSecret();
+        await store.SaveAsync(customer with { TotpSecret = secret }, ct);
+        return new TotpEnrollment(secret, Totp.Uri("Event Sourcing Lab", customer.Email, secret));
+    }
+
+    public async Task<Result> ConfirmTotpAsync(Guid id, string code, CancellationToken ct)
+    {
+        if (await store.GetAsync(id, ct) is not { } customer)
+        {
+            return Error.NotFound("identity.not_found", "Customer not found.");
+        }
+
+        if (customer.TotpSecret is null)
+        {
+            return Error.BusinessRule("identity.totp_not_started", "Start the enrollment first.");
+        }
+
+        if (Totp.Verify(customer.TotpSecret, (code ?? string.Empty).Trim(), time.GetUtcNow(), customer.LastTotpStep) is not { } step)
+        {
+            return Error.Validation("identity.totp_invalid", "That code is wrong or expired.");
+        }
+
+        await store.SaveAsync(customer with { TotpEnabled = true, LastTotpStep = step }, ct);
+        return Result.Success();
+    }
+
+    private Task RecordFailureAsync(Customer customer, DateTimeOffset now, CancellationToken ct)
+    {
+        var failures = customer.FailedAttempts + 1;
+        return store.SaveAsync(
+            customer with { FailedAttempts = failures >= MaxFailedAttempts ? 0 : failures, LockedUntil = failures >= MaxFailedAttempts ? now + LockFor : customer.LockedUntil }, ct);
+    }
+}

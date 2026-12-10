@@ -58,6 +58,14 @@
         },
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "bearerFormat": "JWT",
+        "description": "Access token from POST /sessions on the identity service.",
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {

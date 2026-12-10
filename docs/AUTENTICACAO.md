@@ -1,0 +1,36 @@
+# Autenticação e autorização
+
+## O que existe
+
+- **Serviço Identity** (porta 5088): `POST /customers` cadastra, `POST /sessions` faz login e devolve um token de acesso de 30 minutos, `GET /me` mostra o perfil, `POST /me/totp` e `POST /me/totp/confirm` ligam o segundo fator.
+- **Senhas:** PBKDF2-SHA256 com 600 mil iterações e sal único por senha, comparação em tempo constante, mínimo de 12 caracteres. A senha nunca é guardada nem logada.
+- **Bloqueio:** 5 senhas erradas bloqueiam a conta por 15 minutos, mesmo para a senha certa. Um e-mail que não existe e uma senha errada devolvem exatamente a mesma resposta, e o login de e-mail inexistente gasta o mesmo tempo de uma verificação de verdade.
+- **Segundo fator (TOTP, RFC 6238):** 6 dígitos, janelas de 30 segundos, aceita um passo antes e um depois. Um código já usado não vale de novo. Os testes usam os vetores de referência do RFC e o smoke confirma um código calculado em Node e validado em .NET.
+- **Token:** JWT assinado com HMAC-SHA256, com emissor, audiência e validade verificados, tolerância de 30 segundos de relógio e só o algoritmo esperado aceito. As claims são `sub` (o id do cliente) e `role`.
+
+## Quem pode o quê
+
+| Rota | Exige |
+|---|---|
+| `/accounts/**` | token de cliente, e a conta tem de ser dele |
+| `POST /transfers` | token, e a conta de origem tem de ser dele |
+| `GET /transfers/{id}` | token |
+| `POST /orders`, `GET /orders/{id}`, `DELETE /customers/{id}/personal-data` | token, e o cliente do pedido tem de ser o do token |
+| `/admin/**` | `X-Admin-Key` |
+| `/health`, `/openapi/v1.json`, cadastro e login | nada |
+
+A titularidade de uma conta vem do próprio agregado (`HolderId`), então não existe uma tabela de permissões para manter em sincronia. Abrir uma conta para outro titular é 403.
+
+O saga de transferência fala com o Accounts com um token de curta duração (5 minutos) com papel `service`, nunca com a identidade do cliente. O Transfers confere a titularidade da origem chamando o Accounts com o token do próprio cliente antes de iniciar o saga.
+
+## Configuração
+
+`AUTH_SIGNING_KEY` no `.env`, com no mínimo 32 bytes (`openssl rand -base64 48`). O compose recusa subir sem ela, e o Identity também recusa. Sem a chave, um serviço roda sem enforcement, o que só serve para testes e uma execução local avulsa.
+
+## Limites conhecidos
+
+- A chave é simétrica e compartilhada: quem valida também poderia assinar. O próximo passo é ES256 com um endpoint JWKS.
+- Não há refresh token nem revogação: o token vale até expirar.
+- O contador de tentativas é por conta, não por IP, e não há CAPTCHA.
+- Os serviços do checkout que só leem (estoque, pagamentos, notas, notificações, antifraude) continuam abertos: são internos e não deveriam estar expostos fora de uma rede privada.
+- Não há recuperação de senha nem verificação do e-mail.

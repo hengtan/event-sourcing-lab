@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Auth\Lab.Auth.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.SharedKernel\Lab.SharedKernel.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,3 +1,4 @@
+using Lab.Auth;
 using Lab.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -21,6 +22,7 @@ public static class LabWebExtensions
         services.AddLabTracing(configuration);
         services.AddProblemDetails();
         services.AddLabOpenApi();
+        services.AddLabAuth(configuration);
         services.AddHealthChecks();
         services.AddCors(o => o.AddPolicy(CorsPolicy, p => p
             .WithOrigins(origins)
@@ -56,6 +58,7 @@ public static class LabWebExtensions
             using var logScope = logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = id });
             await next();
         });
+        app.UseLabAuth();
         app.MapOpenApi();
         app.MapHealthChecks("/health").WithName("health").WithTags("Ops");
         return app;
@@ -86,6 +89,9 @@ public static class LabWebExtensions
                 ErrorType.NotFound => StatusCodes.Status404NotFound,
                 ErrorType.Conflict => StatusCodes.Status409Conflict,
                 ErrorType.BusinessRule => StatusCodes.Status422UnprocessableEntity,
+                ErrorType.Unauthorized => StatusCodes.Status401Unauthorized,
+                ErrorType.Forbidden => StatusCodes.Status403Forbidden,
+                ErrorType.TooManyRequests => StatusCodes.Status429TooManyRequests,
                 _ => StatusCodes.Status500InternalServerError,
             });
 }

@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Services\Identity\Lab.Identity\Lab.Identity.csproj" />
+  </ItemGroup>
+</Project>
