@@ -153,3 +153,7 @@ Um erro que o teste contra o serviço real pegou: o serviço simulado usava nome
 - Ele é estático: não chama a API, e o movimento mostra a ideia, não o tempo real.
 - Foi visto no tema escuro e, numa cópia sem o bloco escuro, no claro. Não foi testado em celular, em Safari nem com leitor de tela.
 - A ordem em que os serviços acendem no anel é ilustrativa. A ordem real depende de quem processa primeiro.
+
+## Extrato
+
+Referência: extratos reais de banco (BB, Itaú, app móvel). O que se copia: saldo depois de cada lançamento, agrupamento por dia com saldo do dia, totais de entradas e saídas, filtro Tudo/Entradas/Saídas. Entrada em verde com `+`, saída em vermelho com `−`, e o sinal e a seta existem para a cor nunca ser o único sinal (WCAG 1.4.1). O estabelecimento da compra no cartão é o título da linha.

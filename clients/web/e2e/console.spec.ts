@@ -68,6 +68,12 @@ test("opens an account, deposits and withdraws, and the timeline matches the bal
   await expect(timeline).toContainText("Saque");
   await expect(timeline).toContainText("−R$");
   await expect(timeline).not.toContainText("−-");
+  const deposit = timeline.locator("li.row-item", { hasText: "Depósito" });
+  const withdrawal = timeline.locator("li.row-item", { hasText: "Saque" });
+  await expect(deposit.locator(".amount")).toHaveCSS("color", "rgb(27, 127, 58)");
+  await expect(withdrawal.locator(".amount")).toHaveCSS("color", "rgb(196, 32, 27)");
+  await expect(page.getByLabel("Resumo do extrato")).toContainText("+R$ 150,00");
+  await expect(page.getByLabel("Resumo do extrato")).toContainText("−R$ 40,00");
   await expect(page.getByText("Sincronizado")).toBeVisible();
   await expect(page.getByLabel("Voltar no tempo")).toBeVisible();
 
@@ -76,7 +82,10 @@ test("opens an account, deposits and withdraws, and the timeline matches the bal
   await page.getByLabel("Valor").fill("20,00");
   await page.getByRole("button", { name: "Confirmar" }).click();
   await expect(page.getByTestId("balance")).toContainText("90,00");
-  await expect(timeline).toContainText("Compra no cartão · Padaria Central");
+  await expect(timeline.locator("li.row-item", { hasText: "Padaria Central" })).toContainText("Compra no cartão");
+  await page.getByRole("button", { name: "Saídas" }).click();
+  await expect(timeline).toContainText("Padaria Central");
+  await expect(timeline).not.toContainText("Depósito");
 });
 
 test("refuses an overdraft in plain words and keeps the balance", async ({ page, request }) => {
