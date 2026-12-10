@@ -62,7 +62,8 @@ Cada fase termina com algo que se prova por teste. Tamanho: P (poucos dias), M (
 - Keycloak em container, validação por JWKS, papéis de cliente, operador e administrador
 - **Prova:** teste de isolamento em que um tenant nunca lê nem escreve no outro, inclusive por id adivinhado
 
-### Fase 13. Front de produto e inglês (M)
+### Fase 13. Front de produto e inglês (M) [concluída em parte]
+Feito: marca num arquivo (`src/brand.ts`), português e inglês com seletor e preferência salva, moeda e data pelo tenant, `lang` do documento, navegação por papel com o interruptor de detalhes de engenharia, escolha do banco no cadastro, dados de demonstração (`make seed`) e teste de paridade das chaves. Fica para as próximas fases: telas de depósito e cartão (14), fila de conciliação e razão do operador (16), tela de tenants do administrador, extrato exportável e esqueletos de carregamento.
 Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 - **Prova:** toda chave de texto existe nos dois idiomas, o axe passa em ambos, e o teste ponta a ponta percorre o fluxo em inglês
 

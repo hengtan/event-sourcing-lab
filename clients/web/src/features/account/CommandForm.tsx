@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
+import { t } from "../../lib/i18n";
 import { parseAmount } from "../../lib/money";
 import type { CommandInput } from "./useAccount";
 import type { Intent } from "./model";
 
-const options: { intent: Intent; label: string }[] = [
-  { intent: "deposit", label: "Depositar" },
-  { intent: "withdraw", label: "Sacar" },
-  { intent: "card", label: "Cartão" },
+const options: { intent: Intent; label: () => string }[] = [
+  { intent: "deposit", label: () => t("command.deposit") },
+  { intent: "withdraw", label: () => t("command.withdraw") },
+  { intent: "card", label: () => t("command.card") },
 ];
 
 interface Props {
@@ -34,23 +35,23 @@ export function CommandForm({ busy, onSubmit }: Props) {
 
   return (
     <form onSubmit={submit} noValidate>
-      <div className="seg" role="group" aria-label="Tipo de operação">
+      <div className="seg" role="group" aria-label={t("command.kind")}>
         {options.map((o) => (
           <button key={o.intent} type="button" aria-pressed={intent === o.intent} onClick={() => setIntent(o.intent)}>
-            {o.label}
+            {o.label()}
           </button>
         ))}
       </div>
       <div className="stack">
-        <input className="field" inputMode="decimal" placeholder="Valor, ex. 150,00" aria-label="Valor" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <input className="field" inputMode="decimal" placeholder={t("command.amountPlaceholder")} aria-label={t("command.amountLabel")} value={amount} onChange={(e) => setAmount(e.target.value)} />
         {intent === "card" && (
-          <input className="field" placeholder="Estabelecimento" aria-label="Estabelecimento" value={merchant} onChange={(e) => setMerchant(e.target.value)} />
+          <input className="field" placeholder={t("command.merchant")} aria-label={t("command.merchant")} value={merchant} onChange={(e) => setMerchant(e.target.value)} />
         )}
         <button className="pill wide" type="submit" disabled={busy}>
-          {busy ? "Enviando" : "Confirmar"}
+          {busy ? t("common.sending") : t("common.confirm")}
         </button>
       </div>
-      {invalid && <p className="error" role="alert">{intent === "card" ? "Informe um valor maior que zero e o estabelecimento." : "Informe um valor maior que zero."}</p>}
+      {invalid && <p className="error" role="alert">{intent === "card" ? t("command.invalidCard") : t("command.invalid")}</p>}
     </form>
   );
 }

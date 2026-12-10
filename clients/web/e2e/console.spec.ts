@@ -20,6 +20,7 @@ const test = base.extend<{ watch: void; user: void }>({
       const session = { token: login.accessToken, customerId: login.customerId, email, expiresAt: Date.now() + 25 * 60_000 };
       await page.addInitScript((value) => {
         if (!sessionStorage.getItem("lab.session")) sessionStorage.setItem("lab.session", JSON.stringify(value));
+        if (!localStorage.getItem("lab.locale")) localStorage.setItem("lab.locale", "pt-BR");
       }, session);
       await use();
     },
@@ -134,7 +135,7 @@ test("a transfer between two accounts completes every step of the saga", async (
   await page.getByLabel("Valor").fill("40,00");
   await page.getByRole("button", { name: "Transferir" }).click();
   await expect(page.getByRole("heading", { name: "Transferência concluída" })).toBeVisible();
-  const steps = page.getByRole("list", { name: "Etapas da saga" });
+  const steps = page.getByRole("list", { name: "Etapas da transferência" });
   await expect(steps.getByText("Feito")).toHaveCount(3);
 });
 
@@ -204,6 +205,44 @@ test("erasing the personal data keeps the order and hides the e-mail", async ({ 
   await expect(page.getByRole("list", { name: "Mensagens enviadas" })).toContainText("Dado apagado");
   await expect(page.getByRole("heading", { name: "Pedido concluído" })).toBeVisible();
   await expect(page.locator("body")).not.toContainText(email);
+});
+
+test("the whole flow works in English, with the bank currency and no Portuguese left over", async ({ page, request }) => {
+  const id = await openAccount(request, 0);
+  await page.goto(`/#/accounts/${id}`);
+  await page.getByRole("button", { name: "EN", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { name: "Your balance" })).toBeVisible();
+  await page.getByLabel("Amount", { exact: true }).fill("150.00");
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByTestId("balance")).toContainText("150.00");
+  await expect(page.getByRole("list", { name: "Account events" })).toContainText("Deposit");
+  await expect(page.getByLabel("Statement summary")).toContainText("Money in");
+  await page.getByLabel("Amount", { exact: true }).fill("9999.00");
+  await page.getByRole("button", { name: "Withdraw" }).click();
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("alert")).toContainText("Insufficient funds for this operation.");
+  const text = await page.locator("body").innerText();
+  for (const word of ["Saldo", "Depositar", "Entradas", "Saídas", "Conta corrente", "laboratório"]) expect(text, word).not.toContain(word);
+  await noViolations(page, "account in English");
+  for (const [url, heading] of [["/", "Your accounts"], ["/#/transfers", "Move money between accounts"], ["/#/orders", "Place an order"], ["/#/security", "Your account"]]) {
+    await page.goto(url!);
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await noViolations(page, `${heading} in English`);
+  }
+  await page.getByRole("button", { name: /^Sign out / }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await noViolations(page, "sign in in English");
+});
+
+test("the language choice survives a reload", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "EN", exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.getByRole("button", { name: "PT", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Suas contas" })).toBeVisible();
 });
 
 test("the keyboard reaches the skip link first and it moves focus to the content", async ({ page }) => {

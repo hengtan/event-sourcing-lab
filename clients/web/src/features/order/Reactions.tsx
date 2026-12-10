@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { formatMoney } from "../../lib/money";
 import type { OrderSnapshot } from "./model";
 
@@ -13,23 +14,23 @@ function reactionsOf({ order, reactions }: OrderSnapshot): Reaction[] {
   const { payment, flag, invoice, notifications } = reactions;
   return [
     {
-      service: "Pagamentos",
-      text: payment ? `${payment.status === "Approved" ? "Aprovado" : "Recusado"}, ${formatMoney(payment.amount)}` : cancelled ? "Nada foi cobrado" : "Aguardando",
+      service: t("reaction.payments"),
+      text: payment ? t(payment.status === "Approved" ? "reaction.approved" : "reaction.declined", { amount: formatMoney(payment.amount) }) : cancelled ? t("reaction.notCharged") : t("reaction.waiting"),
       tone: payment ? (payment.status === "Approved" ? "ok" : "warn") : cancelled ? "warn" : "idle",
     },
     {
-      service: "Antifraude",
-      text: flag ? "Pedido sinalizado" : final ? "Sem alerta registrado" : "Analisando",
+      service: t("reaction.fraud"),
+      text: flag ? t("reaction.flagged") : final ? t("reaction.noAlert") : t("reaction.analysing"),
       tone: flag ? "warn" : final ? "ok" : "idle",
     },
     {
-      service: "Notas fiscais",
-      text: invoice ? `${invoice.number}, ${formatMoney(invoice.amount)}` : cancelled ? "Não se aplica" : "Aguardando",
+      service: t("reaction.invoices"),
+      text: invoice ? t("reaction.invoice", { number: invoice.number, amount: formatMoney(invoice.amount) }) : cancelled ? t("reaction.notApplicable") : t("reaction.waiting"),
       tone: invoice ? "ok" : cancelled ? "idle" : "idle",
     },
     {
-      service: "Notificações",
-      text: notifications.length > 0 ? `${notifications.length} ${notifications.length === 1 ? "mensagem enviada" : "mensagens enviadas"}` : "Aguardando",
+      service: t("reaction.notifications"),
+      text: notifications.length > 0 ? t(notifications.length === 1 ? "reaction.sentOne" : "reaction.sentMany", { count: notifications.length }) : t("reaction.waiting"),
       tone: notifications.length > 0 ? "ok" : "idle",
     },
   ];
@@ -37,7 +38,7 @@ function reactionsOf({ order, reactions }: OrderSnapshot): Reaction[] {
 
 export function Reactions({ snapshot }: { snapshot: OrderSnapshot }) {
   return (
-    <ul className="list reactions" aria-label="Quem já reagiu">
+    <ul className="list reactions" aria-label={t("order.reactedTitle")}>
       {reactionsOf(snapshot).map((r) => (
         <li key={r.service} data-tone={r.tone}>
           <span>{r.service}</span>

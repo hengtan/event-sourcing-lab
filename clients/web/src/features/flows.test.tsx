@@ -28,7 +28,7 @@ describe("TransferRun", () => {
     const { api } = fakeTransfers([transfer("Running", ["debit-source:done"]), transfer("Completed", completedHistory)]);
     render(<TransferRun api={api} id="t-1" wait={instant} />);
     expect(await screen.findByRole("heading", { name: "Transferência concluída" })).toBeInTheDocument();
-    const steps = screen.getByRole("list", { name: "Etapas da saga" });
+    const steps = screen.getByRole("list", { name: "Etapas da transferência" });
     expect(steps.textContent?.match(/Feito/g)).toHaveLength(3);
   });
 

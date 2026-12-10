@@ -1,6 +1,6 @@
 import { newIdempotencyKey } from "@lab/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { messageFor, unreachableMessage } from "../../lib/errors";
+import { explain, messageFor } from "../../lib/errors";
 import type { AccountsApi } from "../../lib/lab";
 import { isSynced, type Intent, type Line, type Snapshot } from "./model";
 
@@ -58,7 +58,7 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
       }
     } catch (e) {
       if (!alive.current) return;
-      setError(e instanceof TypeError ? unreachableMessage : messageFor(e));
+      setError(explain(e));
     }
   }, [read, wait]);
 
@@ -94,7 +94,7 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
         await refresh();
         return true;
       } catch (e) {
-        setError(e instanceof TypeError ? unreachableMessage : messageFor(e));
+        setError(explain(e));
         return false;
       } finally {
         if (alive.current) setBusy(false);

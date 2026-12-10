@@ -1,4 +1,5 @@
 import { Mark } from "../../components/Icon";
+import { t } from "../../lib/i18n";
 import { formatMoney } from "../../lib/money";
 import type { Snapshot } from "./model";
 
@@ -13,25 +14,25 @@ export function BalanceHero({ snapshot, synced, shown }: Props) {
   return (
     <header className="wallet" data-past={past}>
       <div className="wallet-top">
-        <span className="wallet-brand"><Mark />Conta corrente</span>
+        <span className="wallet-brand"><Mark />{t("picker.current")}</span>
         <div className="chips">
           {past ? (
-            <span className="chip">{shown.eventsApplied} eventos aplicados</span>
+            <span className="chip">{t("account.eventsApplied", { count: shown.eventsApplied })}</span>
           ) : (
             <span className={`chip ${synced ? "ok" : "warn"}`}>
               <span className="dot" />
-              {synced ? "Sincronizado" : "Sincronizando"}
+              {synced ? t("account.synced") : t("account.syncing")}
             </span>
           )}
         </div>
       </div>
-      <p className="eyebrow">{past ? "Saldo naquele momento" : "Saldo"}</p>
+      <p className="eyebrow">{past ? t("account.balanceThen") : t("account.balanceLabel")}</p>
       <p className="balance-big" aria-live="polite" data-testid="balance">
-        {formatMoney(past ? shown.balance : snapshot.balance)}
+        {formatMoney(past ? shown.balance : snapshot.balance, snapshot.currency)}
       </p>
       <div className="wallet-foot">
         <span className="mono" aria-hidden="true">•••• {snapshot.accountId.slice(-4)}</span>
-        <span>versão {snapshot.version}</span>
+        <span>{t("account.version", { version: snapshot.version })}</span>
       </div>
     </header>
   );

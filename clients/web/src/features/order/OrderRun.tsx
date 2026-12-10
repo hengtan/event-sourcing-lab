@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { formatMoney } from "../../lib/money";
 import type { OrdersApi } from "../../lib/lab";
 import { Reactions } from "./Reactions";
@@ -17,29 +18,29 @@ export function OrderRun({ api, id, wait }: Props) {
 
   return (
     <>
-      <p className="eyebrow">Pedido</p>
-      <h1>{value ? headline(value.order.status) : "Carregando"}</h1>
+      <p className="eyebrow">{t("order.eyebrow")}</p>
+      <h1>{value ? headline(value.order.status) : t("common.loading")}</h1>
       <p className="lede mono">{id}</p>
-      <section className="card" aria-label="Pedido">
+      <section className="card" aria-label={t("order.cardLabel")}>
         {value ? (
           <>
             <p className="balance" data-testid="order-total">{formatMoney(value.order.total)}</p>
             {why && <p className="note">{why}</p>}
           </>
         ) : error ? null : (
-          <p className="note">Buscando o pedido…</p>
+          <p className="note">{t("order.fetching")}</p>
         )}
         {error && <p className="error" role="alert">{error}</p>}
       </section>
       {value && (
-        <section className="card" aria-label="Coreografia">
-          <h2>Quem já reagiu</h2>
-          <p className="note" style={{ marginTop: 0, marginBottom: 8 }}>Não há maestro. Cada serviço reage ao que aconteceu e publica o seu próprio evento.</p>
+        <section className="card" aria-label={t("order.reactionsLabel")}>
+          <h2>{t("order.reactedTitle")}</h2>
+          <p className="note" style={{ marginTop: 0, marginBottom: 8 }}>{t("order.reactedNote")}</p>
           <Reactions snapshot={value} />
-          {!settled && !error && <p className="note" aria-live="polite">{polling ? "Acompanhando os serviços…" : "Os serviços ainda não terminaram."}</p>}
+          {!settled && !error && <p className="note" aria-live="polite">{polling ? t("order.following") : t("order.notDone")}</p>}
           {!settled && !error && !polling && (
             <div className="row" style={{ marginTop: 14 }}>
-              <button className="ghost" type="button" onClick={() => void refresh()}>Atualizar agora</button>
+              <button className="ghost" type="button" onClick={() => void refresh()}>{t("common.refreshNow")}</button>
             </div>
           )}
         </section>

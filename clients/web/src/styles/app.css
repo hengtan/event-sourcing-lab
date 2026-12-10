@@ -206,3 +206,9 @@ main > .card { max-width: 760px; }
 @media (prefers-reduced-motion: reduce) {
   .saga li, .saga-dot, .palette { transition: none; animation: none; }
 }
+
+.prefs { display: grid; gap: 12px; padding: 12px 8px 4px; }
+.prefs .lang { width: fit-content; }
+.switch { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.switch input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.auth-form-inner .lang { margin-left: auto; margin-bottom: 18px; width: fit-content; }

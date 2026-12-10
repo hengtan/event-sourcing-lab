@@ -52,3 +52,6 @@ openapi:
 
 demo:
 	./scripts/demo.sh
+
+seed:
+	./scripts/seed-demo.sh

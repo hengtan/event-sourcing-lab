@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { TransfersApi } from "../../lib/lab";
+import { t } from "../../lib/i18n";
 import { useWatch } from "../../lib/poll";
 import { SagaTimeline } from "./SagaTimeline";
 import { failureText, headline, isFinal, outcome, type TransferView } from "./model";
@@ -22,24 +23,24 @@ export function TransferRun({ api, id, wait }: Props) {
 
   return (
     <>
-      <p className="eyebrow">Transferência</p>
-      <h1>{value ? headline(value.status) : "Carregando"}</h1>
+      <p className="eyebrow">{t("transfer.eyebrow")}</p>
+      <h1>{value ? headline(value.status) : t("common.loading")}</h1>
       <p className="lede mono">{id}</p>
-      <section className="card" aria-label="Saga">
+      <section className="card" aria-label={t("transfer.cardLabel")}>
         {value ? (
           <>
             <p className="outcome" data-status={status}>{outcome(value.status)}</p>
             <SagaTimeline history={value.history} running={!settled} />
             {why && <p className="note">{why}</p>}
-            {!settled && !error && <p className="note" aria-live="polite">{polling ? "Acompanhando a saga…" : "A saga ainda não terminou."}</p>}
+            {!settled && !error && <p className="note" aria-live="polite">{polling ? t("transfer.following") : t("transfer.notDone")}</p>}
             {!settled && !error && !polling && (
               <div className="row" style={{ marginTop: 14 }}>
-                <button className="ghost" type="button" onClick={() => void refresh()}>Atualizar agora</button>
+                <button className="ghost" type="button" onClick={() => void refresh()}>{t("common.refreshNow")}</button>
               </div>
             )}
           </>
         ) : error ? null : (
-          <p className="note">Buscando a transferência…</p>
+          <p className="note">{t("transfer.fetching")}</p>
         )}
         {error && <p className="error" role="alert">{error}</p>}
       </section>

@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { brand } from "./brand";
+import { LanguageSwitch } from "./components/LanguageSwitch";
 import { Icon, Mark } from "./components/Icon";
 import { SecurityScreen } from "./features/auth/SecurityScreen";
 import { SignInScreen } from "./features/auth/SignInScreen";
@@ -12,6 +14,8 @@ import { WorkshopScreen } from "./features/workshop/WorkshopScreen";
 import { OrderRun } from "./features/order/OrderRun";
 import { TransferForm } from "./features/transfer/TransferForm";
 import { TransferRun } from "./features/transfer/TransferRun";
+import { claimsOf, isStaff, setEngineeringShown, useEngineeringShown } from "./lib/claims";
+import { t, useLocale, type Key } from "./lib/i18n";
 import { lab, jaegerUrl, type LabApi } from "./lib/lab";
 import { isAccountId } from "./lib/money";
 import { endSession, useSession } from "./lib/session";
@@ -32,15 +36,15 @@ export function parseRoute(hash: string): Route {
   return { page: "home" };
 }
 
-const titles: Record<Route["page"], string> = {
-  home: "Contas",
-  account: "Conta",
-  transfers: "Transferência",
-  orders: "Pedido",
-  stock: "Estoque",
-  privacy: "Privacidade",
-  workshop: "Oficina",
-  security: "Segurança",
+const titles: Record<Route["page"], Key> = {
+  home: "page.home",
+  account: "page.account",
+  transfers: "page.transfers",
+  orders: "page.orders",
+  stock: "page.stock",
+  privacy: "page.privacy",
+  workshop: "page.workshop",
+  security: "page.security",
 };
 
 const go = (hash: string) => {
@@ -49,6 +53,8 @@ const go = (hash: string) => {
 
 export function App({ api = lab }: { api?: LabApi }) {
   const session = useSession();
+  const locale = useLocale();
+  const engineering = useEngineeringShown();
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
   const [known, setKnown] = useState(() => knownAccounts());
 
@@ -68,13 +74,13 @@ export function App({ api = lab }: { api?: LabApi }) {
   const where = `${route.page}:${"id" in route ? (route.id ?? "") : ""}`;
 
   useEffect(() => {
-    document.title = `${titles[route.page]} · Console do Lab`;
+    document.title = `${t(titles[route.page])} · ${brand.name}`;
     if (shown.current === where) return;
     shown.current = where;
     const heading = main.current?.querySelector("h1");
     heading?.setAttribute("tabindex", "-1");
     heading?.focus();
-  }, [where]);
+  }, [where, locale]);
 
   const [wasSignedIn, setWasSignedIn] = useState(false);
   useEffect(() => {
@@ -85,46 +91,61 @@ export function App({ api = lab }: { api?: LabApi }) {
 
   if (!session) {
     return (
-      <>
-        <button className="skip" type="button" onClick={() => main.current?.focus()}>Pular para o conteúdo</button>
+      <Fragment key={locale}>
+        <button className="skip" type="button" onClick={() => main.current?.focus()}>{t("common.skip")}</button>
         <main ref={main} className="bare" tabIndex={-1} style={{ outline: "none" }}>
           <SignInScreen api={api} expired={wasSignedIn} />
         </main>
-      </>
+      </Fragment>
     );
   }
 
   const initials = session.email.slice(0, 2).toUpperCase();
+  const details = engineering || isStaff(claimsOf(session.token));
 
   return (
-    <>
-      <button className="skip" type="button" onClick={() => main.current?.focus()}>Pular para o conteúdo</button>
+    <Fragment key={locale}>
+      <button className="skip" type="button" onClick={() => main.current?.focus()}>{t("common.skip")}</button>
       <div className="shell">
-        <nav className="side" aria-label="Principal">
-          <div className="brand"><span className="mark"><Mark /></span><span>Console do Lab</span></div>
+        <nav className="side" aria-label={t("nav.main")}>
+          <div className="brand"><span className="mark"><Mark /></span><span>{brand.name}</span></div>
           <CommandBar api={api} navigate={go} />
           <div className="nav-group">
-            <span className="nav-label" aria-hidden="true">Dinheiro</span>
-            <a href="#/" aria-current={current("home")}><Icon name="accounts" />Contas</a>
-            <a href="#/transfers" aria-current={current("transfers")}><Icon name="transfer" />Transferências</a>
+            <span className="nav-label" aria-hidden="true">{t("nav.money")}</span>
+            <a href="#/" aria-current={current("home")}><Icon name="accounts" />{t("nav.accounts")}</a>
+            <a href="#/transfers" aria-current={current("transfers")}><Icon name="transfer" />{t("nav.transfers")}</a>
           </div>
           <div className="nav-group">
-            <span className="nav-label" aria-hidden="true">Comércio</span>
-            <a href="#/orders" aria-current={current("orders")}><Icon name="orders" />Pedidos</a>
-            <a href="#/stock" aria-current={current("stock")}><Icon name="stock" />Estoque</a>
+            <span className="nav-label" aria-hidden="true">{t("nav.commerce")}</span>
+            <a href="#/orders" aria-current={current("orders")}><Icon name="orders" />{t("nav.orders")}</a>
           </div>
           <div className="nav-group">
-            <span className="nav-label" aria-hidden="true">Sistema</span>
-            <a href="#/privacy" aria-current={current("privacy")}><Icon name="privacy" />Privacidade</a>
-            <a href="#/workshop" aria-current={current("workshop")}><Icon name="workshop" />Oficina</a>
-            <a href="#/security" aria-current={current("security")}><Icon name="security" />Segurança</a>
-            <a href={jaegerUrl} target="_blank" rel="noopener noreferrer"><Icon name="traces" />Rastros</a>
+            <span className="nav-label" aria-hidden="true">{t("nav.account")}</span>
+            <a href="#/security" aria-current={current("security")}><Icon name="security" />{t("nav.security")}</a>
+          </div>
+          {details && (
+            <div className="nav-group">
+              <span className="nav-label" aria-hidden="true">{t("nav.engineering")}</span>
+              <a href="#/stock" aria-current={current("stock")}><Icon name="stock" />{t("nav.stock")}</a>
+              <a href="#/privacy" aria-current={current("privacy")}><Icon name="privacy" />{t("nav.privacy")}</a>
+              <a href="#/workshop" aria-current={current("workshop")}><Icon name="workshop" />{t("nav.workshop")}</a>
+              <a href={jaegerUrl} target="_blank" rel="noopener noreferrer"><Icon name="traces" />{t("nav.traces")}</a>
+            </div>
+          )}
+          <div className="prefs">
+            <LanguageSwitch />
+            {!isStaff(claimsOf(session.token)) && (
+              <label className="switch">
+                <input type="checkbox" checked={engineering} onChange={(e) => setEngineeringShown(e.target.checked)} />
+                <span>{t("nav.engineeringToggle")}</span>
+              </label>
+            )}
           </div>
           <div className="me">
             <span className="avatar" aria-hidden="true">{initials}</span>
             <span className="me-text">
               <span className="me-email">{session.email}</span>
-              <button className="link" type="button" onClick={() => endSession()} aria-label={`Sair de ${session.email}`}>Sair</button>
+              <button className="link" type="button" onClick={() => endSession()} aria-label={t("nav.signOutOf", { email: session.email })}>{t("nav.signOut")}</button>
             </span>
           </div>
         </nav>
@@ -139,6 +160,6 @@ export function App({ api = lab }: { api?: LabApi }) {
         {route.page === "security" && <SecurityScreen api={api} />}
       </main>
       </div>
-    </>
+    </Fragment>
   );
 }
