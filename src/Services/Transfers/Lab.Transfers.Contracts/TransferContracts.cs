@@ -9,3 +9,5 @@ public sealed record TransferResponse(
     Guid TransferId, string Status, string? FailureReason, IReadOnlyList<string> History,
     Guid? FromAccountId = null, Guid? ToAccountId = null, decimal? Amount = null, DateTimeOffset? StartedAt = null,
     DateTimeOffset? UpdatedAt = null, IReadOnlyList<TransferStepResponse>? Steps = null, string? CorrelationId = null);
+
+public sealed record TransferStateEvent(string State, string? Step, DateTimeOffset At, long Revision, string? FailureReason);

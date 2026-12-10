@@ -1,9 +1,11 @@
 import { ArrowLeftRight, Check, LoaderCircle, TriangleAlert, Undo2, Receipt } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import type { AccountsApi, TransfersApi } from "../../lib/lab";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { TransferState } from "@lab/api-client";
+import type { AccountsApi, LabStreams, TransfersApi } from "../../lib/lab";
 import { t } from "../../lib/i18n";
 import { localeFor } from "../../lib/money";
 import { useWatch } from "../../lib/poll";
+import { useStream, type StreamOpener } from "../../lib/useStream";
 import { Amount, Badge, Button, CopyButton, Description, ErrorState, Notice, PageGrid, PageHeader, Section, Skeleton, type Tone } from "../../ui";
 import { maskOf } from "../account/useAccounts";
 import { draftOf } from "./draft";
@@ -14,6 +16,7 @@ interface Props {
   api: TransfersApi & Partial<AccountsApi>;
   id: string;
   wait?: (ms: number) => Promise<void>;
+  streams?: LabStreams;
 }
 
 const toneOf = (status: string): Tone => (status === "Completed" ? "ok" : status === "Compensated" ? "warn" : status === "NeedsAttention" ? "err" : "accent");
@@ -54,13 +57,33 @@ function useCurrency(api: Props["api"], known: string | undefined, accountIds: r
   return known ?? found;
 }
 
-export function TransferRun({ api, id, wait }: Props) {
+export function TransferRun({ api, id, wait, streams }: Props) {
   const read = useCallback(async (): Promise<TransferView> => {
     const result = await api.transfers.GET("/transfers/{id}", { params: { path: { id }, header: {} } });
     if (!result.data) throw result.error;
     return result.data;
   }, [api, id]);
-  const { value, error, settled, polling, refresh } = useWatch(read, isFinal, wait);
+  const [streaming, setStreaming] = useState(false);
+  const { value, error, settled, polling, refresh, pull } = useWatch(read, isFinal, wait, streaming);
+  const seen = useRef(-1);
+  useEffect(() => {
+    seen.current = -1;
+  }, [id]);
+  const open = useMemo<StreamOpener<TransferState> | undefined>(() => (streams ? (events) => streams.transfer(id, events) : undefined), [streams, id]);
+  const live = useStream(open, (state) => {
+    if (state.revision <= seen.current) return;
+    seen.current = state.revision;
+    void pull();
+  });
+  const wasLive = useRef(false);
+  useEffect(() => {
+    setStreaming(live === "live");
+    if (live === "live") wasLive.current = true;
+    else if (live === "polling" && wasLive.current) {
+      wasLive.current = false;
+      void refresh();
+    }
+  }, [live, refresh]);
   const status = value?.status;
   const why = failureText(value?.failureReason);
   const draft = draftOf(id);
@@ -112,8 +135,8 @@ export function TransferRun({ api, id, wait }: Props) {
             <>
               <SagaTimeline history={value.history} steps={value.steps} running={!settled} currency={currency} />
               {why && <Notice tone="info">{why}</Notice>}
-              {!settled && !error && <p className="following" aria-live="polite">{polling ? t("transfer.following") : t("transfer.notDone")}</p>}
-              {!settled && !error && !polling && <div><Button onClick={() => void refresh()}>{t("common.refreshNow")}</Button></div>}
+              {!settled && !error && <p className="following" aria-live="polite">{polling || streaming ? t("transfer.following") : t("transfer.notDone")}</p>}
+              {!settled && !error && !polling && !streaming && <div><Button onClick={() => void refresh()}>{t("common.refreshNow")}</Button></div>}
             </>
           ) : error ? (
             <ErrorState onRetry={() => void refresh()}>{error}</ErrorState>

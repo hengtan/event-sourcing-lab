@@ -1,7 +1,8 @@
-import { createLabClient, localUrls, type LabClient, type ServiceUrls } from "@lab/api-client";
+import { createLabClient, localUrls, openAccountStream, openTransferStream, type AccountChanged, type LabClient, type OpenStream, type ServiceUrls, type TransferState } from "@lab/api-client";
 import { originOf, resolveServiceUrls, safeHttpUrl } from "./security/urls";
 import { requestGuard } from "./security/requestGuard";
 import { endSession, getToken } from "./session";
+import type { StreamEvents } from "./useStream";
 
 export type AccountsApi = Pick<LabClient, "accounts">;
 export type AuthApi = Pick<LabClient, "identity">;
@@ -25,3 +26,24 @@ export const traceUrl = (correlationId: string): string =>
   `${jaegerUrl}/search?service=Lab.Accounts.Api&tags=${encodeURIComponent(
     JSON.stringify({ correlation_id: correlationId }),
   )}`;
+
+export interface LabStreams {
+  account(id: string, events: StreamEvents<AccountChanged>): OpenStream | undefined;
+  transfer(id: string, events: StreamEvents<TransferState>): OpenStream | undefined;
+}
+
+const guarded = (base: string, resource: string, schemaPath: string, id: string): boolean =>
+  guard.onRequest({ request: new Request(`${base}/${resource}/${encodeURIComponent(id)}/stream`), schemaPath, params: { path: { id } } }) === undefined;
+
+const streamOptions = { token: getToken, onUnauthorized: () => endSession(undefined, "unauthorized") };
+
+export const labStreams: LabStreams = {
+  account: (id, events) =>
+    guarded(urls.accounts, "accounts", "/accounts/{id}/stream", id)
+      ? openAccountStream(urls.accounts, id, streamOptions, { onChange: events.onEvent, onOpen: events.onOpen, onRetry: events.onRetry })
+      : undefined,
+  transfer: (id, events) =>
+    guarded(urls.transfers, "transfers", "/transfers/{id}/stream", id)
+      ? openTransferStream(urls.transfers, id, streamOptions, { onState: events.onEvent, onOpen: events.onOpen, onRetry: events.onRetry })
+      : undefined,
+};

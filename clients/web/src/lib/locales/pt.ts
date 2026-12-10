@@ -111,6 +111,7 @@ export const pt = {
   "account.trace": "Ver o trace desta operação",
   "account.timeline": "Movimentações",
   "account.synced": "Sincronizado",
+  "account.live": "ao vivo",
   "account.syncing": "Sincronizando",
   "account.eventsApplied": "{count} eventos aplicados",
   "account.balanceThen": "Saldo naquele momento",

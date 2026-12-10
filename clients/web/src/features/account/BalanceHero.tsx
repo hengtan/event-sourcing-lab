@@ -9,6 +9,7 @@ import { maskOf } from "./useAccounts";
 interface Props {
   snapshot: Snapshot;
   synced: boolean;
+  live?: boolean;
   title: string;
   shown?: { balance: number; eventsApplied: number; at: string };
   onBack: () => void;
@@ -18,7 +19,7 @@ interface Props {
 export const dateTime = (at: string, currency?: string): string =>
   new Date(at).toLocaleString(localeFor(currency), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "");
 
-export function BalanceHero({ snapshot, synced, title, shown, onBack, stats }: Props) {
+export function BalanceHero({ snapshot, synced, live = false, title, shown, onBack, stats }: Props) {
   const past = shown !== undefined;
   const delta = past ? fromCents(Math.round(snapshot.balance * 100) - Math.round(shown.balance * 100)) : 0;
   return (
@@ -29,7 +30,10 @@ export function BalanceHero({ snapshot, synced, title, shown, onBack, stats }: P
           {past ? (
             <Badge tone="accent" icon={History}>{t("account.eventsApplied", { count: shown.eventsApplied })}</Badge>
           ) : (
-            <Badge tone={synced ? "ok" : "warn"} dot>{synced ? t("account.synced") : t("account.syncing")}</Badge>
+            <Badge tone={synced ? "ok" : "warn"} dot data-live={live && synced ? "true" : undefined}>
+              {synced ? t("account.synced") : t("account.syncing")}
+              {live && synced && <span className="sr">, {t("account.live")}</span>}
+            </Badge>
           )}
         </div>
         <Amount value={past ? shown.balance : snapshot.balance} currency={snapshot.currency} size="display" tick testId="balance" />

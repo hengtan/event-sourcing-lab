@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Json;
@@ -96,7 +98,68 @@ public static class TransfersService
             .Produces<TransferResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("getTransfer");
+
+        app.MapGet("/transfers/{id:guid}/stream", StreamAsync)
+            .RequireCustomer()
+            .Produces<TransferStateEvent>(StatusCodes.Status200OK, ServerSentEvents.ContentType)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .WithName("streamTransfer");
     }
+
+    private static async Task<IResult> StreamAsync(
+        Guid id, HttpContext http, ClaimsPrincipal user, IConfiguration configuration, ISagaStateStore store, StreamLimiter limiter)
+    {
+        if (await store.LoadAsync(id, http.RequestAborted) is not { } first || ReadContext(first) is not { } context || !user.TenantAllows(configuration, context.TenantId))
+        {
+            return Error.NotFound("transfer.not_found", $"Transfer '{id}' was not found.").ToProblem();
+        }
+
+        using var lease = limiter.TryAcquire(user.CustomerKey());
+        if (lease is null)
+        {
+            return ServerSentEvents.TooManyStreams();
+        }
+
+        var poll = TimeSpan.FromMilliseconds(Math.Max(10, configuration.GetValue("Streams:TransferPollMillis", 250)));
+        await ServerSentEvents.PumpAsync(http, TransferFramesAsync(id, first, http.Request.LastEventId(), store, poll, http.RequestAborted));
+        return Results.Empty;
+    }
+
+    private static async IAsyncEnumerable<SseFrame> TransferFramesAsync(
+        Guid id, SagaInstance first, long? after, ISagaStateStore store, TimeSpan poll, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var saga = first;
+        var last = after ?? -1L;
+        while (true)
+        {
+            if (saga.Version > last)
+            {
+                last = saga.Version;
+                yield return TransferFrame(saga, saga.IsTerminal);
+            }
+
+            if (saga.IsTerminal)
+            {
+                yield break;
+            }
+
+            await Task.Delay(poll, ct);
+            saga = await store.LoadAsync(id, ct) ?? saga;
+        }
+    }
+
+    private static SseFrame TransferFrame(SagaInstance saga, bool final)
+    {
+        var timeline = saga.Timeline ?? [];
+        var at = timeline.Count > 0 ? timeline[^1].At : saga.UpdatedAt;
+        var step = saga.History.Count > 0 ? saga.History[^1] : null;
+        return new SseFrame(
+            saga.Version.ToString(CultureInfo.InvariantCulture), "transfer",
+            JsonSerializer.Serialize(new TransferStateEvent(saga.Status.ToString(), step, at, saga.Version, saga.FailureReason), StreamJson), final);
+    }
+
+    private static readonly JsonSerializerOptions StreamJson = new(JsonSerializerDefaults.Web);
 
     private static async Task<IResult?> OwnershipProblemAsync(HttpRequest http, IHttpClientFactory clients, Guid fromAccountId, CancellationToken ct)
     {

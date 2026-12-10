@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
             .AddCommandHandler<WithdrawCommand, Unit, WithdrawHandler>()
             .AddCommandHandler<AuthorizeCardPurchaseCommand, Unit, AuthorizeCardPurchaseHandler>()
             .AddCommandHandler<TransferOutCommand, Unit, TransferOutHandler>()
+            .AddSingleton<IAccountChangeNotifier, InProcessAccountChangeNotifier>()
             .AddScoped<IAccountQueries, AccountQueries>()
             .AddScoped<IAccountLedger, AccountLedger>()
             .AddScoped<IJournalQueries, JournalQueries>()

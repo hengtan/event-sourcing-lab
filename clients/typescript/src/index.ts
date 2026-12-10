@@ -20,6 +20,7 @@ export type * as Notifications from "./generated/notifications.js";
 export type * as Orders from "./generated/orders.js";
 export type * as Payments from "./generated/payments.js";
 export type * as Transfers from "./generated/transfers.js";
+export * from "./stream.js";
 
 export interface ServiceUrls {
   accounts: string;
