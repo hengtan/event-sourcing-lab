@@ -19,12 +19,26 @@ public interface IAccountQueries
 public sealed class AccountQueries(
     IReadModelStore<AccountReadModel> accounts,
     IReadModelStore<MonthlySpending> spending,
-    IReadModelStore<HolderAccount> holders) : IAccountQueries
+    IReadModelStore<HolderAccount> holders,
+    FailOpenHotReadCache cache) : IAccountQueries
 {
     public async Task<AccountView?> GetAsync(Guid accountId, CancellationToken ct)
     {
+        var cached = await cache.TryGetAsync(accountId, ct);
+        if (cached is not null)
+        {
+            return cached;
+        }
+
         var m = await accounts.GetAsync(accountId.ToString(), ct);
-        return m is null ? null : new AccountView(accountId, m.HolderId, m.Currency, m.Balance, m.Version, m.TenantId);
+        if (m is null)
+        {
+            return null;
+        }
+
+        var view = AccountReadModelViews.Of(m);
+        await cache.TrySetAsync(view, ct);
+        return view;
     }
 
     public Task<AccountReadModel?> GetStatementAsync(Guid accountId, CancellationToken ct) =>

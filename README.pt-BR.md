@@ -56,7 +56,7 @@ Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixad
 
 ## Tempo real
 
-O console recebe push por Server-Sent Events: `GET /accounts/{id}/stream` (saldo e revisão a cada mudança do read model) e `GET /transfers/{id}/stream` (transições da saga até o estado terminal). Mesma autenticação, checagem de tenant e lista de revogação das leituras comuns, 5 streams abertos por cliente, heartbeat a cada 15 s, retomada por `Last-Event-ID`, e o stream fecha quando o token expira. O navegador abre com `fetch`, porque `EventSource` não manda `Authorization`, e volta ao polling antigo se o stream falhar. O notificador é em memória do processo: só vale com uma instância até existir um adaptador de Redis. Detalhes e limites em [Tempo real](docs/TEMPO-REAL.md).
+O console recebe push por Server-Sent Events: `GET /accounts/{id}/stream` (saldo e revisão a cada mudança do read model) e `GET /transfers/{id}/stream` (transições da saga até o estado terminal). Mesma autenticação, checagem de tenant e lista de revogação das leituras comuns, 5 streams abertos por cliente, heartbeat a cada 15 s, retomada por `Last-Event-ID`, e o stream fecha quando o token expira. O navegador abre com `fetch`, porque `EventSource` não manda `Authorization`, e volta ao polling antigo se o stream falhar. O notificador é em memória por padrão e tem adaptador de Redis Pub/Sub para várias instâncias (provado no nível do notificador, não com duas réplicas reais da API). Detalhes e limites em [Tempo real](docs/TEMPO-REAL.md).
 
 ## Documentação
 
@@ -72,6 +72,8 @@ O console recebe push por Server-Sent Events: `GET /accounts/{id}/stream` (saldo
 | [Conceitos](docs/CONCEITOS.md), [Arquitetura](docs/ARQUITETURA.md) | As ideias dos dois vídeos de origem |
 | [Contrato do front](docs/FRONT-CONTRACT.md), [Design do front](docs/FRONT-DESIGN.md) | OpenAPI, client tipado, telas |
 | [Tempo real](docs/TEMPO-REAL.md) | Streams SSE, autenticação, plano B e o que não está provado |
+| [Cache quente e Redis](docs/CACHE-QUENTE.md) | Porta com adaptadores em memória e Redis, regra de consistência, falha aberta, latência medida |
+| [Atraso Kafka](docs/LAG-KAFKA.md) | Gauge de atraso, alerta, painel e limites |
 
 ## Estrutura
 

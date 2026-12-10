@@ -54,7 +54,7 @@ Detalhes em [SLO.md](SLO.md). Resumo do que existe:
 - Alertmanager (`make up-tracing` sobe a pilha; o perfil é `observability`) com duas rotas, `page` para crítico e `ticket` para aviso, e duas regras de inibição.
 - 5 alertas de queima de orçamento (disponibilidade e latência) em duas janelas cada, mais as 7 regras que já existiam.
 - Um **receptor de alertas** de teste (`Lab.AlertSink.Api`, porta 5093) que guarda o que o Alertmanager mandou e o mostra em `GET /alerts`.
-- `make slo-test`: valida as regras, roda 6 cenários sintéticos e valida a configuração do Alertmanager. Roda também no CI.
+- `make slo-test`: valida as regras, roda 10 cenários sintéticos (6 de SLO e 4 do alerta de atraso Kafka) e valida a configuração do Alertmanager. Roda também no CI.
 
 **Prova em tempo real:** com o banco parceiro parado, 40% das conciliações do Ledger voltaram 503. Os alertas chegaram ao receptor na rota `page`, e as queimas mais lentas ficaram suprimidas.
 

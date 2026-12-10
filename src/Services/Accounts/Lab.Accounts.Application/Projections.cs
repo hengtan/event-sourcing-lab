@@ -4,7 +4,7 @@ using Lab.Projections;
 
 namespace Lab.Accounts.Application;
 
-public sealed class AccountReadModelProjection(IReadModelStore<AccountReadModel> store, IAccountChangeNotifier notifier) : IProjection
+public sealed class AccountReadModelProjection(IReadModelStore<AccountReadModel> store, IAccountChangeNotifier notifier, FailOpenHotReadCache cache) : IProjection
 {
     public const string ProjectionName = "accounts-read-model";
 
@@ -18,6 +18,7 @@ public sealed class AccountReadModelProjection(IReadModelStore<AccountReadModel>
         await store.ApplyAsync(Name, e.Position, AccountKeys.IdOf(e.Stream), current => applied = AccountProjector.Apply(current, e), ct);
         if (applied is not null)
         {
+            await cache.TrySetAsync(AccountReadModelViews.Of(applied), ct);
             await notifier.PublishAsync(AccountChange.Of(applied, e.Data.OccurredAt), ct);
         }
     }

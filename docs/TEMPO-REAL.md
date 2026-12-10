@@ -39,7 +39,7 @@ Motivos de `end`: `completed` (transferência terminal), `token_expired`, `revok
 
 `AccountReadModelProjection` publica um `AccountChange` em `IAccountChangeNotifier` depois de gravar o read model. A implementação `InProcessAccountChangeNotifier` entrega ao canal de cada conexão aberta daquela conta. Cada canal guarda só o último valor: quem está lento recebe o estado mais novo, não uma fila. Como cada evento carrega o estado completo (saldo e revisão), pular um intermediário não perde informação.
 
-`PublishAsync` não pode lançar nem esperar um consumidor lento, porque roda no caminho quente da projeção. A interface existe para um adaptador de Redis Pub/Sub trocar a implementação sem tocar na projeção nem no endpoint. Esse adaptador não foi escrito.
+`PublishAsync` não pode lançar nem esperar um consumidor lento, porque roda no caminho quente da projeção. A interface existe para trocar a implementação sem tocar na projeção nem no endpoint. Com `Redis__ConnectionString` preenchido, `RedisAccountChangeNotifier` entrega também aos clientes de outras instâncias por Redis Pub/Sub (ver [Cache quente e Redis](CACHE-QUENTE.md)). Sem ele, vale o notificador em memória.
 
 A rota de transferência não usa notificador: a saga roda no mesmo processo mas persiste no Postgres, e a rota lê a saga a cada 250 ms (`Streams:TransferPollMillis`) enquanto o stream está aberto, emitindo só quando a versão muda. É polling no servidor, não push do banco.
 
@@ -69,7 +69,7 @@ A rota de transferência não usa notificador: a saga roda no mesmo processo mas
 
 ## Limites (leia antes de afirmar algo)
 
-- Uma instância. O notificador é em memória do processo. Com duas réplicas de `accounts-api`, o cliente conectado na réplica A não vê o que a projeção da réplica B gravou, e o limite de 5 streams é contado por réplica. O adaptador de Redis é o caminho, e não existe.
+- Sem Redis configurado, uma instância só: o notificador é em memória do processo. Com Redis, a entrega entre instâncias foi provada no nível do notificador (dois objetos, um Redis), não com duas réplicas reais da API rodando projeções. O limite de 5 streams continua contado por réplica. Redis fora do ar tira o push entre instâncias e o console cai no polling.
 - O sinal sai do read model, que é eventualmente consistente. O evento chega depois que a projeção gravou; a tela relê o razão e o extrato, e o loop de sincronização que já existia cobre o atraso do extrato.
 - A revogação no meio do stream é conferida a cada heartbeat (15 s), não na hora.
 - Cada stream de transferência consulta o Postgres a cada 250 ms. Serve para o laboratório, não para milhares de conexões.

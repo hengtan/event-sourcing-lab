@@ -38,6 +38,14 @@ groups:
         annotations:
           summary: "{{ $labels.job }}: read model {{ $labels.projection }} shows events {{ $value | humanizeDuration }} late"
 
+      - alert: KafkaConsumerLagHigh
+        expr: sum by (job, group, topic) (lab_kafka_consumer_lag) > 1000
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.job }}: group {{ $labels.group }} is {{ $value }} messages behind on {{ $labels.topic }}"
+          description: The consumer is slower than the producers, stopped, or stuck on a handler. Compare with the dead letter alert and the handler duration panel before scaling it.
+
   - name: lab-service-health
     rules:
       - alert: HighServerErrorRate

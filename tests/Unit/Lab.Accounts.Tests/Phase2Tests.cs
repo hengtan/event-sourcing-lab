@@ -145,7 +145,7 @@ public class Phase2Tests
             Spending = spending ?? new InMemoryReadModelStore<MonthlySpending>();
             ProjectionRegistration[] regs =
             [
-                new(new AccountReadModelProjection(Accounts, new InProcessAccountChangeNotifier()), "account"),
+                new(new AccountReadModelProjection(Accounts, new InProcessAccountChangeNotifier(), HotCaches.Default()), "account"),
                 new(new MonthlySpendingProjection(Spending), "account"),
             ];
             Host = new ProjectionHost(regs, Events, NullLogger<ProjectionHost>.Instance);

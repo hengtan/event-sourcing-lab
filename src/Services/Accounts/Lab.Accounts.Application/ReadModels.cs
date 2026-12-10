@@ -12,6 +12,11 @@ public sealed record StatementLine(
 public sealed record AccountReadModel(
     string Id, Guid HolderId, string Currency, decimal Balance, long Version, StatementLine[] Statement, string TenantId = "default");
 
+public static class AccountReadModelViews
+{
+    public static AccountView Of(AccountReadModel m) => new(Guid.Parse(m.Id), m.HolderId, m.Currency, m.Balance, m.Version, m.TenantId);
+}
+
 public sealed record HolderAccount(string Id, Guid HolderId, Guid AccountId, string Currency, string TenantId);
 
 public sealed record MonthlySpending(string Id, Guid AccountId, string Month, decimal Spent);

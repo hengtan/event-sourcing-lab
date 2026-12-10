@@ -8,6 +8,8 @@ using Lab.InMemory;
 using Lab.Mongo;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using StackExchange.Redis;
 
 namespace Lab.Accounts.Infrastructure;
 
@@ -58,6 +60,8 @@ public static class ServiceCollectionExtensions
                 .AddInMemoryReadModel<JournalEntry>();
         }
 
+        services.AddAccountsHotPath(configuration);
+
         var kafka = configuration["Kafka:BootstrapServers"];
         if (!string.IsNullOrWhiteSpace(kafka))
         {
@@ -67,5 +71,34 @@ public static class ServiceCollectionExtensions
         }
 
         return services;
+    }
+
+    /// <summary>
+    /// Redis:ConnectionString swaps the in-memory hot read cache and change notifier for the Redis adapters. Cache:HotRead:TtlSeconds
+    /// (default 5) bounds how long a cached balance can outlive a missed update.
+    /// </summary>
+    public static IServiceCollection AddAccountsHotPath(this IServiceCollection services, IConfiguration configuration)
+    {
+        var defaults = HotReadCacheOptions.Default;
+        services.Replace(ServiceDescriptor.Singleton(defaults with
+        {
+            Ttl = TimeSpan.FromSeconds(configuration.GetValue("Cache:HotRead:TtlSeconds", defaults.Ttl.TotalSeconds)),
+        }));
+
+        var redis = configuration["Redis:ConnectionString"];
+        if (string.IsNullOrWhiteSpace(redis))
+        {
+            return services;
+        }
+
+        var options = ConfigurationOptions.Parse(redis);
+        options.AbortOnConnectFail = false;
+        options.ConnectTimeout = 1000;
+        options.SyncTimeout = 500;
+        options.AsyncTimeout = 500;
+        return services
+            .AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(options))
+            .Replace(ServiceDescriptor.Singleton<IHotReadCache, RedisHotReadCache>())
+            .Replace(ServiceDescriptor.Singleton<IAccountChangeNotifier, RedisAccountChangeNotifier>());
     }
 }
