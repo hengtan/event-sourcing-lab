@@ -77,5 +77,16 @@ jobs:
           export LAB_ADMIN_KEY="$(grep '^ADMIN_API_KEY=' ../../.env | cut -d= -f2-)"
           npm run test:live
           npm run build
+      - name: Browser end to end, including the accessibility checks
+        working-directory: clients/web
+        run: npm run e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            clients/web/test-results
+            clients/web/playwright-report
+          if-no-files-found: ignore
       - if: failure()
         run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers logs --tail 80

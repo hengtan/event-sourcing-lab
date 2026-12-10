@@ -50,6 +50,10 @@ export function CommandBar({ api, navigate }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const opener = useRef<Element | null>(null);
+  const wasOpen = useRef(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -63,12 +67,36 @@ export function CommandBar({ api, navigate }: Props) {
   }, []);
 
   useEffect(() => {
-    if (open) input.current?.focus();
-    else {
-      setText("");
-      setError(undefined);
+    if (open) {
+      wasOpen.current = true;
+      opener.current = document.activeElement;
+      input.current?.focus();
+      return;
     }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
+    setText("");
+    setError(undefined);
+    const back = opener.current instanceof HTMLElement && opener.current !== document.body ? opener.current : trigger.current;
+    back?.focus();
+    opener.current = null;
   }, [open]);
+
+  const trap = (event: React.KeyboardEvent) => {
+    if (event.key === "Escape") return setOpen(false);
+    if (event.key !== "Tab" || !dialog.current) return;
+    const items = [...dialog.current.querySelectorAll<HTMLElement>("input, button")].filter((el) => !el.hasAttribute("disabled"));
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!first || !last) return;
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   const go = (hash: string) => {
     setOpen(false);
@@ -99,10 +127,10 @@ export function CommandBar({ api, navigate }: Props) {
 
   return (
     <>
-      <button className="kbd" type="button" onClick={() => setOpen(true)} aria-label="Abrir comandos" aria-keyshortcuts="Meta+K Control+K">⌘K</button>
+      <button ref={trigger} className="kbd" type="button" onClick={() => setOpen(true)} aria-keyshortcuts="Meta+K Control+K">Comandos ⌘K</button>
       {open && (
         <div className="scrim" onMouseDown={() => setOpen(false)}>
-          <div className="palette" role="dialog" aria-modal="true" aria-label="Comandos" onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+          <div ref={dialog} className="palette" role="dialog" aria-modal="true" aria-label="Comandos" onMouseDown={(e) => e.stopPropagation()} onKeyDown={trap}>
             <form onSubmit={submit} noValidate>
               <input ref={input} className="palette-input" aria-label="Comando ou identificador" placeholder="Cole um id ou digite uma ação" value={text} onChange={(e) => setText(e.target.value)} />
             </form>

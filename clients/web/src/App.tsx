@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccountPicker } from "./features/account/AccountPicker";
 import { AccountScreen } from "./features/account/AccountScreen";
 import { CommandBar } from "./features/command/CommandBar";
@@ -27,6 +27,16 @@ export function parseRoute(hash: string): Route {
   return { page: "home" };
 }
 
+const titles: Record<Route["page"], string> = {
+  home: "Contas",
+  account: "Conta",
+  transfers: "Transferência",
+  orders: "Pedido",
+  stock: "Estoque",
+  privacy: "Privacidade",
+  workshop: "Oficina",
+};
+
 const go = (hash: string) => {
   window.location.hash = hash.replace(/^#/, "");
 };
@@ -46,10 +56,24 @@ export function App({ api = lab }: { api?: LabApi }) {
     go(`/accounts/${next}`);
   };
 
+  const main = useRef<HTMLElement>(null);
+  const shown = useRef(`${route.page}:${"id" in route ? (route.id ?? "") : ""}`);
+  const where = `${route.page}:${"id" in route ? (route.id ?? "") : ""}`;
+
+  useEffect(() => {
+    document.title = `${titles[route.page]} · Console do Lab`;
+    if (shown.current === where) return;
+    shown.current = where;
+    const heading = main.current?.querySelector("h1");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus();
+  }, [where]);
+
   const current = (page: Route["page"]) => (route.page === page || (page === "home" && route.page === "account") ? "page" : undefined);
 
   return (
     <>
+      <button className="skip" type="button" onClick={() => main.current?.focus()}>Pular para o conteúdo</button>
       <nav className="bar" aria-label="Principal">
         <strong>Console do Lab</strong>
         <div className="links">
@@ -63,7 +87,7 @@ export function App({ api = lab }: { api?: LabApi }) {
           <CommandBar api={api} navigate={go} />
         </div>
       </nav>
-      <main>
+      <main ref={main} tabIndex={-1} style={{ outline: "none" }}>
         {route.page === "account" && <AccountScreen api={api} id={route.id} />}
         {route.page === "home" && <AccountPicker api={api} known={known} onOpen={open} onForget={(x) => setKnown(forgetAccount(x))} />}
         {route.page === "transfers" && (route.id ? <TransferRun api={api} id={route.id} /> : <TransferForm api={api} known={known} onStarted={(id) => go(`/transfers/${id}`)} />)}
