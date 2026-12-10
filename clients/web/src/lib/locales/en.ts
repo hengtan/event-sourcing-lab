@@ -111,7 +111,7 @@ export const en: Record<Key, string> = {
   "account.replayed": "We already received this request. Nothing was repeated.",
   "account.newOperation": "New operation",
   "account.trace": "See the trace of this operation",
-  "account.timeline": "Timeline",
+  "account.timeline": "Transactions",
   "account.synced": "Up to date",
   "account.syncing": "Syncing",
   "account.eventsApplied": "{count} events applied",
@@ -147,6 +147,7 @@ export const en: Record<Key, string> = {
   "statement.today": "Today",
   "statement.yesterday": "Yesterday",
   "travel.label": "Go back in time",
+  "travel.summary": "Balance on an earlier date",
   "travel.now": "now",
   "travel.back": "{count} events ago",
 

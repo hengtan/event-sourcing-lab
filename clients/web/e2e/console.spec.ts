@@ -102,6 +102,7 @@ test("opens an account, deposits and withdraws, and the timeline matches the bal
   await expect(page.getByLabel("Resumo do extrato")).toContainText("+R$ 150,00");
   await expect(page.getByLabel("Resumo do extrato")).toContainText("−R$ 40,00");
   await expect(page.getByText("Sincronizado")).toBeVisible();
+  await page.getByText("Saldo em uma data anterior").click();
   await expect(page.getByLabel("Voltar no tempo")).toBeVisible();
 
   await page.getByRole("button", { name: "Cartão" }).click();
