@@ -59,7 +59,7 @@ export function AccountScreen({ api, id, wait }: Props) {
   return (
     <>
       <p className="eyebrow">{t("account.eyebrow")}</p>
-      <h1>{snapshot ? t("account.title") : t("common.loading")}</h1>
+      <h1>{snapshot || error ? t("account.title") : t("common.loading")}</h1>
       <p className="lede id-line"><span className="mono">{id}</span></p>
 
       <div className="cols">
