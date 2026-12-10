@@ -2,7 +2,7 @@ import { LoaderCircle, type LucideIcon } from "lucide-react";
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { cn } from "./cn";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "quiet";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "quiet" | "link";
 export type ButtonSize = "sm" | "md" | "lg";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -41,7 +41,7 @@ export interface IconButtonProps extends Omit<ButtonProps, "children" | "icon" |
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton({ icon: Icon, label, variant = "quiet", size = "md", className, ...rest }, ref) {
   return (
     <Button ref={ref} variant={variant} size={size} className={cn("btn-icon", className)} aria-label={label} {...rest}>
-      <Icon size={18} aria-hidden="true" />
+      <Icon size={16} aria-hidden="true" />
     </Button>
   );
 });

@@ -19,7 +19,7 @@ export function DropdownMenu({ trigger, actions }: { trigger: ReactNode; actions
         <RadixMenu.Content className="menu" align="end" sideOffset={6}>
           {actions.map((a) => (
             <RadixMenu.Item key={a.key} className={cn("menu-item", a.danger && "menu-danger")} onSelect={a.onSelect}>
-              {a.icon && <a.icon size={15} aria-hidden="true" />}
+              {a.icon && <a.icon size={16} aria-hidden="true" />}
               {a.label}
             </RadixMenu.Item>
           ))}

@@ -1,6 +1,7 @@
 import { newIdempotencyKey } from "@lab/api-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { explain, messageFor } from "../../lib/errors";
+import { markFresh } from "../../lib/online";
 import type { AccountsApi } from "../../lib/lab";
 import { isSynced, type Intent, type Line, type Snapshot } from "./model";
 
@@ -51,6 +52,7 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
         setSnapshot(current.next);
         setLines(current.rows);
         setError(undefined);
+        markFresh();
         const delay = backoff[attempt];
         if (isSynced(current.rows, current.next.version) || delay === undefined) return;
         await wait(delay);

@@ -1,8 +1,12 @@
+import { ArrowLeftRight, Check, LoaderCircle, TriangleAlert, Undo2, Receipt } from "lucide-react";
 import { useCallback } from "react";
 import type { TransfersApi } from "../../lib/lab";
 import { t } from "../../lib/i18n";
+import { localeFor } from "../../lib/money";
 import { useWatch } from "../../lib/poll";
-import { Badge, Button, Card, CardBody, CardHeader, Description, Notice, PageGrid, PageHeader, Skeleton, type Tone } from "../../ui";
+import { Amount, Badge, Button, CopyButton, Description, ErrorState, Notice, PageGrid, PageHeader, Section, Skeleton, type Tone } from "../../ui";
+import { maskOf } from "../account/useAccounts";
+import { draftOf } from "./draft";
 import { SagaTimeline } from "./SagaTimeline";
 import { failureText, headline, isFinal, outcome, type TransferView } from "./model";
 
@@ -14,6 +18,15 @@ interface Props {
 
 const toneOf = (status: string): Tone => (status === "Completed" ? "ok" : status === "Compensated" ? "warn" : status === "NeedsAttention" ? "err" : "accent");
 
+function Mark({ status }: { status: string }) {
+  const Icon = status === "Completed" ? Check : status === "Compensated" ? Undo2 : status === "NeedsAttention" ? TriangleAlert : LoaderCircle;
+  return (
+    <span className="receipt-mark" data-status={status} aria-hidden="true">
+      <Icon size={24} className={status === "Completed" || status === "Compensated" || status === "NeedsAttention" ? undefined : "spin"} />
+    </span>
+  );
+}
+
 export function TransferRun({ api, id, wait }: Props) {
   const read = useCallback(async (): Promise<TransferView> => {
     const result = await api.transfers.GET("/transfers/{id}", { params: { path: { id }, header: {} } });
@@ -23,44 +36,64 @@ export function TransferRun({ api, id, wait }: Props) {
   const { value, error, settled, polling, refresh } = useWatch(read, isFinal, wait);
   const status = value?.status;
   const why = failureText(value?.failureReason);
+  const draft = draftOf(id);
+  const when = draft ? new Date(draft.startedAt).toLocaleString(localeFor(draft.currency), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "") : undefined;
+  const moved = status === "Completed";
 
   const aside = (
-    <Card aria-label={t("transfer.details")}>
-      <CardHeader title={t("transfer.details")} />
-      <CardBody>
-        <Description
-          items={[
-            { term: t("transfer.reference"), value: id, mono: true },
-            { term: t("transfer.status"), value: value ? <Badge tone={toneOf(value.status)} dot>{headline(value.status)}</Badge> : <Skeleton width={90} height={18} /> },
-          ]}
-        />
-      </CardBody>
-    </Card>
+    <Section title={t("transfer.receipt")} first>
+      <div className="receipt-id">
+        <span className="receipt-label">{t("transfer.operationId")}</span>
+        <span className="receipt-id-row"><code className="mono" data-testid="operation-id">{id}</code><CopyButton value={id} label={t("transfer.copyId")} /></span>
+      </div>
+      <Description
+        items={[
+          ...(draft ? [{ term: t("transfer.from"), value: maskOf(draft.fromAccountId) }, { term: t("transfer.to"), value: maskOf(draft.toAccountId) }] : []),
+          { term: t("transfer.fee"), value: t("transfer.noFee") },
+          { term: t("transfer.arrival"), value: t("transfer.instant") },
+          { term: t("transfer.status"), value: value ? <Badge tone={toneOf(value.status)} dot>{headline(value.status)}</Badge> : <Skeleton width={90} height={18} /> },
+        ]}
+      />
+      <div className="receipt-actions">
+        {draft && <Button variant="primary" size="lg" block icon={Receipt} onClick={() => (window.location.hash = `/accounts/${draft.fromAccountId}`)}>{t("transfer.viewStatement")}</Button>}
+        <Button variant={draft ? "secondary" : "primary"} size="lg" block icon={ArrowLeftRight} onClick={() => (window.location.hash = "/transfers")}>{t("transfer.again")}</Button>
+      </div>
+    </Section>
   );
 
   return (
     <>
       <PageHeader title={value ? headline(value.status) : t("common.loading")} description={value ? <span data-status={status} className="outcome">{outcome(value.status)}</span> : undefined} />
       <PageGrid aside={aside}>
-        <Card aria-label={t("transfer.cardLabel")}>
-          <CardBody>
-            {value ? (
-              <>
-                <SagaTimeline history={value.history} running={!settled} />
-                {why && <Notice tone="info">{why}</Notice>}
-                {!settled && !error && <p className="following" aria-live="polite">{polling ? t("transfer.following") : t("transfer.notDone")}</p>}
-                {!settled && !error && !polling && <div><Button onClick={() => void refresh()}>{t("common.refreshNow")}</Button></div>}
-              </>
-            ) : error ? null : (
-              <>
-                <Skeleton width="60%" height={16} />
-                <Skeleton width="40%" height={16} />
-                <span className="sr" role="status">{t("transfer.fetching")}</span>
-              </>
-            )}
-            {error && <Notice tone="error">{error}</Notice>}
-          </CardBody>
-        </Card>
+        {value && (
+          <section className="receipt-hero" aria-label={t("transfer.cardLabel")}>
+            <div className="receipt-top">
+              <Mark status={value.status} />
+              <span className="receipt-label">{moved ? t("transfer.valueSent") : t("transfer.valueSending")}</span>
+            </div>
+            {draft && <Amount value={draft.amount} currency={draft.currency} size="display" testId="transfer-amount" />}
+            {draft && <p className="receipt-line">{t("transfer.sentLine", { from: maskOf(draft.fromAccountId), to: maskOf(draft.toAccountId), when: when ?? "" })}</p>}
+          </section>
+        )}
+        <Section title={t("transfer.stepByStep")} first={!value}>
+          {value ? (
+            <>
+              <SagaTimeline history={value.history} running={!settled} />
+              {why && <Notice tone="info">{why}</Notice>}
+              {!settled && !error && <p className="following" aria-live="polite">{polling ? t("transfer.following") : t("transfer.notDone")}</p>}
+              {!settled && !error && !polling && <div><Button onClick={() => void refresh()}>{t("common.refreshNow")}</Button></div>}
+            </>
+          ) : error ? (
+            <ErrorState onRetry={() => void refresh()}>{error}</ErrorState>
+          ) : (
+            <>
+              <Skeleton width="60%" height={16} />
+              <Skeleton width="40%" height={16} />
+              <span className="sr" role="status">{t("transfer.fetching")}</span>
+            </>
+          )}
+          {value && error && <Notice tone="error">{error}</Notice>}
+        </Section>
       </PageGrid>
     </>
   );

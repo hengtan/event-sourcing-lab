@@ -123,7 +123,7 @@ describe("AccountScreen", () => {
     fireEvent.change(slider, { target: { value: "0" } });
     await waitFor(() => expect(screen.getByText("1 eventos aplicados")).toBeInTheDocument());
     expect(money(screen.getByTestId("balance").textContent!)).toBe("R$ 0,00");
-    expect(screen.getByText("Saldo naquele momento")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Voltar para hoje" })).toBeInTheDocument();
   });
 
   it("tells the user when the service is unreachable", async () => {

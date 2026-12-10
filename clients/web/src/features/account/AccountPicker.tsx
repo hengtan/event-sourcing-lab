@@ -7,7 +7,7 @@ import { t } from "../../lib/i18n";
 import type { AccountsApi } from "../../lib/lab";
 import { isAccountId } from "../../lib/money";
 import { customerId, type KnownAccount } from "../../lib/storage";
-import { Amount, Badge, Button, Card, DropdownMenu, EmptyState, IconButton, Input, Notice, PageHeader, SkeletonRows, Skeleton, Table, type Column, type MenuAction } from "../../ui";
+import { Amount, Badge, Button, Card, DropdownMenu, EmptyState, ErrorState, IconButton, Input, Notice, PageHeader, SkeletonRows, Skeleton, Sparkline, Table, type Column, type MenuAction } from "../../ui";
 import { maskOf, totalsOf, useAccountRows, type AccountRow } from "./useAccounts";
 
 interface Props {
@@ -21,7 +21,7 @@ export function AccountPicker({ api, known, onOpen, onForget }: Props) {
   const [pasted, setPasted] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const { rows, loading } = useAccountRows(api, known);
+  const { rows, loading, failed, retry } = useAccountRows(api, known, true);
   const totals = totalsOf(rows);
   const settled = rows.length > 0 && rows.every((r) => r.balance !== undefined);
 
@@ -66,6 +66,7 @@ export function AccountPicker({ api, known, onOpen, onForget }: Props) {
       ),
     },
     { key: "currency", header: t("picker.colCurrency"), hideOnSmall: true, cell: (r) => (r.currency ? <Badge>{r.currency}</Badge> : <Skeleton width={36} height={18} />) },
+    { key: "trend", header: t("picker.colTrend"), hideOnSmall: true, cell: (r) => (r.trend ? <Sparkline values={r.trend} /> : <Skeleton width={96} height={24} />) },
     {
       key: "balance",
       header: t("picker.colBalance"),
@@ -122,7 +123,9 @@ export function AccountPicker({ api, known, onOpen, onForget }: Props) {
       )}
 
       <Card flush aria-label={t("picker.listLabel")}>
-        {loading && rows.length === 0 ? (
+        {failed && rows.length === 0 ? (
+          <ErrorState onRetry={retry} />
+        ) : loading && rows.length === 0 ? (
           <SkeletonRows rows={2} label={t("common.loading")} />
         ) : rows.length > 0 ? (
           <Table rows={rows} columns={columns} rowKey={(r) => r.id} label={t("picker.listLabel")} footer={openAction} />

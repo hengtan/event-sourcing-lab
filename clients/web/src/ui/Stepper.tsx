@@ -10,20 +10,20 @@ export interface StepperItem {
   status: ReactNode;
 }
 
-function StepIcon({ state }: { state: StepState }) {
+function StepIcon({ state, index }: { state: StepState; index: number }) {
   if (state === "done") return <Check size={14} strokeWidth={2.6} aria-hidden="true" />;
   if (state === "failed") return <X size={14} strokeWidth={2.6} aria-hidden="true" />;
   if (state === "compensated") return <Undo2 size={13} strokeWidth={2.4} aria-hidden="true" />;
   if (state === "active") return <LoaderCircle size={14} className="spin" aria-hidden="true" />;
-  return null;
+  return <span aria-hidden="true">{index + 1}</span>;
 }
 
 export function Stepper({ items, label }: { items: readonly StepperItem[]; label: string }) {
   return (
     <ol className="stepper" aria-label={label}>
-      {items.map((item) => (
+      {items.map((item, index) => (
         <li key={item.key} className="step" data-state={item.state}>
-          <span className="step-icon"><StepIcon state={item.state} /></span>
+          <span className="step-icon"><StepIcon state={item.state} index={index} /></span>
           <span className="step-label">{item.label}</span>
           <span className="step-status">{item.status}</span>
         </li>

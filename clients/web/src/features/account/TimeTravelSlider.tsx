@@ -15,7 +15,7 @@ export function TimeTravelSlider({ lines, position, onChange }: Props) {
   const current = lines[position];
   return (
     <details className="travel-box">
-      <summary><History size={14} aria-hidden="true" />{t("travel.summary")}</summary>
+      <summary><History size={16} aria-hidden="true" />{t("travel.summary")}</summary>
       <div className="travel-body">
         <label className="sr" htmlFor="travel">{t("travel.label")}</label>
         <input id="travel" className="slider" type="range" min={0} max={last} value={position} onChange={(e) => onChange(Number(e.target.value))} />

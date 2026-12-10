@@ -7,11 +7,11 @@ import { explain } from "../../lib/errors";
 import { t } from "../../lib/i18n";
 import type { AuthApi } from "../../lib/lab";
 import { startSession } from "../../lib/session";
-import { Button, Input, Mark, Notice, Select, type SelectOption } from "../../ui";
+import { Button, Input, Mark, Notice, Select, SessionNotice, type SelectOption } from "../../ui";
 
 type Mode = "signin" | "register";
 
-export function SignInScreen({ api, expired = false }: { api: AuthApi; expired?: boolean }) {
+export function SignInScreen({ api }: { api: AuthApi }) {
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -84,7 +84,7 @@ export function SignInScreen({ api, expired = false }: { api: AuthApi; expired?:
   return (
     <div className="auth">
       <div className="auth-brand">
-        <div className="brand"><span className="brand-mark"><Mark size={18} /></span><span>{brand.name}</span></div>
+        <div className="brand"><span className="brand-mark"><Mark size={24} /></span><span>{brand.name}</span></div>
         <div className="auth-pitch">
           <h2>{t("signin.pitchTitle")}</h2>
           <p>{t("signin.pitchBody")}</p>
@@ -100,7 +100,7 @@ export function SignInScreen({ api, expired = false }: { api: AuthApi; expired?:
           <LanguageSwitch className="auth-lang" />
           <h1 className="auth-title">{registering ? t("signin.titleRegister") : t("signin.titleSignIn")}</h1>
           <p className="page-desc">{registering ? t("signin.ledeRegister") : t("signin.ledeSignIn")}</p>
-          {expired && <Notice tone="info">{t("signin.expired")}</Notice>}
+          <SessionNotice />
           <form onSubmit={submit} noValidate className="form-stack auth-fields" aria-label={registering ? t("signin.submitRegister") : t("signin.submitSignIn")}>
             <Input label={t("signin.email")} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
             <Input label={t("signin.password")} type="password" autoComplete={registering ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} />

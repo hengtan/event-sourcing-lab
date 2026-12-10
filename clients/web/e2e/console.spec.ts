@@ -41,6 +41,18 @@ const test = base.extend<{ watch: void; user: void }>({
   ],
 });
 
+async function chooseLanguage(page: Page, language: "English" | "Português"): Promise<void> {
+  await page.getByRole("button", { name: /^(Menu de|Menu for) / }).click();
+  await page.getByRole("menuitem", { name: /^(Idioma|Language)/ }).click();
+  await page.getByRole("menuitemradio", { name: language }).click();
+  await page.keyboard.press("Escape");
+}
+
+async function signOut(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^(Menu de|Menu for) / }).click();
+  await page.getByRole("menuitem", { name: /^(Sair|Sign out)$/ }).click();
+}
+
 const key = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
 async function openAccount(request: APIRequestContext, funded = 0): Promise<string> {
@@ -106,8 +118,8 @@ test("opens an account, deposits and withdraws, and the timeline matches the bal
   await expect(timeline).not.toContainText("−-");
   const deposit = timeline.locator("li.row-item", { hasText: "Depósito" });
   const withdrawal = timeline.locator("li.row-item", { hasText: "Saque" });
-  await expect(deposit.locator(".amount")).toHaveCSS("color", "rgb(27, 127, 58)");
-  await expect(withdrawal.locator(".amount")).toHaveCSS("color", "rgb(196, 32, 27)");
+  await expect(deposit.locator(".amount-fig")).toHaveCSS("color", "rgb(11, 122, 75)");
+  await expect(withdrawal.locator(".amount-fig")).toHaveCSS("color", "rgb(180, 35, 24)");
   await expect(page.getByLabel("Resumo do extrato")).toContainText("+R$ 150,00");
   await expect(page.getByLabel("Resumo do extrato")).toContainText("−R$ 40,00");
   await expect(page.getByText("Sincronizado")).toBeVisible();
@@ -143,7 +155,8 @@ test("a transfer between two accounts completes every step of the saga", async (
   await pickAccount(page, "Conta de origem", new RegExp(from.slice(-4)));
   await pickAccount(page, "Conta de destino", new RegExp(to.slice(-4)));
   await page.getByLabel("Valor").fill("40,00");
-  await page.getByRole("button", { name: "Transferir" }).click();
+  await page.getByRole("button", { name: "Revisar transferência" }).click();
+  await page.getByRole("button", { name: "Confirmar transferência" }).click();
   await expect(page.getByRole("heading", { name: "Transferência concluída" })).toBeVisible();
   const steps = page.getByRole("list", { name: "Etapas da transferência" });
   await expect(steps.getByText("Feito")).toHaveCount(3);
@@ -156,7 +169,8 @@ test("a transfer to a missing account is compensated and the money comes back", 
   await pickAccount(page, "Conta de destino", /Outra pessoa/);
   await page.getByLabel("Identificador da conta de destino").fill(crypto.randomUUID());
   await page.getByLabel("Valor").fill("25,00");
-  await page.getByRole("button", { name: "Transferir" }).click();
+  await page.getByRole("button", { name: "Revisar transferência" }).click();
+  await page.getByRole("button", { name: "Confirmar transferência" }).click();
   await expect(page.getByRole("heading", { name: "Transferência desfeita" })).toBeVisible();
   await expect(page.getByText("Uma das contas não existe.")).toBeVisible();
   await expect(page.getByText("Desfeito, depois de feito")).toBeVisible();
@@ -221,7 +235,7 @@ test("erasing the personal data keeps the order and hides the e-mail", async ({ 
 test("the whole flow works in English, with the bank currency and no Portuguese left over", async ({ page, request }) => {
   const id = await openAccount(request, 0);
   await page.goto(`/#/accounts/${id}`);
-  await page.getByRole("button", { name: "EN", exact: true }).click();
+  await chooseLanguage(page, "English");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { name: "Your balance" })).toBeVisible();
   await page.getByLabel("Amount", { exact: true }).fill("150.00");
@@ -241,18 +255,18 @@ test("the whole flow works in English, with the bank currency and no Portuguese 
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     await noViolations(page, `${heading} in English`);
   }
-  await page.getByRole("button", { name: /^Sign out / }).click();
+  await signOut(page);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await noViolations(page, "sign in in English");
 });
 
 test("the language choice survives a reload", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "EN", exact: true }).click();
+  await chooseLanguage(page, "English");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await page.getByRole("button", { name: "PT", exact: true }).click();
+  await chooseLanguage(page, "Português");
   await expect(page.getByRole("heading", { name: "Suas contas" })).toBeVisible();
 });
 
@@ -289,9 +303,17 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.getByRole("dialog", { name: "Comandos" })).toBeVisible();
     await noViolations(page, `barra de comandos (${scheme})`);
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: /^Sair de / }).click();
+    await signOut(page);
     await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
     await noViolations(page, `entrada (${scheme})`);
     await expect(await tallFields(page), `campos altos demais na entrada (${scheme})`).toEqual([]);
   });
 }
+
+test("signing out revokes the token on the server, not only in the browser", async ({ page, request }) => {
+  await page.goto("/#/");
+  expect((await request.get(`${accounts}/accounts`, { headers: bearer() })).status()).toBe(200);
+  await signOut(page);
+  await expect(page.getByRole("heading", { name: /Entrar|Sign in/ })).toBeVisible();
+  await expect.poll(async () => (await request.get(`${accounts}/accounts`, { headers: bearer() })).status()).toBe(401);
+});

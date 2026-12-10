@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { t } from "../lib/i18n";
-import { Dialog, TooltipProvider, Toaster } from "../ui";
+import { Dialog, OfflineBanner, TooltipProvider, Toaster } from "../ui";
 import { useMediaQuery } from "../ui/useMediaQuery";
 import { Sidebar } from "./Sidebar";
 import { Topbar, type Crumb } from "./Topbar";
@@ -34,9 +34,10 @@ export function AppShell({ current, crumbs, search, main, skip, children, ...sid
       <div className="shell">
         {!small && <aside className="side"><Sidebar current={current} {...side} /></aside>}
         <div className="content">
+          <OfflineBanner />
           <Topbar crumbs={crumbs} onMenu={small ? () => setMenu(true) : undefined}>{search}</Topbar>
           <main ref={main} className="main" tabIndex={-1} style={{ outline: "none" }}>
-            <div className="page">{children}</div>
+            <div className="wrap page">{children}</div>
           </main>
         </div>
       </div>

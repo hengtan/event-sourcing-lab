@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cn } from "./cn";
 
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
   return (
@@ -12,11 +13,25 @@ export function PageHeader({ title, description, actions }: { title: string; des
   );
 }
 
-export function PageGrid({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+export function PageGrid({ children, aside, className }: { children: ReactNode; aside?: ReactNode; className?: string }) {
   return (
-    <div className={aside ? "page-grid" : "page-grid page-grid-single"}>
-      <div className="page-main">{children}</div>
-      {aside && <aside className="page-aside">{aside}</aside>}
+    <div className={cn("grid", className)}>
+      <div className="col-main stack stack-5">{children}</div>
+      {aside && <div className="col-aside stack stack-5">{aside}</div>}
     </div>
+  );
+}
+
+export function Section({ title, actions, first, children, label }: { title?: string; actions?: ReactNode; first?: boolean; children: ReactNode; label?: string }) {
+  return (
+    <section className={cn("sec", first && "sec-first")} aria-label={label ?? title}>
+      {(title || actions) && (
+        <div className="sec-head">
+          {title ? <h2 className="sec-title">{title}</h2> : <span />}
+          {actions}
+        </div>
+      )}
+      {children}
+    </section>
   );
 }
