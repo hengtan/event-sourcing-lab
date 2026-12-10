@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: No secret in the repository
+        run: scripts/secret-scan.sh --all
       - run: dotnet build EventSourcingLab.sln --nologo -warnaserror
       - name: Tests (the ones that need real infrastructure skip themselves)
         run: dotnet test EventSourcingLab.sln --no-build --nologo

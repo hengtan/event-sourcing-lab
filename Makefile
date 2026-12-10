@@ -1,4 +1,4 @@
-.PHONY: up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
+.PHONY: hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -21,6 +21,13 @@ up-checkout:
 	$(C) --profile saga --profile checkout up -d --build postgres kafka orders inventory payments invoices notifications antifraud
 up-transfers:
 	$(C) --profile core --profile saga --profile services --profile transfers up -d --build eventstore mongo postgres accounts-api identity transfers
+hooks:
+	git config core.hooksPath .githooks
+	@echo "pre-commit hook active"
+secret-scan:
+	scripts/secret-scan.sh --all
+up-agents:
+	$(C) --profile core --profile saga --profile ledger --profile agents up -d --build eventstore postgres fakebank ledger agenttools
 up-servicebus:
 	$(C) --profile saga --profile checkout up -d --build fakeservicebus
 up-ledger:

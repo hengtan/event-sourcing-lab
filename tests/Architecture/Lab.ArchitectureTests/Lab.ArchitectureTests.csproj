@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Notifications.Host\Lab.Notifications.Host.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Antifraud\Lab.Antifraud.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Antifraud.Host\Lab.Antifraud.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.AgentTools\Lab.AgentTools.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Checkout.Contracts\Lab.Checkout.Contracts.csproj" />
   </ItemGroup>
 </Project>

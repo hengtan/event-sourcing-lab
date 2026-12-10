@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+"$root/scripts/secret-scan.sh" --staged
+
+if git diff --cached --name-only --diff-filter=ACM | grep -q '\.cs$'; then
+  dotnet format "$root/EventSourcingLab.sln" --verify-no-changes --no-restore --include $(git diff --cached --name-only --diff-filter=ACM | grep '\.cs$' | tr '\n' ' ') >/dev/null 2>&1 || {
+    echo "pre-commit: dotnet format found changes to make. Run: dotnet format EventSourcingLab.sln" >&2
+    exit 1
+  }
+fi
