@@ -106,7 +106,7 @@ Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 - Servidor MCP somente leitura (saldo, extrato, conciliação), com token de escopo restrito e registro de auditoria
 - **Prova:** o agente sem escopo é recusado e toda chamada fica no registro
 
-### Fase 21. Entrega e operação (M)
+### Fase 21. Entrega e operação (M) [concluída, ver ENTREGA.md]
 - Imagens publicadas e implantação num cluster local, com Alertmanager e metas de nível de serviço (SLOs)
 - Desenho em Bicep para o Azure, revisado e marcado como não implantado
 

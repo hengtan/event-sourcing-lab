@@ -8,3 +8,4 @@ obj/
 infra/data/
 node_modules/
 dist/
+.k8s/

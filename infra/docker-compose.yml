@@ -367,8 +367,28 @@ services:
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./observability/slo.yml:/etc/prometheus/slo.yml:ro
     ports:
       - "127.0.0.1:${PROMETHEUS_PORT:-9091}:9090"
+
+  alertmanager:
+    profiles: [observability]
+    image: prom/alertmanager:v0.28.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9094}:9093"
+
+  alertsink:
+    profiles: [observability]
+    build:
+      context: ..
+      dockerfile: src/Services/AlertSink/Lab.AlertSink.Api/Dockerfile
+    ports:
+      - "127.0.0.1:${ALERTSINK_PORT:-5093}:8080"
 
   grafana:
     profiles: [observability]

@@ -1,0 +1,27 @@
+route:
+  receiver: sink-ticket
+  group_by: [alertname, job]
+  group_wait: 5s
+  group_interval: 30s
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="critical"]
+      receiver: sink-page
+
+inhibit_rules:
+  - source_matchers: [alertname="SLOAvailabilityFastBurn"]
+    target_matchers: [alertname=~"SLOAvailabilityBurn|SLOAvailabilitySlowBurn"]
+    equal: [job]
+  - source_matchers: [alertname="ServiceSilent"]
+    target_matchers: [alertname=~"HighServerErrorRate|SLO.*"]
+    equal: [job]
+
+receivers:
+  - name: sink-page
+    webhook_configs:
+      - url: http://alertsink:8080/alerts?route=page
+        send_resolved: true
+  - name: sink-ticket
+    webhook_configs:
+      - url: http://alertsink:8080/alerts?route=ticket
+        send_resolved: true

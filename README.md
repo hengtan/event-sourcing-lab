@@ -87,6 +87,8 @@ make smoke          # chama as 22 operacoes da API pelo client TypeScript
 | [Cronograma](docs/ROADMAP.md) | As 8 fases e o que foi provado em cada uma |
 | [Design](docs/DESIGN.md) | Princípios visuais, cores, tipografia e ícones |
 | [Agentes de IA](docs/AGENTES.md) | Regras para agentes, varredura de segredos, servidor MCP somente leitura e auditoria |
+| [Entrega e operação](docs/ENTREGA.md) | Imagens, cluster local, Alertmanager, SLOs e o desenho para o Azure |
+| [SLOs](docs/SLO.md) | Metas, alertas de queima de orçamento e o que cada um prova |
 
 ## Serviços
 
