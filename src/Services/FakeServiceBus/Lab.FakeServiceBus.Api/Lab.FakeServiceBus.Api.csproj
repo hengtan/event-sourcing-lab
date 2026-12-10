@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.ServiceBus.Simulated\Lab.ServiceBus.Simulated.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Lab.Messaging\Lab.Messaging.csproj" />
+    <ProjectReference Include="..\Lab.Kafka\Lab.Kafka.csproj" />
+    <ProjectReference Include="..\Lab.ServiceBus.Simulated\Lab.ServiceBus.Simulated.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+</Project>

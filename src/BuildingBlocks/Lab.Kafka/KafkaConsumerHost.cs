@@ -16,7 +16,7 @@ public sealed record KafkaConsumerOptions(
     {
     }
 
-    public static string DeadLetterTopicFor(string topic) => topic + ".dlq";
+    public static string DeadLetterTopicFor(string topic) => BrokerNames.DeadLetterOf(topic);
 
     public TimeSpan Delay => RetryDelay ?? TimeSpan.FromMilliseconds(200);
 }

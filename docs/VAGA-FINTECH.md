@@ -10,7 +10,7 @@ Legenda: **Feito** existe e tem teste. **Parcial** existe a ideia, mas falta o q
 |---|---|---|---|
 | C# e .NET moderno em serviços distribuídos | Feito | .NET 9, 8 serviços, regras de arquitetura que quebram o build | nada |
 | Event sourcing, CQRS, sagas, entrega at-least-once | Feito | EventStoreDB, projeções com checkpoint, saga orquestrada e coreografada, outbox, consumidor idempotente | nada |
-| Azure Service Bus | Falta | Kafka | adaptador de Service Bus (existe emulador em Docker) atrás da mesma interface de mensageria |
+| Azure Service Bus | Simulado | Kafka e um Service Bus simulado atrás de `IMessageBroker`, trocados por configuração | falar com um Service Bus real (adaptador sobre `Azure.Messaging.ServiceBus`), que exige conta Azure. Ver [MENSAGERIA.md](MENSAGERIA.md) |
 | DDD em domínio financeiro | Feito | agregado `Account`, erros de domínio, eventos versionados | um segundo agregado com ciclo de vida longo (depósito a prazo) |
 | Razão em partidas dobradas, append-only, fonte da verdade | Parcial | razão derivado dos eventos da conta, com reconciliador | hoje é projeção. A vaga fala em razão como fonte da verdade: serviço próprio, em Postgres, onde o lançamento é o fato |
 | Máquinas de estado de depósito e de cartão | Parcial | a saga de transferência é uma máquina de estado | funding, autorização, captura, liquidação e estorno como estados explícitos e testados |

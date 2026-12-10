@@ -24,7 +24,7 @@ public static class KafkaTopics
 
     public static Task DeleteAsync(string bootstrapServers, params string[] topics) =>
         WithAdminAsync(bootstrapServers, admin =>
-            DeleteIgnoringMissingAsync(admin, topics.SelectMany(t => new[] { t, KafkaConsumerOptions.DeadLetterTopicFor(t) })));
+            DeleteIgnoringMissingAsync(admin, topics.SelectMany(t => new[] { t, KafkaConsumerOptions.DeadLetterTopicFor(t) }).Distinct(StringComparer.Ordinal)));
 
     /// <summary>
     /// Deletes every topic starting with the prefix and re-checks until none is left, because a consumer that was

@@ -46,6 +46,26 @@ public class DependencyRules
     }
 
     [Fact]
+    public void The_simulated_service_bus_knows_the_neutral_contract_and_no_other_adapter_or_service()
+    {
+        MustNotDependOn(typeof(Lab.ServiceBus.Simulated.ServiceBusEngine).Assembly,
+            ["Lab.Kafka", "Lab.Postgres", "Lab.Mongo", "Lab.InMemory", "Lab.Broker", "Lab.Choreography", "Lab.Accounts", "Lab.Orders", "Lab.Transfers", "Lab.Ledger", .. Frameworks]);
+    }
+
+    [Fact]
+    public void The_kafka_adapter_does_not_know_the_service_bus_simulator()
+    {
+        MustNotDependOn(typeof(Lab.Kafka.KafkaBroker).Assembly,
+            ["Lab.ServiceBus", "Lab.Broker", "Lab.Choreography", "Lab.Postgres", "Lab.Mongo", "Lab.InMemory"]);
+    }
+
+    [Fact]
+    public void A_choreographed_service_reaches_a_broker_only_through_the_neutral_selector()
+    {
+        MustNotDependOn(typeof(Lab.Choreography.ChoreographyOptions).Assembly, ["Lab.Kafka", "Lab.ServiceBus", "Confluent.Kafka"]);
+    }
+
+    [Fact]
     public void Privacy_is_pure_cryptography_with_no_adapter_and_no_service_knowledge()
     {
         MustNotDependOn(typeof(Lab.Privacy.IKeyStore).Assembly,

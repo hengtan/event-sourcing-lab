@@ -105,7 +105,8 @@ public sealed class PostgresOpsStoreTests : IAsyncLifetime
             await _store.TryInsertAsync(i, default);
         }
 
-        (await _store.ListAsync(_tenant, null, default)).Select(i => i.Subject).ShouldBe(["soon", "done", "late"]);
+        // "done" and "soon" share a deadline, so the subject breaks the tie the same way in every store.
+        (await _store.ListAsync(_tenant, null, default)).Select(i => i.Subject).ShouldBe(["done", "soon", "late"]);
         (await _store.ListAsync(_tenant, OpsStatus.Open, default)).Select(i => i.Subject).ShouldBe(["soon", "late"]);
         (await _store.ListAsync(_tenant, OpsStatus.Resolved, default)).Select(i => i.Subject).ShouldBe(["done"]);
     }

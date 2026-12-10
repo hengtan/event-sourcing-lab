@@ -24,7 +24,7 @@ public class CheckoutChoreographyTests
                 : Task.FromResult("NF-" + orderId.ToString("N")[..8].ToUpperInvariant());
     }
 
-    [RequiresInfraFact(5432, 9092)]
+    [RequiresCheckoutInfraFact]
     public async Task Happy_flow_order_created_stock_reserved_payment_approved_invoice_issued_order_completed()
     {
         await using var checkout = await CheckoutHarness.StartAsync();
@@ -42,7 +42,7 @@ public class CheckoutChoreographyTests
         (await checkout.StockAsync("sku-a")).ShouldBe(8);
     }
 
-    [RequiresInfraFact(5432, 9092)]
+    [RequiresCheckoutInfraFact]
     public async Task Out_of_stock_cancels_the_order_by_event_and_nothing_is_charged()
     {
         await using var checkout = await CheckoutHarness.StartAsync();
@@ -59,7 +59,7 @@ public class CheckoutChoreographyTests
         notifications.Single().Kind.ShouldBe("order.cancelled");
     }
 
-    [RequiresInfraFact(5432, 9092)]
+    [RequiresCheckoutInfraFact]
     public async Task A_declined_payment_cancels_the_order_and_the_reservation_is_compensated()
     {
         await using var checkout = await CheckoutHarness.StartAsync(paymentLimit: 1_000m);
@@ -74,7 +74,7 @@ public class CheckoutChoreographyTests
         (await GetOrNullAsync<InvoiceResponse>(checkout.Invoices, $"/invoices/{id}")).ShouldBeNull();
     }
 
-    [RequiresInfraFact(5432, 9092)]
+    [RequiresCheckoutInfraFact]
     public async Task A_retryable_step_that_fails_twice_succeeds_on_the_third_try_without_cancelling_the_paid_order()
     {
         var issuer = new FlakyInvoiceIssuer(failures: 2);
@@ -92,7 +92,7 @@ public class CheckoutChoreographyTests
         (await GetOrNullAsync<PaymentResponse>(checkout.Payments, $"/payments/{id}"))!.Status.ShouldBe("Approved");
     }
 
-    [RequiresInfraFact(5432, 9092)]
+    [RequiresCheckoutInfraFact]
     public async Task Retrying_the_request_with_the_same_idempotency_key_creates_one_order_and_reserves_once()
     {
         await using var checkout = await CheckoutHarness.StartAsync();
@@ -106,7 +106,7 @@ public class CheckoutChoreographyTests
         (await checkout.StockAsync("sku-e")).ShouldBe(8);
     }
 
-    [RequiresInfraFact(5432, 9092)]
+    [RequiresCheckoutInfraFact]
     public async Task Two_orders_racing_for_the_last_unit_complete_exactly_one()
     {
         await using var checkout = await CheckoutHarness.StartAsync();
@@ -126,7 +126,7 @@ public class CheckoutChoreographyTests
         (await checkout.StockAsync("sku-f")).ShouldBe(0);
     }
 
-    [RequiresInfraFact(5432, 9092)]
+    [RequiresCheckoutInfraFact(LabBroker.Kafka)]
     public async Task Antifraud_joins_late_without_changing_any_other_service_and_replays_the_history()
     {
         await using var checkout = await CheckoutHarness.StartAsync(antifraud: false);
@@ -143,7 +143,26 @@ public class CheckoutChoreographyTests
         (await checkout.OrderInAsync(id, "Completed")).Total.ShouldBe(6_000m);
     }
 
-    [RequiresInfraFact(5432, 9092)]
+    [RequiresCheckoutInfraFact(LabBroker.ServiceBusSimulated)]
+    public async Task Antifraud_joining_late_sees_only_new_orders_because_a_new_subscription_has_no_history()
+    {
+        await using var checkout = await CheckoutHarness.StartAsync(antifraud: false);
+        await checkout.SeedStockAsync("sku-h", 10);
+        var before = await checkout.PlaceOrderAsync("sku-h", quantity: 1, unitPrice: 6_000m);
+        await checkout.OrderInAsync(before, "Completed");
+
+        await checkout.StartAntifraudAsync();
+        var after = await checkout.PlaceOrderAsync("sku-h", quantity: 1, unitPrice: 6_000m);
+
+        var flag = await Eventually.AsyncValue(async () =>
+            await GetOrNullAsync<FraudFlagResponse>(checkout.Antifraud!, $"/flags/{after}"), TimeSpan.FromSeconds(45));
+        flag.Reason.ShouldBe("high_value");
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        (await GetOrNullAsync<FraudFlagResponse>(checkout.Antifraud!, $"/flags/{before}")).ShouldBeNull();
+        (await checkout.OrderInAsync(before, "Completed")).Total.ShouldBe(6_000m);
+    }
+
+    [RequiresCheckoutInfraFact]
     public async Task Erasing_a_customer_makes_the_email_unreadable_in_the_topic_the_tables_and_the_api()
     {
         const string email = "ana.privacy@example.com";
@@ -177,7 +196,7 @@ public class CheckoutChoreographyTests
         (await GetOrNullAsync<OrderResponse>(checkout.Orders, $"/orders/{id}"))!.Status.ShouldBe("Completed");
     }
 
-    [RequiresInfraFact(5432, 9092)]
+    [RequiresCheckoutInfraFact]
     public async Task One_correlation_id_follows_an_order_through_every_service_and_every_kafka_hop()
     {
         await using var checkout = await CheckoutHarness.StartAsync();
@@ -192,7 +211,7 @@ public class CheckoutChoreographyTests
             ids.ShouldBe("corr-checkout-1|", $"{service} must stamp the id it received on everything it emits");
         }
     }
-    [RequiresInfraFact(5432, 9092)]
+    [RequiresCheckoutInfraFact]
     public async Task One_trace_spans_every_kafka_hop_of_an_order_across_all_services()
     {
         var spans = new List<Activity>();
@@ -221,7 +240,7 @@ public class CheckoutChoreographyTests
         ofThisOrder.Where(a => a.Kind == ActivityKind.Producer).ShouldNotBeEmpty();
     }
 
-    [RequiresInfraFact(5432, 9092)]
+    [RequiresCheckoutInfraFact]
     public async Task Every_checkout_service_can_be_called_from_the_browser_origin_of_the_front()
     {
         await using var checkout = await CheckoutHarness.StartAsync(antifraud: true);

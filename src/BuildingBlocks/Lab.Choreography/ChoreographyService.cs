@@ -1,10 +1,9 @@
-using Lab.Kafka;
+using Lab.Broker;
 using Lab.Messaging;
 using Lab.Postgres;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Lab.Choreography;
@@ -19,7 +18,7 @@ public sealed record ChoreographyOptions(
     string Service,
     string PostgresConnectionString,
     string Database,
-    string KafkaBootstrap,
+    BrokerSettings Broker,
     string TopicPrefix,
     string PublishTopic,
     IReadOnlyList<string> SubscribeTopics,
@@ -41,8 +40,10 @@ public static class ChoreographyServiceExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddPostgresMessaging(PostgresDatabase.WithDatabase(options.PostgresConnectionString, options.Database));
-        services.AddHostedService(sp => new ServiceInitializer(options, sp.GetRequiredService<NpgsqlDataSource>(), [publishTopic, .. subscribed]));
-        services.AddKafkaPublisher(new KafkaOptions(options.KafkaBootstrap, publishTopic));
+        services.AddHostedService(sp => new ServiceInitializer(
+            options, sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<IMessageBroker>(), [publishTopic, .. subscribed], subscribed));
+        services.AddMessageBroker(options.Broker);
+        services.AddBrokerPublisher(publishTopic);
         services.AddOutboxRelay();
 
         foreach (var consumer in routing.ConsumerTypes)
@@ -52,23 +53,24 @@ public static class ChoreographyServiceExtensions
 
         if (subscribed.Length > 0)
         {
-            services.AddHostedService(sp => new KafkaConsumerHost(
-                new KafkaConsumerOptions(options.KafkaBootstrap, subscribed, options.TopicPrefix + options.Service, 3, TimeSpan.FromMilliseconds(100)),
-                new TransactionalMessageHandler(sp.GetRequiredService<PostgresInbox>(), routing.Build(sp), options.Service),
-                sp.GetRequiredService<KafkaMessagePublisher>(),
-                sp.GetRequiredService<ILogger<KafkaConsumerHost>>()));
+            services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<IMessageBroker>().CreateConsumer(
+                new ConsumerOptions(subscribed, options.TopicPrefix + options.Service, 3, TimeSpan.FromMilliseconds(100)),
+                new TransactionalMessageHandler(sp.GetRequiredService<PostgresInbox>(), routing.Build(sp), options.Service)));
         }
 
         return services;
     }
 
-    private sealed class ServiceInitializer(ChoreographyOptions options, NpgsqlDataSource dataSource, IReadOnlyList<string> topics) : IHostedService
+    private sealed class ServiceInitializer(
+        ChoreographyOptions options, NpgsqlDataSource dataSource, IMessageBroker broker, IReadOnlyList<string> topics, IReadOnlyList<string> subscribed)
+        : IHostedService
     {
         public async Task StartAsync(CancellationToken ct)
         {
             await PostgresDatabase.EnsureExistsAsync(options.PostgresConnectionString, options.Database, ct);
             await PostgresSchema.EnsureAsync(dataSource, ct, options.SchemaDdl);
-            await KafkaTopics.EnsureAsync(options.KafkaBootstrap, [.. topics.SelectMany(t => new[] { t, KafkaConsumerOptions.DeadLetterTopicFor(t) })]);
+            var group = options.TopicPrefix + options.Service;
+            await broker.EnsureAsync(new BrokerTopology(topics, [.. subscribed.Select(t => new Subscription(t, group, 3))]), ct);
         }
 
         public Task StopAsync(CancellationToken ct) => Task.CompletedTask;

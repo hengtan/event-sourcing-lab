@@ -40,7 +40,7 @@ public sealed class PostgresOpsStore(NpgsqlDataSource dataSource) : IOpsStore
 
     public async Task<IReadOnlyList<OpsItem>> ListAsync(string tenantId, OpsStatus? status, CancellationToken ct)
     {
-        await using var command = dataSource.CreateCommand("SELECT body FROM ledger_ops_items WHERE tenant_id = $1 AND ($2::int IS NULL OR status = $2) ORDER BY due_at, id");
+        await using var command = dataSource.CreateCommand("SELECT body FROM ledger_ops_items WHERE tenant_id = $1 AND ($2::int IS NULL OR status = $2) ORDER BY due_at, (body->>'subject') COLLATE \"C\"");
         command.Parameters.AddWithValue(tenantId);
         command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Integer, Value = status is null ? DBNull.Value : (int)status });
         var items = new List<OpsItem>();
