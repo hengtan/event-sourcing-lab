@@ -6,13 +6,23 @@ import { readOrder } from "../features/order/useOrder";
 import { failureText, isFinal, stepsFrom, type TransferView } from "../features/transfer/model";
 
 const live = process.env.LAB_LIVE === "1";
+const session: { token?: string; id?: string } = {};
+const lab = createLabClient({}, { token: () => session.token });
+
+if (live) {
+  const email = `live-${crypto.randomUUID().slice(0, 8)}@example.com`;
+  const password = `live ${crypto.randomUUID()}`;
+  await lab.identity.POST("/customers", { body: { email, password } });
+  const login = await lab.identity.POST("/sessions", { body: { email, password } });
+  session.token = login.data!.accessToken;
+  session.id = login.data!.customerId;
+}
 
 describe.skipIf(!live)("the real Accounts service, as the screen reads it", () => {
-  const lab = createLabClient();
   const header = () => ({ "Idempotency-Key": newIdempotencyKey() });
 
   it("reports every statement kind the screen can label, with outgoing amounts signed", async () => {
-    const opened = await lab.accounts.POST("/accounts", { params: { header: header() }, body: { holderId: crypto.randomUUID(), currency: "BRL" } });
+    const opened = await lab.accounts.POST("/accounts", { params: { header: header() }, body: { holderId: session.id!, currency: "BRL" } });
     const path = { id: opened.data!.accountId };
     await lab.accounts.POST("/accounts/{id}/deposits", { params: { path, header: header() }, body: { amount: 100 } });
     await lab.accounts.POST("/accounts/{id}/withdrawals", { params: { path, header: header() }, body: { amount: 30 } });
@@ -35,7 +45,7 @@ describe.skipIf(!live)("the real Accounts service, as the screen reads it", () =
   });
 
   it("answers balance-at with the number of events applied up to that line", async () => {
-    const opened = await lab.accounts.POST("/accounts", { params: { header: header() }, body: { holderId: crypto.randomUUID(), currency: "BRL" } });
+    const opened = await lab.accounts.POST("/accounts", { params: { header: header() }, body: { holderId: session.id!, currency: "BRL" } });
     const path = { id: opened.data!.accountId };
     await lab.accounts.POST("/accounts/{id}/deposits", { params: { path, header: header() }, body: { amount: 50 } });
     let lines: { at: string }[] = [];
@@ -50,7 +60,6 @@ describe.skipIf(!live)("the real Accounts service, as the screen reads it", () =
 
 
 describe.skipIf(!live)("the real Transfers and Checkout services, as the screens read them", () => {
-  const lab = createLabClient();
   const header = () => ({ "Idempotency-Key": newIdempotencyKey() });
   const settle = async <T,>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
     let value = await read();
@@ -61,7 +70,7 @@ describe.skipIf(!live)("the real Transfers and Checkout services, as the screens
     return value;
   };
   const openFunded = async (amount: number) => {
-    const opened = await lab.accounts.POST("/accounts", { params: { header: header() }, body: { holderId: crypto.randomUUID(), currency: "BRL" } });
+    const opened = await lab.accounts.POST("/accounts", { params: { header: header() }, body: { holderId: session.id!, currency: "BRL" } });
     const id = opened.data!.accountId;
     await lab.accounts.POST("/accounts/{id}/deposits", { params: { path: { id }, header: header() }, body: { amount } });
     return id;
@@ -96,7 +105,7 @@ describe.skipIf(!live)("the real Transfers and Checkout services, as the screens
     const sku = `SKU-LIVE-${Date.now()}`;
     const placed = await lab.orders.POST("/orders", {
       params: { header: header() },
-      body: { customerId: crypto.randomUUID(), customerEmail: "live@example.com", lines: [{ sku, quantity: 1, unitPrice: 10 }] },
+      body: { customerId: session.id!, customerEmail: "live@example.com", lines: [{ sku, quantity: 1, unitPrice: 10 }] },
     });
     const snapshot = await settle(() => readOrder(lab, placed.data!.orderId), isSettled);
     expect(snapshot.order.status).toBe("Cancelled");
@@ -110,7 +119,7 @@ describe.skipIf(!live)("the real Transfers and Checkout services, as the screens
     await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 5 } });
     const placed = await lab.orders.POST("/orders", {
       params: { header: header() },
-      body: { customerId: crypto.randomUUID(), customerEmail: "live@example.com", lines: [{ sku, quantity: 1, unitPrice: 49.9 }] },
+      body: { customerId: session.id!, customerEmail: "live@example.com", lines: [{ sku, quantity: 1, unitPrice: 49.9 }] },
     });
     const snapshot = await settle(() => readOrder(lab, placed.data!.orderId), isSettled);
     expect(snapshot.order.status).toBe("Completed");
@@ -122,7 +131,6 @@ describe.skipIf(!live)("the real Transfers and Checkout services, as the screens
 
 
 describe.skipIf(!live)("privacy, stock and the workshop on the real services", () => {
-  const lab = createLabClient();
   const header = () => ({ "Idempotency-Key": newIdempotencyKey() });
   const adminKey = process.env.LAB_ADMIN_KEY;
   const settle = async <T,>(read: () => Promise<T>, done: (value: T) => boolean): Promise<T> => {
@@ -136,7 +144,7 @@ describe.skipIf(!live)("privacy, stock and the workshop on the real services", (
 
   it("erases the personal data and the order stays, with the recipient unreadable", async () => {
     const sku = `SKU-PRIV-${Date.now()}`;
-    const customerId = crypto.randomUUID();
+    const customerId = session.id!;
     await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 3 } });
     const placed = await lab.orders.POST("/orders", {
       params: { header: header() },
@@ -168,7 +176,7 @@ describe.skipIf(!live)("privacy, stock and the workshop on the real services", (
     const denied = await lab.accounts.POST("/admin/projections/{name}/rebuild", { params: { path: { name: "accounts-read-model" }, header: { "X-Admin-Key": "chave-errada" } } });
     expect(denied.response.status).toBe(401);
 
-    const opened = await lab.accounts.POST("/accounts", { params: { header: header() }, body: { holderId: crypto.randomUUID(), currency: "BRL" } });
+    const opened = await lab.accounts.POST("/accounts", { params: { header: header() }, body: { holderId: session.id!, currency: "BRL" } });
     const path = { id: opened.data!.accountId };
     await lab.accounts.POST("/accounts/{id}/deposits", { params: { path, header: header() }, body: { amount: 80 } });
     const lines = async () => (await lab.accounts.GET("/accounts/{id}/statement", { params: { path, header: {} } })).data?.lines ?? [];

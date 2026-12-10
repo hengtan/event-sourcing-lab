@@ -1,4 +1,7 @@
-const KEY = "lab.accounts";
+import { getSession } from "./session";
+
+const BASE_KEY = "lab.accounts";
+const key = (): string => `${BASE_KEY}.${getSession()?.customerId ?? "anonymous"}`;
 
 export interface KnownAccount {
   id: string;
@@ -7,7 +10,7 @@ export interface KnownAccount {
 
 function read(storage: Storage): KnownAccount[] {
   try {
-    const parsed: unknown = JSON.parse(storage.getItem(KEY) ?? "[]");
+    const parsed: unknown = JSON.parse(storage.getItem(key()) ?? "[]");
     return Array.isArray(parsed) ? parsed.filter((a): a is KnownAccount => typeof a?.id === "string") : [];
   } catch {
     return [];
@@ -21,19 +24,21 @@ export function knownAccounts(storage: Storage = localStorage): KnownAccount[] {
 export function rememberAccount(id: string, storage: Storage = localStorage): KnownAccount[] {
   const rest = read(storage).filter((a) => a.id !== id);
   const next = [{ id, openedAt: new Date().toISOString() }, ...rest].slice(0, 12);
-  storage.setItem(KEY, JSON.stringify(next));
+  storage.setItem(key(), JSON.stringify(next));
   return next;
 }
 
 export function forgetAccount(id: string, storage: Storage = localStorage): KnownAccount[] {
   const next = read(storage).filter((a) => a.id !== id);
-  storage.setItem(KEY, JSON.stringify(next));
+  storage.setItem(key(), JSON.stringify(next));
   return next;
 }
 
 const CUSTOMER_KEY = "lab.customer";
 
 export function customerId(storage: Storage = localStorage): string {
+  const signedIn = getSession()?.customerId;
+  if (signedIn) return signedIn;
   const saved = storage.getItem(CUSTOMER_KEY);
   if (saved) return saved;
   const created = crypto.randomUUID();

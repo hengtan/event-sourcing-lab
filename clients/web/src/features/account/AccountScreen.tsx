@@ -59,34 +59,38 @@ export function AccountScreen({ api, id, wait }: Props) {
     <>
       <p className="eyebrow">Conta</p>
       <h1>{snapshot ? "Seu saldo" : "Carregando"}</h1>
-      <p className="lede mono">{id}</p>
+      <p className="lede id-line"><span className="mono">{id}</span></p>
 
-      <section className="card" aria-label="Saldo">
-        {snapshot ? <BalanceHero snapshot={snapshot} synced={synced} shown={travelling ? shown : undefined} /> : error ? null : <p className="note">Buscando a conta…</p>}
-        {error && <p className="error" role="alert">{error}</p>}
-        {replayed && <p className="note" role="status">Já recebemos este pedido antes. Nada foi repetido.</p>}
-      </section>
+      <div className="cols">
+        <section className="area-wallet" aria-label="Saldo">
+          {snapshot ? <BalanceHero snapshot={snapshot} synced={synced} shown={travelling ? shown : undefined} /> : error ? null : <p className="note">Buscando a conta…</p>}
+          {error && <p className="error" role="alert">{error}</p>}
+          {replayed && <p className="note" role="status">Já recebemos este pedido antes. Nada foi repetido.</p>}
+        </section>
 
-      {snapshot && (
-        <>
-          <section className="card" aria-label="Nova operação">
-            <h2>Nova operação</h2>
-            <CommandForm busy={busy} onSubmit={run} />
-            {correlationId && (
-              <p className="note">
-                <a className="link" href={traceUrl(correlationId)} target="_blank" rel="noreferrer">Ver o trace desta operação</a>
-              </p>
-            )}
-          </section>
+        {snapshot && (
+          <>
+            <aside className="area-aside" aria-label="Nova operação">
+              <div className="card">
+                <h2>Nova operação</h2>
+                <CommandForm busy={busy} onSubmit={run} />
+                {correlationId && (
+                  <p className="note">
+                    <a className="link" href={traceUrl(correlationId)} target="_blank" rel="noreferrer">Ver o trace desta operação</a>
+                  </p>
+                )}
+              </div>
+            </aside>
 
-          <section className="card" aria-label="Linha do tempo">
-            <h2>Linha do tempo</h2>
-            <TimeTravelSlider lines={lines} position={at} onChange={setPosition} />
-            {travelError && <p className="error" role="alert">{travelError}</p>}
-            <EventTimeline lines={lines} applied={travelling ? shown?.eventsApplied : undefined} />
-          </section>
-        </>
-      )}
+            <section className="card area-timeline" aria-label="Linha do tempo">
+              <h2>Linha do tempo</h2>
+              <TimeTravelSlider lines={lines} position={at} onChange={setPosition} />
+              {travelError && <p className="error" role="alert">{travelError}</p>}
+              <EventTimeline lines={lines} applied={travelling ? shown?.eventsApplied : undefined} />
+            </section>
+          </>
+        )}
+      </div>
     </>
   );
 }

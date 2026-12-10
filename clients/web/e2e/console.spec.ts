@@ -4,8 +4,27 @@ import { expect, test as base, type APIRequestContext, type Page } from "@playwr
 const accounts = "http://localhost:5080";
 const orders = "http://localhost:5081";
 const inventory = "http://localhost:5082";
+const identity = "http://localhost:5088";
 
-const test = base.extend<{ watch: void }>({
+const current = { token: "", customerId: "", email: "" };
+const bearer = () => ({ Authorization: `Bearer ${current.token}` });
+
+const test = base.extend<{ watch: void; user: void }>({
+  user: [
+    async ({ page, request }, use) => {
+      const email = `e2e-${crypto.randomUUID().slice(0, 8)}@example.com`;
+      const password = `e2e ${crypto.randomUUID()}`;
+      await request.post(`${identity}/customers`, { data: { email, password } });
+      const login = await (await request.post(`${identity}/sessions`, { data: { email, password } })).json();
+      Object.assign(current, { token: login.accessToken, customerId: login.customerId, email });
+      const session = { token: login.accessToken, customerId: login.customerId, email, expiresAt: Date.now() + 25 * 60_000 };
+      await page.addInitScript((value) => {
+        if (!sessionStorage.getItem("lab.session")) sessionStorage.setItem("lab.session", JSON.stringify(value));
+      }, session);
+      await use();
+    },
+    { auto: true },
+  ],
   watch: [
     async ({ page }, use) => {
       const problems: string[] = [];
@@ -24,17 +43,18 @@ const test = base.extend<{ watch: void }>({
 const key = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
 async function openAccount(request: APIRequestContext, funded = 0): Promise<string> {
-  const opened = await request.post(`${accounts}/accounts`, { headers: key(), data: { holderId: crypto.randomUUID(), currency: "BRL" } });
+  const opened = await request.post(`${accounts}/accounts`, { headers: { ...key(), ...bearer() }, data: { holderId: current.customerId, currency: "BRL" } });
   const id = (await opened.json()).accountId as string;
-  if (funded) await request.post(`${accounts}/accounts/${id}/deposits`, { headers: key(), data: { amount: funded } });
+  if (funded) await request.post(`${accounts}/accounts/${id}/deposits`, { headers: { ...key(), ...bearer() }, data: { amount: funded } });
   return id;
 }
 
-async function placeOrder(request: APIRequestContext, email: string, customerId = crypto.randomUUID()) {
+async function placeOrder(request: APIRequestContext, email: string) {
+  const customerId = current.customerId;
   const sku = `SKU-E2E-${crypto.randomUUID().slice(0, 8)}`;
   await request.put(`${inventory}/stock/${sku}`, { data: { available: 5 } });
   const placed = await request.post(`${orders}/orders`, {
-    headers: key(),
+    headers: { ...key(), ...bearer() },
     data: { customerId, customerEmail: email, lines: [{ sku, quantity: 1, unitPrice: 30 }] },
   });
   return { orderId: (await placed.json()).orderId as string, customerId, sku };
@@ -123,7 +143,7 @@ test("a transfer to a missing account is compensated and the money comes back", 
   await expect(page.getByText("Uma das contas não existe.")).toBeVisible();
   await expect(page.getByText("Desfeito, depois de feito")).toBeVisible();
   await expect(page.getByText("Falhou", { exact: true })).toBeVisible();
-  const ledger = await (await request.get(`${accounts}/accounts/${from}/ledger`)).json();
+  const ledger = await (await request.get(`${accounts}/accounts/${from}/ledger`, { headers: bearer() })).json();
   expect(ledger.balance).toBe(100);
 });
 
