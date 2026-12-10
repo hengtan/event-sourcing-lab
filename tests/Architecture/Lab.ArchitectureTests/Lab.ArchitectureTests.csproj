@@ -7,6 +7,7 @@
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Broker\Lab.Broker.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Choreography\Lab.Choreography.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Kafka\Lab.Kafka.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Providers\Lab.Providers.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.ServiceBus.Simulated\Lab.ServiceBus.Simulated.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Resilience\Lab.Resilience.csproj" />
     <ProjectReference Include="..\..\..\src\Services\FakeBank\Lab.FakeBank.Api\Lab.FakeBank.Api.csproj" />

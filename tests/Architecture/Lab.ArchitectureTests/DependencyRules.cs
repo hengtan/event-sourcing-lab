@@ -66,6 +66,13 @@ public class DependencyRules
     }
 
     [Fact]
+    public void External_providers_are_ports_that_know_no_broker_database_or_service()
+    {
+        MustNotDependOn(typeof(Lab.Providers.Payments.IPaymentProcessor).Assembly,
+            ["Lab.Kafka", "Lab.ServiceBus", "Lab.Broker", "Lab.Postgres", "Lab.Mongo", "Lab.InMemory", "Lab.Choreography", "Lab.Web", "Lab.Accounts", "Lab.Orders", "Lab.Transfers", "Lab.Ledger", .. Frameworks]);
+    }
+
+    [Fact]
     public void Privacy_is_pure_cryptography_with_no_adapter_and_no_service_knowledge()
     {
         MustNotDependOn(typeof(Lab.Privacy.IKeyStore).Assembly,
