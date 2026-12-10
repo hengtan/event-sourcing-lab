@@ -1,8 +1,10 @@
+import { CornerDownLeft, Search } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { explain } from "../../lib/errors";
 import { t } from "../../lib/i18n";
 import type { LabApi } from "../../lib/lab";
 import { isAccountId } from "../../lib/money";
+import { Dialog, Notice } from "../../ui";
 
 interface Command {
   label: string;
@@ -52,11 +54,7 @@ export function CommandBar({ api, navigate }: Props) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const input = useRef<HTMLInputElement>(null);
-  const dialog = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const opener = useRef<Element | null>(null);
-  const wasOpen = useRef(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -70,36 +68,10 @@ export function CommandBar({ api, navigate }: Props) {
   }, []);
 
   useEffect(() => {
-    if (open) {
-      wasOpen.current = true;
-      opener.current = document.activeElement;
-      input.current?.focus();
-      return;
-    }
-    if (!wasOpen.current) return;
-    wasOpen.current = false;
+    if (open) return;
     setText("");
     setError(undefined);
-    const back = opener.current instanceof HTMLElement && opener.current !== document.body ? opener.current : trigger.current;
-    back?.focus();
-    opener.current = null;
   }, [open]);
-
-  const trap = (event: React.KeyboardEvent) => {
-    if (event.key === "Escape") return setOpen(false);
-    if (event.key !== "Tab" || !dialog.current) return;
-    const items = [...dialog.current.querySelectorAll<HTMLElement>("input, button")].filter((el) => !el.hasAttribute("disabled"));
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (!first || !last) return;
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
 
   const go = (hash: string) => {
     setOpen(false);
@@ -130,26 +102,39 @@ export function CommandBar({ api, navigate }: Props) {
 
   return (
     <>
-      <button ref={trigger} className="kbd" type="button" onClick={() => setOpen(true)} aria-keyshortcuts="Meta+K Control+K">{t("nav.commands")}</button>
-      {open && (
-        <div className="scrim" onMouseDown={() => setOpen(false)}>
-          <div ref={dialog} className="palette" role="dialog" aria-modal="true" aria-label={t("palette.title")} onMouseDown={(e) => e.stopPropagation()} onKeyDown={trap}>
-            <form onSubmit={submit} noValidate>
-              <input ref={input} className="palette-input" aria-label={t("palette.inputLabel")} placeholder={t("palette.placeholder")} value={text} onChange={(e) => setText(e.target.value)} />
-            </form>
-            <ul className="list palette-list">
-              {matching(text).map((c) => (
-                <li key={c.hash}>
-                  <button className="link" type="button" onClick={() => go(c.hash)}>{c.label}</button>
-                  <span className="note" style={{ margin: 0 }}>{c.hint}</span>
-                </li>
-              ))}
-            </ul>
-            {busy && <p className="note" aria-live="polite">{t("palette.searching")}</p>}
-            {error && <p className="error" role="alert">{error}</p>}
-          </div>
-        </div>
-      )}
+      <button ref={trigger} className="cmd-trigger" type="button" onClick={() => setOpen(true)} aria-keyshortcuts="Meta+K Control+K">
+        <Search size={15} aria-hidden="true" />
+        <span className="cmd-text">{t("nav.commands")}</span>
+        <kbd className="cmd-kbd" aria-hidden="true">⌘K</kbd>
+      </button>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title={t("palette.title")}
+        variant="palette"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          trigger.current?.focus();
+        }}
+      >
+        <form onSubmit={submit} noValidate className="palette-form">
+          <Search size={18} aria-hidden="true" />
+          <input className="palette-input" aria-label={t("palette.inputLabel")} placeholder={t("palette.placeholder")} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+        </form>
+        <ul className="palette-list">
+          {matching(text).map((c) => (
+            <li key={c.hash}>
+              <button className="palette-item" type="button" onClick={() => go(c.hash)}>
+                <span className="palette-label">{c.label}</span>
+                <span className="palette-hint">{c.hint}</span>
+                <CornerDownLeft size={14} aria-hidden="true" className="palette-enter" />
+              </button>
+            </li>
+          ))}
+        </ul>
+        {busy && <p className="palette-note" aria-live="polite">{t("palette.searching")}</p>}
+        {error && <div className="palette-note"><Notice tone="error">{error}</Notice></div>}
+      </Dialog>
     </>
   );
 }

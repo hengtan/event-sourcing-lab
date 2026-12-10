@@ -1,12 +1,7 @@
 import { locales, setLocale, t, useLocale } from "../lib/i18n";
+import { Segmented } from "../ui";
 
-export function LanguageSwitch() {
+export function LanguageSwitch({ className }: { className?: string }) {
   const current = useLocale();
-  return (
-    <div className="seg lang" role="group" aria-label={t("nav.language")}>
-      {locales.map((l) => (
-        <button key={l.value} type="button" aria-pressed={current === l.value} onClick={() => setLocale(l.value)}>{l.label}</button>
-      ))}
-    </div>
-  );
+  return <Segmented className={className} label={t("nav.language")} options={locales} value={current} onChange={setLocale} />;
 }

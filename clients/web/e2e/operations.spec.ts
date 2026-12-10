@@ -27,7 +27,7 @@ function operatorToken(): string {
 }
 
 async function noViolations(page: Page, label: string) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)));
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), label).toEqual([]);
 }
@@ -82,15 +82,17 @@ test("an operator finds a difference with the bank, takes it, and closes it with
 test("the operations link is there for staff, and a customer never sees it", async ({ page }) => {
   await page.goto("/#/operations");
   await expect(page.getByRole("navigation").getByRole("link", { name: "Operações" })).toBeVisible();
-  await page.evaluate(() => {
-    const raw = JSON.parse(sessionStorage.getItem("lab.session")!) as { token: string };
-    const [h, , s] = raw.token.split(".");
-    const body = btoa(JSON.stringify({ sub: "x", role: "customer", tenant: "uk", exp: Math.floor(Date.now() / 1000) + 600 })).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-    sessionStorage.setItem("lab.session", JSON.stringify({ ...raw, token: `${h}.${body}.${s}` }));
+  const customer = await page.context().newPage();
+  await customer.addInitScript(() => {
+    const encode = (value: object) => btoa(JSON.stringify(value)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+    const exp = Math.floor(Date.now() / 1000) + 600;
+    const token = `${encode({ alg: "none", typ: "JWT" })}.${encode({ sub: "x", role: "customer", tenant: "uk", exp })}.sig`;
+    sessionStorage.setItem("lab.session", JSON.stringify({ token, customerId: "x", email: "cliente@example.com", expiresAt: Date.now() + 600_000 }));
+    localStorage.setItem("lab.locale", "pt-BR");
   });
-  await page.reload();
-  await expect(page.getByRole("navigation").getByRole("link", { name: "Operações" })).toHaveCount(0);
-  await expect(page.getByText("Esta área é da equipe de operações.")).toBeVisible();
+  await customer.goto("/#/operations");
+  await expect(customer.getByRole("navigation").getByRole("link", { name: "Operações" })).toHaveCount(0);
+  await expect(customer.getByText("Esta área é da equipe de operações.")).toBeVisible();
 });
 
 for (const scheme of ["light", "dark"] as const) {

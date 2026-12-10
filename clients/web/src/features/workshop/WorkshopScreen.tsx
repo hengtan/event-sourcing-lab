@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { explain } from "../../lib/errors";
 import { t } from "../../lib/i18n";
 import type { AccountsApi } from "../../lib/lab";
+import { Button, Card, CardBody, CardHeader, Input, Notice, PageGrid, PageHeader, Segmented } from "../../ui";
 
 export const projections = [
   { name: "accounts-read-model", label: () => t("workshop.p.balance") },
@@ -37,24 +38,26 @@ export function WorkshopScreen({ api }: { api: AccountsApi }) {
 
   return (
     <>
-      <p className="eyebrow">{t("workshop.eyebrow")}</p>
-      <h1>{t("workshop.title")}</h1>
-      <p className="lede">{t("workshop.lede")}</p>
-      <section className="card" aria-label={t("workshop.cardLabel")}>
-        <form onSubmit={rebuild} noValidate>
-          <div className="seg" role="group" aria-label={t("workshop.projection")}>
-            {projections.map((p) => (
-              <button key={p.name} type="button" aria-pressed={name === p.name} onClick={() => setName(p.name)}>{p.label()}</button>
-            ))}
-          </div>
-          <div className="row">
-            <input className="field" type="password" autoComplete="off" aria-label={t("workshop.key")} placeholder={t("workshop.key")} value={key} onChange={(e) => setKey(e.target.value)} />
-            <button className="pill" type="submit" disabled={busy}>{busy ? t("common.sending") : t("workshop.rebuild")}</button>
-          </div>
-        </form>
-        <p className="note">{t("workshop.keyNote")}</p>
-        {message && <p className={message.tone === "ok" ? "note" : "error"} role={message.tone === "ok" ? "status" : "alert"}>{message.text}</p>}
-      </section>
+      <PageHeader title={t("workshop.title")} description={t("workshop.lede")} />
+      <PageGrid
+        aside={
+          <Card>
+            <CardHeader title={t("workshop.key")} />
+            <CardBody><p className="aside-note">{t("workshop.keyNote")}</p></CardBody>
+          </Card>
+        }
+      >
+        <Card aria-label={t("workshop.cardLabel")}>
+          <CardBody>
+            <form onSubmit={rebuild} noValidate className="form-stack">
+              <Segmented label={t("workshop.projection")} options={projections.map((p) => ({ value: p.name, label: p.label() }))} value={name} onChange={setName} fill />
+              <Input label={t("workshop.key")} type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
+              <Button variant="primary" size="lg" type="submit" loading={busy}>{busy ? t("common.sending") : t("workshop.rebuild")}</Button>
+              {message && <Notice tone={message.tone === "ok" ? "ok" : "error"}>{message.text}</Notice>}
+            </form>
+          </CardBody>
+        </Card>
+      </PageGrid>
     </>
   );
 }

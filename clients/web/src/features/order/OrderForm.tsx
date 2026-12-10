@@ -2,8 +2,10 @@ import { useCallback, useState, type FormEvent } from "react";
 import { explain } from "../../lib/errors";
 import type { OrdersApi } from "../../lib/lab";
 import { t } from "../../lib/i18n";
-import { parseAmount } from "../../lib/money";
+import { currencySymbol, formatMoney, parseAmount } from "../../lib/money";
 import { customerId } from "../../lib/storage";
+import { Amount, Button, Card, CardBody, CardHeader, Description, Input, MoneyInput, Notice, PageGrid, PageHeader } from "../../ui";
+import { PackagePlus } from "lucide-react";
 import { useStart } from "../../lib/useStart";
 
 interface Input {
@@ -54,42 +56,54 @@ export function OrderForm({ api, onStarted }: Props) {
     }
   }
 
+  const priceCents = parseAmount(price);
+  const count = Number(quantity);
+  const totalCents = priceCents !== undefined && Number.isInteger(count) && count > 0 ? Math.round(priceCents * 100) * count : undefined;
+
+  const summary = (
+    <Card aria-label={t("order.summary")}>
+      <CardHeader title={t("order.summary")} />
+      <CardBody>
+        <Description
+          items={[
+            { term: t("order.sku"), value: sku.trim() || "-" },
+            { term: t("order.quantity"), value: Number.isInteger(count) && count > 0 ? count : "-" },
+            { term: t("order.price"), value: priceCents === undefined ? "-" : formatMoney(priceCents) },
+          ]}
+        />
+        <div className="order-total">
+          <span className="order-total-label">{t("order.total")}</span>
+          <Amount value={totalCents === undefined ? 0 : totalCents / 100} size="xl" />
+        </div>
+        <Button variant="primary" size="lg" block type="submit" loading={busy}>{busy ? t("common.sending") : t("order.submit")}</Button>
+        {(problem ?? error) && <Notice tone="error">{problem ?? error}</Notice>}
+        <p className="aside-note">{t("order.note")}</p>
+      </CardBody>
+    </Card>
+  );
+
   return (
     <>
-      <p className="eyebrow">{t("order.eyebrow")}</p>
-      <h1>{t("order.formTitle")}</h1>
-      <p className="lede">{t("order.formLede")}</p>
-      <section className="card" aria-label={t("order.formLabel")}>
-        <form onSubmit={submit} noValidate>
-          <div className="stack">
-            <label className="stack">
-              <span className="fl">{t("order.email")}</span>
-              <input className="field" type="email" aria-label={t("order.email")} placeholder={t("order.email")} value={email} onChange={(e) => setEmail(e.target.value)} />
-            </label>
-            <label className="stack">
-              <span className="fl">{t("order.sku")}</span>
-              <input className="field" aria-label={t("order.sku")} placeholder={t("order.sku")} value={sku} onChange={(e) => setSku(e.target.value)} />
-            </label>
-            <div className="row">
-              <label className="stack">
-                <span className="fl">{t("order.quantity")}</span>
-                <input className="field" inputMode="numeric" aria-label={t("order.quantity")} placeholder={t("order.quantity")} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-              </label>
-              <label className="stack">
-                <span className="fl">{t("order.price")}</span>
-                <input className="field" inputMode="decimal" aria-label={t("order.price")} placeholder={t("order.price")} value={price} onChange={(e) => setPrice(e.target.value)} />
-              </label>
-            </div>
-          </div>
-          <div className="row" style={{ marginTop: 16 }}>
-            <button className="pill" type="submit" disabled={busy}>{busy ? t("common.sending") : t("order.submit")}</button>
-            <button className="ghost" type="button" onClick={() => void restock()}>{t("order.restock")}</button>
-          </div>
-        </form>
-        <p className="note">{t("order.note")}</p>
-        {stock && <p className="note" aria-live="polite">{stock}</p>}
-        {(problem ?? error) && <p className="error" role="alert">{problem ?? error}</p>}
-      </section>
+      <PageHeader title={t("order.formTitle")} description={t("order.formLede")} />
+      <form onSubmit={submit} noValidate>
+        <PageGrid aside={summary}>
+          <Card aria-label={t("order.formLabel")}>
+            <CardHeader title={t("order.formLabel")} />
+            <CardBody>
+              <Input label={t("order.email")} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
+              <div className="form-line">
+                <Input label={t("order.sku")} value={sku} onChange={(e) => setSku(e.target.value)} autoComplete="off" />
+                <Button icon={PackagePlus} onClick={() => void restock()}>{t("order.restock")}</Button>
+              </div>
+              <div className="form-pair">
+                <Input label={t("order.quantity")} inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+                <MoneyInput label={t("order.price")} currency={currencySymbol()} value={price} onChange={(e) => setPrice(e.target.value)} />
+              </div>
+              {stock && <Notice tone="ok">{stock}</Notice>}
+            </CardBody>
+          </Card>
+        </PageGrid>
+      </form>
     </>
   );
 }

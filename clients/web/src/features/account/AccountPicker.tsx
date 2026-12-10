@@ -1,12 +1,14 @@
 import { newIdempotencyKey } from "@lab/api-client";
-import { useEffect, useState, type FormEvent } from "react";
-import { Mark } from "../../components/Icon";
+import { ArrowLeftRight, Ellipsis, Plus, Wallet } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { tenantCurrency } from "../../lib/claims";
 import { explain } from "../../lib/errors";
 import { t } from "../../lib/i18n";
-import { tenantCurrency } from "../../lib/claims";
 import type { AccountsApi } from "../../lib/lab";
-import { formatMoney, isAccountId } from "../../lib/money";
+import { isAccountId } from "../../lib/money";
 import { customerId, type KnownAccount } from "../../lib/storage";
+import { Amount, Badge, Button, Card, DropdownMenu, EmptyState, IconButton, Input, Notice, PageHeader, SkeletonRows, Skeleton, Table, type Column, type MenuAction } from "../../ui";
+import { maskOf, totalsOf, useAccountRows, type AccountRow } from "./useAccounts";
 
 interface Props {
   api: AccountsApi;
@@ -15,61 +17,13 @@ interface Props {
   onForget: (id: string) => void;
 }
 
-function AccountCard({ api, id, canForget, onOpen, onForget }: { api: AccountsApi; id: string; canForget: boolean; onOpen: (id: string) => void; onForget: (id: string) => void }) {
-  const [balance, setBalance] = useState<number>();
-  const [currency, setCurrency] = useState<string>();
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const ledger = await api.accounts.GET("/accounts/{id}/ledger", { params: { path: { id }, header: {} } });
-        if (!cancelled && ledger.data) {
-          setBalance(ledger.data.balance);
-          setCurrency(ledger.data.currency);
-        }
-      } catch {
-        return;
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [api, id]);
-
-  return (
-    <li className="acct">
-      <button className="acct-open" type="button" onClick={() => onOpen(id)}>
-        <span className="wallet-brand"><Mark />{t("picker.current")}</span>
-        <span className="acct-balance">{balance === undefined ? "—" : formatMoney(balance, currency)}</span>
-        <span className="mono">•••• {id.slice(-4)}</span>
-      </button>
-      {canForget && <button className="ghost" type="button" onClick={() => onForget(id)} aria-label={t("picker.cardForget", { id })}>{t("common.forget")}</button>}
-    </li>
-  );
-}
-
 export function AccountPicker({ api, known, onOpen, onForget }: Props) {
   const [pasted, setPasted] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [mine, setMine] = useState<string[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const result = await api.accounts.GET("/accounts", { params: { header: {} } });
-        if (!cancelled && result.data) setMine(result.data.accounts.map((a) => a.accountId));
-      } catch {
-        return;
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [api]);
-
-  const ids = [...new Set([...mine, ...known.map((a) => a.id)])];
+  const { rows, loading } = useAccountRows(api, known);
+  const totals = totalsOf(rows);
+  const settled = rows.length > 0 && rows.every((r) => r.balance !== undefined);
 
   async function create() {
     setBusy(true);
@@ -97,30 +51,97 @@ export function AccountPicker({ api, known, onOpen, onForget }: Props) {
     onOpen(pasted.trim().toLowerCase());
   }
 
+  const columns: Column<AccountRow>[] = [
+    {
+      key: "name",
+      header: t("picker.colAccount"),
+      cell: (r) => (
+        <button className="acct-name" type="button" onClick={() => onOpen(r.id)}>
+          <span className="acct-icon" aria-hidden="true"><Wallet size={16} /></span>
+          <span className="acct-text">
+            <span className="acct-title">{t("picker.current")}</span>
+            <span className="acct-mask mono">{maskOf(r.id)}</span>
+          </span>
+        </button>
+      ),
+    },
+    { key: "currency", header: t("picker.colCurrency"), hideOnSmall: true, cell: (r) => (r.currency ? <Badge>{r.currency}</Badge> : <Skeleton width={36} height={18} />) },
+    {
+      key: "balance",
+      header: t("picker.colBalance"),
+      align: "end",
+      cell: (r) => (r.balance === undefined ? <Skeleton width={88} height={16} className="skeleton-end" /> : <Amount value={r.balance} currency={r.currency} size="md" />),
+    },
+    {
+      key: "actions",
+      header: t("picker.colActions"),
+      srOnlyHeader: true,
+      align: "end",
+      cell: (r) => {
+        const actions: MenuAction[] = [
+          { key: "open", label: t("common.open"), icon: Wallet, onSelect: () => onOpen(r.id) },
+          { key: "transfer", label: t("picker.transfer"), icon: ArrowLeftRight, onSelect: () => (window.location.hash = `/transfers?from=${r.id}`) },
+          { key: "deposit", label: t("picker.deposit"), icon: Plus, onSelect: () => onOpen(r.id) },
+        ];
+        if (!r.own) actions.push({ key: "forget", label: t("picker.cardForget", { id: r.id }), onSelect: () => onForget(r.id), danger: true });
+        return (
+          <div className="row-actions">
+            <Button variant="ghost" size="sm" icon={ArrowLeftRight} onClick={() => (window.location.hash = `/transfers?from=${r.id}`)}>{t("picker.transfer")}</Button>
+            <Button variant="ghost" size="sm" icon={Plus} onClick={() => onOpen(r.id)}>{t("picker.deposit")}</Button>
+            <DropdownMenu trigger={<IconButton icon={Ellipsis} label={t("picker.more", { mask: maskOf(r.id) })} size="sm" />} actions={actions} />
+          </div>
+        );
+      },
+    },
+  ];
+
+  const openAction = (
+    <Button variant="ghost" icon={Plus} loading={busy} onClick={() => void create()} className="table-add">
+      {busy ? t("picker.opening") : t("picker.openButton")}
+    </Button>
+  );
+
   return (
     <>
-      <p className="eyebrow">{t("picker.eyebrow")}</p>
-      <h1>{t("picker.title")}</h1>
-      <p className="lede">{t("picker.lede")}</p>
+      <PageHeader title={t("picker.title")} description={t("picker.lede")} />
 
-      {ids.length > 0 && (
-        <ul className="accounts" aria-label={t("picker.listLabel")}>
-          {ids.map((id) => <AccountCard key={id} api={api} id={id} canForget={!mine.includes(id)} onOpen={onOpen} onForget={onForget} />)}
-        </ul>
+      {rows.length > 0 && (
+        <section className="total" aria-label={t("picker.totalLabel")}>
+          <span className="total-label">{t("picker.totalLabel")}</span>
+          {settled && totals.length > 0 ? (
+            <div className="total-figures">
+              {totals.map((x) => (
+                <Amount key={x.currency} value={x.cents / 100} currency={x.currency} size="display" tick />
+              ))}
+            </div>
+          ) : (
+            <Skeleton width={260} height={46} />
+          )}
+          <span className="total-sub">{t(rows.length === 1 ? "picker.acrossOne" : "picker.acrossMany", { count: rows.length })}</span>
+        </section>
       )}
 
-      <section className={ids.length > 0 ? "card" : "card first-card"} aria-label={t("picker.openLabel")}>
-        <h2>{ids.length > 0 ? t("picker.another") : t("picker.start")}</h2>
-        {ids.length === 0 && <p className="lede">{t("picker.startLede")}</p>}
-        <div className="row">
-          <button className="pill" type="button" onClick={create} disabled={busy}>{busy ? t("picker.opening") : t("picker.openButton")}</button>
-        </div>
-        <form onSubmit={paste} className="row" style={{ marginTop: 14 }} noValidate>
-          <input className="field" placeholder={t("picker.pastePlaceholder")} aria-label={t("picker.pasteLabel")} value={pasted} onChange={(e) => setPasted(e.target.value)} />
-          <button className="ghost" type="submit">{t("common.open")}</button>
+      <Card flush aria-label={t("picker.listLabel")}>
+        {loading && rows.length === 0 ? (
+          <SkeletonRows rows={2} label={t("common.loading")} />
+        ) : rows.length > 0 ? (
+          <Table rows={rows} columns={columns} rowKey={(r) => r.id} label={t("picker.listLabel")} footer={openAction} />
+        ) : (
+          <EmptyState icon={Wallet} title={t("picker.emptyTitle")} action={<Button variant="primary" size="lg" loading={busy} onClick={() => void create()}>{busy ? t("picker.opening") : t("picker.openButton")}</Button>}>
+            {t("picker.startLede")}
+          </EmptyState>
+        )}
+      </Card>
+
+      <details className="by-id">
+        <summary>{t("picker.byId")}</summary>
+        <form onSubmit={paste} className="by-id-form" noValidate>
+          <Input label={t("picker.pasteLabel")} placeholder={t("picker.pastePlaceholder")} value={pasted} onChange={(e) => setPasted(e.target.value)} />
+          <Button type="submit">{t("common.open")}</Button>
         </form>
-        {error && <p className="error" role="alert">{error}</p>}
-      </section>
+      </details>
+      {error && <Notice tone="error">{error}</Notice>}
     </>
   );
 }
+

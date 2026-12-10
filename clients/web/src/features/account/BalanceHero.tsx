@@ -1,49 +1,37 @@
-import { Mark } from "../../components/Icon";
+import { ArrowLeftRight } from "lucide-react";
 import { t } from "../../lib/i18n";
-import { formatMoney } from "../../lib/money";
+import { Amount, Badge, Button } from "../../ui";
 import type { Snapshot } from "./model";
+import { maskOf } from "./useAccounts";
 
 interface Props {
   snapshot: Snapshot;
   synced: boolean;
+  title: string;
   shown?: { balance: number; eventsApplied: number };
 }
 
-function Amount({ text }: { text: string }) {
-  const match = /^(.*?)([.,]\d{2})$/.exec(text);
-  if (!match) return <>{text}</>;
-  return (
-    <>
-      {match[1]}
-      <span className="cents">{match[2]}</span>
-    </>
-  );
-}
-
-export function BalanceHero({ snapshot, synced, shown }: Props) {
+export function BalanceHero({ snapshot, synced, title, shown }: Props) {
   const past = shown !== undefined;
   return (
-    <header className="wallet" data-past={past}>
-      <div className="wallet-top">
-        <span className="wallet-brand"><Mark />{t("picker.current")}</span>
-        <div className="chips">
-          {past ? (
-            <span className="chip">{t("account.eventsApplied", { count: shown.eventsApplied })}</span>
-          ) : (
-            <span className={`chip ${synced ? "ok" : "warn"}`}>
-              <span className="dot" />
-              {synced ? t("account.synced") : t("account.syncing")}
-            </span>
-          )}
-        </div>
+    <header className="hero" data-past={past}>
+      <div className="hero-top">
+        <h1 className="hero-label">{title}</h1>
+        {past ? (
+          <Badge tone="accent">{t("account.eventsApplied", { count: shown.eventsApplied })}</Badge>
+        ) : (
+          <Badge tone={synced ? "ok" : "warn"} dot>{synced ? t("account.synced") : t("account.syncing")}</Badge>
+        )}
       </div>
-      <p className="eyebrow">{past ? t("account.balanceThen") : t("account.balanceLabel")}</p>
-      <p className="balance-big" aria-live="polite" data-testid="balance">
-        <Amount text={formatMoney(past ? shown.balance : snapshot.balance, snapshot.currency)} />
-      </p>
-      <div className="wallet-foot">
-        <span className="mono" aria-hidden="true">•••• {snapshot.accountId.slice(-4)}</span>
+      <Amount value={past ? shown.balance : snapshot.balance} currency={snapshot.currency} size="display" tick testId="balance" />
+      <p className="hero-meta">
+        {past && <span>{t("account.balanceThen")}</span>}
+        <span className="mono" aria-hidden="true">{maskOf(snapshot.accountId)}</span>
+        <span>{snapshot.currency}</span>
         <span>{t("account.version", { version: snapshot.version })}</span>
+      </p>
+      <div className="hero-actions">
+        <Button icon={ArrowLeftRight} onClick={() => (window.location.hash = `/transfers?from=${snapshot.accountId}`)}>{t("picker.transfer")}</Button>
       </div>
     </header>
   );

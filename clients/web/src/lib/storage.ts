@@ -1,3 +1,5 @@
+import { isSafeSegment, isUuid } from "./security/ids";
+import { sanitizeKnownAccounts } from "./security/knownAccounts";
 import { getSession } from "./session";
 
 const BASE_KEY = "lab.accounts";
@@ -10,8 +12,7 @@ export interface KnownAccount {
 
 function read(storage: Storage): KnownAccount[] {
   try {
-    const parsed: unknown = JSON.parse(storage.getItem(key()) ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter((a): a is KnownAccount => typeof a?.id === "string") : [];
+    return sanitizeKnownAccounts(JSON.parse(storage.getItem(key()) ?? "[]"));
   } catch {
     return [];
   }
@@ -22,6 +23,7 @@ export function knownAccounts(storage: Storage = localStorage): KnownAccount[] {
 }
 
 export function rememberAccount(id: string, storage: Storage = localStorage): KnownAccount[] {
+  if (!isSafeSegment(id)) return read(storage);
   const rest = read(storage).filter((a) => a.id !== id);
   const next = [{ id, openedAt: new Date().toISOString() }, ...rest].slice(0, 12);
   storage.setItem(key(), JSON.stringify(next));
@@ -40,7 +42,7 @@ export function customerId(storage: Storage = localStorage): string {
   const signedIn = getSession()?.customerId;
   if (signedIn) return signedIn;
   const saved = storage.getItem(CUSTOMER_KEY);
-  if (saved) return saved;
+  if (isUuid(saved)) return saved;
   const created = crypto.randomUUID();
   storage.setItem(CUSTOMER_KEY, created);
   return created;
@@ -48,7 +50,10 @@ export function customerId(storage: Storage = localStorage): string {
 
 const ORDER_KEY = "lab.lastOrder";
 
-export const lastOrder = (storage: Storage = localStorage): string => storage.getItem(ORDER_KEY) ?? "";
+export function lastOrder(storage: Storage = localStorage): string {
+  const saved = storage.getItem(ORDER_KEY);
+  return isUuid(saved) ? saved : "";
+}
 
 export function rememberOrder(id: string, storage: Storage = localStorage): void {
   storage.setItem(ORDER_KEY, id);

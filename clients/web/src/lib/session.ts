@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { isPlainEmail, isSafeSubject, isSafeToken } from "./security/ids";
 
 export interface Session {
   token: string;
@@ -7,44 +8,175 @@ export interface Session {
   expiresAt: number;
 }
 
-const KEY = "lab.session";
-const listeners = new Set<() => void>();
+export type SignOutReason = "signed_out" | "idle" | "expired" | "unauthorized";
 
-function load(storage: Storage): Session | undefined {
+const KEY = "lab.session";
+const ENDED_KEY = "lab.session.ended";
+export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const CHECK_EVERY_MS = 5_000;
+const ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
+const REASONS: readonly SignOutReason[] = ["idle", "expired", "unauthorized"];
+
+interface Stored extends Session {
+  activityAt: number;
+}
+
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((l) => l());
+
+function isSession(value: unknown): value is Session {
+  const s = value as Partial<Session> | null;
+  return (
+    typeof s === "object" &&
+    s !== null &&
+    isSafeToken(s.token) &&
+    isSafeSubject(s.customerId) &&
+    isPlainEmail(s.email) &&
+    typeof s.expiresAt === "number" &&
+    Number.isFinite(s.expiresAt)
+  );
+}
+
+function takeStored(now: number): Stored | undefined {
   try {
-    const parsed: unknown = JSON.parse(storage.getItem(KEY) ?? "null");
-    const s = parsed as Partial<Session> | null;
-    return s && typeof s.token === "string" && typeof s.customerId === "string" && typeof s.email === "string" && typeof s.expiresAt === "number" ? (s as Session) : undefined;
+    const raw = sessionStorage.getItem(KEY);
+    sessionStorage.removeItem(KEY);
+    if (!raw) return undefined;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isSession(parsed)) return undefined;
+    const at = (parsed as Partial<Stored>).activityAt;
+    return { token: parsed.token, customerId: parsed.customerId, email: parsed.email, expiresAt: parsed.expiresAt, activityAt: typeof at === "number" && Number.isFinite(at) ? at : now };
   } catch {
     return undefined;
   }
 }
 
-let current: Session | undefined = load(sessionStorage);
+function forget(storage: Storage, key: string): boolean {
+  try {
+    storage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
-const notify = () => listeners.forEach((l) => l());
+function readEnded(): SignOutReason | undefined {
+  try {
+    const saved = sessionStorage.getItem(ENDED_KEY);
+    return REASONS.find((r) => r === saved);
+  } catch {
+    return undefined;
+  }
+}
+
+function rememberEnded(reason: SignOutReason | undefined): void {
+  try {
+    if (reason && reason !== "signed_out") sessionStorage.setItem(ENDED_KEY, reason);
+    else sessionStorage.removeItem(ENDED_KEY);
+  } catch {
+    return;
+  }
+}
+
+let current: Session | undefined;
+let activityAt = Date.now();
+let ended: SignOutReason | undefined = readEnded();
+let ticker: ReturnType<typeof setInterval> | undefined;
+
+function adopt(): void {
+  const now = Date.now();
+  const stored = takeStored(now);
+  if (!stored) return;
+  if (stored.expiresAt <= now) return void finish("expired");
+  if (now - stored.activityAt >= IDLE_TIMEOUT_MS) return void finish("idle");
+  current = { token: stored.token, customerId: stored.customerId, email: stored.email, expiresAt: stored.expiresAt };
+  activityAt = stored.activityAt;
+  ended = undefined;
+  rememberEnded(undefined);
+}
+
+function finish(reason: SignOutReason): void {
+  current = undefined;
+  ended = reason === "signed_out" ? undefined : reason;
+  rememberEnded(reason);
+  if (ticker) clearInterval(ticker);
+  ticker = undefined;
+}
 
 export function getSession(now: number = Date.now()): Session | undefined {
-  if (current && current.expiresAt <= now) {
-    current = undefined;
-    sessionStorage.removeItem(KEY);
+  if (!current) return undefined;
+  if (current.expiresAt <= now) {
+    finish("expired");
+    queueMicrotask(notify);
+    return undefined;
+  }
+  if (now - activityAt >= IDLE_TIMEOUT_MS) {
+    finish("idle");
+    queueMicrotask(notify);
+    return undefined;
   }
   return current;
 }
 
 export const getToken = (): string | undefined => getSession()?.token;
 
+export const getSignOutReason = (): SignOutReason | undefined => ended;
+
+export function recordActivity(now: number = Date.now()): void {
+  if (current) activityAt = now;
+}
+
+function arm(): void {
+  if (ticker || typeof window === "undefined") return;
+  ticker = setInterval(() => void getSession(), CHECK_EVERY_MS);
+}
+
 export function startSession(session: Session, storage: Storage = sessionStorage): void {
-  current = session;
-  storage.setItem(KEY, JSON.stringify(session));
+  if (!isSession(session)) return;
+  current = { token: session.token, customerId: session.customerId, email: session.email, expiresAt: session.expiresAt };
+  activityAt = Date.now();
+  ended = undefined;
+  forget(storage, KEY);
+  forget(storage, ENDED_KEY);
+  arm();
   notify();
 }
 
-export function endSession(storage: Storage = sessionStorage): void {
+export function endSession(storage: Storage = sessionStorage, reason: SignOutReason = "signed_out"): void {
+  forget(storage, KEY);
   if (!current) return;
-  current = undefined;
-  storage.removeItem(KEY);
+  finish(reason);
   notify();
+}
+
+function persistForReload(): void {
+  const live = getSession();
+  if (!live) return;
+  try {
+    const stored: Stored = { ...live, activityAt };
+    sessionStorage.setItem(KEY, JSON.stringify(stored));
+  } catch {
+    return;
+  }
+}
+
+const dropPersisted = (): void => void forget(sessionStorage, KEY);
+
+if (typeof window !== "undefined") {
+  adopt();
+  if (current) arm();
+  for (const name of ACTIVITY_EVENTS) window.addEventListener(name, () => recordActivity(), { passive: true, capture: true });
+  window.addEventListener("pagehide", persistForReload);
+  window.addEventListener("pageshow", dropPersisted);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") persistForReload();
+    else {
+      dropPersisted();
+      void getSession();
+    }
+  });
+  window.addEventListener("focus", () => void getSession());
+  import.meta.hot?.dispose(persistForReload);
 }
 
 export function useSession(): Session | undefined {
@@ -55,4 +187,9 @@ export function useSession(): Session | undefined {
     },
     () => getSession(),
   );
+}
+
+export function useSignOutReason(): SignOutReason | undefined {
+  useSession();
+  return ended;
 }
