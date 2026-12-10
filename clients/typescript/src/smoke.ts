@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createLabClient, errorCode, newIdempotencyKey } from "./index.js";
+import { createLabClient, errorCode, localUrls, newIdempotencyKey, openAccountStream, openTransferStream, type AccountChanged, type OpenStream, type StreamEnd, type TransferState } from "./index.js";
 
 const session: { token?: string; customerId?: string } = {};
 const lab = createLabClient({}, { token: () => session.token });
@@ -82,6 +82,8 @@ async function logout() {
   expect(out.response.status === 204, "logout answers 204");
   const after = await lab.accounts.GET("/accounts", { params: { header: {} } });
   expect(after.response.status === 401, "a revoked token is refused by the accounts service");
+  const revoked = await openAccountStream(localUrls.accounts, crypto.randomUUID(), { token: () => session.token }, { onChange: () => undefined }).done;
+  expect(revoked.reason === "unauthorized", "a revoked token cannot open a stream");
   const again = await lab.identity.DELETE("/sessions/current", { params: { header: {} } });
   expect(again.response.status === 204, "logging out twice is still a 204");
 }
@@ -96,6 +98,56 @@ async function withoutATokenEveryProtectedRouteIs401() {
     await bare.identity.GET("/me", { params: { header: {} } }),
   ];
   expect(refused.every((r) => r.response.status === 401), "no token, no access");
+}
+
+async function watch<T>(open: (on: (event: T) => void) => OpenStream) {
+  const seen: T[] = [];
+  const stream = open((event) => seen.push(event));
+  return {
+    seen,
+    stream,
+    next: (what: string, match: (event: T) => boolean, seconds = 15) => eventually(what, async () => seen.find(match)),
+  };
+}
+
+const streamUrls = (path: string, token: string | undefined) =>
+  fetch(`${localUrls.accounts}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).then((r) => {
+    void r.body?.cancel();
+    return r.status;
+  });
+
+async function accountStream(account: string) {
+  const path = { id: account };
+  const opened = await watch<AccountChanged>((on) => openAccountStream(localUrls.accounts, account, { token: () => session.token }, { onChange: on }));
+  const current = await opened.next("the current state", () => true);
+  const before = await lab.accounts.GET("/accounts/{id}/ledger", { params: { path, header: {} } });
+  expect(current.balance === before.data?.balance && current.currency === "BRL", "the first event is the current state");
+
+  const deposit = await lab.accounts.POST("/accounts/{id}/deposits", { params: { path, header: { "Idempotency-Key": newIdempotencyKey() } }, body: { amount: 7 } });
+  expect(deposit.data?.balance === current.balance + 7, "the deposit that feeds the stream");
+  const pushed = await opened.next("the deposit pushed over the stream", (e) => e.balance === current.balance + 7);
+  expect(pushed.revision > current.revision && !Number.isNaN(Date.parse(pushed.occurredAt)), "the pushed event carries a newer revision and an instant");
+  opened.stream.close();
+  expect(((await opened.stream.done) as StreamEnd).reason === "closed", "closing the stream ends it cleanly");
+  covered.set("streamAccount", 200);
+
+  expect((await streamUrls(`/accounts/${account}/stream`, undefined)) === 401, "a stream without a token is a 401");
+  const bare = await openAccountStream(localUrls.accounts, account, { token: () => undefined }, { onChange: () => undefined }).done;
+  expect(bare.reason === "unauthorized" && bare.status === 401, "the typed helper reports a missing token as unauthorized and does not retry");
+
+  const intruder = await register();
+  expect((await streamUrls(`/accounts/${account}/stream`, intruder)) === 403, "another customer of the same tenant is refused like GET /accounts/{id}");
+  const foreignTenant = serviceToken(crypto.randomUUID(), "customer", "uk");
+  expect((await streamUrls(`/accounts/${account}/stream`, foreignTenant)) === 404, "another tenant gets a 404");
+  expect((await streamUrls(`/accounts/${crypto.randomUUID()}/stream`, session.token)) === 404, "an unknown account is a 404");
+}
+
+async function register(): Promise<string> {
+  const email = `smoke-${crypto.randomUUID().slice(0, 8)}@example.com`;
+  const password = `smoke ${crypto.randomUUID()}`;
+  await lab.identity.POST("/customers", { body: { email, password } });
+  const login = await lab.identity.POST("/sessions", { body: { email, password } });
+  return login.data!.accessToken;
 }
 
 const header = (extra: Record<string, string> = {}) => ({ ...ORIGIN, ...extra });
@@ -352,6 +404,7 @@ async function transfers(from: string, to: string) {
   const started = await call("startTransfer", () =>
     lab.transfers.POST("/transfers", { params: { header: { "Idempotency-Key": id } }, body: { fromAccountId: from, toAccountId: to, amount: 20 } }));
   expect(started.response.status === 202, "startTransfer");
+  await transferStream(started.data!.transferId);
   const done = await eventually("transfer completed", async () => {
     const r = await call("getTransfer", () => lab.transfers.GET("/transfers/{id}", { params: { path: { id: started.data!.transferId }, header: {} } }));
     return r.data?.status === "Completed" ? r : undefined;
@@ -366,6 +419,19 @@ async function transfers(from: string, to: string) {
   });
   const credit = landed.data!.lines.find((l) => l.reference?.endsWith(":credit"));
   expect(credit?.counterpartyAccountId === from && credit.eventType === "MoneyDeposited" && !!credit.correlationId, "the credit names the source account, its event and its correlation id");
+}
+
+async function transferStream(id: string) {
+  const states = await watch<TransferState>((on) => openTransferStream(localUrls.transfers, id, { token: () => session.token }, { onState: on }));
+  const last = await states.next("the terminal state", (s) => s.state === "Completed");
+  expect(last.step === "completed" && states.seen.every((s, i, all) => i === 0 || s.revision > all[i - 1]!.revision), "transfer states arrive in revision order");
+  expect(((await states.stream.done) as StreamEnd).reason === "ended", "the transfer stream ends by itself at a terminal state");
+  covered.set("streamTransfer", 200);
+  const transfersUrl = `${localUrls.transfers}/transfers/${id}/stream`;
+  const anonymous = await fetch(transfersUrl).then((r) => (void r.body?.cancel(), r.status));
+  expect(anonymous === 401, "a transfer stream without a token is a 401");
+  const foreign = await fetch(transfersUrl, { headers: { Authorization: `Bearer ${serviceToken(crypto.randomUUID(), "customer", "uk")}` } }).then((r) => (void r.body?.cancel(), r.status));
+  expect(foreign === 404, "another tenant gets a 404 on a transfer stream");
 }
 
 async function unknownIdsAnswerWithAProblem() {
@@ -410,6 +476,7 @@ await withoutATokenEveryProtectedRouteIs401();
 const { from, to } = await accounts();
 await checkout();
 await transfers(from, to);
+await accountStream(from);
 await ledger();
 await unknownIdsAnswerWithAProblem();
 await corsFromTheFrontOrigin();

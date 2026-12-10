@@ -1,11 +1,15 @@
 import { newIdempotencyKey } from "@lab/api-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AccountChanged } from "@lab/api-client";
 import { explain, messageFor } from "../../lib/errors";
 import { markFresh } from "../../lib/online";
-import type { AccountsApi } from "../../lib/lab";
+import type { AccountsApi, LabStreams } from "../../lib/lab";
+import { useStream, type StreamOpener } from "../../lib/useStream";
 import { isSynced, type Intent, type Line, type Snapshot } from "./model";
 
 const backoff = [500, 1000, 2000, 2000, 2000];
+
+const FALLBACK_POLL_MS = 10_000;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -15,7 +19,7 @@ export interface CommandInput {
   merchant?: string;
 }
 
-export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => Promise<void> = sleep) {
+export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => Promise<void> = sleep, streams?: LabStreams) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [lines, setLines] = useState<Line[]>([]);
   const [busy, setBusy] = useState(false);
@@ -24,6 +28,7 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
   const [replayed, setReplayed] = useState(false);
   const key = useRef<{ intent: string; value: string } | undefined>(undefined);
   const alive = useRef(true);
+  const generation = useRef(0);
 
   useEffect(() => {
     alive.current = true;
@@ -45,10 +50,11 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
   }, [api, id]);
 
   const refresh = useCallback(async () => {
+    const mine = ++generation.current;
     try {
       let current = await read();
       for (let attempt = 0; ; attempt++) {
-        if (!alive.current) return;
+        if (!alive.current || mine !== generation.current) return;
         setSnapshot(current.next);
         setLines(current.rows);
         setError(undefined);
@@ -59,7 +65,7 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
         current = await read();
       }
     } catch (e) {
-      if (!alive.current) return;
+      if (!alive.current || mine !== generation.current) return;
       setError(explain(e));
     }
   }, [read, wait]);
@@ -105,6 +111,21 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
     [api, id, refresh],
   );
 
+  const version = useRef(-1);
+  version.current = snapshot?.version ?? -1;
+  const open = useMemo<StreamOpener<AccountChanged> | undefined>(() => (streams ? (events) => streams.account(id, events) : undefined), [streams, id]);
+  const live = useStream(open, (change) => {
+    if (change.revision > version.current) void refresh();
+  });
+
+  useEffect(() => {
+    if (live !== "polling") return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, FALLBACK_POLL_MS);
+    return () => clearInterval(timer);
+  }, [live, refresh]);
+
   const synced = snapshot ? isSynced(lines, snapshot.version) : true;
-  return { snapshot, lines, synced, busy, error, correlationId, replayed, run, refresh };
+  return { snapshot, lines, synced, busy, error, correlationId, replayed, live: live === "live", run, refresh };
 }

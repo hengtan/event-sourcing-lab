@@ -54,6 +54,10 @@ Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixad
 | AgentTools | 5092 | Servidor MCP e trilha de auditoria dos agentes |
 | AlertSink | 5093 | Recebe as rotas do Alertmanager na demo |
 
+## Tempo real
+
+O console recebe push por Server-Sent Events: `GET /accounts/{id}/stream` (saldo e revisão a cada mudança do read model) e `GET /transfers/{id}/stream` (transições da saga até o estado terminal). Mesma autenticação, checagem de tenant e lista de revogação das leituras comuns, 5 streams abertos por cliente, heartbeat a cada 15 s, retomada por `Last-Event-ID`, e o stream fecha quando o token expira. O navegador abre com `fetch`, porque `EventSource` não manda `Authorization`, e volta ao polling antigo se o stream falhar. O notificador é em memória do processo: só vale com uma instância até existir um adaptador de Redis. Detalhes e limites em [Tempo real](docs/TEMPO-REAL.md).
+
 ## Documentação
 
 | Documento | O que cobre |
@@ -67,6 +71,7 @@ Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixad
 | [Entrega](docs/ENTREGA.md), [SLOs](docs/SLO.md), [Observabilidade](docs/OBSERVABILIDADE.md) | Imagens, k3s, Alertmanager, queima de orçamento, traces |
 | [Conceitos](docs/CONCEITOS.md), [Arquitetura](docs/ARQUITETURA.md) | As ideias dos dois vídeos de origem |
 | [Contrato do front](docs/FRONT-CONTRACT.md), [Design do front](docs/FRONT-DESIGN.md) | OpenAPI, client tipado, telas |
+| [Tempo real](docs/TEMPO-REAL.md) | Streams SSE, autenticação, plano B e o que não está provado |
 
 ## Estrutura
 

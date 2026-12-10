@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Lab.Accounts.Application;
 using Lab.Accounts.Contracts;
 using Lab.Application;
@@ -39,6 +41,10 @@ public static class AccountEndpoints
         accounts.MapGet("/{id:guid}/statement", GetStatementAsync).WithName("getStatement").Produces<StatementResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         accounts.MapGet("/{id:guid}/spending/{month}", GetSpendingAsync).WithName("getSpending").Produces<SpendingResponse>().ProducesProblem(StatusCodes.Status400BadRequest);
         accounts.MapGet("/{id:guid}/balance-at", GetBalanceAtAsync).WithName("getBalanceAt").Produces<BalanceAtResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+
+        accounts.MapGet("/{id:guid}/stream", StreamAsync).WithName("streamAccount")
+            .Produces<AccountChangedEvent>(StatusCodes.Status200OK, ServerSentEvents.ContentType)
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         accounts.MapGet("/{id:guid}/journal", GetJournalAsync).WithName("getJournal").Produces<JournalResponse>().ProducesProblem(StatusCodes.Status404NotFound);
 
@@ -171,6 +177,58 @@ public static class AccountEndpoints
         var view = await queries.GetAsync(id, ct);
         return view is null ? NotFound(id) : Results.Ok(ToResponse(view));
     }
+
+    private static async Task<IResult> StreamAsync(
+        Guid id, HttpContext http, ClaimsPrincipal user, IAccountLedger ledger, IAccountQueries queries,
+        IAccountChangeNotifier notifier, StreamLimiter limiter)
+    {
+        if (await ledger.GetAsync(id, http.RequestAborted) is null)
+        {
+            return NotFound(id);
+        }
+
+        using var lease = limiter.TryAcquire(user.CustomerKey());
+        if (lease is null)
+        {
+            return ServerSentEvents.TooManyStreams();
+        }
+
+        using var subscription = notifier.Subscribe(id);
+        var after = http.Request.LastEventId();
+        var current = await queries.GetStatementAsync(id, http.RequestAborted);
+        var initial = current is null || (after is { } seen && current.Version <= seen)
+            ? null
+            : AccountChange.Of(current, current.Statement.Length > 0 ? current.Statement[^1].At : DateTimeOffset.UnixEpoch);
+
+        await ServerSentEvents.PumpAsync(http, AccountFramesAsync(initial, after, subscription, http.RequestAborted));
+        return Results.Empty;
+    }
+
+    private static async IAsyncEnumerable<SseFrame> AccountFramesAsync(
+        AccountChange? initial, long? after, IAccountSubscription subscription, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var last = after ?? -1L;
+        if (initial is not null)
+        {
+            last = initial.Revision;
+            yield return AccountFrame(initial);
+        }
+
+        await foreach (var change in subscription.ReadAllAsync(ct))
+        {
+            if (change.Revision > last)
+            {
+                last = change.Revision;
+                yield return AccountFrame(change);
+            }
+        }
+    }
+
+    private static SseFrame AccountFrame(AccountChange change) =>
+        new(change.Revision.ToString(CultureInfo.InvariantCulture), "balance",
+            JsonSerializer.Serialize(new AccountChangedEvent(change.Balance, change.Currency, change.Revision, change.OccurredAt), StreamJson));
+
+    private static readonly JsonSerializerOptions StreamJson = new(JsonSerializerDefaults.Web);
 
     private static async Task<IResult> GetLedgerAsync(Guid id, IAccountLedger ledger, CancellationToken ct)
     {

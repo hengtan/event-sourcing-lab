@@ -17,7 +17,7 @@ import { AppShell } from "./layout/AppShell";
 import type { Crumb } from "./layout/Topbar";
 import { claimsOf, isStaff, setEngineeringShown, useEngineeringShown } from "./lib/claims";
 import { t, useLocale, type Key } from "./lib/i18n";
-import { lab, type LabApi } from "./lib/lab";
+import { lab, labStreams, type LabApi, type LabStreams } from "./lib/lab";
 import { isAccountId } from "./lib/money";
 import { endSession, useSession } from "./lib/session";
 import { forgetAccount, knownAccounts, rememberAccount, rememberOrder } from "./lib/storage";
@@ -77,7 +77,7 @@ function crumbsOf(route: Route): Crumb[] {
   return [own];
 }
 
-export function App({ api = lab }: { api?: LabApi }) {
+export function App({ api = lab, streams = api === lab ? labStreams : undefined }: { api?: LabApi; streams?: LabStreams }) {
   const session = useSession();
   const locale = useLocale();
   const engineering = useEngineeringShown();
@@ -139,9 +139,9 @@ export function App({ api = lab }: { api?: LabApi }) {
         main={main}
         skip={skip}
       >
-        {route.page === "account" && <AccountScreen api={api} id={route.id} />}
+        {route.page === "account" && <AccountScreen api={api} id={route.id} streams={streams} />}
         {route.page === "home" && <AccountPicker api={api} known={known} onOpen={open} onForget={forget} />}
-        {route.page === "transfers" && (route.id ? <TransferRun api={api} id={route.id} /> : <TransferForm api={api} known={known} from={route.from} onStarted={(id) => go(`/transfers/${id}`)} />)}
+        {route.page === "transfers" && (route.id ? <TransferRun api={api} id={route.id} streams={streams} /> : <TransferForm api={api} known={known} from={route.from} onStarted={(id) => go(`/transfers/${id}`)} />)}
         {route.page === "orders" && (route.id ? <OrderRun api={api} id={route.id} /> : <OrderForm api={api} onStarted={(id) => { rememberOrder(id); go(`/orders/${id}`); }} />)}
         {route.page === "stock" && <StockScreen api={api} />}
         {route.page === "privacy" && <PrivacyScreen api={api} />}

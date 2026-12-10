@@ -82,6 +82,10 @@ Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned 
 | AgentTools | 5092 | MCP server and agent audit log |
 | AlertSink | 5093 | Receives Alertmanager routes for the demo |
 
+## Realtime
+
+The console gets pushes over Server-Sent Events: `GET /accounts/{id}/stream` (balance and revision on every read model change) and `GET /transfers/{id}/stream` (saga transitions until a terminal state). Same bearer auth, tenant check and revocation list as the plain reads, 5 open streams per customer, a heartbeat every 15 s, `Last-Event-ID` resume, and the stream closes when the token expires. The browser opens them with `fetch` because `EventSource` cannot send an `Authorization` header, and falls back to the old polling when a stream fails. The notifier is in-process, so this is single instance until a Redis adapter exists. Details and limits in [Realtime](docs/TEMPO-REAL.md).
+
 ## Documentation
 
 | Document | Language | What it covers |
@@ -98,6 +102,7 @@ Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned 
 | [Delivery](docs/ENTREGA.md), [SLOs](docs/SLO.md), [Observability](docs/OBSERVABILIDADE.md) | PT | Images, k3s, Alertmanager, burn rates, traces |
 | [Concepts](docs/CONCEITOS.md), [Architecture](docs/ARQUITETURA.md) | PT | The ideas from the two source videos |
 | [Front contract](docs/FRONT-CONTRACT.md), [Front design](docs/FRONT-DESIGN.md) | PT | OpenAPI, typed client, screens |
+| [Realtime](docs/TEMPO-REAL.md) | PT | SSE streams, auth, fallback, and what is not proven |
 
 ## Layout
 

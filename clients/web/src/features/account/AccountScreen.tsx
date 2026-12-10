@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { messageFor } from "../../lib/errors";
 import { t } from "../../lib/i18n";
 import { localeFor } from "../../lib/money";
-import { traceUrl, type AccountsApi } from "../../lib/lab";
+import { traceUrl, type AccountsApi, type LabStreams } from "../../lib/lab";
 import { buildSeries, dayIndexOfPosition, positionAtEndOfDay, rangeTotals, RANGES, type Range } from "../../lib/series";
 import { Amount, Badge, Card, CardBody, CardHeader, Description, ErrorState, Notice, Section, Segmented, Skeleton, StatStrip, Tabs } from "../../ui";
 import { BalanceChart } from "./BalanceChart";
@@ -21,6 +21,7 @@ interface Props {
   api: AccountsApi;
   id: string;
   wait?: (ms: number) => Promise<void>;
+  streams?: LabStreams;
 }
 
 interface Shown {
@@ -29,8 +30,8 @@ interface Shown {
   at: string;
 }
 
-export function AccountScreen({ api, id, wait }: Props) {
-  const { snapshot, lines, synced, busy, error, correlationId, replayed, run, refresh } = useAccount(api, id, wait);
+export function AccountScreen({ api, id, wait, streams }: Props) {
+  const { snapshot, lines, synced, live, busy, error, correlationId, replayed, run, refresh } = useAccount(api, id, wait, streams);
   const last = Math.max(lines.length - 1, 0);
   const [position, setPosition] = useState<number>();
   const [shown, setShown] = useState<Shown>();
@@ -119,7 +120,7 @@ export function AccountScreen({ api, id, wait }: Props) {
   return (
     <div className="stack stack-6">
       {snapshot ? (
-        <BalanceHero snapshot={snapshot} synced={synced} title={title} shown={travelling ? shown : undefined} onBack={() => setPosition(undefined)} stats={moved ? stats : null} />
+        <BalanceHero snapshot={snapshot} synced={synced} live={live} title={title} shown={travelling ? shown : undefined} onBack={() => setPosition(undefined)} stats={moved ? stats : null} />
       ) : (
         <header className="hero">
           <h1 className="hero-label">{title}</h1>

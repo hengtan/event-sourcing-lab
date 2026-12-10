@@ -30,10 +30,16 @@ internal sealed class TransferHarness : IAsyncDisposable
 
     public HttpClient Transfers { get; private set; } = null!;
 
-    public async Task StartTransfersAsync(Func<IAccountsGateway, IAccountsGateway>? decorate = null)
+    public async Task StartTransfersAsync(Func<IAccountsGateway, IAccountsGateway>? decorate = null, IReadOnlyDictionary<string, string?>? extra = null)
     {
+        var config = new Dictionary<string, string?> { ["Postgres:Database"] = $"transfers_{_suffix}", ["Transfers:RetryAttempts"] = "3" };
+        foreach (var (key, value) in extra ?? new Dictionary<string, string?>())
+        {
+            config[key] = value;
+        }
+
         _transfersHost = TransfersService.Build([], new HostOverrides(
-            Config: new Dictionary<string, string?> { ["Postgres:Database"] = $"transfers_{_suffix}", ["Transfers:RetryAttempts"] = "3" },
+            Config: config,
             WebHost: host => host.UseTestServer(),
             Services: services =>
             {

@@ -39,3 +39,5 @@ public sealed record DivergenceResponse(Guid AccountId, string Reason, decimal J
 public sealed record ReconciliationResponse(
     DateTimeOffset At, bool Healthy, bool Balanced, int Entries, int Accounts, int Lagging, decimal Debits, decimal Credits, decimal InTransit,
     IReadOnlyList<TrialLineResponse> Trial, IReadOnlyList<DivergenceResponse> Divergences);
+
+public sealed record AccountChangedEvent(decimal Balance, string Currency, long Revision, DateTimeOffset OccurredAt);

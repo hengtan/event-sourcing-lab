@@ -29,6 +29,7 @@ public static class LabWebExtensions
         }
 
         services.AddLabAuth(configuration);
+        services.AddLabStreams(configuration);
         services.AddSingleton(Lab.Tenancy.TenantCatalog.From(configuration));
         services.AddHealthChecks();
         services.AddCors(o => o.AddPolicy(CorsPolicy, p => p

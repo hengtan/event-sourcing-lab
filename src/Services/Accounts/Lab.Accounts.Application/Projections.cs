@@ -4,7 +4,7 @@ using Lab.Projections;
 
 namespace Lab.Accounts.Application;
 
-public sealed class AccountReadModelProjection(IReadModelStore<AccountReadModel> store) : IProjection
+public sealed class AccountReadModelProjection(IReadModelStore<AccountReadModel> store, IAccountChangeNotifier notifier) : IProjection
 {
     public const string ProjectionName = "accounts-read-model";
 
@@ -12,8 +12,15 @@ public sealed class AccountReadModelProjection(IReadModelStore<AccountReadModel>
 
     public Task<long?> GetCheckpointAsync(CancellationToken ct) => store.GetCheckpointAsync(Name, ct);
 
-    public Task ApplyAsync(SubscribedEvent e, CancellationToken ct) =>
-        store.ApplyAsync(Name, e.Position, AccountKeys.IdOf(e.Stream), current => AccountProjector.Apply(current, e), ct);
+    public async Task ApplyAsync(SubscribedEvent e, CancellationToken ct)
+    {
+        AccountReadModel? applied = null;
+        await store.ApplyAsync(Name, e.Position, AccountKeys.IdOf(e.Stream), current => applied = AccountProjector.Apply(current, e), ct);
+        if (applied is not null)
+        {
+            await notifier.PublishAsync(AccountChange.Of(applied, e.Data.OccurredAt), ct);
+        }
+    }
 
     public Task ResetAsync(CancellationToken ct) => store.ResetAsync(Name, ct);
 }

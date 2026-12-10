@@ -94,6 +94,8 @@
 .badge-warn { color: var(--warn); background: var(--warn-soft); box-shadow: none; }
 .badge-ok .badge-dot, .badge-accent .badge-dot { background: var(--accent); }
 .badge-ok .badge-dot { background: currentColor; }
+.badge[data-live="true"] .badge-dot { animation: live-pulse 2.4s ease-in-out infinite; }
+@keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
 .card { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .card + .card { padding-top: 24px; box-shadow: 0 -1px 0 var(--line); margin-top: 8px; }

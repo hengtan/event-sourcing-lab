@@ -113,6 +113,7 @@ export const en: Record<Key, string> = {
   "account.trace": "See the trace of this operation",
   "account.timeline": "Transactions",
   "account.synced": "Up to date",
+  "account.live": "live",
   "account.syncing": "Syncing",
   "account.eventsApplied": "{count} events applied",
   "account.balanceThen": "Balance at that moment",
