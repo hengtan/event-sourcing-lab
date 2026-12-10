@@ -194,6 +194,77 @@ async function checkout() {
   expect(after.data!.every((n) => n.recipient === "[erased]"), "the e-mail is gone after erasure");
 }
 
+function serviceToken(subject: string, role: string, tenant: string): string {
+  const key = process.env.AUTH_SIGNING_KEY;
+  if (!key) throw new Error("smoke needs AUTH_SIGNING_KEY (it is in .env) to act as the bank");
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64({ alg: "HS256", typ: "JWT" });
+  const body = b64({ sub: subject, role, tenant, jti: crypto.randomUUID(), iss: "lab-identity", aud: "lab", iat: now, nbf: now, exp: now + 300 });
+  return `${head}.${body}.${createHmac("sha256", key).update(`${head}.${body}`).digest("base64url")}`;
+}
+
+async function ledger() {
+  const customerId = session.customerId!;
+  const tenant = JSON.parse(Buffer.from(session.token!.split(".")[1]!, "base64url").toString()).tenant as string;
+  const bank = { Authorization: `Bearer ${serviceToken("bank", "service", tenant)}` };
+  const mine = { Authorization: `Bearer ${session.token}` };
+  const key = () => ({ "Idempotency-Key": newIdempotencyKey() });
+
+  const refused = await lab.ledger.POST("/wallets/fund", { params: { header: key() }, body: { customerId, currency: "GBP", amountMinor: 1_000_000 } });
+  expect(refused.response.status === 403, "a customer cannot credit their own wallet");
+  const funded = await call("fundWallet", () =>
+    lab.ledger.POST("/wallets/fund", { params: { header: key() }, body: { customerId, currency: "GBP", amountMinor: 1_000_000 }, headers: bank }));
+  expect(funded.response.status === 201 && funded.data?.balanceMinor === 1_000_000, "fundWallet");
+
+  const opened = await call("openDeposit", () =>
+    lab.ledger.POST("/deposits", { params: { header: key() }, body: { customerId, currency: "GBP", principalMinor: 800_000, termDays: 30, rewardBasisPoints: 250, merchant: "acme" }, headers: mine }));
+  expect(opened.response.status === 201 && opened.data?.status === "Active" && opened.data.rewardMinor === 20_000, "openDeposit pays the reward up front");
+  const depositId = opened.data!.depositId;
+  const wallet = await call("getWallet", () => lab.ledger.GET("/wallets/{customerId}/{currency}", { params: { path: { customerId, currency: "GBP" }, header: {} }, headers: mine }));
+  expect(wallet.data?.balanceMinor === 220_000 && wallet.data.depositedMinor === 800_000, "getWallet");
+  const statement = await call("getWalletStatement", () =>
+    lab.ledger.GET("/wallets/{customerId}/{currency}/statement", { params: { path: { customerId, currency: "GBP" }, header: {} }, headers: mine }));
+  expect(statement.response.status === 200 && (statement.data?.journals.length ?? 0) >= 3, "getWalletStatement");
+  const read = await call("getDeposit", () => lab.ledger.GET("/deposits/{id}", { params: { path: { id: depositId }, header: {} }, headers: mine }));
+  expect(read.data?.status === "Active", "getDeposit");
+  const advance = await call("advanceDeposit", () => lab.ledger.POST("/deposits/{id}/advance", { params: { path: { id: depositId }, header: key() }, headers: mine }));
+  expect(advance.response.status === 200, "advanceDeposit is safe to repeat");
+  const redeemKey = key();
+  const redeemed = await call("redeemDeposit", () => lab.ledger.POST("/deposits/{id}/redeem", { params: { path: { id: depositId }, header: redeemKey }, headers: mine }));
+  expect(redeemed.data?.status === "Redeemed", "redeemDeposit");
+  const replay = await lab.ledger.POST("/deposits/{id}/redeem", { params: { path: { id: depositId }, header: redeemKey }, headers: mine });
+  expect(replay.response.status === 200 && replay.response.headers.get("Idempotency-Replayed") === "true", "a repeated redeem is a replay, not a second payout");
+  const second = await lab.ledger.POST("/deposits/{id}/redeem", { params: { path: { id: depositId }, header: key() }, headers: mine });
+  expect(second.response.status >= 400 && !!errorCode(second.error), "a second redeem with a new key is a problem document");
+
+  const cancelTarget = await lab.ledger.POST("/deposits", { params: { header: key() }, body: { customerId, currency: "GBP", principalMinor: 100_000, termDays: 10, rewardBasisPoints: 100, merchant: "acme" }, headers: mine });
+  const cancelled = await call("cancelDeposit", () => lab.ledger.POST("/deposits/{id}/cancel", { params: { path: { id: cancelTarget.data!.depositId }, header: key() }, headers: mine }));
+  expect(cancelled.response.status >= 200, "cancelDeposit answers with a declared status");
+
+  const auth = await call("authorizeCardPayment", () =>
+    lab.ledger.POST("/card-payments", { params: { header: key() }, body: { customerId, currency: "GBP", amountMinor: 40_000, merchant: "coffee" }, headers: mine }));
+  expect(auth.response.status === 201, "authorizeCardPayment");
+  const id = auth.data!.paymentId;
+  const customerCapture = await lab.ledger.POST("/card-payments/{id}/capture", { params: { path: { id }, header: key() }, body: { amountMinor: 40_000 }, headers: mine });
+  expect(customerCapture.response.status === 403, "a customer cannot capture");
+  const captured = await call("captureCardPayment", () =>
+    lab.ledger.POST("/card-payments/{id}/capture", { params: { path: { id }, header: key() }, body: { amountMinor: 25_000 }, headers: bank }));
+  expect(captured.data?.status === "Captured", "captureCardPayment");
+  const settled = await call("settleCardPayment", () => lab.ledger.POST("/card-payments/{id}/settle", { params: { path: { id }, header: key() }, headers: bank }));
+  expect(settled.data?.status === "Settled", "settleCardPayment");
+  const refunded = await call("refundCardPayment", () => lab.ledger.POST("/card-payments/{id}/refund", { params: { path: { id }, header: key() }, headers: bank }));
+  expect(refunded.response.status >= 200, "refundCardPayment answers with a declared status");
+  const got = await call("getCardPayment", () => lab.ledger.GET("/card-payments/{id}", { params: { path: { id }, header: {} }, headers: mine }));
+  expect(got.response.status === 200, "getCardPayment");
+  const voided = await lab.ledger.POST("/card-payments", { params: { header: key() }, body: { customerId, currency: "GBP", amountMinor: 10_000, merchant: "bakery" }, headers: mine });
+  const reversed = await call("reverseCardPayment", () => lab.ledger.POST("/card-payments/{id}/reverse", { params: { path: { id: voided.data!.paymentId }, header: key() }, headers: mine }));
+  expect(reversed.data?.status === "Reversed", "reverseCardPayment");
+
+  const trial = await call("getTrialBalance", () => lab.ledger.GET("/ledger/trial-balance", { params: { header: {} }, headers: { Authorization: `Bearer ${serviceToken("ops", "operator", tenant)}` } }));
+  expect(trial.data?.balanced === true && trial.data.sumMinor === 0, "the book is balanced");
+}
+
 async function transfers(from: string, to: string) {
   const id = newIdempotencyKey();
   const started = await call("startTransfer", () =>
@@ -223,7 +294,7 @@ async function unknownIdsAnswerWithAProblem() {
 }
 
 async function corsFromTheFrontOrigin() {
-  for (const [name, port] of Object.entries({ accounts: 5080, orders: 5081, inventory: 5082, payments: 5083, invoices: 5084, notifications: 5085, antifraud: 5086, transfers: 5087, identity: 5088 })) {
+  for (const [name, port] of Object.entries({ accounts: 5080, orders: 5081, inventory: 5082, payments: 5083, invoices: 5084, notifications: 5085, antifraud: 5086, transfers: 5087, identity: 5088, ledger: 5089 })) {
     const r = await fetch(`http://localhost:${port}/health`, {
       method: "OPTIONS",
       headers: { ...header(), "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type,idempotency-key" },
@@ -248,6 +319,7 @@ await withoutATokenEveryProtectedRouteIs401();
 const { from, to } = await accounts();
 await checkout();
 await transfers(from, to);
+await ledger();
 await unknownIdsAnswerWithAProblem();
 await corsFromTheFrontOrigin();
 

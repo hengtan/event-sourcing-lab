@@ -251,6 +251,31 @@ services:
     ports:
       - "127.0.0.1:${ANTIFRAUD_PORT:-5086}:8080"
 
+  ledger:
+    profiles: [ledger]
+    build:
+      context: ..
+      dockerfile: src/Services/Ledger/Lab.Ledger.Api/Dockerfile
+    environment:
+      EventStore__Provider: EventStoreDb
+      EventStore__ConnectionString: esdb://eventstore:2113?tls=false
+      Postgres__ConnectionString: Host=postgres;Port=5432;Username=${POSTGRES_USER:-lab};Password=${POSTGRES_PASSWORD:-lab};Database=${POSTGRES_DB:-ledger}
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
+      Auth__Authority: ${AUTH_AUTHORITY:-}
+      Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
+      Auth__Audience: ${AUTH_AUDIENCE:-lab}
+      Auth__RequireHttpsMetadata: "false"
+      Otel__Endpoint: ${OTEL_ENDPOINT:-}
+      Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
+      Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
+    depends_on:
+      eventstore:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${LEDGER_PORT:-5089}:8080"
+
   transfers:
     profiles: [transfers]
     build:

@@ -67,7 +67,7 @@ Feito: marca num arquivo (`src/brand.ts`), português e inglês com seletor e pr
 Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 - **Prova:** toda chave de texto existe nos dois idiomas, o axe passa em ambos, e o teste ponta a ponta percorre o fluxo em inglês
 
-### Fase 14. Razão como fonte da verdade e depósito a prazo (G)
+### Fase 14. Razão como fonte da verdade e depósito a prazo (G) [concluída, ver LEDGER.md]
 - Serviço de razão em Postgres, lançamentos append-only com invariante de partidas dobradas
 - Depósito a prazo como agregado: aberto, financiado, ativo, vencido, resgatado, com recompensa antecipada de comerciante
 - Cartão com autorização, captura, liquidação e estorno como estados explícitos

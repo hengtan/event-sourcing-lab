@@ -4,6 +4,7 @@ import type { paths as AntifraudPaths } from "./generated/antifraud.js";
 import type { paths as IdentityPaths } from "./generated/identity.js";
 import type { paths as InventoryPaths } from "./generated/inventory.js";
 import type { paths as InvoicesPaths } from "./generated/invoices.js";
+import type { paths as LedgerPaths } from "./generated/ledger.js";
 import type { paths as NotificationsPaths } from "./generated/notifications.js";
 import type { paths as OrdersPaths } from "./generated/orders.js";
 import type { paths as PaymentsPaths } from "./generated/payments.js";
@@ -14,6 +15,7 @@ export type * as Antifraud from "./generated/antifraud.js";
 export type * as Identity from "./generated/identity.js";
 export type * as Inventory from "./generated/inventory.js";
 export type * as Invoices from "./generated/invoices.js";
+export type * as Ledger from "./generated/ledger.js";
 export type * as Notifications from "./generated/notifications.js";
 export type * as Orders from "./generated/orders.js";
 export type * as Payments from "./generated/payments.js";
@@ -29,6 +31,7 @@ export interface ServiceUrls {
   notifications: string;
   antifraud: string;
   transfers: string;
+  ledger: string;
 }
 
 export const localUrls: ServiceUrls = {
@@ -41,6 +44,7 @@ export const localUrls: ServiceUrls = {
   notifications: "http://localhost:5085",
   antifraud: "http://localhost:5086",
   transfers: "http://localhost:5087",
+  ledger: "http://localhost:5089",
 };
 
 export interface AuthOptions {
@@ -57,7 +61,7 @@ export function createLabClient(urls: Partial<ServiceUrls> = {}, auth: AuthOptio
     client.use({
       onRequest({ request }) {
         const token = auth.token?.();
-        if (token) request.headers.set("Authorization", `Bearer ${token}`);
+        if (token && !request.headers.has("Authorization")) request.headers.set("Authorization", `Bearer ${token}`);
         return request;
       },
       onResponse({ response }) {
@@ -77,6 +81,7 @@ export function createLabClient(urls: Partial<ServiceUrls> = {}, auth: AuthOptio
     notifications: make<NotificationsPaths>(u.notifications),
     antifraud: make<AntifraudPaths>(u.antifraud),
     transfers: make<TransfersPaths>(u.transfers),
+    ledger: make<LedgerPaths>(u.ledger),
   };
 }
 

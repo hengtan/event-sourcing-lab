@@ -1,0 +1,227 @@
+using System.Security.Claims;
+using Lab.Application;
+using Lab.Auth;
+using Lab.Ledger.Application;
+using Lab.Ledger.Contracts;
+using Lab.Ledger.Domain;
+using Lab.SharedKernel;
+using Lab.Tenancy;
+using Lab.Web;
+
+namespace Lab.Ledger.Api;
+
+public static class LedgerEndpoints
+{
+    public static IEndpointRouteBuilder MapLedgerEndpoints(this IEndpointRouteBuilder app)
+    {
+        var wallets = app.MapGroup("/wallets").WithTags("Wallets").RequireCustomer();
+        wallets.MapPost("/fund", FundAsync).WithName("fundWallet").RequiresIdempotencyKey()
+            .Produces<WalletResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+        wallets.MapGet("/{customerId:guid}/{currency}", WalletAsync).WithName("getWallet")
+            .Produces<WalletResponse>().ProducesProblem(StatusCodes.Status403Forbidden);
+        wallets.MapGet("/{customerId:guid}/{currency}/statement", StatementAsync).WithName("getWalletStatement")
+            .Produces<JournalsResponse>().ProducesProblem(StatusCodes.Status403Forbidden);
+
+        var deposits = app.MapGroup("/deposits").WithTags("Term deposits").RequireCustomer();
+        deposits.MapPost("/", OpenDepositAsync).WithName("openDeposit").RequiresIdempotencyKey()
+            .Produces<DepositResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        deposits.MapGet("/{id:guid}", GetDepositAsync).WithName("getDeposit")
+            .Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        deposits.MapPost("/{id:guid}/advance", (Guid id, HttpContext http, ICommandHandler<AdvanceDepositCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
+                DepositStepAsync(id, http, q, c, key => h.HandleAsync(new AdvanceDepositCommand(id, key), ct), ct))
+            .WithName("advanceDeposit").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        deposits.MapPost("/{id:guid}/redeem", (Guid id, HttpContext http, ICommandHandler<RedeemDepositCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
+                DepositStepAsync(id, http, q, c, key => h.HandleAsync(new RedeemDepositCommand(id, key), ct), ct))
+            .WithName("redeemDeposit").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        deposits.MapPost("/{id:guid}/cancel", (Guid id, HttpContext http, ICommandHandler<CancelDepositCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
+                DepositStepAsync(id, http, q, c, key => h.HandleAsync(new CancelDepositCommand(id, key), ct), ct))
+            .WithName("cancelDeposit").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+
+        var cards = app.MapGroup("/card-payments").WithTags("Card payments").RequireCustomer();
+        cards.MapPost("/", AuthorizeCardAsync).WithName("authorizeCardPayment").RequiresIdempotencyKey()
+            .Produces<CardPaymentResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        cards.MapGet("/{id:guid}", GetCardAsync).WithName("getCardPayment")
+            .Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        cards.MapPost("/{id:guid}/capture", (Guid id, CaptureCardRequest body, HttpContext http, ICommandHandler<CaptureCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
+                CardStepAsync(id, http, q, c, staffOnly: true, key => h.HandleAsync(new CaptureCardCommand(id, body.AmountMinor, key), ct), ct))
+            .WithName("captureCardPayment").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        cards.MapPost("/{id:guid}/settle", (Guid id, HttpContext http, ICommandHandler<SettleCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
+                CardStepAsync(id, http, q, c, staffOnly: true, key => h.HandleAsync(new SettleCardCommand(id, key), ct), ct))
+            .WithName("settleCardPayment").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        cards.MapPost("/{id:guid}/reverse", (Guid id, HttpContext http, ICommandHandler<ReverseCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
+                CardStepAsync(id, http, q, c, staffOnly: false, key => h.HandleAsync(new ReverseCardCommand(id, key), ct), ct))
+            .WithName("reverseCardPayment").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        cards.MapPost("/{id:guid}/refund", (Guid id, HttpContext http, ICommandHandler<RefundCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
+                CardStepAsync(id, http, q, c, staffOnly: true, key => h.HandleAsync(new RefundCardCommand(id, key), ct), ct))
+            .WithName("refundCardPayment").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+
+        app.MapGet("/ledger/trial-balance", TrialBalanceAsync).WithTags("Ledger").WithName("getTrialBalance").RequireStaff()
+            .Produces<TrialBalanceResponse>();
+        return app;
+    }
+
+    private static string TenantOf(ClaimsPrincipal user) => user.Tenant() ?? TenantCatalog.DefaultTenant;
+
+    private static bool Privileged(ClaimsPrincipal user) => user.IsService() || user.IsStaff();
+
+    private static IResult? Guard(ClaimsPrincipal user, IConfiguration configuration, string tenant, Guid customer)
+    {
+        if (!configuration.IsEnabled())
+        {
+            return null;
+        }
+
+        if (!user.TenantAllows(configuration, tenant))
+        {
+            return Error.NotFound("aggregate.not_found", "That resource was not found.").ToProblem();
+        }
+
+        return Privileged(user) || user.MayActFor(configuration, customer)
+            ? null
+            : Error.Forbidden("ledger.forbidden", "That belongs to another customer.").ToProblem();
+    }
+
+    private static async Task<IResult> FundAsync(
+        FundWalletRequest body, HttpContext http, ICommandHandler<FundWalletCommand, Unit> handler, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
+    {
+        if (!http.Request.TryGetIdempotencyKey(out var key))
+        {
+            return LabWebExtensions.MissingIdempotencyKey();
+        }
+
+        if (configuration.IsEnabled() && !Privileged(http.User))
+        {
+            return Error.Forbidden("ledger.forbidden", "Only the bank can credit a wallet.").ToProblem();
+        }
+
+        var tenant = TenantOf(http.User);
+        var result = await handler.HandleAsync(new FundWalletCommand(tenant, body.CustomerId, body.Currency, body.AmountMinor, key), ct);
+        return result.IsFailure
+            ? result.Error.ToProblem()
+            : Results.Created($"/wallets/{body.CustomerId}/{body.Currency}", await queries.WalletAsync(tenant, body.CustomerId, body.Currency, ct));
+    }
+
+    private static async Task<IResult> WalletAsync(Guid customerId, string currency, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
+    {
+        var tenant = TenantOf(http.User);
+        return Guard(http.User, configuration, tenant, customerId) ?? Results.Ok(await queries.WalletAsync(tenant, customerId, currency, ct));
+    }
+
+    private static async Task<IResult> StatementAsync(Guid customerId, string currency, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
+    {
+        var tenant = TenantOf(http.User);
+        return Guard(http.User, configuration, tenant, customerId)
+            ?? Results.Ok(await queries.StatementAsync(AccountCode.Wallet(tenant, customerId, currency.ToUpperInvariant()), ct));
+    }
+
+    private static async Task<IResult> OpenDepositAsync(
+        OpenDepositRequest body, HttpContext http, ICommandHandler<OpenDepositCommand, Guid> handler, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
+    {
+        if (!http.Request.TryGetIdempotencyKey(out var key))
+        {
+            return LabWebExtensions.MissingIdempotencyKey();
+        }
+
+        var tenant = TenantOf(http.User);
+        if (Guard(http.User, configuration, tenant, body.CustomerId) is { } refused)
+        {
+            return refused;
+        }
+
+        var result = await handler.HandleAsync(
+            new OpenDepositCommand(tenant, body.CustomerId, body.Currency, body.PrincipalMinor, body.TermDays, body.RewardBasisPoints, body.Merchant, key), ct);
+        return result.IsFailure ? result.Error.ToProblem() : Results.Created($"/deposits/{result.Value}", await queries.DepositAsync(result.Value, ct));
+    }
+
+    private static async Task<IResult> GetDepositAsync(Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
+    {
+        var view = await queries.DepositAsync(id, ct);
+        return view is null ? NotFound("Deposit", id) : Guard(http.User, configuration, view.TenantId, view.CustomerId) ?? Results.Ok(view);
+    }
+
+    private static async Task<IResult> DepositStepAsync(
+        Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, Func<string, Task<Result<Unit>>> step, CancellationToken ct)
+    {
+        if (!http.Request.TryGetIdempotencyKey(out var key))
+        {
+            return LabWebExtensions.MissingIdempotencyKey();
+        }
+
+        var view = await queries.DepositAsync(id, ct);
+        if (view is null)
+        {
+            return NotFound("Deposit", id);
+        }
+
+        if (Guard(http.User, configuration, view.TenantId, view.CustomerId) is { } refused)
+        {
+            return refused;
+        }
+
+        var result = await step(key);
+        return result.IsFailure ? result.Error.ToProblem() : Results.Ok(await queries.DepositAsync(id, ct));
+    }
+
+    private static async Task<IResult> AuthorizeCardAsync(
+        AuthorizeCardRequest body, HttpContext http, ICommandHandler<AuthorizeCardCommand, Guid> handler, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
+    {
+        if (!http.Request.TryGetIdempotencyKey(out var key))
+        {
+            return LabWebExtensions.MissingIdempotencyKey();
+        }
+
+        var tenant = TenantOf(http.User);
+        if (Guard(http.User, configuration, tenant, body.CustomerId) is { } refused)
+        {
+            return refused;
+        }
+
+        var result = await handler.HandleAsync(new AuthorizeCardCommand(tenant, body.CustomerId, body.Currency, body.AmountMinor, body.Merchant, key), ct);
+        return result.IsFailure ? result.Error.ToProblem() : Results.Created($"/card-payments/{result.Value}", await queries.CardAsync(result.Value, ct));
+    }
+
+    private static async Task<IResult> GetCardAsync(Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
+    {
+        var view = await queries.CardAsync(id, ct);
+        return view is null ? NotFound("Card payment", id) : Guard(http.User, configuration, view.TenantId, view.CustomerId) ?? Results.Ok(view);
+    }
+
+    private static async Task<IResult> CardStepAsync(
+        Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, bool staffOnly, Func<string, Task<Result<Unit>>> step, CancellationToken ct)
+    {
+        if (!http.Request.TryGetIdempotencyKey(out var key))
+        {
+            return LabWebExtensions.MissingIdempotencyKey();
+        }
+
+        var view = await queries.CardAsync(id, ct);
+        if (view is null)
+        {
+            return NotFound("Card payment", id);
+        }
+
+        if (Guard(http.User, configuration, view.TenantId, view.CustomerId) is { } refused)
+        {
+            return refused;
+        }
+
+        if (staffOnly && configuration.IsEnabled() && !Privileged(http.User))
+        {
+            return Error.Forbidden("ledger.forbidden", "Only the bank or the card network can do that.").ToProblem();
+        }
+
+        var result = await step(key);
+        return result.IsFailure ? result.Error.ToProblem() : Results.Ok(await queries.CardAsync(id, ct));
+    }
+
+    private static async Task<IResult> TrialBalanceAsync(HttpContext http, ILedgerQueries queries, CancellationToken ct) =>
+        Results.Ok(await queries.TrialBalanceAsync(TenantOf(http.User), ct));
+
+    private static IResult NotFound(string what, Guid id) => Error.NotFound("aggregate.not_found", $"{what} '{id}' was not found.").ToProblem();
+}

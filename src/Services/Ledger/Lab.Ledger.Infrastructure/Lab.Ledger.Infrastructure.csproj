@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Lab.Ledger.Application\Lab.Ledger.Application.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.InMemory\Lab.InMemory.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.EventSourcing.EventStoreDb\Lab.EventSourcing.EventStoreDb.csproj" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+</Project>

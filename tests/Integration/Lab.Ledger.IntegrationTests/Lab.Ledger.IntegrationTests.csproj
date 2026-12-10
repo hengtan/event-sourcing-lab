@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Npgsql" />
+    <ProjectReference Include="..\..\..\src\Services\Ledger\Lab.Ledger.Api\Lab.Ledger.Api.csproj" />
+    <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
+  </ItemGroup>
+</Project>

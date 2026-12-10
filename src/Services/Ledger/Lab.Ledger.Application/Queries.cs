@@ -1,0 +1,59 @@
+using Lab.EventSourcing;
+using Lab.Ledger.Contracts;
+using Lab.Ledger.Domain;
+
+namespace Lab.Ledger.Application;
+
+public interface ILedgerQueries
+{
+    Task<WalletResponse> WalletAsync(string tenantId, Guid customerId, string currency, CancellationToken ct);
+
+    Task<JournalsResponse> StatementAsync(string account, CancellationToken ct);
+
+    Task<TrialBalanceResponse> TrialBalanceAsync(string tenantId, CancellationToken ct);
+
+    Task<DepositResponse?> DepositAsync(Guid id, CancellationToken ct);
+
+    Task<CardPaymentResponse?> CardAsync(Guid id, CancellationToken ct);
+}
+
+public sealed class LedgerQueries(
+    IJournalStore journals, IAggregateRepository<TermDeposit, Guid> deposits, IAggregateRepository<CardPayment, Guid> cards) : ILedgerQueries
+{
+    public async Task<WalletResponse> WalletAsync(string tenantId, Guid customerId, string currency, CancellationToken ct)
+    {
+        var ccy = currency.ToUpperInvariant();
+        return new WalletResponse(
+            customerId, ccy,
+            await journals.BalanceAsync(AccountCode.Wallet(tenantId, customerId, ccy), ct),
+            await journals.BalanceAsync(AccountCode.Hold(tenantId, customerId, ccy), ct),
+            await journals.BalanceAsync(AccountCode.TermDeposit(tenantId, customerId, ccy), ct),
+            tenantId);
+    }
+
+    public async Task<JournalsResponse> StatementAsync(string account, CancellationToken ct)
+    {
+        var list = await journals.JournalsAsync(account, ct);
+        return new JournalsResponse(
+            account,
+            await journals.BalanceAsync(account, ct),
+            list.Select(j => new JournalResponse(j.Id, j.Reference, j.Memo, j.At, j.Currency, j.Postings.Select(p => new PostingResponse(p.Account, p.Amount)).ToList())).ToList());
+    }
+
+    public async Task<TrialBalanceResponse> TrialBalanceAsync(string tenantId, CancellationToken ct)
+    {
+        var balances = await journals.BalancesAsync(tenantId, ct);
+        var sum = balances.Values.Sum();
+        return new TrialBalanceResponse(tenantId, sum == 0, sum, balances);
+    }
+
+    public async Task<DepositResponse?> DepositAsync(Guid id, CancellationToken ct) =>
+        await deposits.LoadAsync(id, ct) is { } d
+            ? new DepositResponse(d.Id, d.CustomerId, d.TenantId, d.Currency, d.Principal, d.Reward, d.TermDays, d.RewardBasisPoints, d.Merchant, d.Status.ToString(), d.MaturesAt)
+            : null;
+
+    public async Task<CardPaymentResponse?> CardAsync(Guid id, CancellationToken ct) =>
+        await cards.LoadAsync(id, ct) is { } c
+            ? new CardPaymentResponse(c.Id, c.CustomerId, c.TenantId, c.Currency, c.Authorized, c.Captured, c.Merchant, c.Status.ToString())
+            : null;
+}

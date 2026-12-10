@@ -1,0 +1,80 @@
+using Lab.Ledger.Domain;
+using Lab.SharedKernel;
+
+namespace Lab.Ledger.Application;
+
+/// <summary>Every posting the products can make, in one place, so the double entry of each business step can be read and tested without any I/O.</summary>
+public static class Books
+{
+    public static Result<Journal> FundWallet(string reference, string tenant, Guid customer, string currency, long amount, DateTimeOffset now) =>
+        Journal.Create(reference, tenant, currency, "Funds received from the bank", now,
+            [new(AccountCode.Wallet(tenant, customer, currency), amount), new(AccountCode.Clearing(tenant, currency), -amount)]);
+
+    public static Result<Journal> LockPrincipal(TermDeposit d, DateTimeOffset now) =>
+        Journal.Create($"deposit:{d.Id}:fund", d.TenantId, d.Currency, "Principal locked in a term deposit", now,
+            [new(AccountCode.Wallet(d.TenantId, d.CustomerId, d.Currency), -d.Principal), new(AccountCode.TermDeposit(d.TenantId, d.CustomerId, d.Currency), d.Principal)]);
+
+    public static Result<Journal?> PayReward(TermDeposit d, DateTimeOffset now)
+    {
+        var reward = TermDeposit.RewardFor(d.Principal, d.RewardBasisPoints);
+        if (reward == 0)
+        {
+            return (Journal?)null;
+        }
+
+        var journal = Journal.Create($"deposit:{d.Id}:reward", d.TenantId, d.Currency, $"Upfront reward paid by {d.Merchant}", now,
+            [new(AccountCode.RewardFunding(d.TenantId, d.Merchant, d.Currency), -reward), new(AccountCode.Wallet(d.TenantId, d.CustomerId, d.Currency), reward)]);
+        return journal.IsFailure ? journal.Error : journal.Value;
+    }
+
+    public static Result<Journal> ReleasePrincipal(TermDeposit d, bool early, DateTimeOffset now)
+    {
+        var clawback = early ? d.Reward : 0;
+        var postings = new List<Posting>
+        {
+            new(AccountCode.TermDeposit(d.TenantId, d.CustomerId, d.Currency), -d.Principal),
+            new(AccountCode.Wallet(d.TenantId, d.CustomerId, d.Currency), d.Principal - clawback),
+        };
+        if (clawback > 0)
+        {
+            postings.Add(new(AccountCode.RewardFunding(d.TenantId, d.Merchant, d.Currency), clawback));
+        }
+
+        return Journal.Create($"deposit:{d.Id}:release", d.TenantId, d.Currency, early ? "Early redemption, reward taken back" : "Term deposit redeemed", now, postings);
+    }
+
+    public static Result<Journal> RefundPrincipal(TermDeposit d, DateTimeOffset now) =>
+        Journal.Create($"deposit:{d.Id}:refund", d.TenantId, d.Currency, "Funded deposit cancelled", now,
+            [new(AccountCode.TermDeposit(d.TenantId, d.CustomerId, d.Currency), -d.Principal), new(AccountCode.Wallet(d.TenantId, d.CustomerId, d.Currency), d.Principal)]);
+
+    public static Result<Journal> Hold(CardPayment c, DateTimeOffset now) =>
+        Journal.Create($"card:{c.Id}:authorize", c.TenantId, c.Currency, $"Card authorization at {c.Merchant}", now,
+            [new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), -c.Authorized), new(AccountCode.Hold(c.TenantId, c.CustomerId, c.Currency), c.Authorized)]);
+
+    public static Result<Journal> Capture(CardPayment c, long captured, DateTimeOffset now)
+    {
+        var postings = new List<Posting>
+        {
+            new(AccountCode.Hold(c.TenantId, c.CustomerId, c.Currency), -c.Authorized),
+            new(AccountCode.Merchant(c.TenantId, c.Merchant, c.Currency), captured),
+        };
+        if (c.Authorized > captured)
+        {
+            postings.Add(new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), c.Authorized - captured));
+        }
+
+        return Journal.Create($"card:{c.Id}:capture", c.TenantId, c.Currency, $"Card capture at {c.Merchant}", now, postings);
+    }
+
+    public static Result<Journal> Settle(CardPayment c, DateTimeOffset now) =>
+        Journal.Create($"card:{c.Id}:settle", c.TenantId, c.Currency, $"Settlement to {c.Merchant}", now,
+            [new(AccountCode.Merchant(c.TenantId, c.Merchant, c.Currency), -c.Captured), new(AccountCode.Clearing(c.TenantId, c.Currency), c.Captured)]);
+
+    public static Result<Journal> Release(CardPayment c, DateTimeOffset now) =>
+        Journal.Create($"card:{c.Id}:reverse", c.TenantId, c.Currency, $"Authorization at {c.Merchant} reversed", now,
+            [new(AccountCode.Hold(c.TenantId, c.CustomerId, c.Currency), -c.Authorized), new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), c.Authorized)]);
+
+    public static Result<Journal> Refund(CardPayment c, DateTimeOffset now) =>
+        Journal.Create($"card:{c.Id}:refund", c.TenantId, c.Currency, $"Refund from {c.Merchant}", now,
+            [new(AccountCode.Merchant(c.TenantId, c.Merchant, c.Currency), -c.Captured), new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), c.Captured)]);
+}

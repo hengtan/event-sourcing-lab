@@ -1,4 +1,4 @@
-.PHONY: web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
+.PHONY: web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -8,7 +8,7 @@ audit:
 client:
 	cd clients/typescript && npm ci && npm run generate && npm run check
 smoke:
-	cd clients/typescript && npm run smoke
+	set -a; . ./.env; set +a; cd clients/typescript && npm run smoke
 up-tracing:
 	$(C) --profile observability up -d jaeger prometheus grafana
 up-infra:
@@ -21,10 +21,12 @@ up-checkout:
 	$(C) --profile saga --profile checkout up -d --build postgres kafka orders inventory payments invoices notifications antifraud
 up-transfers:
 	$(C) --profile core --profile saga --profile services --profile transfers up -d --build eventstore mongo postgres accounts-api identity transfers
+up-ledger:
+	$(C) --profile core --profile saga --profile ledger up -d --build eventstore postgres ledger
 down-checkout:
 	$(C) --profile checkout stop orders inventory payments invoices notifications antifraud
 down:
-	$(C) --profile core --profile saga --profile checkout --profile services --profile transfers down
+	$(C) --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger down
 logs:
 	$(C) --profile core --profile saga logs -f --tail=100
 ps:

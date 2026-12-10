@@ -1,0 +1,219 @@
+using Lab.Ledger.Application;
+using Lab.Ledger.Domain;
+using Lab.SharedKernel;
+using Npgsql;
+
+namespace Lab.Ledger.Infrastructure;
+
+/// <summary>
+/// The book in Postgres. Three guarantees live in the database itself, so a bug in the service cannot break them:
+/// the tables refuse UPDATE and DELETE, a deferred trigger refuses a journal whose lines do not add up to zero,
+/// and a check constraint refuses a negative balance on a wallet, hold, deposit or merchant account.
+/// </summary>
+public sealed class PostgresJournalStore(NpgsqlDataSource dataSource) : IJournalStore
+{
+    public const string Schema = """
+        CREATE TABLE IF NOT EXISTS ledger_journals (
+            id uuid PRIMARY KEY,
+            reference text NOT NULL,
+            tenant_id text NOT NULL,
+            currency char(3) NOT NULL,
+            memo text NOT NULL,
+            at timestamptz NOT NULL,
+            seq bigserial NOT NULL,
+            UNIQUE (tenant_id, reference));
+        CREATE TABLE IF NOT EXISTS ledger_postings (
+            journal_id uuid NOT NULL REFERENCES ledger_journals (id),
+            line int NOT NULL,
+            account text NOT NULL,
+            amount bigint NOT NULL CHECK (amount <> 0),
+            PRIMARY KEY (journal_id, line));
+        CREATE INDEX IF NOT EXISTS ix_ledger_postings_account ON ledger_postings (account);
+        CREATE TABLE IF NOT EXISTS ledger_balances (
+            account text PRIMARY KEY,
+            tenant_id text NOT NULL,
+            balance bigint NOT NULL,
+            CONSTRAINT ledger_balance_never_negative CHECK (balance >= 0 OR account !~ '^[^:]+:(wallet|hold|deposit|merchant):'));
+        CREATE OR REPLACE FUNCTION ledger_forbid_change() RETURNS trigger AS $$
+        BEGIN RAISE EXCEPTION 'the ledger is append-only'; END $$ LANGUAGE plpgsql;
+        CREATE OR REPLACE FUNCTION ledger_check_balanced() RETURNS trigger AS $$
+        BEGIN
+            IF (SELECT COALESCE(SUM(amount), 0) FROM ledger_postings WHERE journal_id = NEW.journal_id) <> 0 THEN
+                RAISE EXCEPTION 'journal % does not add up to zero', NEW.journal_id;
+            END IF;
+            RETURN NULL;
+        END $$ LANGUAGE plpgsql;
+        DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'ledger_journals_append_only') THEN
+                CREATE TRIGGER ledger_journals_append_only BEFORE UPDATE OR DELETE ON ledger_journals FOR EACH ROW EXECUTE FUNCTION ledger_forbid_change();
+                CREATE TRIGGER ledger_postings_append_only BEFORE UPDATE OR DELETE ON ledger_postings FOR EACH ROW EXECUTE FUNCTION ledger_forbid_change();
+                CREATE CONSTRAINT TRIGGER ledger_postings_balanced AFTER INSERT ON ledger_postings DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ledger_check_balanced();
+            END IF;
+        END $$;
+        """;
+
+    public static async Task EnsureAsync(NpgsqlDataSource dataSource, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand(Schema);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<Result<PostOutcome>> PostAsync(Journal journal, CancellationToken ct)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+
+        var inserted = await Run(connection, transaction,
+            "INSERT INTO ledger_journals (id, reference, tenant_id, currency, memo, at) VALUES (@id, @ref, @tenant, @ccy, @memo, @at) ON CONFLICT (tenant_id, reference) DO NOTHING",
+            ct, ("id", journal.Id), ("ref", journal.Reference), ("tenant", journal.TenantId), ("ccy", journal.Currency), ("memo", journal.Memo), ("at", journal.At));
+        if (inserted == 0)
+        {
+            await transaction.RollbackAsync(ct);
+            var existing = await ByReferenceAsync(journal.TenantId, journal.Reference, ct);
+            return existing is not null && JournalRules.SameLines(existing, journal) ? PostOutcome.Duplicate : LedgerErrors.ReferenceReused;
+        }
+
+        var accounts = journal.Postings.Select(p => p.Account).Distinct().Order(StringComparer.Ordinal).ToList();
+        foreach (var account in accounts)
+        {
+            await Run(connection, transaction, "INSERT INTO ledger_balances (account, tenant_id, balance) VALUES (@a, @t, 0) ON CONFLICT (account) DO NOTHING", ct, ("a", account), ("t", journal.TenantId));
+        }
+
+        var current = new Dictionary<string, long>();
+        foreach (var account in accounts)
+        {
+            await using var read = new NpgsqlCommand("SELECT balance FROM ledger_balances WHERE account = @a FOR UPDATE", connection, transaction);
+            read.Parameters.AddWithValue("a", account);
+            current[account] = (long)(await read.ExecuteScalarAsync(ct))!;
+        }
+
+        if (JournalRules.WouldOverdraw(journal, a => current.GetValueOrDefault(a)))
+        {
+            await transaction.RollbackAsync(ct);
+            return LedgerErrors.InsufficientFunds;
+        }
+
+        var line = 0;
+        foreach (var posting in journal.Postings)
+        {
+            await Run(connection, transaction, "INSERT INTO ledger_postings (journal_id, line, account, amount) VALUES (@j, @l, @a, @m)", ct,
+                ("j", journal.Id), ("l", line++), ("a", posting.Account), ("m", posting.Amount));
+        }
+
+        foreach (var group in journal.Postings.GroupBy(p => p.Account))
+        {
+            await Run(connection, transaction, "UPDATE ledger_balances SET balance = balance + @d WHERE account = @a", ct, ("d", group.Sum(p => p.Amount)), ("a", group.Key));
+        }
+
+        await transaction.CommitAsync(ct);
+        return PostOutcome.Posted;
+    }
+
+    public async Task<long> BalanceAsync(string account, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand("SELECT COALESCE((SELECT balance FROM ledger_balances WHERE account = @a), 0)");
+        command.Parameters.AddWithValue("a", account);
+        return (long)(await command.ExecuteScalarAsync(ct))!;
+    }
+
+    public async Task<IReadOnlyList<Journal>> JournalsAsync(string account, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand(
+            "SELECT id FROM ledger_journals WHERE id IN (SELECT journal_id FROM ledger_postings WHERE account = @a) ORDER BY seq");
+        command.Parameters.AddWithValue("a", account);
+        var ids = new List<Guid>();
+        await using (var reader = await command.ExecuteReaderAsync(ct))
+        {
+            while (await reader.ReadAsync(ct))
+            {
+                ids.Add(reader.GetGuid(0));
+            }
+        }
+
+        var journals = new List<Journal>();
+        foreach (var id in ids)
+        {
+            journals.Add((await LoadAsync("id = @v", id, ct))!);
+        }
+
+        return journals;
+    }
+
+    public async Task<IReadOnlyDictionary<string, long>> BalancesAsync(string tenantId, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand("SELECT account, balance FROM ledger_balances WHERE tenant_id = @t");
+        command.Parameters.AddWithValue("t", tenantId);
+        var result = new Dictionary<string, long>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            result[reader.GetString(0)] = reader.GetInt64(1);
+        }
+
+        return result;
+    }
+
+    /// <summary>Recomputes every balance of a tenant from the postings alone. A healthy book gives exactly what the balance table says.</summary>
+    public async Task<IReadOnlyDictionary<string, long>> BalancesFromPostingsAsync(string tenantId, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand(
+            "SELECT p.account, SUM(p.amount) FROM ledger_postings p JOIN ledger_journals j ON j.id = p.journal_id WHERE j.tenant_id = @t GROUP BY p.account");
+        command.Parameters.AddWithValue("t", tenantId);
+        var result = new Dictionary<string, long>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            result[reader.GetString(0)] = reader.GetInt64(1);
+        }
+
+        return result;
+    }
+
+    private Task<Journal?> ByReferenceAsync(string tenant, string reference, CancellationToken ct) =>
+        LoadAsync("tenant_id = @t AND reference = @v", reference, ct, ("t", tenant));
+
+    private async Task<Journal?> LoadAsync(string where, object value, CancellationToken ct, params (string, object)[] extra)
+    {
+        await using var command = dataSource.CreateCommand($"SELECT id, reference, tenant_id, currency, memo, at FROM ledger_journals WHERE {where}");
+        command.Parameters.AddWithValue("v", value);
+        foreach (var (name, v) in extra)
+        {
+            command.Parameters.AddWithValue(name, v);
+        }
+
+        Guid id;
+        string reference, tenant, currency, memo;
+        DateTimeOffset at;
+        await using (var reader = await command.ExecuteReaderAsync(ct))
+        {
+            if (!await reader.ReadAsync(ct))
+            {
+                return null;
+            }
+
+            (id, reference, tenant, currency, memo, at) = (reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetFieldValue<DateTimeOffset>(5));
+        }
+
+        await using var lines = dataSource.CreateCommand("SELECT account, amount FROM ledger_postings WHERE journal_id = @j ORDER BY line");
+        lines.Parameters.AddWithValue("j", id);
+        var postings = new List<Posting>();
+        await using var rows = await lines.ExecuteReaderAsync(ct);
+        while (await rows.ReadAsync(ct))
+        {
+            postings.Add(new Posting(rows.GetString(0), rows.GetInt64(1)));
+        }
+
+        return new Journal(id, reference, tenant, currency, memo, at, postings);
+    }
+
+    private static async Task<int> Run(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, CancellationToken ct, params (string Name, object Value)[] parameters)
+    {
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        return await command.ExecuteNonQueryAsync(ct);
+    }
+}
