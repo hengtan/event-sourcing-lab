@@ -1,0 +1,199 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
+
+const accounts = "http://localhost:5080";
+const orders = "http://localhost:5081";
+const inventory = "http://localhost:5082";
+
+const test = base.extend<{ watch: void }>({
+  watch: [
+    async ({ page }, use) => {
+      const problems: string[] = [];
+      page.on("pageerror", (e) => problems.push(`erro na página: ${e.message}`));
+      page.on("requestfailed", (r) => {
+        const why = r.failure()?.errorText ?? "";
+        if (!why.includes("ERR_ABORTED")) problems.push(`requisição falhou: ${r.url()} ${why}`);
+      });
+      await use();
+      expect(problems).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+const key = () => ({ "Idempotency-Key": crypto.randomUUID() });
+
+async function openAccount(request: APIRequestContext, funded = 0): Promise<string> {
+  const opened = await request.post(`${accounts}/accounts`, { headers: key(), data: { holderId: crypto.randomUUID(), currency: "BRL" } });
+  const id = (await opened.json()).accountId as string;
+  if (funded) await request.post(`${accounts}/accounts/${id}/deposits`, { headers: key(), data: { amount: funded } });
+  return id;
+}
+
+async function placeOrder(request: APIRequestContext, email: string, customerId = crypto.randomUUID()) {
+  const sku = `SKU-E2E-${crypto.randomUUID().slice(0, 8)}`;
+  await request.put(`${inventory}/stock/${sku}`, { data: { available: 5 } });
+  const placed = await request.post(`${orders}/orders`, {
+    headers: key(),
+    data: { customerId, customerEmail: email, lines: [{ sku, quantity: 1, unitPrice: 30 }] },
+  });
+  return { orderId: (await placed.json()).orderId as string, customerId, sku };
+}
+
+async function noViolations(page: Page, label: string) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(
+    result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`),
+    label,
+  ).toEqual([]);
+}
+
+test("opens an account, deposits and withdraws, and the timeline matches the balance", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Abrir uma conta" }).click();
+  await expect(page.getByRole("heading", { name: "Seu saldo" })).toBeVisible();
+  await expect(page.getByTestId("balance")).toContainText("0,00");
+
+  await page.getByLabel("Valor").fill("150,00");
+  await page.getByRole("button", { name: "Confirmar" }).click();
+  await expect(page.getByTestId("balance")).toContainText("150,00");
+  await expect(page.getByText("Depósito")).toBeVisible();
+
+  await page.getByRole("button", { name: "Sacar" }).click();
+  await page.getByLabel("Valor").fill("40,00");
+  await page.getByRole("button", { name: "Confirmar" }).click();
+  await expect(page.getByTestId("balance")).toContainText("110,00");
+  const timeline = page.getByRole("list", { name: "Eventos da conta" });
+  await expect(timeline).toContainText("Saque");
+  await expect(timeline).toContainText("−R$");
+  await expect(timeline).not.toContainText("−-");
+  await expect(page.getByText("Sincronizado")).toBeVisible();
+  await expect(page.getByLabel("Voltar no tempo")).toBeVisible();
+});
+
+test("refuses an overdraft in plain words and keeps the balance", async ({ page, request }) => {
+  const id = await openAccount(request, 50);
+  await page.goto(`/#/accounts/${id}`);
+  await expect(page.getByTestId("balance")).toContainText("50,00");
+  await page.getByRole("button", { name: "Sacar" }).click();
+  await page.getByLabel("Valor").fill("80,00");
+  await page.getByRole("button", { name: "Confirmar" }).click();
+  await expect(page.getByRole("alert")).toContainText("Saldo insuficiente");
+  await expect(page.getByTestId("balance")).toContainText("50,00");
+});
+
+test("a transfer between two accounts completes every step of the saga", async ({ page, request }) => {
+  const from = await openAccount(request, 100);
+  const to = await openAccount(request);
+  await page.goto("/#/transfers");
+  await page.getByLabel("Conta de origem").fill(from);
+  await page.getByLabel("Conta de destino").fill(to);
+  await page.getByLabel("Valor").fill("40,00");
+  await page.getByRole("button", { name: "Transferir" }).click();
+  await expect(page.getByRole("heading", { name: "Transferência concluída" })).toBeVisible();
+  const steps = page.getByRole("list", { name: "Etapas da saga" });
+  await expect(steps.getByText("Feito")).toHaveCount(3);
+});
+
+test("a transfer to a missing account is compensated and the money comes back", async ({ page, request }) => {
+  const from = await openAccount(request, 100);
+  await page.goto("/#/transfers");
+  await page.getByLabel("Conta de origem").fill(from);
+  await page.getByLabel("Conta de destino").fill(crypto.randomUUID());
+  await page.getByLabel("Valor").fill("25,00");
+  await page.getByRole("button", { name: "Transferir" }).click();
+  await expect(page.getByRole("heading", { name: "Transferência desfeita" })).toBeVisible();
+  await expect(page.getByText("Uma das contas não existe.")).toBeVisible();
+  await expect(page.getByText("Desfeito, depois de feito")).toBeVisible();
+  await expect(page.getByText("Falhou", { exact: true })).toBeVisible();
+  const ledger = await (await request.get(`${accounts}/accounts/${from}/ledger`)).json();
+  expect(ledger.balance).toBe(100);
+});
+
+test("an order without stock is cancelled, and with stock it completes and every service reacts", async ({ page }) => {
+  const sku = `SKU-E2E-${crypto.randomUUID().slice(0, 8)}`;
+  await page.goto("/#/orders");
+  await page.getByLabel("SKU").fill(sku);
+  await page.getByRole("button", { name: "Fazer o pedido" }).click();
+  await expect(page.getByRole("heading", { name: "Pedido cancelado" })).toBeVisible();
+  await expect(page.getByText(`Sem estoque de ${sku}. Nada foi cobrado.`)).toBeVisible();
+
+  await page.goto("/#/orders");
+  await page.getByLabel("SKU").fill(sku);
+  await page.getByRole("button", { name: "Repor estoque (10)" }).click();
+  await expect(page.getByText(`Estoque de ${sku}: 10 unidades.`)).toBeVisible();
+  await page.getByRole("button", { name: "Fazer o pedido" }).click();
+  await expect(page.getByRole("heading", { name: "Pedido concluído" })).toBeVisible();
+  const reactions = page.getByRole("list", { name: "Quem já reagiu" });
+  await expect(reactions).toContainText("Aprovado");
+  await expect(reactions).toContainText("NF-");
+  await expect(reactions).toContainText("mensagem enviada");
+});
+
+test("the command bar opens with the keyboard, finds the owner of a pasted id and returns focus on escape", async ({ page, request }) => {
+  const { orderId } = await placeOrder(request, "cmd@example.com");
+  await page.goto("/");
+  await page.keyboard.press("ControlOrMeta+k");
+  const dialog = page.getByRole("dialog", { name: "Comandos" });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByLabel("Comando ou identificador")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Comandos/ })).toBeFocused();
+
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByLabel("Comando ou identificador").fill(orderId);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`#/orders/${orderId}$`));
+  await expect(page.getByRole("heading", { name: "Pedido concluído" })).toBeVisible();
+});
+
+test("erasing the personal data keeps the order and hides the e-mail", async ({ page, request }) => {
+  const email = "apagar-e2e@example.com";
+  const { orderId, customerId } = await placeOrder(request, email);
+  await page.goto("/#/privacy");
+  await page.getByLabel("Identificador do cliente").fill(customerId);
+  await page.getByLabel("Identificador do pedido").fill(orderId);
+  await page.getByRole("button", { name: "Consultar pedido" }).click();
+  await expect(page.getByRole("list", { name: "Mensagens enviadas" })).toContainText(email);
+  await page.getByRole("button", { name: "Apagar dados pessoais" }).click();
+  await page.getByRole("button", { name: "Sim, apagar" }).click();
+  await expect(page.getByRole("list", { name: "Mensagens enviadas" })).toContainText("Dado apagado");
+  await expect(page.getByRole("heading", { name: "Pedido concluído" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(email);
+});
+
+test("the keyboard reaches the skip link first and it moves focus to the content", async ({ page }) => {
+  await page.goto("/");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Pular para o conteúdo" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main")).toBeFocused();
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`every screen passes the WCAG AA checks in the ${scheme} theme`, async ({ page, request }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    const id = await openAccount(request, 80);
+    const { orderId } = await placeOrder(request, "a11y@example.com");
+    const screens: [string, string, string | RegExp][] = [
+      ["/", "Suas contas", "Suas contas"],
+      [`/#/accounts/${id}`, "Seu saldo", "conta"],
+      ["/#/transfers", "Mover dinheiro entre contas", "transferência"],
+      ["/#/orders", "Fazer um pedido", "pedido"],
+      [`/#/orders/${orderId}`, "Pedido concluído", "pedido concluído"],
+      ["/#/stock", "Quanto há de cada item", "estoque"],
+      ["/#/privacy", "O dado sumiu e o pedido ficou?", "privacidade"],
+      ["/#/workshop", "A leitura é reconstruível?", "oficina"],
+    ];
+    for (const [url, heading, label] of screens) {
+      await page.goto(url);
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+      await noViolations(page, `${label} (${scheme})`);
+    }
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(page.getByRole("dialog", { name: "Comandos" })).toBeVisible();
+    await noViolations(page, `barra de comandos (${scheme})`);
+  });
+}

@@ -1,4 +1,4 @@
-.PHONY: web web-test key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
+.PHONY: web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -42,6 +42,8 @@ key:
 web:
 	cd clients/web && npm run dev
 
+web-e2e:
+	cd clients/web && npm run e2e
 web-test:
 	cd clients/web && npm test && npm run test:live
 

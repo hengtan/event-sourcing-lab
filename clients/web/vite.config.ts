@@ -8,5 +8,5 @@ export default defineConfig({
     alias: { "@lab/api-client": fileURLToPath(new URL("../typescript/src/index.ts", import.meta.url)) },
   },
   server: { port: 5173, strictPort: true },
-  test: { environment: "jsdom", globals: true, setupFiles: ["./src/test/setup.ts"] },
+  test: { environment: "jsdom", globals: true, setupFiles: ["./src/test/setup.ts"], include: ["src/**/*.test.{ts,tsx}"] },
 });

@@ -58,10 +58,12 @@ Três comportamentos diferentes, verificados nos serviços rodando.
 | Superfície 2 | `#F5F5F7` | `#2C2C2E` |
 | Texto | `#1D1D1F` | `#F5F5F7` |
 | Texto secundário | `#6E6E73` | `#A1A1A6` |
-| Destaque | `#0071E3` | `#0A84FF` |
-| Feito, desfeito, falhou (texto) | `#1B7F3A`, `#9A5B00`, `#C4201B` | `#30D158`, `#FF9F0A`, `#FF453A` |
+| Destaque (texto e foco) | `#0071E3` | `#2997FF` |
+| Destaque (fundo do botão, texto branco) | `#0071E3` | `#0A67C9` |
+| Perigo (fundo do botão, texto branco) | `#C4201B` | `#D70015` |
+| Feito, desfeito, falhou (texto) | `#1B7F3A`, `#9A5B00`, `#C4201B` | `#30D158`, `#FF9F0A`, `#FF6961` |
 
-O destaque claro é `#0071E3` e não o `#0A84FF` do guia, porque `#0A84FF` com texto branco não chega a 4,5:1. Os tons de estado também têm uma variante escura para texto no tema claro: o laranja vivo sobre quase branco dá cerca de 2:1. Isso apareceu num screenshot do protótipo e foi corrigido lá.
+O destaque claro é `#0071E3` e não o `#0A84FF` do guia, porque `#0A84FF` com texto branco não chega a 4,5:1. No tema escuro a mesma conta vale para o botão (`#0A84FF` com branco dá 3,65:1, e o vermelho do perigo dá 3,41:1), então o fundo do botão ganhou um token próprio mais escuro, separado da cor do texto, que no escuro ficou mais claro para passar em todos os fundos. Os tons de estado também têm uma variante escura para texto no tema claro: o laranja vivo sobre quase branco dá cerca de 2:1. Isso apareceu num screenshot do protótipo e foi corrigido lá.
 
 - **Tipografia:** SF Pro, com Inter fora da Apple. Saldo em 56 a 88 px, peso 600, espaçamento −0,04 em, números tabulares. Código e ids em mono.
 - **Forma:** raio 20 nos cartões, pílula nos botões, sombra de duas camadas bem suave, filete de 1 px em vez de borda grossa.
@@ -108,7 +110,7 @@ O destaque claro é `#0071E3` e não o `#0A84FF` do guia, porque `#0A84FF` com t
 | F1 | App React com Vite e TypeScript, os tokens e o client `@lab/api-client`, tela Conta ao vivo | Depositar atualiza o saldo e a linha do tempo contra os serviços reais. **Feita no código** (`clients/web`), ver abaixo o que foi provado |
 | F2 | Transferência e Pedido ao vivo, `CommandBar` | A saga compensada aparece como no protótipo, só que com dado real. **Feita no código**, ver abaixo |
 | F3 | Privacidade, Estoque, Oficina, link para o Jaeger | Apagar o dado pessoal mantém o pedido visível. **Feita no código**, ver abaixo |
-| F4 | Acessibilidade e testes | Navegação por teclado completa, contraste AA e teste de ponta a ponta no CI |
+| F4 | Acessibilidade e testes | Navegação por teclado completa, contraste AA e teste de ponta a ponta no CI. **Feita no código**, ver abaixo |
 
 ### F1: o que existe e o que foi provado
 
@@ -137,6 +139,14 @@ Um erro que o teste contra o serviço real pegou: o serviço simulado usava nome
 - **Rastros**: o link do menu abre o Jaeger. O link por operação (conta, transferência, pedido) continua só na tela Conta, porque as outras telas abrem por id e não têm o `X-Correlation-Id` de quem iniciou.
 - **Provado**: 49 testes com serviços simulados, e 9 testes `LAB_LIVE=1` contra os serviços de verdade, entre eles apagar o e-mail de um pedido real (o pedido, o total e a nota ficam e o destinatário vira `[erased]`) e reconstruir a projeção de saldo com o extrato idêntico antes e depois.
 - **Não provado**: clique em navegador real, como na F2.
+
+## F4: o que existe e o que foi provado
+
+- **Teste de ponta a ponta** (`make web-e2e`, `npm run e2e` em `clients/web`): 10 cenários em Chrome de verdade, contra os serviços reais. Abrir conta, depositar, sacar, recusar saque sem saldo, transferência concluída, transferência compensada com o dinheiro de volta, pedido cancelado e depois concluído com todas as reações, barra de comandos pelo teclado, apagar dados pessoais e a checagem de acessibilidade. O teste também falha se o navegador bloquear qualquer requisição (por exemplo CORS) ou se a página lançar um erro não tratado.
+- **Acessibilidade**: o axe-core roda em 8 telas e na barra de comandos, nos temas claro e escuro, com as regras WCAG 2 A e AA e WCAG 2.1 A e AA, e não acha violação. Isso inclui contraste de texto. O contraste dos tokens foi calculado antes e corrigido onde falhava (ver o sistema visual).
+- **Teclado**: o primeiro `Tab` cai em "Pular para o conteúdo", que leva o foco ao conteúdo. A cada navegação o foco vai para o título da tela e a aba ganha um título por tela. A barra de comandos prende o foco enquanto está aberta, `Esc` fecha e o foco volta para onde estava.
+- **Bugs que só o navegador mostrou**: no modo de desenvolvimento o React roda os efeitos duas vezes, e isso mandava o foco para o título ao carregar, pulando o link de atalho; a barra de comandos também roubava o foco na montagem. Os testes de unidade não pegavam nenhum dos dois.
+- **Não provado**: leitor de tela de verdade (VoiceOver, NVDA), Safari e Firefox, celular, e o uso de uma tela fora do Chrome. O axe pega uma parte dos problemas de acessibilidade, não todos.
 
 ## O que o protótipo não prova
 
