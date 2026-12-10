@@ -5,7 +5,9 @@ namespace Lab.Accounts.Application;
 
 public sealed record AccountView(Guid AccountId, Guid HolderId, string Currency, decimal Balance, long Version, string TenantId = "default");
 
-public sealed record StatementLine(string Kind, decimal Amount, DateTimeOffset At, string? Reference, string? Merchant = null);
+public sealed record StatementLine(
+    string Kind, decimal Amount, DateTimeOffset At, string? Reference, string? Merchant = null,
+    string? EventType = null, Guid? CounterpartyAccountId = null, string? CorrelationId = null, long? Revision = null);
 
 public sealed record AccountReadModel(
     string Id, Guid HolderId, string Currency, decimal Balance, long Version, StatementLine[] Statement, string TenantId = "default");
@@ -28,28 +30,30 @@ public static class AccountProjector
         {
             return new AccountReadModel(
                 AccountKeys.IdOf(e.Stream), opened.HolderId, opened.Currency, 0m, e.Revision,
-                [new StatementLine("account-opened", 0m, opened.OccurredAt, null)], opened.TenantId);
+                [new StatementLine("account-opened", 0m, opened.OccurredAt, null, null, nameof(AccountOpened), null, e.Metadata.CorrelationId, e.Revision)], opened.TenantId);
         }
 
         var model = current ?? throw new InvalidOperationException($"Event {e.Data.GetType().Name} arrived before AccountOpened on {e.Stream}.");
 
         return e.Data switch
         {
-            MoneyDeposited d => Move(model, e, "deposit", d.Amount, d.OccurredAt, d.Reference),
+            MoneyDeposited d => Move(model, e, "deposit", d.Amount, d.OccurredAt, d.Reference, null, d.CounterpartyAccountId),
             MoneyWithdrawn w => Move(model, e, "withdrawal", -w.Amount, w.OccurredAt, w.Reference),
-            MoneyTransferred t => Move(model, e, "transfer-out", -t.Amount, t.OccurredAt, t.Reference),
+            MoneyTransferred t => Move(model, e, "transfer-out", -t.Amount, t.OccurredAt, t.Reference, null, t.DestinationAccountId),
             CardPurchaseAuthorized c => Move(model, e, "card-purchase", -c.Amount, c.OccurredAt, c.Reference, c.Merchant),
             _ => model with { Version = e.Revision },
         };
     }
 
     private static AccountReadModel Move(
-        AccountReadModel model, SubscribedEvent e, string kind, decimal signedAmount, DateTimeOffset at, string? reference, string? merchant = null) =>
+        AccountReadModel model, SubscribedEvent e, string kind, decimal signedAmount, DateTimeOffset at, string? reference,
+        string? merchant = null, Guid? counterparty = null) =>
         model with
         {
             Balance = model.Balance + signedAmount,
             Version = e.Revision,
-            Statement = [.. model.Statement, new StatementLine(kind, signedAmount, at, reference, merchant)],
+            Statement = [.. model.Statement, new StatementLine(
+                kind, signedAmount, at, reference, merchant, e.Data.GetType().Name, counterparty, e.Metadata.CorrelationId, e.Revision)],
         };
 }
 

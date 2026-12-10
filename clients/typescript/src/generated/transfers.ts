@@ -57,11 +57,45 @@ export interface components {
             toAccountId: string;
         };
         TransferResponse: {
+            /**
+             * Format: double
+             * @default null
+             */
+            amount: number | null;
+            /** @default null */
+            correlationId: string | null;
             failureReason: string | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            fromAccountId: string | null;
             history: string[];
+            /**
+             * Format: date-time
+             * @default null
+             */
+            startedAt: string | null;
             status: string;
+            /** @default null */
+            steps: components["schemas"]["TransferStepResponse"][] | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            toAccountId: string | null;
             /** Format: uuid */
             transferId: string;
+            /**
+             * Format: date-time
+             * @default null
+             */
+            updatedAt: string | null;
+        };
+        TransferStepResponse: {
+            /** Format: date-time */
+            at: string | null;
+            entry: string;
         };
     };
     responses: never;

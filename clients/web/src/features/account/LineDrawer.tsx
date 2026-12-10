@@ -19,11 +19,9 @@ interface Props {
   accountId: string;
   entry?: JournalView;
   journalLoading: boolean;
-  correlationId?: string;
-  isLatest: boolean;
 }
 
-export function LineDrawer({ open, onOpenChange, line, balance, currency, accountId, entry, journalLoading, correlationId, isLatest }: Props) {
+export function LineDrawer({ open, onOpenChange, line, balance, currency, accountId, entry, journalLoading }: Props) {
   const details = useDetailsShown();
   const [proof, setProof] = useState(true);
   if (!line) return null;
@@ -32,7 +30,10 @@ export function LineDrawer({ open, onOpenChange, line, balance, currency, accoun
   const when = new Date(line.at).toLocaleString(localeFor(currency), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "");
   const totals = entry ? postingTotals(entry.postings) : undefined;
   const balanced = totals ? totals.debitCents - totals.creditCents : undefined;
-  const trace = isLatest && correlationId ? traceUrl(correlationId) : `${jaegerUrl}/search?service=Lab.Accounts.Api`;
+  const correlationId = line.correlationId ?? entry?.correlationId ?? undefined;
+  const eventType = line.eventType || entry?.eventType;
+  const revision = line.revision ?? entry?.revision;
+  const trace = correlationId ? traceUrl(correlationId) : `${jaegerUrl}/search?service=Lab.Accounts.Api`;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title={t("drawer.title")} variant="drawer" testId="line-drawer">
@@ -64,11 +65,13 @@ export function LineDrawer({ open, onOpenChange, line, balance, currency, accoun
           {proof && (
             <div className="proof">
               <dl className="pk-list">
-                <div className="pk-row"><dt>{t("drawer.kind")}</dt><dd><span className="evt">{entry?.kind ?? line.kind}</span></dd></div>
-                {entry ? <div className="pk-row"><dt>{t("drawer.revision")}</dt><dd className="num">{entry.revision}</dd></div> : journalLoading ? <div className="pk-row"><dt>{t("drawer.revision")}</dt><dd><Skeleton width={32} height={14} /></dd></div> : null}
+                <div className="pk-row"><dt>{t("drawer.kind")}</dt><dd><span className="evt" data-testid="drawer-event-type">{eventType}</span></dd></div>
+                {revision !== undefined && revision !== null ? <div className="pk-row"><dt>{t("drawer.revision")}</dt><dd className="num">{revision}</dd></div> : null}
                 <div className="pk"><dt>{t("drawer.aggregate")}</dt><dd>{accountId}</dd></div>
+                {line.counterpartyAccountId && <div className="pk"><dt>{t("drawer.counterparty")}</dt><dd>{line.counterpartyAccountId}</dd></div>}
+                {correlationId && <div className="pk"><dt>{t("drawer.correlation")}</dt><dd data-testid="drawer-correlation">{correlationId}</dd></div>}
                 {line.reference && <div className="pk"><dt>{t("drawer.reference")}</dt><dd>{line.reference}</dd></div>}
-                <div className="pk-row"><dt>{t("drawer.trace")}</dt><dd><a className="link" href={trace} target="_blank" rel="noopener noreferrer">{isLatest && correlationId ? t("drawer.traceThis") : t("drawer.traceSearch")}<ExternalLink size={14} aria-hidden="true" /></a></dd></div>
+                <div className="pk-row"><dt>{t("drawer.trace")}</dt><dd><a className="link" href={trace} target="_blank" rel="noopener noreferrer">{correlationId ? t("drawer.traceThis") : t("drawer.traceSearch")}<ExternalLink size={14} aria-hidden="true" /></a></dd></div>
               </dl>
               <div className="ledger">
                 <h3 className="ledger-t">{t("drawer.ledger")}</h3>

@@ -5,6 +5,13 @@ export interface TransferView {
   status: string;
   failureReason?: string | null;
   history: string[];
+  fromAccountId?: string | null;
+  toAccountId?: string | null;
+  amount?: number | null;
+  startedAt?: string | null;
+  updatedAt?: string | null;
+  steps?: { entry: string; at?: string | null }[] | null;
+  correlationId?: string | null;
 }
 
 const finalStatuses = ["Completed", "Compensated", "NeedsAttention"];
@@ -24,14 +31,16 @@ export interface StepView {
   label: string;
   state: StepState;
   wasDone: boolean;
+  at?: string;
 }
 
-export function stepsFrom(history: readonly string[]): StepView[] {
+export function stepsFrom(history: readonly string[], steps: TransferView["steps"] = null): StepView[] {
   return stepOrder.map(({ name, label }) => {
     const events = history.filter((h) => h.startsWith(`${name}:`)).map((h) => h.slice(name.length + 1));
     const last = events[events.length - 1];
     const state: StepState = last === "done" || last === "failed" || last === "compensated" ? last : "waiting";
-    return { name, label: label(), state, wasDone: events.includes("done") };
+    const stamped = (steps ?? []).filter((s) => s.entry.startsWith(`${name}:`) && s.at);
+    return { name, label: label(), state, wasDone: events.includes("done"), at: stamped[stamped.length - 1]?.at ?? undefined };
   });
 }
 

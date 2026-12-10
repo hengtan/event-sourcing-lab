@@ -149,6 +149,23 @@
             "format": "date-time",
             "type": "string"
           },
+          "correlationId": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "counterpartyAccountId": {
+            "default": null,
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
           "kind": {
             "type": "string"
           },
@@ -168,8 +185,10 @@
           }
         },
         "required": [
+          "id",
           "revision",
           "kind",
+          "eventType",
           "at",
           "reference",
           "postings"
@@ -200,6 +219,11 @@
           "amount": {
             "format": "double",
             "type": "number"
+          },
+          "counterpartyAccountId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
           },
           "reference": {
             "nullable": true,
@@ -379,6 +403,23 @@
             "format": "date-time",
             "type": "string"
           },
+          "correlationId": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "counterpartyAccountId": {
+            "default": null,
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
           "kind": {
             "type": "string"
           },
@@ -390,10 +431,18 @@
           "reference": {
             "nullable": true,
             "type": "string"
+          },
+          "revision": {
+            "default": null,
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
           }
         },
         "required": [
+          "id",
           "kind",
+          "eventType",
           "amount",
           "at",
           "reference"

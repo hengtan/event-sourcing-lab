@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
+using System.Text.Json;
 using Lab.Auth;
 using Lab.Postgres;
 using Lab.SharedKernel;
@@ -80,15 +81,17 @@ public static class TransfersService
 
             var saga = await orchestrator.StartAsync(
                 transferId, new TransferContext(transferId, body.FromAccountId, body.ToAccountId, body.Amount, user.Tenant() ?? "default"), ct);
-            return Results.Accepted($"/transfers/{transferId}", ToResponse(saga));
+            return Results.Accepted($"/transfers/{transferId}", ToResponse(saga, ReadContext(saga)));
         })
             .RequiresIdempotencyKey().RequireCustomer()
             .Produces<TransferResponse>(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .WithName("startTransfer");
 
-        app.MapGet("/transfers/{id:guid}", async (Guid id, ISagaStateStore store, CancellationToken ct) =>
-            await store.LoadAsync(id, ct) is { } saga ? Results.Ok(ToResponse(saga)) : Error.NotFound("transfer.not_found", $"Transfer '{id}' was not found.").ToProblem())
+        app.MapGet("/transfers/{id:guid}", async (Guid id, ClaimsPrincipal user, IConfiguration configuration, ISagaStateStore store, CancellationToken ct) =>
+            await store.LoadAsync(id, ct) is { } saga && ReadContext(saga) is { } context && user.TenantAllows(configuration, context.TenantId)
+                ? Results.Ok(ToResponse(saga, context))
+                : Error.NotFound("transfer.not_found", $"Transfer '{id}' was not found.").ToProblem())
             .RequireCustomer()
             .Produces<TransferResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -109,7 +112,26 @@ public static class TransfersService
         };
     }
 
-    private static TransferResponse ToResponse(SagaInstance saga) => new(saga.Id, saga.Status.ToString(), saga.FailureReason, saga.History);
+    private static TransferContext? ReadContext(SagaInstance saga)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<TransferContext>(saga.ContextJson);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static TransferResponse ToResponse(SagaInstance saga, TransferContext? context)
+    {
+        var timeline = saga.Timeline ?? [];
+        var steps = saga.History.Select((entry, i) => new TransferStepResponse(entry, i < timeline.Count && timeline[i].Entry == entry ? timeline[i].At : null));
+        return new TransferResponse(
+            saga.Id, saga.Status.ToString(), saga.FailureReason, saga.History, context?.FromAccountId, context?.ToAccountId, context?.Amount,
+            saga.StartedAt, saga.UpdatedAt, [.. steps], saga.CorrelationId);
+    }
 
     private sealed class SchemaInitializer(string admin, string database, NpgsqlDataSource dataSource) : IHostedService
     {

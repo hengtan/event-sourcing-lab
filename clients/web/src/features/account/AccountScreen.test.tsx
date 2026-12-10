@@ -135,12 +135,27 @@ describe("AccountScreen", () => {
 });
 
 describe("EventTimeline", () => {
+  const eventOf: Record<string, string> = { "account-opened": "AccountOpened", deposit: "MoneyDeposited", withdrawal: "MoneyWithdrawn", "card-purchase": "CardPurchaseAuthorized", "transfer-out": "MoneyTransferred" };
+  const row = (n: number, kind: string, amount: number, at: string, extra: { merchant?: string; reference?: string; counterpartyAccountId?: string } = {}) => ({
+    id: `acc:${n}`, kind, eventType: eventOf[kind]!, amount, at, reference: extra.reference ?? null, merchant: extra.merchant, counterpartyAccountId: extra.counterpartyAccountId,
+  });
   const lines = [
-    { kind: "account-opened", amount: 0, at: "2026-12-01T12:00:00", reference: null },
-    { kind: "deposit", amount: 1000, at: "2026-12-01T12:05:00", reference: null },
-    { kind: "card-purchase", amount: -30, at: "2026-12-01T18:00:00", reference: null, merchant: "Padaria Central" },
-    { kind: "withdrawal", amount: -200, at: "2026-12-02T09:00:00", reference: null },
+    row(0, "account-opened", 0, "2026-12-01T12:00:00"),
+    row(1, "deposit", 1000, "2026-12-01T12:05:00"),
+    row(2, "card-purchase", -30, "2026-12-01T18:00:00", { merchant: "Padaria Central" }),
+    row(3, "withdrawal", -200, "2026-12-02T09:00:00"),
   ];
+
+  it("titles a transfer with the masked counterparty, and a received one with the sender", () => {
+    render(<EventTimeline lines={[row(0, "account-opened", 0, "2026-12-01T12:00:00"), row(1, "transfer-out", -50, "2026-12-01T12:05:00", { reference: "t:debit", counterpartyAccountId: "b8959ea6-1007-4567-a274-1acfbf78f478" }), row(2, "deposit", 20, "2026-12-01T12:06:00", { reference: "t:credit", counterpartyAccountId: "b8959ea6-1007-4567-a274-1acfbf78bbe9" })]} />);
+    expect(screen.getByText("Para •••• f478")).toBeInTheDocument();
+    expect(screen.getByText("De •••• bbe9")).toBeInTheDocument();
+  });
+
+  it("falls back to the plain kind when the counterparty is unknown", () => {
+    render(<EventTimeline lines={[row(0, "account-opened", 0, "2026-12-01T12:00:00"), row(1, "transfer-out", -50, "2026-12-01T12:05:00", { reference: "t:debit" })]} />);
+    expect(screen.getByText("Transferência enviada")).toBeInTheDocument();
+  });
 
   it("names the merchant as the title of a card purchase and keeps the kind as the subtitle", () => {
     render(<EventTimeline lines={lines} />);

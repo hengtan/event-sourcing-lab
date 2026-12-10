@@ -11,25 +11,22 @@ export interface PostingView {
 }
 
 export interface JournalView {
+  id: string;
   revision: number;
+  eventType: string;
+  counterpartyAccountId: string | null;
+  correlationId: string | null;
   kind: string;
   at: string;
   reference: string | null;
   postings: PostingView[];
 }
 
-const keyOf = (kind: string, at: string, reference: string | null | undefined): string => `${kind}|${Date.parse(at)}|${reference ?? ""}`;
-
 export function matchJournal(lines: readonly Line[], entries: readonly JournalView[]): Map<number, JournalView> {
-  const pool = new Map<string, JournalView[]>();
-  for (const entry of entries) {
-    const key = keyOf(entry.kind, entry.at, entry.reference);
-    pool.set(key, [...(pool.get(key) ?? []), entry]);
-  }
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const matched = new Map<number, JournalView>();
   lines.forEach((line, index) => {
-    const queue = pool.get(keyOf(line.kind, line.at, line.reference));
-    const entry = queue?.shift();
+    const entry = byId.get(line.id);
     if (entry) matched.set(index, entry);
   });
   return matched;
@@ -57,7 +54,7 @@ export function useJournal(api: Pick<AccountsApi, "accounts">, id: string, enabl
         const result = await api.accounts.GET("/accounts/{id}/journal", { params: { path: { id }, header: {} } });
         if (!alive) return;
         if (result.data) {
-          setEntries(result.data.entries.map((e) => ({ revision: e.revision, kind: e.kind, at: e.at, reference: e.reference, postings: e.postings.map((p) => ({ ledger: p.ledger, ledgerName: p.ledgerName, accountId: p.accountId ?? null, debit: p.debit, credit: p.credit })) })));
+          setEntries(result.data.entries.map((e) => ({ id: e.id, revision: e.revision, eventType: e.eventType, counterpartyAccountId: e.counterpartyAccountId ?? null, correlationId: e.correlationId ?? null, kind: e.kind, at: e.at, reference: e.reference, postings: e.postings.map((p) => ({ ledger: p.ledger, ledgerName: p.ledgerName, accountId: p.accountId ?? null, debit: p.debit, credit: p.credit })) })));
           setFailed(false);
         } else setFailed(true);
       } catch {

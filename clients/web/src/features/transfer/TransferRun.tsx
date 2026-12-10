@@ -1,6 +1,6 @@
 import { ArrowLeftRight, Check, LoaderCircle, TriangleAlert, Undo2, Receipt } from "lucide-react";
-import { useCallback } from "react";
-import type { TransfersApi } from "../../lib/lab";
+import { useCallback, useEffect, useState } from "react";
+import type { AccountsApi, TransfersApi } from "../../lib/lab";
 import { t } from "../../lib/i18n";
 import { localeFor } from "../../lib/money";
 import { useWatch } from "../../lib/poll";
@@ -11,7 +11,7 @@ import { SagaTimeline } from "./SagaTimeline";
 import { failureText, headline, isFinal, outcome, type TransferView } from "./model";
 
 interface Props {
-  api: TransfersApi;
+  api: TransfersApi & Partial<AccountsApi>;
   id: string;
   wait?: (ms: number) => Promise<void>;
 }
@@ -27,6 +27,33 @@ function Mark({ status }: { status: string }) {
   );
 }
 
+function useCurrency(api: Props["api"], known: string | undefined, accountIds: readonly (string | null | undefined)[]): string | undefined {
+  const [found, setFound] = useState<string>();
+  const key = accountIds.join("|");
+  useEffect(() => {
+    if (known || !api.accounts) return;
+    let alive = true;
+    void (async () => {
+      for (const account of accountIds) {
+        if (!account) continue;
+        try {
+          const result = await api.accounts!.GET("/accounts/{id}/ledger", { params: { path: { id: account }, header: {} } });
+          if (result.data?.currency) {
+            if (alive) setFound(result.data.currency);
+            return;
+          }
+        } catch {
+          continue;
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [api, known, key]);
+  return known ?? found;
+}
+
 export function TransferRun({ api, id, wait }: Props) {
   const read = useCallback(async (): Promise<TransferView> => {
     const result = await api.transfers.GET("/transfers/{id}", { params: { path: { id }, header: {} } });
@@ -37,7 +64,12 @@ export function TransferRun({ api, id, wait }: Props) {
   const status = value?.status;
   const why = failureText(value?.failureReason);
   const draft = draftOf(id);
-  const when = draft ? new Date(draft.startedAt).toLocaleString(localeFor(draft.currency), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "") : undefined;
+  const from = value?.fromAccountId ?? draft?.fromAccountId;
+  const to = value?.toAccountId ?? draft?.toAccountId;
+  const amount = value?.amount ?? draft?.amount;
+  const startedAt = value?.startedAt ?? draft?.startedAt;
+  const currency = useCurrency(api, draft?.currency, [from, to]);
+  const when = startedAt ? new Date(startedAt).toLocaleString(localeFor(currency), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "") : undefined;
   const moved = status === "Completed";
 
   const aside = (
@@ -48,15 +80,15 @@ export function TransferRun({ api, id, wait }: Props) {
       </div>
       <Description
         items={[
-          ...(draft ? [{ term: t("transfer.from"), value: maskOf(draft.fromAccountId) }, { term: t("transfer.to"), value: maskOf(draft.toAccountId) }] : []),
+          ...(from && to ? [{ term: t("transfer.from"), value: maskOf(from) }, { term: t("transfer.to"), value: maskOf(to) }] : []),
           { term: t("transfer.fee"), value: t("transfer.noFee") },
           { term: t("transfer.arrival"), value: t("transfer.instant") },
           { term: t("transfer.status"), value: value ? <Badge tone={toneOf(value.status)} dot>{headline(value.status)}</Badge> : <Skeleton width={90} height={18} /> },
         ]}
       />
       <div className="receipt-actions">
-        {draft && <Button variant="primary" size="lg" block icon={Receipt} onClick={() => (window.location.hash = `/accounts/${draft.fromAccountId}`)}>{t("transfer.viewStatement")}</Button>}
-        <Button variant={draft ? "secondary" : "primary"} size="lg" block icon={ArrowLeftRight} onClick={() => (window.location.hash = "/transfers")}>{t("transfer.again")}</Button>
+        {from && <Button variant="primary" size="lg" block icon={Receipt} onClick={() => (window.location.hash = `/accounts/${from}`)}>{t("transfer.viewStatement")}</Button>}
+        <Button variant={from ? "secondary" : "primary"} size="lg" block icon={ArrowLeftRight} onClick={() => (window.location.hash = "/transfers")}>{t("transfer.again")}</Button>
       </div>
     </Section>
   );
@@ -71,14 +103,14 @@ export function TransferRun({ api, id, wait }: Props) {
               <Mark status={value.status} />
               <span className="receipt-label">{moved ? t("transfer.valueSent") : t("transfer.valueSending")}</span>
             </div>
-            {draft && <Amount value={draft.amount} currency={draft.currency} size="display" testId="transfer-amount" />}
-            {draft && <p className="receipt-line">{t("transfer.sentLine", { from: maskOf(draft.fromAccountId), to: maskOf(draft.toAccountId), when: when ?? "" })}</p>}
+            {amount !== undefined && amount !== null && <Amount value={amount} currency={currency} size="display" testId="transfer-amount" />}
+            {from && to && <p className="receipt-line">{t("transfer.sentLine", { from: maskOf(from), to: maskOf(to), when: when ?? "" })}</p>}
           </section>
         )}
         <Section title={t("transfer.stepByStep")} first={!value}>
           {value ? (
             <>
-              <SagaTimeline history={value.history} running={!settled} />
+              <SagaTimeline history={value.history} steps={value.steps} running={!settled} currency={currency} />
               {why && <Notice tone="info">{why}</Notice>}
               {!settled && !error && <p className="following" aria-live="polite">{polling ? t("transfer.following") : t("transfer.notDone")}</p>}
               {!settled && !error && !polling && <div><Button onClick={() => void refresh()}>{t("common.refreshNow")}</Button></div>}

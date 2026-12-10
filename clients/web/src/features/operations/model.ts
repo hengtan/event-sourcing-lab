@@ -17,7 +17,6 @@ export interface OpsItem {
 
 export const filters: readonly (OpsStatus | "All")[] = ["All", "Open", "InProgress", "Resolved"];
 
-/** Whole hours when there are at least two, minutes otherwise. Never zero: a deadline a second away still reads as one minute. */
 export function span(ms: number): { unit: "hours" | "minutes"; n: number } {
   const minutes = Math.max(1, Math.round(Math.abs(ms) / 60_000));
   return minutes >= 120 ? { unit: "hours", n: Math.round(minutes / 60) } : { unit: "minutes", n: minutes };

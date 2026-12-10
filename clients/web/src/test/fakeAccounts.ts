@@ -2,7 +2,9 @@ import { vi } from "vitest";
 import type { AccountsApi } from "../lib/lab";
 
 export interface FakeLine {
+  id: string;
   kind: string;
+  eventType: string;
   amount: number;
   at: string;
   reference: string | null;
@@ -17,7 +19,7 @@ export interface FakeOptions {
 const response = (status: number, headers: Record<string, string> = {}) => ({ status, ok: status < 300, headers: new Headers(headers) });
 
 export function fakeAccounts(id: string, options: FakeOptions = {}) {
-  const lines: FakeLine[] = [{ kind: "account-opened", amount: 0, at: "2026-12-01T10:00:00Z", reference: null }];
+  const lines: FakeLine[] = [{ id: `${id}:0`, kind: "account-opened", eventType: "AccountOpened", amount: 0, at: "2026-12-01T10:00:00Z", reference: null }];
   let balance = 0;
   let lag = options.lag ?? 0;
   let failure = options.failNextWriteWith;
@@ -58,7 +60,7 @@ export function fakeAccounts(id: string, options: FakeOptions = {}) {
     if (kind !== "deposit" && amount > balance) return { error: { title: "account.insufficient_funds" }, response: response(422) };
     const signed = kind === "deposit" ? amount : -amount;
     balance += signed;
-    lines.push({ kind, amount: signed, at: stamp(), reference: null });
+    lines.push({ id: `${id}:${lines.length}`, kind, eventType: { deposit: "MoneyDeposited", withdrawal: "MoneyWithdrawn", "card-purchase": "CardPurchaseAuthorized" }[kind]!, amount: signed, at: stamp(), reference: null });
     lag = options.lag ?? 0;
     const data = { accountId: id, balance, version: lines.length - 1, currency: "BRL", holderId: id };
     stored.set(key, data);

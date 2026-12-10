@@ -39,7 +39,6 @@ export function setLocale(next: Locale): void {
   try {
     localStorage.setItem(STORAGE_KEY, next);
   } catch {
-    // preference only lives in memory when storage is unavailable
   }
   apply();
   listeners.forEach((l) => l());

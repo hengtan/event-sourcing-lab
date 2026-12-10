@@ -172,8 +172,14 @@ public sealed class SagaOrchestrator<TContext>(
     }
 
     private SagaInstance NewInstance(Guid sagaId, TContext context) =>
-        new(sagaId, definition.Name, SagaStatus.Running, 0, -1, JsonSerializer.Serialize(context), 0, null, [], time.GetUtcNow(), CorrelationContext.Current);
+        new(sagaId, definition.Name, SagaStatus.Running, 0, -1, JsonSerializer.Serialize(context), 0, null, [], time.GetUtcNow(), CorrelationContext.Current, time.GetUtcNow(), []);
 
     private SagaInstance Touch(SagaInstance instance, SagaStatus status, string entry) =>
-        instance with { Status = status, History = [.. instance.History, entry], UpdatedAt = time.GetUtcNow() };
+        instance with
+        {
+            Status = status,
+            History = [.. instance.History, entry],
+            Timeline = [.. instance.Timeline ?? [], new SagaHistoryEntry(entry, time.GetUtcNow())],
+            UpdatedAt = time.GetUtcNow(),
+        };
 }

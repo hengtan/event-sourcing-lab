@@ -193,8 +193,6 @@ export function AccountScreen({ api, id, wait }: Props) {
         accountId={id}
         entry={open === undefined ? undefined : matched.get(open)}
         journalLoading={journal.entries === undefined && !journal.failed}
-        correlationId={correlationId}
-        isLatest={open === lines.length - 1}
       />
     </div>
   );

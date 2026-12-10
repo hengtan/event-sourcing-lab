@@ -265,6 +265,15 @@ export interface components {
         JournalEntryResponse: {
             /** Format: date-time */
             at: string;
+            /** @default null */
+            correlationId: string | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            counterpartyAccountId: string | null;
+            eventType: string;
+            id: string;
             kind: string;
             postings: components["schemas"]["PostingResponse"][];
             reference: string | null;
@@ -279,6 +288,8 @@ export interface components {
         MoneyRequest: {
             /** Format: double */
             amount: number;
+            /** Format: uuid */
+            counterpartyAccountId?: string | null;
             reference?: string | null;
         };
         OpenAccountRequest: {
@@ -336,10 +347,24 @@ export interface components {
             amount: number;
             /** Format: date-time */
             at: string;
+            /** @default null */
+            correlationId: string | null;
+            /**
+             * Format: uuid
+             * @default null
+             */
+            counterpartyAccountId: string | null;
+            eventType: string;
+            id: string;
             kind: string;
             /** @default null */
             merchant: string | null;
             reference: string | null;
+            /**
+             * Format: int64
+             * @default null
+             */
+            revision: number | null;
         };
         StatementResponse: {
             /** Format: uuid */

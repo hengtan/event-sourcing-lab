@@ -144,6 +144,11 @@ async function accounts() {
     return (r.data?.lines.length ?? 0) >= 5 ? r : undefined;
   });
   expect(statement.data!.lines.some((l) => l.kind === "card-purchase"), "statement shows the card purchase");
+  const sent = statement.data!.lines.find((l) => l.kind === "transfer-out");
+  expect(sent?.counterpartyAccountId === other.data!.accountId && sent.eventType === "MoneyTransferred", "a transfer-out line names the other account and its domain event");
+  expect(statement.data!.lines.every((l) => l.id.startsWith(`${id}:`) && l.eventType.length > 0), "every statement line carries a stable id and its event type");
+  expect(new Set(statement.data!.lines.map((l) => l.id)).size === statement.data!.lines.length, "statement line ids are unique");
+  expect(statement.data!.lines.find((l) => l.kind === "card-purchase")?.counterpartyAccountId == null, "a card purchase invents no counterparty");
   await eventually("monthly spending", async () => {
     const r = await call("getSpending", () => lab.accounts.GET("/accounts/{id}/spending/{month}", { params: { path: { id, month }, header: {} } }));
     return r.data?.spent === 160 ? r : undefined;
@@ -153,6 +158,12 @@ async function accounts() {
     return (r.data?.entries.length ?? 0) >= 4 ? r : undefined;
   });
   expect(journal.data!.entries.every((e) => e.postings.reduce((sum, p) => sum + p.debit - p.credit, 0) === 0), "every journal entry balances");
+  const statementIds = new Set(statement.data!.lines.map((l) => l.id));
+  expect(journal.data!.entries.every((e) => statementIds.has(e.id) && e.eventType.length > 0), "journal entries share their id with the statement line");
+  expect(journal.data!.entries.find((e) => e.kind === "transfer-out")?.counterpartyAccountId === other.data!.accountId, "the journal entry names the counterparty");
+  const spoof = await lab.accounts.POST("/accounts/{id}/deposits", {
+    params: { path, header: { "Idempotency-Key": newIdempotencyKey() } }, body: { amount: 1, counterpartyAccountId: other.data!.accountId } });
+  expect(spoof.response.status === 403 && errorCode(spoof.error) === "deposit.counterparty_forbidden", "a customer cannot state the counterparty of a deposit");
   const reconciliation = await call("reconcile", () => lab.accounts.GET("/admin/reconciliation", { params: { header: { "X-Admin-Key": adminKey } } }));
   expect(reconciliation.data?.healthy === true && reconciliation.data.balanced, "the reconciliation is healthy");
   const balanceAt = await call("getBalanceAt", () =>
@@ -346,6 +357,15 @@ async function transfers(from: string, to: string) {
     return r.data?.status === "Completed" ? r : undefined;
   });
   expect(done.data!.history.includes("debit-source:done"), "the saga history is readable");
+  expect(done.data!.amount === 20 && done.data!.fromAccountId === from && done.data!.toAccountId === to, "the transfer exposes amount and both accounts");
+  expect(!!done.data!.startedAt && !!done.data!.updatedAt, "the transfer exposes when it started and last moved");
+  expect(done.data!.steps!.length === done.data!.history.length && done.data!.steps!.every((x) => !!x.at), "every step carries its timestamp");
+  const landed = await eventually("transfer credit in the statement", async () => {
+    const r = await call("getStatement", () => lab.accounts.GET("/accounts/{id}/statement", { params: { path: { id: to }, header: {} } }));
+    return r.data?.lines.some((l) => l.reference?.endsWith(":credit")) ? r : undefined;
+  });
+  const credit = landed.data!.lines.find((l) => l.reference?.endsWith(":credit"));
+  expect(credit?.counterpartyAccountId === from && credit.eventType === "MoneyDeposited" && !!credit.correlationId, "the credit names the source account, its event and its correlation id");
 }
 
 async function unknownIdsAnswerWithAProblem() {
