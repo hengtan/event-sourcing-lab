@@ -55,7 +55,7 @@ A suíte de contrato da porta roda contra todos os níveis disponíveis. Se o si
 
 Cada fase termina com algo que se prova por teste. Tamanho: P (poucos dias), M (cerca de uma semana), G (mais de uma semana).
 
-### Fase 12. Multi-tenant e Keycloak (G)
+### Fase 12. Multi-tenant e Keycloak (G) [concluída, ver MULTITENANCY.md]
 - Tenant no token, no comando, no evento, no stream e na projeção
 - Configuração hierárquica: padrão da plataforma, depois do tenant, depois do produto (moeda, fuso, regras de KYC, limites)
 - Três tenants de demonstração: Reino Unido (GBP, Europe/London), Estados Unidos (USD, America/New_York) e Brasil (BRL, America/Sao_Paulo)

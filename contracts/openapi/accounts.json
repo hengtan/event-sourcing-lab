@@ -18,6 +18,9 @@
             "format": "uuid",
             "type": "string"
           },
+          "tenantId": {
+            "type": "string"
+          },
           "version": {
             "format": "int64",
             "type": "integer"
@@ -28,7 +31,8 @@
           "holderId",
           "currency",
           "balance",
-          "version"
+          "version",
+          "tenantId"
         ],
         "type": "object"
       },

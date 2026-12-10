@@ -19,6 +19,10 @@ x-checkout: &checkout
     Kafka__BootstrapServers: kafka:29092
     Privacy__MasterKey: ${PRIVACY_MASTER_KEY:?set PRIVACY_MASTER_KEY in .env (openssl rand -base64 32)}
     Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
+    Auth__Authority: ${AUTH_AUTHORITY:-}
+    Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
+    Auth__Audience: ${AUTH_AUDIENCE:-lab}
+    Auth__RequireHttpsMetadata: "false"
     Otel__Endpoint: ${OTEL_ENDPOINT:-}
     Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
     Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
@@ -59,6 +63,10 @@ services:
       Mongo__ConnectionString: mongodb://mongo:27017/?directConnection=true
       Admin__ApiKey: ${ADMIN_API_KEY:-dev-admin-key}
       Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
+      Auth__Authority: ${AUTH_AUTHORITY:-}
+      Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
+      Auth__Audience: ${AUTH_AUDIENCE:-lab}
+      Auth__RequireHttpsMetadata: "false"
       Kafka__BootstrapServers: ${ACCOUNTS_KAFKA_BOOTSTRAP:-}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
@@ -80,6 +88,10 @@ services:
       Mongo__ConnectionString: mongodb://mongo:27017/?directConnection=true
       Mongo__Database: identity
       Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
+      Auth__Authority: ${AUTH_AUTHORITY:-}
+      Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
+      Auth__Audience: ${AUTH_AUDIENCE:-lab}
+      Auth__RequireHttpsMetadata: "false"
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
@@ -88,6 +100,21 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${IDENTITY_PORT:-5088}:8080"
+
+  keycloak:
+    profiles: [identity]
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-change-me-locally}
+      KC_HTTP_PORT: 8080
+      KC_HOSTNAME_STRICT: "false"
+      JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx768m"
+    volumes:
+      - ./keycloak/lab-realm.json:/opt/keycloak/data/import/lab-realm.json:ro
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
 
   mongo:
     profiles: [core]
@@ -233,6 +260,10 @@ services:
       Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
       Accounts__BaseUrl: http://accounts-api:8080
       Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
+      Auth__Authority: ${AUTH_AUTHORITY:-}
+      Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
+      Auth__Audience: ${AUTH_AUDIENCE:-lab}
+      Auth__RequireHttpsMetadata: "false"
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}

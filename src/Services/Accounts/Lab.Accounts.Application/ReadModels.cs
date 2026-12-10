@@ -3,12 +3,12 @@ using Lab.EventSourcing;
 
 namespace Lab.Accounts.Application;
 
-public sealed record AccountView(Guid AccountId, Guid HolderId, string Currency, decimal Balance, long Version);
+public sealed record AccountView(Guid AccountId, Guid HolderId, string Currency, decimal Balance, long Version, string TenantId = "default");
 
 public sealed record StatementLine(string Kind, decimal Amount, DateTimeOffset At, string? Reference, string? Merchant = null);
 
 public sealed record AccountReadModel(
-    string Id, Guid HolderId, string Currency, decimal Balance, long Version, StatementLine[] Statement);
+    string Id, Guid HolderId, string Currency, decimal Balance, long Version, StatementLine[] Statement, string TenantId = "default");
 
 public sealed record MonthlySpending(string Id, Guid AccountId, string Month, decimal Spent);
 
@@ -26,7 +26,7 @@ public static class AccountProjector
         {
             return new AccountReadModel(
                 AccountKeys.IdOf(e.Stream), opened.HolderId, opened.Currency, 0m, e.Revision,
-                [new StatementLine("account-opened", 0m, opened.OccurredAt, null)]);
+                [new StatementLine("account-opened", 0m, opened.OccurredAt, null)], opened.TenantId);
         }
 
         var model = current ?? throw new InvalidOperationException($"Event {e.Data.GetType().Name} arrived before AccountOpened on {e.Stream}.");

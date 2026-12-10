@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <ProjectReference Include="..\..\..\src\Services\Identity\Lab.Identity.Host\Lab.Identity.Host.csproj" />
+    <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
+  </ItemGroup>
+</Project>

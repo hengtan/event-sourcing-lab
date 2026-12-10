@@ -21,7 +21,7 @@ public sealed class AccountQueries(
     public async Task<AccountView?> GetAsync(Guid accountId, CancellationToken ct)
     {
         var m = await accounts.GetAsync(accountId.ToString(), ct);
-        return m is null ? null : new AccountView(accountId, m.HolderId, m.Currency, m.Balance, m.Version);
+        return m is null ? null : new AccountView(accountId, m.HolderId, m.Currency, m.Balance, m.Version, m.TenantId);
     }
 
     public Task<AccountReadModel?> GetStatementAsync(Guid accountId, CancellationToken ct) =>
@@ -46,7 +46,7 @@ public sealed class AccountLedger(IAggregateRepository<Account, Guid> repository
     public async Task<AccountView?> GetAsync(Guid accountId, CancellationToken ct)
     {
         var a = await repository.LoadAsync(accountId, ct);
-        return a is null ? null : new AccountView(a.Id, a.HolderId, a.Currency, a.Balance, a.Version);
+        return a is null ? null : new AccountView(a.Id, a.HolderId, a.Currency, a.Balance, a.Version, a.TenantId);
     }
 
     /// <summary>Time travel: replays only the events that had happened by the given instant.</summary>

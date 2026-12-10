@@ -224,6 +224,7 @@ export interface components {
             currency: string;
             /** Format: uuid */
             holderId: string;
+            tenantId: string;
             /** Format: int64 */
             version: number;
         };

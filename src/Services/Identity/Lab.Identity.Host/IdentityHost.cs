@@ -36,18 +36,30 @@ public static class IdentityHost
     {
         app.MapPost("/customers", async (RegisterRequest body, IdentityService identity, CancellationToken ct) =>
         {
-            var result = await identity.RegisterAsync(body.Email, body.Password, ct);
+            var result = await identity.RegisterAsync(body.Email, body.Password, body.Tenant, ct);
             return result.IsFailure ? result.Error.ToProblem() : Results.Created($"/me", new RegisteredResponse(result.Value));
         })
             .WithTags("Identity").WithName("register")
             .Produces<RegisteredResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict);
+
+        app.MapGet("/banks", (IdentityService identity) =>
+            Results.Ok(identity.Banks().Select(b => new BankResponse(b.Id, b.Name, b.Currency, b.TimeZone, b.Locale))))
+            .WithTags("Identity").WithName("listBanks")
+            .Produces<IEnumerable<BankResponse>>();
+
+        app.MapGet("/tenants/{id}/settings", (string id, string? product, IdentityService identity) =>
+            identity.Settings(id, product) is { } s
+                ? Results.Ok(new TenantSettingsResponse(s.Id, s.Name, s.Currency, s.TimeZone, s.Locale, s.MaxOperation, s.KycRequired))
+                : Error.NotFound("tenant.not_found", $"Tenant '{id}' was not found.").ToProblem())
+            .WithTags("Identity").WithName("getTenantSettings").RequireStaff()
+            .Produces<TenantSettingsResponse>().ProducesProblem(StatusCodes.Status404NotFound);
 
         app.MapPost("/sessions", async (LoginRequest body, IdentityService identity, CancellationToken ct) =>
         {
             var result = await identity.LoginAsync(body.Email, body.Password, body.TotpCode, ct);
             return result.IsFailure
                 ? result.Error.ToProblem()
-                : Results.Ok(new SessionResponse(result.Value.AccessToken, "Bearer", result.Value.ExpiresInSeconds, result.Value.CustomerId));
+                : Results.Ok(new SessionResponse(result.Value.AccessToken, "Bearer", result.Value.ExpiresInSeconds, result.Value.CustomerId, result.Value.TenantId));
         })
             .WithTags("Identity").WithName("login")
             .Produces<SessionResponse>().ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status429TooManyRequests);
@@ -55,7 +67,7 @@ public static class IdentityHost
         app.MapGet("/me", async (HttpContext http, IdentityService identity, CancellationToken ct) =>
         {
             var result = await identity.GetAsync(CallerId(http), ct);
-            return result.IsFailure ? result.Error.ToProblem() : Results.Ok(new ProfileResponse(result.Value.Id, result.Value.Email, result.Value.TotpEnabled));
+            return result.IsFailure ? result.Error.ToProblem() : Results.Ok(new ProfileResponse(result.Value.Id, result.Value.Email, result.Value.TotpEnabled, result.Value.TenantId));
         })
             .WithTags("Identity").WithName("getProfile").RequireCustomer()
             .Produces<ProfileResponse>().ProducesProblem(StatusCodes.Status404NotFound);

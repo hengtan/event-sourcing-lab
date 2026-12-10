@@ -8,7 +8,7 @@ public sealed record CardPurchaseRequest(decimal Amount, string Merchant, string
 
 public sealed record TransferOutRequest(Guid DestinationAccountId, decimal Amount, string Reference);
 
-public sealed record AccountResponse(Guid AccountId, Guid HolderId, string Currency, decimal Balance, long Version);
+public sealed record AccountResponse(Guid AccountId, Guid HolderId, string Currency, decimal Balance, long Version, string TenantId);
 
 public sealed record StatementLineResponse(string Kind, decimal Amount, DateTimeOffset At, string? Reference, string? Merchant = null);
 

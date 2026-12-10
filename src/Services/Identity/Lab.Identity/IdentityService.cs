@@ -1,11 +1,12 @@
 using System.Collections.Concurrent;
 using Lab.Auth;
 using Lab.SharedKernel;
+using Lab.Tenancy;
 
 namespace Lab.Identity;
 
 public sealed record Customer(
-    Guid Id, string Email, string PasswordHash, string? TotpSecret, bool TotpEnabled, long LastTotpStep, int FailedAttempts, DateTimeOffset? LockedUntil);
+    Guid Id, string Email, string PasswordHash, string? TotpSecret, bool TotpEnabled, long LastTotpStep, int FailedAttempts, DateTimeOffset? LockedUntil, string TenantId = "default");
 
 public interface ICustomerStore
 {
@@ -46,11 +47,11 @@ public sealed class InMemoryCustomerStore : ICustomerStore
     }
 }
 
-public sealed record Session(string AccessToken, int ExpiresInSeconds, Guid CustomerId);
+public sealed record Session(string AccessToken, int ExpiresInSeconds, Guid CustomerId, string TenantId);
 
 public sealed record TotpEnrollment(string Secret, string OtpauthUri);
 
-public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, TimeProvider time)
+public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, TimeProvider time, TenantCatalog? tenantCatalog = null)
 {
     public const int MaxFailedAttempts = 5;
     public static readonly TimeSpan LockFor = TimeSpan.FromMinutes(15);
@@ -60,8 +61,18 @@ public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, Ti
 
     private static readonly Error Invalid = Error.Unauthorized("identity.invalid_credentials", "The e-mail or the password is wrong.");
 
-    public async Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct)
+    private readonly TenantCatalog _tenants = tenantCatalog ?? TenantCatalog.Demo();
+
+    public Task<Result<Guid>> RegisterAsync(string email, string password, CancellationToken ct) => RegisterAsync(email, password, null, ct);
+
+    public async Task<Result<Guid>> RegisterAsync(string email, string password, string? tenant, CancellationToken ct)
     {
+        var tenantId = string.IsNullOrWhiteSpace(tenant) ? TenantCatalog.DefaultTenant : tenant.Trim().ToLowerInvariant();
+        if (_tenants.Find(tenantId) is null)
+        {
+            return Error.Validation("identity.unknown_tenant", $"The bank '{tenantId}' does not exist.");
+        }
+
         var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
         if (normalized.Length is 0 or > 254 || !normalized.Contains('@', StringComparison.Ordinal) || normalized.StartsWith('@') || normalized.EndsWith('@'))
         {
@@ -73,7 +84,7 @@ public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, Ti
             return Error.Validation("identity.weak_password", $"The password needs {Passwords.MinimumLength} to 128 characters.");
         }
 
-        var customer = new Customer(Guid.CreateVersion7(), normalized, Passwords.Hash(password), null, false, 0, 0, null);
+        var customer = new Customer(Guid.CreateVersion7(), normalized, Passwords.Hash(password), null, false, 0, 0, null, tenantId);
         return await store.TryInsertAsync(customer, ct)
             ? customer.Id
             : Error.Conflict("identity.email_taken", "This e-mail is already registered.");
@@ -118,9 +129,13 @@ public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, Ti
         }
 
         await store.SaveAsync(customer with { FailedAttempts = 0, LockedUntil = null, LastTotpStep = lastStep }, ct);
-        var token = issuer.Issue(customer.Id.ToString(), LabRoles.Customer, SessionLifetime);
-        return new Session(token.Value, (int)SessionLifetime.TotalSeconds, customer.Id);
+        var token = issuer.Issue(customer.Id.ToString(), LabRoles.Customer, SessionLifetime, customer.TenantId);
+        return new Session(token.Value, (int)SessionLifetime.TotalSeconds, customer.Id, customer.TenantId);
     }
+
+    public IReadOnlyCollection<TenantSettings> Banks() => [.. _tenants.Ids.Where(id => id != TenantCatalog.DefaultTenant).Select(id => _tenants.Find(id)!)];
+
+    public TenantSettings? Settings(string tenantId, string? product) => _tenants.Find(tenantId, product);
 
     public async Task<Result<Customer>> GetAsync(Guid id, CancellationToken ct) =>
         await store.GetAsync(id, ct) is { } customer ? customer : Error.NotFound("identity.not_found", "Customer not found.");

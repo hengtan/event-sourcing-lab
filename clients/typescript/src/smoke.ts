@@ -69,6 +69,12 @@ async function identity() {
   expect(enrollment.response.status === 200 && !!enrollment.data?.secret, "enrollTotp");
   const confirmed = await call("confirmTotp", () => lab.identity.POST("/me/totp/confirm", { body: { code: totp(enrollment.data!.secret) } }));
   expect(confirmed.response.status === 204, "confirmTotp");
+  const banks = await call("listBanks", () => lab.identity.GET("/banks"));
+  expect(banks.response.status === 200 && (banks.data?.length ?? 0) >= 3 && banks.data!.some((b) => b.currency === "GBP"), "listBanks");
+  const settings = await call("getTenantSettings", () => lab.identity.GET("/tenants/{id}/settings", { params: { path: { id: "uk" }, header: {} } }));
+  expect(settings.response.status === 403, "a customer cannot read tenant settings");
+  const anonymous = await createLabClient().identity.GET("/tenants/{id}/settings", { params: { path: { id: "uk" }, header: {} } });
+  expect(anonymous.response.status === 401, "tenant settings without a token is a 401");
 }
 
 async function withoutATokenEveryProtectedRouteIs401() {
