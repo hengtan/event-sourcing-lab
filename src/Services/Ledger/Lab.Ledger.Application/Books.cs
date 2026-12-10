@@ -51,7 +51,11 @@ public static class Books
         Journal.Create($"card:{c.Id}:authorize", c.TenantId, c.Currency, $"Card authorization at {c.Merchant}", now,
             [new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), -c.Authorized), new(AccountCode.Hold(c.TenantId, c.CustomerId, c.Currency), c.Authorized)]);
 
-    public static Result<Journal> Capture(CardPayment c, long captured, DateTimeOffset now)
+    /// <summary>
+    /// A capture below the authorization frees the rest. A capture above it (a tip, a fuel pump) takes the extra from the wallet, and whatever
+    /// the wallet cannot cover is booked as owed to the bank, because the network obliges the issuer to pay the merchant either way.
+    /// </summary>
+    public static Result<Journal> Capture(CardPayment c, long captured, long walletAvailable, DateTimeOffset now)
     {
         var postings = new List<Posting>
         {
@@ -61,6 +65,20 @@ public static class Books
         if (c.Authorized > captured)
         {
             postings.Add(new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), c.Authorized - captured));
+        }
+        else if (captured > c.Authorized)
+        {
+            var extra = captured - c.Authorized;
+            var fromWallet = Math.Min(extra, Math.Max(walletAvailable, 0));
+            if (fromWallet > 0)
+            {
+                postings.Add(new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), -fromWallet));
+            }
+
+            if (extra > fromWallet)
+            {
+                postings.Add(new(AccountCode.CardReceivable(c.TenantId, c.Currency), -(extra - fromWallet)));
+            }
         }
 
         return Journal.Create($"card:{c.Id}:capture", c.TenantId, c.Currency, $"Card capture at {c.Merchant}", now, postings);

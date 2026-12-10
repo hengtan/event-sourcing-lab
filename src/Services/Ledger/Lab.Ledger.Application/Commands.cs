@@ -16,10 +16,10 @@ public sealed record RedeemDepositCommand(Guid DepositId, string IdempotencyKey)
 
 public sealed record CancelDepositCommand(Guid DepositId, string IdempotencyKey) : ICommand<Unit>, IIdempotentCommand;
 
-public sealed record AuthorizeCardCommand(string TenantId, Guid CustomerId, string Currency, long AmountMinor, string Merchant, string IdempotencyKey)
+public sealed record AuthorizeCardCommand(string TenantId, Guid CustomerId, string Currency, long AmountMinor, string Merchant, string IdempotencyKey, Guid? PaymentId = null)
     : ICommand<Guid>, IIdempotentCommand;
 
-public sealed record CaptureCardCommand(Guid PaymentId, long AmountMinor, string IdempotencyKey) : ICommand<Unit>, IIdempotentCommand;
+public sealed record CaptureCardCommand(Guid PaymentId, long AmountMinor, string IdempotencyKey, int OverCaptureBasisPoints = 0) : ICommand<Unit>, IIdempotentCommand;
 
 public sealed record SettleCardCommand(Guid PaymentId, string IdempotencyKey) : ICommand<Unit>, IIdempotentCommand;
 

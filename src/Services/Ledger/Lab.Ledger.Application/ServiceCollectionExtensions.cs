@@ -38,6 +38,9 @@ public static class ServiceCollectionExtensions
             .AddCommandHandler<AdvancePayoutCommand, Unit, PayoutHandlers>()
             .AddCommandHandler<ApplyBankEventCommand, Unit, PayoutHandlers>()
             .AddScoped<OpsService>()
+            .AddScoped<CardNetworkProcessor>()
+            .AddSingleton<ParkedClearings>()
+            .AddSingleton<ICardDirectory, InMemoryCardDirectory>()
             .AddScoped<ReconciliationService>()
             .AddScoped<ILedgerQueries, LedgerQueries>();
 }

@@ -4,6 +4,7 @@
     <ProjectReference Include="..\Lab.Ledger.Contracts\Lab.Ledger.Contracts.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Application\Lab.Application.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Banking\Lab.Banking.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.CardNetwork\Lab.CardNetwork.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.EventSourcing\Lab.EventSourcing.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>

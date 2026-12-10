@@ -72,14 +72,17 @@ public sealed class CardPayment : AggregateRoot<Guid>
         return payment;
     }
 
-    public Result Capture(long amount, DateTimeOffset now)
+    /// <summary>The most a clearing may take: the authorization plus the tolerance. A tip or a fuel pump clears for more than it authorized, and the network obliges the issuer to pay.</summary>
+    public long MaxCapture(int overCaptureBasisPoints) => Authorized + (Authorized * overCaptureBasisPoints / 10_000);
+
+    public Result Capture(long amount, DateTimeOffset now, int overCaptureBasisPoints = 0)
     {
         if (Status != CardPaymentStatus.Authorized)
         {
             return CardErrors.WrongState(Status, "capture");
         }
 
-        if (amount <= 0 || amount > Authorized)
+        if (amount <= 0 || amount > MaxCapture(overCaptureBasisPoints))
         {
             return CardErrors.CaptureTooLarge;
         }
@@ -149,6 +152,12 @@ public sealed class CardPayment : AggregateRoot<Guid>
                 break;
         }
     }
+}
+
+public static class CardPolicy
+{
+    /// <summary>How far above the authorization a network clearing may go: 20 percent, the usual tip and fuel allowance.</summary>
+    public const int NetworkOverCaptureBasisPoints = 2_000;
 }
 
 public static class CardErrors
