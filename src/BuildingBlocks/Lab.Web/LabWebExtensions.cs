@@ -1,4 +1,5 @@
 using Lab.Auth;
+using Lab.Auth.Mongo;
 using Lab.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -22,6 +23,11 @@ public static class LabWebExtensions
         services.AddLabTracing(configuration);
         services.AddProblemDetails();
         services.AddLabOpenApi();
+        if (configuration.IsEnabled())
+        {
+            services.AddMongoTokenRevocation(configuration);
+        }
+
         services.AddLabAuth(configuration);
         services.AddSingleton(Lab.Tenancy.TenantCatalog.From(configuration));
         services.AddHealthChecks();
@@ -34,7 +40,7 @@ public static class LabWebExtensions
         return services;
     }
 
-    public static WebApplication UseLabWeb(this WebApplication app)
+    public static WebApplication UseLabWeb(this WebApplication app, Action<WebApplication>? beforeAuth = null)
     {
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Lab.Web");
         app.UseExceptionHandler();
@@ -59,6 +65,7 @@ public static class LabWebExtensions
             using var logScope = logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = id });
             await next();
         });
+        beforeAuth?.Invoke(app);
         app.UseLabAuth();
         app.MapOpenApi();
         app.MapHealthChecks("/health").WithName("health").WithTags("Ops");

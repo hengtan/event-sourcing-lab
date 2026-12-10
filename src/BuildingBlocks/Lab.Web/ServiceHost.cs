@@ -18,7 +18,8 @@ public static class ServiceHost
         string[] args,
         Action<IServiceCollection, IConfiguration> services,
         Action<WebApplication> endpoints,
-        HostOverrides? overrides = null)
+        HostOverrides? overrides = null,
+        Action<WebApplication>? beforeAuth = null)
     {
         var builder = WebApplication.CreateBuilder(args);
         if (overrides?.Config is { } config)
@@ -32,7 +33,7 @@ public static class ServiceHost
         overrides?.Services?.Invoke(builder.Services);
 
         var app = builder.Build();
-        app.UseLabWeb();
+        app.UseLabWeb(beforeAuth);
         endpoints(app);
         return app;
     }
