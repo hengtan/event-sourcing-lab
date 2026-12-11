@@ -6,10 +6,10 @@ C="docker compose -f infra/docker-compose.yml --env-file .env"
 SERVICES="orders inventory payments invoices antifraud notifications"
 HEAD_START="${HEAD_START:-60}"
 
-$C --profile saga --profile checkout stop connect kafka-ui kafka >/dev/null
+$C --profile core --profile saga --profile checkout stop connect kafka-ui kafka >/dev/null
 echo "kafka stopped"
 
-$C --profile saga --profile checkout up -d --build --no-deps --force-recreate $SERVICES >/dev/null
+$C --profile core --profile saga --profile checkout up -d --build --no-deps --force-recreate $SERVICES >/dev/null
 echo "checkout services recreated while kafka is down; waiting ${HEAD_START}s"
 sleep "$HEAD_START"
 
