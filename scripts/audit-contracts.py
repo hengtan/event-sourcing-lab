@@ -14,7 +14,10 @@ METHODS = WRITES | {"get"}
 BODYLESS_OK = {"202", "204"}
 
 
-NATURALLY_IDEMPOTENT_IDENTITY = {"register", "login", "refreshSession", "enrollTotp", "confirmTotp"}
+NATURALLY_IDEMPOTENT = {
+    "identity": {"register", "login", "refreshSession", "enrollTotp", "confirmTotp"},
+    "bff": {"bffLogin"},
+}
 
 
 def fail(service, where, message):
@@ -71,7 +74,7 @@ for path in sorted(glob.glob("contracts/openapi/*.json")):
             admin = route.startswith("/admin/")
             if admin and params.get(("header", "X-Admin-Key"), {}).get("required") is not True:
                 fail(service, where, "an admin operation must require the X-Admin-Key header")
-            natural = service == "identity" and op_id in NATURALLY_IDEMPOTENT_IDENTITY
+            natural = op_id in NATURALLY_IDEMPOTENT.get(service, set())
             if method == "post" and not admin and not natural and not idempotent(op, params, schemas):
                 fail(service, where, "a POST must require the Idempotency-Key header or a required reference in its body")
 
