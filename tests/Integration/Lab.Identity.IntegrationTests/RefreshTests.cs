@@ -5,6 +5,8 @@ using System.Text.Json.Nodes;
 using Lab.Identity.Contracts;
 using Lab.TestSupport;
 using MongoDB.Bson;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MongoDB.Driver;
 
 namespace Lab.Identity.IntegrationTests;
@@ -250,6 +252,34 @@ public sealed class RefreshTests
         var required = document["components"]!["schemas"]!["SessionResponse"]!["required"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
         required.ShouldContain("refreshToken");
         required.ShouldContain("refreshExpiresInSeconds");
+    }
+
+    [Fact]
+    public async Task When_the_refresh_store_is_down_the_answer_is_a_server_error_never_an_acceptance()
+    {
+        using var factory = Harness.IdentityFactory().WithWebHostBuilder(b => b.ConfigureServices(services =>
+        {
+            services.RemoveAll<IRefreshTokenStore>();
+            services.AddSingleton<IRefreshTokenStore>(new DownStore());
+        }));
+        using var identity = factory.CreateClient();
+
+        var response = await Harness.RefreshRawAsync(identity, RefreshTokens.NewValue());
+
+        ((int)response.StatusCode).ShouldBeGreaterThanOrEqualTo(500);
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
+        (await response.Content.ReadAsStringAsync()).ShouldNotContain("down on purpose");
+    }
+
+    private sealed class DownStore : IRefreshTokenStore
+    {
+        public Task InsertAsync(RefreshToken token, CancellationToken ct) => throw new InvalidOperationException("down on purpose");
+
+        public Task<RefreshConsumption> ConsumeAsync(string hash, string replacedBy, DateTimeOffset now, CancellationToken ct) => throw new InvalidOperationException("down on purpose");
+
+        public Task<RefreshToken?> FindAsync(string hash, CancellationToken ct) => throw new InvalidOperationException("down on purpose");
+
+        public Task RevokeFamilyAsync(Guid familyId, CancellationToken ct) => throw new InvalidOperationException("down on purpose");
     }
 
     [Fact]

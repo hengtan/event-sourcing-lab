@@ -1,6 +1,6 @@
-# Segurança do Identity: logout, limite de taxa e e-mail
+# Segurança do Identity: logout, refresh token, limite de taxa e e-mail
 
-Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGURANCA-WEB.md`). Nada aqui promete "inviolável": o texto diz o que é garantido, o que foi provado por teste e o que continua aberto.
+Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGURANCA-WEB.md`). Nada aqui promete "inviolável": o texto diz o que é garantido, o que foi provado por teste e o que continua aberto. A seção 4 acrescenta o refresh token rotativo.
 
 ## Modelo de ameaça
 
@@ -11,6 +11,8 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 | Negação de acesso: errar a senha de propósito para bloquear a conta alheia | Qualquer host | Disponibilidade da conta da vítima |
 | Marcação ou caracteres de controle em e-mail chegando a outros consumidores (e-mail, painel, log) | Quem cadastra | Quem renderiza ou envia para esse e-mail |
 | Falsificar `X-Forwarded-For` para escapar do limite ou para incriminar outro endereço | Qualquer host | O limitador por IP |
+| Refresh token roubado e usado em paralelo com o dono | Quem copiou o token (XSS, log, máquina compartilhada) | Sessão do cliente por até 8 horas |
+| Adivinhar ou enumerar refresh tokens | Qualquer host | `POST /sessions/refresh` |
 
 ## 1. Logout e revogação
 
@@ -20,7 +22,7 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 - Toda validação de bearer (Identity, Accounts, Transfers, Ledger, Orders e os demais que usam `AddLabWeb`) consulta a mesma lista no evento `OnTokenValidated`. O código fica em um lugar só: `Lab.Auth/TokenRevocation.cs`. Token revogado vira 401.
 - A lista é uma interface (`ITokenRevocationStore`) com duas implementações: em memória (`Lab.Auth`) e Mongo (`Lab.Auth.Mongo`, banco `auth`, coleção `revoked_tokens`). O Mongo guarda `_id = jti` e `expiresAt = exp do token + 30 s`, com índice TTL (`expireAfterSeconds = 0`): o Mongo apaga a entrada sozinho quando o token já estaria expirado de qualquer jeito. A leitura filtra `expiresAt > agora`, então uma entrada vencida nunca conta como revogada mesmo antes de o monitor de TTL (roda a cada cerca de 60 s) apagá-la.
 - A implementação em memória apaga as entradas vencidas a cada escrita.
-- O tempo de vida do token agora é configurável: `Auth:SessionMinutes` (padrão 30, aceita 1 a 1440). O padrão não mudou.
+- O tempo de vida do token de acesso é configurável: `Auth:SessionMinutes` (padrão 5, aceita 1 a 1440). Era 30 antes do refresh token; a janela de um token roubado caiu para um sexto.
 
 ### O que é garantido (provado por teste)
 
@@ -38,10 +40,10 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 1. **Alcance depende de quem compartilha a lista, e agora o Compose liga em todos.** No `docker-compose`, Identity e Accounts usam o banco `auth` do Mongo via `Mongo__ConnectionString`; **Transfers, Ledger e os seis serviços do checkout (Orders, Inventory, Payments, Invoices, Antifraud, Notifications) recebem `Auth__Revocation__ConnectionString` apontando para o mesmo Mongo, ligado por padrão** (`AUTH_REVOCATION_CONNECTION_STRING` troca o destino). Por falha fechada, uma queda do Mongo vira 401 em todos eles, e por isso eles agora dependem do Mongo saudável (`depends_on: mongo: service_healthy`; `make up-checkout` sobe o perfil `core` e o Mongo). Fora do Compose (outro orquestrador) quem sobe o serviço precisa definir a mesma variável: sem ela a lista volta a ser por processo. O AgentTools não aceita token de cliente (só papéis de agente e operador) e ficou de fora. `make audit` reprova um serviço do Compose que valida token e não tem a lista compartilhada.
 2. **Sem Mongo configurado a lista é por processo.** Funciona dentro de um processo (o Identity recusa o próprio token), não entre processos.
 3. **Tokens do Keycloak** passam pela mesma consulta (têm `jti`), mas o logout aqui só revoga a validade no lado dos serviços. A sessão do Keycloak continua viva no IdP.
-4. **Não há refresh token nem "sair de todos os dispositivos".** O logout revoga um token por vez. Revogar tudo de um cliente exigiria um registro de sessão ou um "revogado antes de" por cliente, não implementado.
+4. **Não há "sair de todos os dispositivos".** O logout revoga um token de acesso e, quando o corpo traz o refresh token, uma família (um login). Revogar tudo de um cliente exigiria um "revogado antes de" por cliente, não implementado.
 5. **Um token sem `jti` ou sem `exp` não pode ser revogado** (`422 session.not_revocable`). Os tokens do próprio Identity sempre têm os dois.
 6. **Logout com token já expirado** devolve 401: não há o que revogar e o token já é inválido.
-7. **O token roubado continua válido até o logout acontecer.** Quem roubou e usou antes do logout não é desfeito. O que reduz a janela é um tempo de vida menor (`AUTH_SESSION_MINUTES`, recomendação de 5 a 10 minutos com refresh), que é mudança de contrato com o front e fica como decisão do dono.
+7. **O token de acesso roubado continua válido até o logout ou até vencer (5 minutos por padrão).** Quem roubou e usou antes disso não é desfeito. A janela caiu de 30 para 5 minutos com o refresh token; o refresh token roubado tem a defesa da seção 4.
 8. **Latência.** Cada requisição autenticada de cliente faz uma leitura indexada por `_id` no Mongo. Sem cache de propósito: um cache atrasaria a revogação.
 
 ## 2. Limite de taxa e login não enumerável
@@ -51,8 +53,9 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 - Limitador do ASP.NET Core (`Microsoft.AspNetCore.RateLimiting`) no Identity, por endereço do cliente. A parte global agora é compartilhada por todos os serviços e está em [LIMITES-E-DEGRADACAO.md](LIMITES-E-DEGRADACAO.md); aqui ficam as regras de login e cadastro:
   - global: janela deslizante, `RateLimit:Global` (padrão do código 600 por 60 s, o Compose do Identity usa 300), exceto `/health`, `/metrics`, `/openapi` e streams;
   - `POST /sessions`: janela fixa, `RateLimit:Login` (padrão 10 por 60 s);
-  - `POST /customers`: janela fixa, `RateLimit:Register` (padrão 5 por 60 s).
-  Cada regra aceita `Permit` e `WindowSeconds`; valor menor que 1 impede o serviço de subir. No compose: `RATE_LIMIT_GLOBAL_PERMIT`, `RATE_LIMIT_LOGIN_PERMIT`, `RATE_LIMIT_REGISTER_PERMIT`.
+  - `POST /customers`: janela fixa, `RateLimit:Register` (padrão 5 por 60 s);
+  - `POST /sessions/refresh`: janela fixa, `RateLimit:Refresh` (padrão 30 por 60 s), orçamento próprio que não gasta o do login. O console renova a cada cerca de 4 minutos, então 30 por minuto por endereço cobre bem uma rede com muitos usuários atrás do mesmo IP.
+  Cada regra aceita `Permit` e `WindowSeconds`; valor menor que 1 impede o serviço de subir. No compose: `RATE_LIMIT_GLOBAL_PERMIT`, `RATE_LIMIT_LOGIN_PERMIT`, `RATE_LIMIT_REGISTER_PERMIT`, `RATE_LIMIT_REFRESH_PERMIT`.
 - Estouro devolve 429 com cabeçalho `Retry-After` (segundos, no mínimo 1) e corpo `application/problem+json` com `title = rate_limited`.
 - Atrás de proxy: `X-Forwarded-For` só vale quando a conexão vem de um proxy configurado em `Proxy:TrustedProxies` (IPs) ou `Proxy:TrustedNetworks` (CIDR). Sem configuração o cabeçalho é ignorado e vale o endereço da conexão. Com proxy confiável lê-se a entrada mais à direita (`Proxy:Hops`, padrão 1), então uma entrada falsa à esquerda é descartada. IPv6 é agrupado por prefixo /64, para que rotacionar o final do endereço não renove o orçamento.
 - Login não enumerável: e-mail desconhecido e senha errada devolvem o mesmo status e o mesmo corpo, e o desconhecido executa uma verificação PBKDF2 de mentira para gastar tempo comparável. O bloqueio por tentativas também vale para e-mail sem conta: depois de 5 falhas o desconhecido responde `429 identity.locked`, igual a uma conta real bloqueada. Em ambos os casos o bloqueio responde antes de calcular o hash.
@@ -97,10 +100,54 @@ No Identity, e-mail inválido devolve **422** `identity.invalid_email` (problem 
 - A validação confirma a forma, não a existência nem a posse do endereço. Não há verificação por e-mail.
 - Contas já existentes com e-mail gravado fora desta regra não são migradas nem revalidadas no login (login compara só o valor normalizado).
 
+## 4. Refresh token rotativo
+
+### O que existe
+
+- **Login** (`POST /sessions`) devolve, além do que já devolvia, `refreshToken` e `refreshExpiresInSeconds`. O refresh token é opaco: 32 bytes de `RandomNumberGenerator`, em base64url (43 caracteres), sem estrutura que se possa ler ou forjar.
+- **Armazenamento** atrás de `IRefreshTokenStore` (`Lab.Identity/RefreshTokens.cs`), em memória ou Mongo (`MongoRefreshTokenStore`, mesmo banco do `MongoCustomerStore`, coleção `refresh_tokens`). Só o SHA-256 em hexadecimal é gravado, mais `family`, `customer`, `tenant`, `issuedAt`, `expiresAt`, `usedAt` e `replacedBy`. O valor do token não existe em nenhum documento nem em nenhum log. Índice único em `hash` e índice TTL em `expiresAt` (`expireAfterSeconds = 0`, o Mongo apaga o documento vencido).
+- **Rotação** (`POST /sessions/refresh`, operação `refreshSession`): consome o token com uma operação atômica (`FindOneAndUpdate` com filtro `hash` + `usedAt = null` + `expiresAt > agora`; em memória, `TryUpdate` por comparação), grava `usedAt` e `replacedBy`, emite um token de acesso novo e um refresh token novo da mesma família. O prazo é absoluto: o token novo herda o `expiresAt` do antigo, então rodar o token para sempre não passa de `Auth:RefreshHours` (padrão 8, aceita 1 a 720) depois do login.
+- **Detecção de reuso:** se o token existe, ainda não venceu e já tinha sido usado, a família inteira é apagada, o contador `lab.identity.refresh{outcome="reused"}` sobe e um aviso é logado com o id da família (nunca o token nem o hash). A resposta é o mesmo 401 de um token inválido. Quem tem o token roubado e quem tem o token legítimo perdem a sessão no mesmo instante.
+- **Uma resposta só:** token desconhecido, vazio, grande demais (mais de 256 caracteres é tratado como vazio antes do hash), expirado, reusado, de cliente bloqueado ou removido: sempre `401` `identity.invalid_refresh_token`, mesmo corpo `application/problem+json`. Nos ramos de falha o serviço faz uma leitura de cliente de mentira para o trabalho ser da mesma ordem do ramo de sucesso.
+- **Métrica** `lab.identity.refresh` com a tag `outcome`: `rotated`, `rejected` (desconhecido ou expirado), `reused` e `denied` (cliente bloqueado ou removido).
+- **Logout:** `DELETE /sessions/current` continua revogando o `jti` do token de acesso. Se o corpo trouxer `refreshToken` (opcional) e ele pertencer ao cliente do bearer, a família inteira é apagada. Token de outro cliente, desconhecido ou ausente: o logout continua respondendo 204 e nada mais acontece. Só com o bearer, como antes, o logout segue funcionando.
+- **Limite de taxa** próprio (seção 2) e documentado no contrato com 200, 401 e 429 com `Retry-After`.
+
+### O que é garantido (provado por teste)
+
+Testes de unidade (`RefreshTokenTests`) e de integração pelo pipeline HTTP de verdade (`RefreshTests`), mais o armazenamento Mongo real (`MongoRefreshTokenStoreTests`, pulados sem Mongo em `localhost:27017`):
+
+- o token tem 43 caracteres base64url, dura 8 horas e dois logins nunca dividem token nem família;
+- o armazenamento guarda só o hash: o valor bruto não aparece em nenhum registro (em memória) nem em nenhum documento Mongo;
+- a rotação devolve par novo, marca o antigo como usado, aponta `replacedBy` e mantém família e prazo absoluto (90 rotações seguidas não estendem o prazo);
+- reuso apaga a família inteira, incluindo o token mais novo, e não toca o outro login do mesmo cliente;
+- 16 trocas simultâneas com o mesmo token em memória, 12 pelo HTTP e 16 no Mongo real: exatamente uma vence;
+- desconhecido, vazio, enorme, reusado e expirado produzem estado, tipo de mídia, título, detalhe e `type` idênticos; um segundo antes do vencimento ainda vale e no vencimento não vale;
+- cliente bloqueado e cliente removido recebem 401;
+- logout com o refresh token no corpo derruba token de acesso e família; só com o bearer segue 204 e o refresh token continua valendo; refresh token alheio não revoga nada e ainda dá 204;
+- o aviso de reuso leva o id da família e nenhum token nem hash; a métrica conta `rotated`, `rejected` e `reused`;
+- limite de taxa próprio com `Retry-After` e sem gastar o orçamento do login;
+- `Auth:RefreshHours` fora de 1 a 720 impede o serviço de subir; o contrato lista `refreshSession` com 200, 401 e 429 e `refreshToken` e `refreshExpiresInSeconds` como obrigatórios em `SessionResponse`;
+- no Mongo, índice único em `hash` e TTL em `expiresAt` existem, e o fluxo completo sobrevive a reiniciar o serviço;
+- na pilha real, `make smoke` faz login, rotaciona, prova que o token gasto dá 401, que o reuso derruba o token mais novo e que o logout com o refresh token revoga a família.
+
+### O que NÃO é garantido
+
+1. **Resposta perdida vira logout.** Se o servidor roda a troca e a resposta se perde na rede, o cliente ainda tem o token antigo; reenviá-lo é, para o servidor, reuso, e a família é revogada. Não há janela de tolerância (uma defesa comum é aceitar o mesmo token gasto por alguns segundos). O console tenta de novo em até 10 segundos quando a troca falha sem resposta do servidor, e nesse caso específico a nova tentativa cai no reuso e a pessoa entra de novo. Não foi provado em ambiente real, só pelo desenho.
+2. **Consumir e depois gravar não é uma transação.** O token antigo é marcado como usado antes de o novo ser inserido. Se o processo morrer entre as duas escritas, a família fica sem token vivo e a pessoa entra de novo. Falha para o lado seguro, mas é uma janela real.
+3. **Logout só com o bearer não revoga o refresh token.** O token de acesso não carrega o id da família (o JWT não mudou), então só o corpo do logout identifica a família. Quem só tem o bearer deixa o refresh token vivo até `Auth:RefreshHours`.
+4. **Reuso detectado só quando o token gasto aparece antes de vencer.** Depois do vencimento absoluto o registro some (TTL) e o token vira "desconhecido": mesmo 401, mas sem revogação nem métrica de reuso. Também não há alerta de reuso: o contador existe, nenhuma regra de alerta foi escrita.
+5. **Roubo sem reuso não é detectado.** Se o atacante usa o token e o dono nunca mais volta, ou se o dono usa primeiro e o atacante apresenta o gasto, só o segundo caso dispara a detecção. Quem rouba e rotaciona antes do dono apenas faz o dono perder a sessão (o dono é quem aciona o reuso).
+6. **Tempo não é idêntico entre ramos.** O trabalho é da mesma ordem (um hash, uma leitura no armazenamento, uma leitura de cliente), mas o ramo de reuso ainda apaga a família. Quem mede isso já tem o token gasto, então já sabe que foi usado. Não há teste estatístico de tempo para o refresh como há para o login.
+7. **Várias instâncias do Identity.** Em Mongo a rotação é atômica no banco, então várias réplicas dividem a mesma verdade, e isso foi provado com 16 tarefas concorrentes no mesmo processo contra o Mongo real, não com réplicas separadas. Em memória (sem `Mongo:ConnectionString`) o estado é por processo: um refresh token emitido por uma réplica é desconhecido para as outras.
+8. **Mongo fora do ar.** Não há teste de queda do Mongo para o refresh. Pelo código a exceção sobe e o ASP.NET responde 500; não há degradação silenciosa para "aceitar" nem para "rejeitar com 401". O console trata qualquer resposta que não seja 401 como "indisponível" e tenta de novo em até 10 segundos sem derrubar a sessão enquanto o token de acesso valer.
+9. **O refresh token roubado do navegador** vale como o token de acesso: o console o guarda só em memória (nunca em `sessionStorage`, `localStorage` ou cookie), então um XSS na página o lê. A correção real é um BFF com cookie `HttpOnly` (próxima fase, não feita).
+10. **Não há "sair de todos os dispositivos"**, nem lista das sessões de um cliente, nem ligação do refresh token a um dispositivo ou endereço.
+
 ## Resumo do que ainda precisa de decisão do dono
 
 1. ~~Ligar a lista compartilhada nos serviços sem Mongo~~ Feito no Compose (Transfers, Ledger e checkout). Fica a decisão de usar outro armazenamento (Redis) se o Mongo não for aceitável como dependência desses serviços.
-2. Reduzir `AUTH_SESSION_MINUTES` e introduzir refresh token (mudança de contrato com o front).
+2. ~~Reduzir `AUTH_SESSION_MINUTES` e introduzir refresh token~~ Feito (seção 4): 5 minutos de token de acesso e refresh token rotativo de 8 horas. Fica a janela de tolerância para resposta perdida, o alerta de reuso e o BFF com cookie `HttpOnly`.
 3. Confirmação por e-mail no cadastro (conta inativa até confirmar, aviso ao dono do e-mail) para fechar de verdade a enumeração por `POST /customers`. A resposta única já existe.
 4. Bloqueio por (conta, IP) ou CAPTCHA contra negação de acesso de conta.
 5. Limitador distribuído se o Identity passar a ter mais de uma réplica.

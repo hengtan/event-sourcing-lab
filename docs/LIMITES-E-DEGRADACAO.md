@@ -13,7 +13,7 @@ Não existe framework novo aqui. É o `Microsoft.AspNetCore.RateLimiting` e um `
 |---|---|---|---|
 | `RateLimit:Global` | toda rota não isenta | por chamador | 600 por 60 s |
 | `RateLimit:Write` | operações que exigem `Idempotency-Key` (depósito, saque, cartão, transferência, pedido, payout, etc.), somada à global | por chamador | 120 por 60 s |
-| `RateLimit:Login` e `RateLimit:Register` | só o Identity, janela fixa por endereço | por endereço | 10 e 5 por 60 s |
+| `RateLimit:Login`, `RateLimit:Register` e `RateLimit:Refresh` | só o Identity, janela fixa por endereço | por endereço | 10, 5 e 30 por 60 s |
 
 A regra de escrita é descoberta pelo próprio contrato: o marcador que já gera o cabeçalho `Idempotency-Key` no OpenAPI (`RequiresIdempotencyKey`) é o que liga a janela mais estrita. Uma operação nova de escrita herda o limite sem ninguém lembrar de configurar.
 
@@ -31,7 +31,7 @@ A regra de escrita é descoberta pelo próprio contrato: o marcador que já gera
 |---|---|---|
 | `RATE_LIMIT_GLOBAL_PERMIT`, `RATE_LIMIT_GLOBAL_WINDOW_SECONDS` | `RateLimit:Global` | 600, 60 |
 | `RATE_LIMIT_WRITE_PERMIT`, `RATE_LIMIT_WRITE_WINDOW_SECONDS` | `RateLimit:Write` | 120, 60 |
-| `RATE_LIMIT_LOGIN_PERMIT`, `RATE_LIMIT_REGISTER_PERMIT` | só Identity | 10, 5 |
+| `RATE_LIMIT_LOGIN_PERMIT`, `RATE_LIMIT_REGISTER_PERMIT`, `RATE_LIMIT_REFRESH_PERMIT` | só Identity | 10, 5, 30 |
 | `CAPACITY_WRITE_CONCURRENCY` | `Capacity:WriteConcurrency` | 128 |
 | `CAPACITY_QUEUE_WAIT_MS` | `Capacity:QueueWaitMs` | 1000 |
 
