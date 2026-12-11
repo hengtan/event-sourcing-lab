@@ -117,11 +117,50 @@ services:
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
+      Proxy__TrustedNetworks__0: ${BFF_TRUSTED_NETWORK:-172.16.0.0/12}
     depends_on:
       mongo:
         condition: service_healthy
     ports:
       - "127.0.0.1:${IDENTITY_PORT:-5088}:8080"
+
+  bff:
+    profiles: [services]
+    build:
+      context: ..
+      dockerfile: src/Services/Bff/Lab.Bff.Host/Dockerfile
+    environment:
+      Bff__SessionKey: ${BFF_SESSION_KEY:?set BFF_SESSION_KEY in .env (openssl rand -base64 48)}
+      Bff__SecureCookies: ${BFF_SECURE_COOKIES:-false}
+      Bff__AllowedOrigins__0: ${FRONT_ORIGIN:-http://localhost:5173}
+      Bff__IdleMinutes: ${BFF_IDLE_MINUTES:-15}
+      Bff__AbsoluteHours: ${BFF_ABSOLUTE_HOURS:-8}
+      Bff__Upstreams__identity: http://identity:8080
+      Bff__Upstreams__accounts: http://accounts-api:8080
+      Bff__Upstreams__transfers: http://transfers:8080
+      Bff__Upstreams__ledger: http://ledger:8080
+      Bff__Upstreams__orders: http://orders:8080
+      Bff__Upstreams__inventory: http://inventory:8080
+      Bff__Upstreams__payments: http://payments:8080
+      Bff__Upstreams__invoices: http://invoices:8080
+      Bff__Upstreams__notifications: http://notifications:8080
+      Bff__Upstreams__antifraud: http://antifraud:8080
+      Redis__ConnectionString: redis:6379
+      RateLimit__Global__Permit: ${BFF_RATE_LIMIT_GLOBAL_PERMIT:-3000}
+      RateLimit__Global__WindowSeconds: ${RATE_LIMIT_GLOBAL_WINDOW_SECONDS:-60}
+      RateLimit__Write__Permit: ${BFF_RATE_LIMIT_WRITE_PERMIT:-600}
+      RateLimit__Write__WindowSeconds: ${RATE_LIMIT_WRITE_WINDOW_SECONDS:-60}
+      Capacity__WriteConcurrency: ${CAPACITY_WRITE_CONCURRENCY:-128}
+      Capacity__QueueWaitMs: ${CAPACITY_QUEUE_WAIT_MS:-1000}
+      Otel__Endpoint: ${OTEL_ENDPOINT:-}
+      Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
+    depends_on:
+      redis:
+        condition: service_healthy
+      identity:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${BFF_PORT:-5094}:8080"
 
   keycloak:
     profiles: [identity]

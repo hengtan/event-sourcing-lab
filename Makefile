@@ -1,4 +1,4 @@
-.PHONY: web-e2e-refresh load k8s-up k8s-down slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
+.PHONY: up-bff logs-bff web-e2e-refresh load k8s-up k8s-down slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -11,6 +11,11 @@ load:
 	node scripts/load/load.mjs
 smoke:
 	set -a; . ./.env; set +a; cd clients/typescript && npm run smoke
+up-bff:
+	$(C) --profile core --profile services up -d --build bff
+	timeout 120 bash -c 'until curl -fs http://localhost:5094/health >/dev/null; do sleep 2; done'
+logs-bff:
+	$(C) --profile core --profile services logs -f --tail=100 bff
 up-tracing:
 	$(C) --profile observability up -d --build jaeger prometheus alertmanager alertsink grafana
 up-infra:
@@ -22,7 +27,7 @@ up-all:
 up-checkout:
 	$(C) --profile core --profile saga --profile checkout up -d --build mongo postgres kafka orders inventory payments invoices notifications antifraud
 up-transfers:
-	$(C) --profile core --profile saga --profile services --profile transfers up -d --build eventstore mongo postgres accounts-api identity transfers
+	$(C) --profile core --profile saga --profile services --profile transfers up -d --build eventstore mongo postgres accounts-api identity transfers bff
 k8s-up:
 	/bin/bash scripts/k8s-up.sh
 k8s-down:
@@ -67,7 +72,8 @@ web-e2e:
 	cd clients/web && npm run e2e
 web-e2e-refresh:
 	AUTH_SESSION_MINUTES=1 $(C) --profile core --profile services up -d identity
-	timeout 120 bash -c 'until curl -fs http://localhost:5088/health >/dev/null; do sleep 2; done'
+	$(C) --profile core --profile services up -d bff
+	timeout 120 bash -c 'until curl -fs http://localhost:5088/health >/dev/null && curl -fs http://localhost:5094/health >/dev/null; do sleep 2; done'
 	cd clients/web && E2E_SHORT_SESSION=1 npx playwright test e2e/refresh.spec.ts --output=/tmp/pw-refresh; status=$$?; cd ../.. && $(C) --profile core --profile services up -d identity; exit $$status
 
 web-test:

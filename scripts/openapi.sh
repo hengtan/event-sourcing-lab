@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-services=(accounts:5080 orders:5081 inventory:5082 payments:5083 invoices:5084 notifications:5085 antifraud:5086 transfers:5087 identity:5088 ledger:5089)
+services=(accounts:5080 orders:5081 inventory:5082 payments:5083 invoices:5084 notifications:5085 antifraud:5086 transfers:5087 identity:5088 ledger:5089 bff:5094)
 mkdir -p contracts/openapi
 skipped=0
 
