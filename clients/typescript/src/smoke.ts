@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createLabClient, errorCode, localUrls, newIdempotencyKey, openAccountStream, openTransferStream, type AccountChanged, type OpenStream, type StreamEnd, type TransferState } from "./index.js";
 
-const session: { token?: string; customerId?: string } = {};
+const session: { token?: string; customerId?: string; refreshToken?: string } = {};
 const lab = createLabClient({}, { token: () => session.token });
 const ORIGIN = { Origin: "http://localhost:5173" };
 const adminKey = process.env.ADMIN_API_KEY ?? "dev-admin-key";
@@ -62,9 +62,18 @@ async function identity() {
   const hijack = await lab.identity.POST("/sessions", { body: { email, password: `${password} other` } });
   expect(hijack.response.status === 401, "the repeated registration did not change the password of the existing account");
   const login = await call("login", () => lab.identity.POST("/sessions", { body: { email, password } }));
-  expect(login.response.status === 200 && !!login.data?.accessToken, "login");
-  session.token = login.data!.accessToken;
-  session.customerId = login.data!.customerId;
+  expect(login.response.status === 200 && !!login.data?.accessToken && !!login.data.refreshToken && login.data.expiresInSeconds <= 300, "login returns a short access token and a refresh token");
+  const rotated = await call("refreshSession", () => lab.identity.POST("/sessions/refresh", { body: { refreshToken: login.data!.refreshToken } }));
+  expect(rotated.response.status === 200 && rotated.data!.refreshToken !== login.data!.refreshToken && rotated.data!.customerId === login.data!.customerId, "refreshing rotates the refresh token");
+  const replay = await lab.identity.POST("/sessions/refresh", { body: { refreshToken: login.data!.refreshToken } });
+  expect(replay.response.status === 401 && errorCode(replay.error) === "identity.invalid_refresh_token", "a spent refresh token is a 401");
+  const revokedFamily = await lab.identity.POST("/sessions/refresh", { body: { refreshToken: rotated.data!.refreshToken } });
+  expect(revokedFamily.response.status === 401, "reusing a spent refresh token revokes the whole family");
+  const second = await lab.identity.POST("/sessions", { body: { email, password } });
+  expect(second.response.status === 200, "a new login after a revoked family works");
+  session.token = second.data!.accessToken;
+  session.customerId = second.data!.customerId;
+  session.refreshToken = second.data!.refreshToken;
   const profile = await call("getProfile", () => lab.identity.GET("/me", { params: { header: {} } }));
   expect(profile.data?.email === email && profile.data.totpEnabled === false, "getProfile");
   const enrollment = await call("enrollTotp", () => lab.identity.POST("/me/totp", { params: { header: {} } }));
@@ -93,8 +102,10 @@ async function customerRoutesStatuses() {
 async function logout() {
   const before = await customerRoutesStatuses();
   expect(Object.values(before).every((status) => status !== 401), `a live token is accepted by transfers, ledger, orders and accounts (${JSON.stringify(before)})`);
-  const out = await call("logout", () => lab.identity.DELETE("/sessions/current", { params: { header: {} } }));
+  const out = await call("logout", () => lab.identity.DELETE("/sessions/current", { params: { header: {} }, body: { refreshToken: session.refreshToken } }));
   expect(out.response.status === 204, "logout answers 204");
+  const afterLogout = await lab.identity.POST("/sessions/refresh", { body: { refreshToken: session.refreshToken! } });
+  expect(afterLogout.response.status === 401, "logout with the refresh token revokes its family");
   const after = await lab.accounts.GET("/accounts", { params: { header: {} } });
   expect(after.response.status === 401, "a revoked token is refused by the accounts service");
   const revokedEverywhere = await customerRoutesStatuses();

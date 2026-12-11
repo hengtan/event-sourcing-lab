@@ -61,6 +61,7 @@ export function SignInScreen({ api }: { api: AuthApi }) {
       }
       startSession({
         token: login.data.accessToken,
+        refreshToken: login.data.refreshToken,
         customerId: login.data.customerId,
         email: email.trim().toLowerCase(),
         expiresAt: Date.now() + login.data.expiresInSeconds * 1000,

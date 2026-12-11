@@ -19,7 +19,7 @@ import { claimsOf, isStaff, setEngineeringShown, useEngineeringShown } from "./l
 import { t, useLocale, type Key } from "./lib/i18n";
 import { lab, labStreams, type LabApi, type LabStreams } from "./lib/lab";
 import { isAccountId } from "./lib/money";
-import { endSession, useSession } from "./lib/session";
+import { endSession, getRefreshToken, useSession } from "./lib/session";
 import { forgetAccount, knownAccounts, rememberAccount, rememberOrder } from "./lib/storage";
 
 export type Route = { page: "home" } | { page: "stock" } | { page: "privacy" } | { page: "workshop" } | { page: "operations" } | { page: "security" } | { page: "account"; id: string } | { page: "transfers"; id?: string; from?: string } | { page: "orders"; id?: string };
@@ -54,7 +54,7 @@ const titles: Record<Route["page"], Key> = {
 
 async function signOut(api: LabApi): Promise<void> {
   try {
-    await api.identity?.DELETE("/sessions/current", { params: { header: {} } });
+    await api.identity?.DELETE("/sessions/current", { params: { header: {} }, body: { refreshToken: getRefreshToken() } });
   } catch {
     return endSession();
   }
