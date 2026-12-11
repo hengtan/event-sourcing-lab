@@ -54,6 +54,10 @@ flowchart LR
     AGT --> AUD[(Hash-chained audit log)]
 ```
 
+![System overview: clients, BFF, services, data stores and simulated systems](docs/imagens/diagramas/system-overview.png)
+
+*Figure: who talks to whom. Source: docs/diagramas/fontes/system-overview.json.*
+
 ## Quick start
 
 ```bash
@@ -84,13 +88,25 @@ Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned 
 | AgentTools | 5092 | MCP server and agent audit log |
 | AlertSink | 5093 | Receives Alertmanager routes for the demo |
 
+![Deployment topology: compose profiles, local k3s and the planned public lab](docs/imagens/diagramas/deployment.png)
+
+*Figure: everything runs locally today. The public lab behind Caddy is planned, not live.*
+
 ## Sign-up and e-mail confirmation
 
 `POST /customers` creates a pending account and mails a confirmation link; the answer is the same 202 for a new, a pending and an existing address, and the owner of an existing address gets an "you already have an account" notice instead. The token is 256 bits, only its SHA-256 is stored, it is single use and expires after `AUTH_EMAIL_CONFIRMATION_HOURS` (24 by default). Login refuses a pending account with the same answer as an unknown e-mail, so sign-up no longer tells anyone which addresses exist. Locally the mail goes to Mailpit (`make up-bff`, then open http://localhost:8025); `make seed`, `make smoke`, the demo and the browser tests read the token from it. Providers are `smtp` (configured by environment, no secret in code or logs) and an in-memory `fake` that refuses to start in production. Guarantees and what is not proved are in [Identity security](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail).
 
+![E-mail confirmation sequence](docs/imagens/diagramas/email-confirmation.png)
+
+*Figure: sign-up, single-use token and confirm call.*
+
 ## Realtime
 
 The console gets pushes over Server-Sent Events: `GET /accounts/{id}/stream` (balance and revision on every read model change) and `GET /transfers/{id}/stream` (saga transitions until a terminal state). Same bearer auth, tenant check and revocation list as the plain reads, 5 open streams per customer, a heartbeat every 15 s, `Last-Event-ID` resume, and the stream closes when the token expires. The browser opens them with `fetch` through the BFF, with the session cookie, because `EventSource` cannot send an `Authorization` header and the page holds no token, and falls back to the old polling when a stream fails. The notifier is in-process by default and has a Redis Pub/Sub adapter for several instances (proved at notifier level, not with two real API replicas). Details and limits in [Realtime](docs/TEMPO-REAL.md).
+
+![Server-Sent Events sequence with Last-Event-ID](docs/imagens/diagramas/realtime-sse.png)
+
+*Figure: stream, heartbeat and resume.*
 
 ## Documentation
 
@@ -107,6 +123,7 @@ The console gets pushes over Server-Sent Events: `GET /accounts/{id}/stream` (ba
 | [Agents](docs/AGENTES.md), [Review rules](docs/REVIEW-RULES.md) | PT | AGENTS.md, secret scan, MCP, audit |
 | [Delivery](docs/ENTREGA.md), [SLOs](docs/SLO.md), [Observability](docs/OBSERVABILIDADE.md) | PT | Images, k3s, Alertmanager, burn rates, traces |
 | [Concepts](docs/CONCEITOS.md), [Architecture](docs/ARQUITETURA.md) | PT | The ideas from the two source videos |
+| [Visual documentation](docs/DOCUMENTACAO-VISUAL.md) | PT | The diagrams, the icon set and how to regenerate them |
 | [Front contract](docs/FRONT-CONTRACT.md), [Front design](docs/FRONT-DESIGN.md) | PT | OpenAPI, typed client, screens |
 | [BFF](docs/BFF.md), [Web security](docs/SEGURANCA-WEB.md) | PT | Cookie session with no token in the browser, CSRF, silent refresh, what is proven and what is not |
 | [Realtime](docs/TEMPO-REAL.md) | PT | SSE streams, auth, fallback, and what is not proven |

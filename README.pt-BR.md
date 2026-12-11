@@ -26,6 +26,10 @@ English version: [README.md](README.md).
 
 Última execução completa: cerca de 600 testes passaram, 17 foram pulados (Keycloak fora do ar, sandboxes sem chave, casos específicos de broker) e um teste de integração do Accounts falhou uma vez numa execução paralela e passou sozinho e em repetição. A causa é desconhecida e está aqui de propósito.
 
+![Visão geral: clientes, BFF, serviços, dados e sistemas simulados](docs/imagens/diagramas/system-overview.png)
+
+*Figura: quem fala com quem. Os rótulos dos diagramas estão em inglês, como os nomes no código.*
+
 ## Comece rápido
 
 ```bash
@@ -56,13 +60,25 @@ Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixad
 | AgentTools | 5092 | Servidor MCP e trilha de auditoria dos agentes |
 | AlertSink | 5093 | Recebe as rotas do Alertmanager na demo |
 
+![Topologia de implantação: perfis do compose, k3s local e o lab público planejado](docs/imagens/diagramas/deployment.png)
+
+*Figura: hoje tudo roda localmente. O lab público atrás do Caddy está planejado, não está no ar.*
+
 ## Cadastro e confirmação de e-mail
 
 `POST /customers` cria uma conta pendente e manda o link de confirmação por e-mail; a resposta é o mesmo 202 para endereço novo, pendente ou já cadastrado, e o dono de um endereço já cadastrado recebe um aviso de "você já tem uma conta". O token tem 256 bits, só o SHA-256 é guardado, vale uma vez e expira em `AUTH_EMAIL_CONFIRMATION_HOURS` (24 por padrão). O login recusa conta pendente com a mesma resposta de e-mail inexistente, então o cadastro deixou de dizer quais endereços existem. Localmente o e-mail vai para o Mailpit (`make up-bff`, depois http://localhost:8025); `make seed`, `make smoke`, a demo e os testes de navegador leem o token nele. Os provedores são `smtp` (configurado por ambiente, sem segredo em código nem em log) e um `fake` em memória que se recusa a subir em produção. O que é garantido e o que não foi provado está em [Segurança do Identity](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail).
 
+![Sequência da confirmação de e-mail](docs/imagens/diagramas/email-confirmation.png)
+
+*Figura: cadastro, token de uso único e confirmação.*
+
 ## Tempo real
 
 O console recebe push por Server-Sent Events: `GET /accounts/{id}/stream` (saldo e revisão a cada mudança do read model) e `GET /transfers/{id}/stream` (transições da saga até o estado terminal). Mesma autenticação, checagem de tenant e lista de revogação das leituras comuns, 5 streams abertos por cliente, heartbeat a cada 15 s, retomada por `Last-Event-ID`, e o stream fecha quando o token expira. O navegador abre com `fetch`, porque `EventSource` não manda `Authorization`, e volta ao polling antigo se o stream falhar. O notificador é em memória por padrão e tem adaptador de Redis Pub/Sub para várias instâncias (provado no nível do notificador, não com duas réplicas reais da API). Detalhes e limites em [Tempo real](docs/TEMPO-REAL.md).
+
+![Sequência de Server-Sent Events com Last-Event-ID](docs/imagens/diagramas/realtime-sse.png)
+
+*Figura: stream, heartbeat e retomada.*
 
 ## Documentação
 
@@ -76,6 +92,7 @@ O console recebe push por Server-Sent Events: `GET /accounts/{id}/stream` (saldo
 | [Agentes](docs/AGENTES.md), [Regras de revisão](docs/REVIEW-RULES.md) | AGENTS.md, varredura de segredo, MCP, auditoria |
 | [Entrega](docs/ENTREGA.md), [SLOs](docs/SLO.md), [Observabilidade](docs/OBSERVABILIDADE.md) | Imagens, k3s, Alertmanager, queima de orçamento, traces |
 | [Conceitos](docs/CONCEITOS.md), [Arquitetura](docs/ARQUITETURA.md) | As ideias dos dois vídeos de origem |
+| [Documentação visual](docs/DOCUMENTACAO-VISUAL.md) | Os diagramas, o conjunto de ícones e como regenerá-los |
 | [Contrato do front](docs/FRONT-CONTRACT.md), [Design do front](docs/FRONT-DESIGN.md) | OpenAPI, client tipado, telas |
 | [Tempo real](docs/TEMPO-REAL.md) | Streams SSE, autenticação, plano B e o que não está provado |
 | [Cache quente e Redis](docs/CACHE-QUENTE.md) | Porta com adaptadores em memória e Redis, regra de consistência, falha aberta, latência medida |
