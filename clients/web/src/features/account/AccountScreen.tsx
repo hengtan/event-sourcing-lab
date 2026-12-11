@@ -3,10 +3,12 @@ import { messageFor } from "../../lib/errors";
 import { t } from "../../lib/i18n";
 import { localeFor } from "../../lib/money";
 import { traceUrl, type AccountsApi, type LabStreams } from "../../lib/lab";
-import { buildSeries, dayIndexOfPosition, positionAtEndOfDay, rangeTotals, RANGES, type Range } from "../../lib/series";
+import { buildHistory } from "../../lib/history";
+import { RANGES, type Range } from "../../lib/series";
 import { Amount, Badge, Card, CardBody, CardHeader, Description, ErrorState, Notice, Section, Segmented, Skeleton, StatStrip, Tabs } from "../../ui";
 import { BalanceChart } from "./BalanceChart";
 import { BalanceHero } from "./BalanceHero";
+import { ChartSummary } from "./ChartSummary";
 import { CommandForm } from "./CommandForm";
 import { EventTimeline, filterOptions } from "./EventTimeline";
 import { LineDrawer } from "./LineDrawer";
@@ -76,20 +78,14 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
     };
   }, [api, id, lines, at, travelling]);
 
-  const buckets = useMemo(() => buildSeries(lines, range), [lines, range]);
-  const totals = useMemo(() => rangeTotals(buckets), [buckets]);
+  const history = useMemo(() => buildHistory(lines, range), [lines, range]);
+  const totals = history.summary;
   const merchants = useMemo(() => new Map(lines.flatMap((l, i) => (l.merchant ? [[i, l.merchant] as [number, string]] : []))), [lines]);
   const entries = useMemo(() => withBalance(lines), [lines]);
   const journal = useJournal(api, id, open !== undefined && details, lines.length);
   const matched = useMemo(() => (journal.entries ? matchJournal(lines, journal.entries) : new Map()), [lines, journal.entries]);
 
-  const selectDay = (index: number | undefined) => {
-    if (index === undefined) return setPosition(undefined);
-    const bucket = buckets[index];
-    if (!bucket) return;
-    const next = positionAtEndOfDay(lines, bucket.endsAt);
-    setPosition(next >= last ? undefined : next);
-  };
+  const selectLine = (index: number | undefined) => setPosition(index === undefined || index >= last ? undefined : index);
 
   const title = snapshot || error ? t("account.title") : t("common.loading");
   const opened = lines[0]?.at;
@@ -136,8 +132,10 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
         <Section title={t("chart.title")}>
           <div className="chart-bar">
             <Segmented label={t("chart.range")} options={RANGES.map((r) => ({ value: String(r) as `${Range}`, label: t("chart.days", { count: r }) }))} value={String(range) as `${Range}`} onChange={(v) => setRange(Number(v) as Range)} />
+            {history.historyStart !== undefined && history.summary.count > 0 && <span className="chart-note">{t("chart.historyStarts", { date: new Date(history.historyStart).toLocaleDateString(localeFor(snapshot.currency), { day: "numeric", month: "long" }) })}</span>}
           </div>
-          <BalanceChart buckets={buckets} currency={snapshot.currency} selected={travelling ? dayIndexOfPosition(buckets, lines, at) : undefined} onSelect={selectDay} label={t("chart.label")} merchants={merchants} />
+          <BalanceChart history={history} currency={snapshot.currency} selected={travelling ? at : undefined} onSelect={selectLine} label={t("chart.label")} merchants={merchants} />
+          {history.summary.count > 0 && <ChartSummary summary={history.summary} currency={snapshot.currency} />}
           <TimeTravelSlider lines={lines} position={at} onChange={(p) => setPosition(p >= last ? undefined : p)} />
           {travelError && <Notice tone="error">{travelError}</Notice>}
         </Section>
