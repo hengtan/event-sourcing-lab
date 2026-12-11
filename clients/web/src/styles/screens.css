@@ -161,7 +161,21 @@
 .ops-item .form-actions { margin-top: var(--sp-2); }
 
 .auth { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); background: var(--bg); }
-.auth-brand { display: flex; flex-direction: column; justify-content: space-between; gap: var(--sp-6); padding: var(--sp-6); color: #e9edf0; background: #0c1114; }
+.auth-brand {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: space-between; gap: var(--sp-6); padding: var(--sp-6); color: #e9edf0;
+  background:
+    radial-gradient(70% 55% at 12% 8%, rgba(92, 196, 238, 0.22), transparent 62%),
+    radial-gradient(60% 50% at 95% 100%, rgba(92, 196, 238, 0.12), transparent 65%),
+    linear-gradient(165deg, #0f1a21 0%, #0a1014 55%, #080c0f 100%);
+}
+.auth-brand::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(80% 70% at 30% 35%, #000 0%, transparent 100%);
+  mask-image: radial-gradient(80% 70% at 30% 35%, #000 0%, transparent 100%);
+}
 .auth-brand .brand { padding: 0; }
 .auth-brand .brand-mark { color: #5cc4ee; }
 .auth-pitch h2 { max-width: 12em; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.06; font-weight: 600; letter-spacing: -0.035em; }
@@ -169,7 +183,7 @@
 .auth-points { display: flex; flex-direction: column; gap: var(--sp-3); }
 .auth-points li { display: flex; align-items: center; gap: var(--sp-3); color: #a4afb9; }
 .auth-points svg { color: #5cc4ee; }
-.auth-form { display: grid; place-items: center; padding: var(--sp-6) var(--sp-4); }
+.auth-form { display: grid; place-items: center; padding: var(--sp-6) var(--sp-4); border-left: 1px solid var(--line); background: light-dark(#ffffff, #0e1418); }
 .auth-form-inner { display: flex; flex-direction: column; gap: var(--sp-3); width: min(400px, 100%); }
 .auth-lang { align-self: flex-end; margin-bottom: var(--sp-5); }
 .auth-title { font-size: var(--fs-title); line-height: 36px; letter-spacing: -0.02em; font-weight: 600; }
