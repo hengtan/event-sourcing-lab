@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. scripts/vps/lib.sh
+
+say "Preflight"
+remote "free -m | awk '/^Mem:/{print \"available MB:\", \$7}'"
+available=$(remote "free -m | awk '/^Mem:/{print \$7}'")
+if [ "$available" -lt "$LAB_MIN_AVAILABLE_MB" ] && [ -z "$(remote "docker ps -q -f name=lab-edge")" ]; then
+  echo "only ${available} MB available, the lab needs about ${LAB_MIN_AVAILABLE_MB} MB of headroom. Stopping." >&2
+  exit 1
+fi
+remote "docker network inspect web >/dev/null && mkdir -p $LAB_DIR/web $LAB_DIR/app"
+
+say "Build the console (commerce screens off, the checkout services are not deployed)"
+( cd clients/web && { [ -d node_modules ] || npm ci --silent; } && VITE_LAB_COMMERCE=off npm run build --silent )
+
+say "Sync the sources and the console"
+rsync -az --delete --exclude .git --exclude node_modules --exclude bin --exclude obj --exclude dist --exclude .env --exclude infra/data --exclude test-results --exclude .idea --exclude .k8s ./ "$LAB_SSH:$LAB_DIR/app/"
+rsync -az --delete clients/web/dist/ "$LAB_SSH:$LAB_DIR/web/"
+
+say "Secrets and settings (generated once on the server, never in git)"
+remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
+set -euo pipefail
+env_file="$LAB_DIR/.env"
+touch "$env_file"; chmod 600 "$env_file"
+ensure() { grep -q "^$1=" "$env_file" || printf '%s=%s\n' "$1" "$2" >> "$env_file"; }
+ensure AUTH_SIGNING_KEY "$(openssl rand -base64 48 | tr -d '\n')"
+ensure BFF_SESSION_KEY "$(openssl rand -base64 48 | tr -d '\n')"
+ensure ADMIN_API_KEY "$(openssl rand -hex 24)"
+ensure POSTGRES_PASSWORD "$(openssl rand -hex 24)"
+ensure DEMO_PASSWORD "lab-$(openssl rand -hex 6)"
+REMOTE
+
+say "Build the images (one at a time, lowest priority, so the other apps are not starved)"
+remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab build"
+
+say "Start the stack"
+compose "up -d --remove-orphans"
+wait_healthy
+
+say "Seed the demo customers (first deploy or after a reset)"
+if [ -z "$(remote "test -f $LAB_DIR/.seeded && echo yes || true")" ]; then
+  remote "set -a; . $LAB_DIR/.env; set +a; docker run --rm --network lab_internal -e DEMO_PASSWORD -v $LAB_DIR/app/scripts/seed-demo.py:/seed.py:ro python:3.12-alpine python /seed.py && touch $LAB_DIR/.seeded"
+else
+  echo "already seeded"
+fi
+
+say "Route the public host through the existing proxy (backup, validate, reload, rollback on failure)"
+caddy_apply add
+
+say "Smoke against https://$LAB_HOST"
+password=$(remote "grep '^DEMO_PASSWORD=' $LAB_DIR/.env | cut -d= -f2-")
+LAB_URL="https://$LAB_HOST" DEMO_PASSWORD="$password" scripts/smoke-public.sh
