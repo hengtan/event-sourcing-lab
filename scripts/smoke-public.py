@@ -10,7 +10,7 @@ import urllib.parse
 import uuid
 
 URL = os.environ.get("LAB_URL", "https://lab.mocktstudio.com").rstrip("/")
-EMAIL = os.environ.get("DEMO_EMAIL", "ana@uk.demo.test")
+EMAIL = os.environ.get("DEMO_EMAIL", "smoke@uk.demo.test")
 PASSWORD = os.environ.get("DEMO_PASSWORD", "")
 parsed = urllib.parse.urlparse(URL)
 HOST = parsed.netloc
