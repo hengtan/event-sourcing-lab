@@ -9,6 +9,7 @@ TRANSFERS=http://localhost:5087
 IDENTITY=http://localhost:5088
 PSQL="docker exec event-sourcing-lab-postgres-1 psql -U lab -tA"
 JSON="content-type: application/json"
+. "$(dirname "$0")/lib/mailbox.sh"
 
 uuid() { python3 -c 'import uuid; print(uuid.uuid4())'; }
 field() { python3 -c "import sys,json; d=json.load(sys.stdin); print(d$1)"; }
@@ -29,6 +30,7 @@ step "0. Identidade: cadastro, login e token (todo o resto exige o token)"
 EMAIL="demo-$(uuid | cut -c1-8)@example.com"
 PASSWORD="demo $(uuid)"
 curl -fsS -o /dev/null -X POST $IDENTITY/customers -H "$JSON" -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}"
+confirm_email "$IDENTITY" "$EMAIL"
 SESSION=$(curl -fsS -X POST $IDENTITY/sessions -H "$JSON" -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}")
 CUSTOMER=$(echo "$SESSION" | field "['customerId']")
 TOKEN=$(echo "$SESSION" | field "['accessToken']")

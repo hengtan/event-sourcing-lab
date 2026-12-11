@@ -36,6 +36,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/customers/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customers/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resendConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -159,6 +191,9 @@ export interface components {
             name: string;
             timeZone: string;
         };
+        ConfirmEmailRequest: {
+            token: string;
+        };
         LoginRequest: {
             email: string;
             password: string;
@@ -193,6 +228,9 @@ export interface components {
         RegistrationAcceptedResponse: {
             /** @default accepted */
             status: string;
+        };
+        ResendConfirmationRequest: {
+            email: string;
         };
         SessionResponse: {
             accessToken: string;
@@ -335,6 +373,144 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Any other error. The body is a problem document whose title is the stable error code to branch on. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                    };
+                };
+            };
+        };
+    };
+    confirmEmail: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional. Ties this call to everything it causes. The same id is returned on the response. */
+                "X-Correlation-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Any other error. The body is a problem document whose title is the stable error code to branch on. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                    };
+                };
+            };
+        };
+    };
+    resendConfirmation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional. Ties this call to everything it causes. The same id is returned on the response. */
+                "X-Correlation-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendConfirmationRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationAcceptedResponse"];
                 };
             };
             /** @description Unprocessable Entity */

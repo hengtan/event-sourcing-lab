@@ -27,11 +27,27 @@ async function json(url, init) {
   return { status: response.status, body };
 }
 
+async function confirmationToken(email) {
+  const mailpit = env("MAILPIT_URL", "http://localhost:8025").replace(/\/$/, "");
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const listing = await (await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`)).json();
+    for (const { ID } of listing.messages ?? []) {
+      const message = await (await fetch(`${mailpit}/api/v1/message/${ID}`)).json();
+      const found = /[?&]token=([A-Za-z0-9_-]{43})/.exec(message.Text ?? "");
+      if (found) return found[1];
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`no confirmation e-mail for ${email}`);
+}
+
 async function provision(index) {
   const email = `load-${crypto.randomUUID().slice(0, 8)}@example.com`;
   const password = `load ${crypto.randomUUID()}`;
   const registered = await json(`${urls.identity}/customers`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
   if (registered.status !== 202) throw new Error(`register ${index} answered ${registered.status}`);
+  const confirmed = await json(`${urls.identity}/customers/confirm`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: await confirmationToken(email) }) });
+  if (confirmed.status !== 204) throw new Error(`confirm ${index} answered ${confirmed.status}`);
   const login = await json(`${urls.identity}/sessions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
   if (login.status !== 200) throw new Error(`login ${index} answered ${login.status}`);
   const token = login.body.accessToken;

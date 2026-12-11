@@ -1,4 +1,5 @@
 import { createLabClient, newIdempotencyKey } from "@lab/api-client";
+import { confirmationToken } from "./mailbox";
 import { describe, expect, it } from "vitest";
 import { labelFor } from "../features/account/model";
 import { isSettled } from "../features/order/model";
@@ -13,6 +14,7 @@ if (live) {
   const email = `live-${crypto.randomUUID().slice(0, 8)}@example.com`;
   const password = `live ${crypto.randomUUID()}`;
   await lab.identity.POST("/customers", { body: { email, password } });
+  await lab.identity.POST("/customers/confirm", { body: { token: await confirmationToken(email) } });
   const login = await lab.identity.POST("/sessions", { body: { email, password } });
   session.token = login.data!.accessToken;
   session.id = login.data!.customerId;

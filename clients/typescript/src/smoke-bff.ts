@@ -1,3 +1,4 @@
+import { confirmationToken } from "./mailbox.js";
 import { createBffClient, errorCode, newIdempotencyKey, openAccountStream, type AccountChanged, type StreamEnd } from "./index.js";
 
 const BFF = process.env.BFF_URL ?? "http://localhost:5094";
@@ -54,6 +55,8 @@ export async function bffSmoke(covered: Map<string, number>, options: { refreshW
 
   const registered = await lab.identity.POST("/customers", { body: { email, password } });
   expect(registered.response.status === 202, "registering through the proxy needs no session");
+  const confirmed = await lab.identity.POST("/customers/confirm", { body: { token: await confirmationToken(email) } });
+  expect(confirmed.response.status === 204, "confirming through the proxy needs no session");
 
   const wrong = await lab.bff.POST("/bff/session", { body: { email, password: `${password}x` } });
   expect(wrong.response.status === 401 && jar.cookies.size === 0, "a wrong password is a 401 and sets no cookie");
