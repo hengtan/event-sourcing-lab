@@ -37,6 +37,11 @@ src/
     Transfers/               saga orquestrada (comparação)
       Lab.Transfers.Application
     (Fase 4) Orders, Inventory, Payments, Invoices, Notifications
+    Identity/                clientes, sessões e tokens (porta 5088)
+    Bff/                     gateway do console (porta 5094): cookie HttpOnly, tokens no servidor, proxy /api (ver BFF.md)
+      Lab.Bff                sessão, cifra, CSRF, renovação (sem ASP.NET)
+      Lab.Bff.Contracts      DTOs da sessão
+      Lab.Bff.Host           Redis, proxy, rotas
 tests/
   Unit/                      building blocks, Accounts, Transfers
   Architecture/              regras de dependência

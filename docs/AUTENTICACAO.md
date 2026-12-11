@@ -10,6 +10,10 @@
 - **Duração:** o token de acesso dura `Auth:SessionMinutes` (padrão 5, aceita 1 a 1440; `AUTH_SESSION_MINUTES` no compose). O refresh token dura `Auth:RefreshHours` contados do login (padrão 8, aceita 1 a 720; `AUTH_REFRESH_HOURS`), e girar o token não prolonga esse prazo.
 - **Refresh token:** opaco, 256 bits de um gerador criptográfico, em base64url. O servidor guarda só o SHA-256, junto da família (uma por login), do cliente, do tenant, da emissão, da expiração, de quando foi usado e do token que o substituiu. Cada troca em `POST /sessions/refresh` devolve token de acesso e refresh token novos e marca o antigo como usado em uma única operação atômica (no Mongo, `findOneAndUpdate`; em memória, troca por comparação), então duas trocas simultâneas com o mesmo token nunca vencem as duas. Apresentar um token já usado é reuso: a família inteira é apagada e a resposta é o mesmo 401 de um token inválido. Token desconhecido, expirado, reusado, de cliente bloqueado ou removido: sempre o mesmo 401 `identity.invalid_refresh_token`. Detalhes e limites em `docs/SEGURANCA-IDENTIDADE.md`.
 
+## Como o navegador entra: o BFF
+
+O console web não fala com o Identity nem guarda token. Ele chama `POST /bff/session` no BFF (porta 5094, mesma origem do console), que faz o login no Identity, guarda o token de acesso e o refresh token cifrados no servidor e devolve só o perfil mais um cookie `HttpOnly` com um id opaco. Nas chamadas seguintes (`/api/{serviço}/...`), o BFF põe o `Authorization: Bearer`, renova o token de acesso quando faltam menos de 30 segundos e repete uma vez a chamada que levou 401. Se o Identity recusa o refresh token, a sessão é apagada e o console recebe 401 `session.expired`. Os serviços continuam recebendo o mesmo JWT de antes; o que mudou é quem o guarda. Os clientes que não são navegador (smoke, scripts) seguem usando `/sessions` direto. Veja [BFF.md](BFF.md).
+
 ## Quem pode o quê
 
 | Rota | Exige |

@@ -8,7 +8,7 @@ Tudo aqui foi executado de verdade. A saída mostrada vem do `make demo`.
 
 ```bash
 make key                 # cole o valor em PRIVACY_MASTER_KEY no .env, uma vez
-make up-checkout up-transfers
+make up-checkout up-transfers   # sobe também o BFF; precisa de BFF_SESSION_KEY no .env (openssl rand -base64 48)
 make demo                # confirma que está tudo de pé; leva cerca de 9 segundos
 ```
 

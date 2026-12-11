@@ -63,6 +63,7 @@ A regra é: perder uma dependência de **leitura** nunca vira erro para quem lê
 | Todas as vagas de escrita ocupadas (EventStoreDB ou Postgres lentos seguram as vagas) | A escrita nova espera no máximo `QueueWaitMs` e recebe 503 com `Retry-After`. Leituras e streams seguem respondendo | `ThrottlingTests.When_every_write_slot_is_taken_the_next_write_is_a_fast_503_and_reads_still_answer` |
 | Cliente passa do limite de taxa | 429 com o tempo de espera; outros clientes não sentem; chamadas de serviço não são afetadas | `ThrottlingTests` (Accounts) e `RateLimitTests` (Identity) |
 | Console recebe 429 ou 503 | Uma mensagem calma, no lugar de sempre (sem toast), em pt-BR e en, com o tempo de espera. A tentativa seguinte reusa a `Idempotency-Key` | `lib.test.ts` (vitest) e `e2e/throttle.spec.ts` (Playwright, com axe) |
+| Redis das sessões (BFF) fora do ar | **Falha fechada**: 503 `bff.session_store_unavailable` com `Retry-After`, sem repassar a chamada e sem cair para memória. É o contrário do cache quente, de propósito: sem sessão não há como saber de quem é a chamada | `SessionFlowTests` e `RedisSessionStoreTests`, em `Lab.Bff.IntegrationTests` |
 
 A saga de transferência trata 5xx e 429 de Accounts como falha transitória e repete com a mesma chave (`HttpAccountsGateway`), então um 503 do teto de escritas de Accounts vira uma nova tentativa da saga, não uma transferência perdida. Isso foi lido no código, não há teste que force um 503 no meio de uma saga.
 
@@ -72,6 +73,7 @@ A saga de transferência trata 5xx e 429 de Accounts como falha transitória e r
 
 ## O que isto não faz
 
+- O BFF usa os mesmos limitadores, e métodos não seguros em `/api/*` contam como escrita (`WritesOnUnsafeMethods`), não só os que exigem `Idempotency-Key`. Os serviços atrás do BFF enxergam o BFF como chamador; o Identity recebe o IP real em `X-Forwarded-For` (só confia nele vindo da rede do BFF) e por isso o limite por IP de login continua valendo por pessoa. Detalhes em [BFF.md](BFF.md).
 - O estado dos limitadores fica na memória de cada instância. Com N réplicas o limite efetivo é N vezes maior. Para um limite global seria preciso um contador compartilhado (Redis), que não foi feito.
 - O teto de escritas limita a concorrência, não detecta dependência lenta por tempo de resposta. Ele protege porque as vagas se esgotam quando a dependência demora; não há disjuntor nem timeout novos aqui.
 - Os valores padrão não saíram de um estudo de capacidade. Veja [CARGA.md](CARGA.md) para o que a máquina local mostrou.

@@ -76,6 +76,7 @@ Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned 
 | Orders, Inventory, Payments, Invoices, Notifications, Antifraud | 5081 to 5086 | Checkout choreography |
 | Transfers | 5087 | Orchestrated transfer saga |
 | Identity | 5088 | Customers, sessions, tokens |
+| BFF | 5094 | Same-origin gateway for the console: HttpOnly cookie session, tokens kept server side, `/api/{service}` reverse proxy, CSRF guard |
 | Ledger | 5089 | Double-entry ledger, deposits, card payments, payouts, reconciliation, ops items |
 | FakeBank | 5090 | Simulated core bank with programmable faults |
 | FakeServiceBus | 5091 | Simulated Service Bus |
@@ -84,7 +85,7 @@ Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned 
 
 ## Realtime
 
-The console gets pushes over Server-Sent Events: `GET /accounts/{id}/stream` (balance and revision on every read model change) and `GET /transfers/{id}/stream` (saga transitions until a terminal state). Same bearer auth, tenant check and revocation list as the plain reads, 5 open streams per customer, a heartbeat every 15 s, `Last-Event-ID` resume, and the stream closes when the token expires. The browser opens them with `fetch` because `EventSource` cannot send an `Authorization` header, and falls back to the old polling when a stream fails. The notifier is in-process by default and has a Redis Pub/Sub adapter for several instances (proved at notifier level, not with two real API replicas). Details and limits in [Realtime](docs/TEMPO-REAL.md).
+The console gets pushes over Server-Sent Events: `GET /accounts/{id}/stream` (balance and revision on every read model change) and `GET /transfers/{id}/stream` (saga transitions until a terminal state). Same bearer auth, tenant check and revocation list as the plain reads, 5 open streams per customer, a heartbeat every 15 s, `Last-Event-ID` resume, and the stream closes when the token expires. The browser opens them with `fetch` through the BFF, with the session cookie, because `EventSource` cannot send an `Authorization` header and the page holds no token, and falls back to the old polling when a stream fails. The notifier is in-process by default and has a Redis Pub/Sub adapter for several instances (proved at notifier level, not with two real API replicas). Details and limits in [Realtime](docs/TEMPO-REAL.md).
 
 ## Documentation
 
@@ -102,6 +103,7 @@ The console gets pushes over Server-Sent Events: `GET /accounts/{id}/stream` (ba
 | [Delivery](docs/ENTREGA.md), [SLOs](docs/SLO.md), [Observability](docs/OBSERVABILIDADE.md) | PT | Images, k3s, Alertmanager, burn rates, traces |
 | [Concepts](docs/CONCEITOS.md), [Architecture](docs/ARQUITETURA.md) | PT | The ideas from the two source videos |
 | [Front contract](docs/FRONT-CONTRACT.md), [Front design](docs/FRONT-DESIGN.md) | PT | OpenAPI, typed client, screens |
+| [BFF](docs/BFF.md), [Web security](docs/SEGURANCA-WEB.md) | PT | Cookie session with no token in the browser, CSRF, silent refresh, what is proven and what is not |
 | [Realtime](docs/TEMPO-REAL.md) | PT | SSE streams, auth, fallback, and what is not proven |
 | [Hot read cache and Redis](docs/CACHE-QUENTE.md) | PT | Port with in-memory and Redis adapters, consistency rule, fail-open, measured latency |
 | [Rate limits and graceful degradation](docs/LIMITES-E-DEGRADACAO.md) | PT | One limiter for every service, 429 and 503 contract, write capacity cap, what degrades and how |
@@ -112,7 +114,7 @@ The console gets pushes over Server-Sent Events: `GET /accounts/{id}/stream` (ba
 
 ```
 src/BuildingBlocks/    reusable pieces: event store, idempotency, outbox, sagas, brokers, auth, tenancy, agent tools
-src/Services/          Accounts, Transfers, Checkout (6 services), Identity, Ledger, FakeBank, FakeServiceBus, AgentTools, AlertSink
+src/Services/          Accounts, Transfers, Checkout (6 services), Identity, Bff, Ledger, FakeBank, FakeServiceBus, AgentTools, AlertSink
 tests/                 Unit, Architecture, Integration, Support
 contracts/openapi/     one OpenAPI document per service
 clients/typescript/    typed client generated from the contracts

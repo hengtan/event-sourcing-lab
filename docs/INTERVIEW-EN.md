@@ -20,6 +20,7 @@ Open with this. It builds more trust than a polished story.
 | BaaS and webhooks, idempotency | A fake core bank with programmable faults, signed webhooks, idempotency keys end to end | `docs/BANCO-SIMULADO.md`, `docs/PROVEDORES.md` |
 | Provider neutrality | Ports for bank, KYC, open banking and PSP, with simulated adapters and sandbox adapters that only run with your keys | `docs/PROVEDORES.md` |
 | Multi-tenancy, RBAC, Keycloak | Tenant in the token, tenant-scoped commands, events and data, per-tenant currency and time zone, roles, Keycloak realm | `docs/MULTITENANCY.md`, `docs/AUTENTICACAO.md` |
+| Web session security | A BFF keeps the access and refresh tokens server side, encrypted at rest, and the browser holds only an HttpOnly cookie. CSRF is a custom header plus an Origin check. Silent refresh is single-flight, with a Redis lock across replicas | `docs/BFF.md`, `docs/SEGURANCA-WEB.md` |
 | Observability, CI/CD | Traces across services, metrics, SLOs with burn-rate alerts, Alertmanager, CI on every push | `docs/OBSERVABILIDADE.md`, `docs/SLO.md`, `docs/ENTREGA.md` |
 | Agentic engineering practices | `AGENTS.md`, review rules, secret scan in a pre-commit hook and in CI | `docs/AGENTES.md`, `docs/REVIEW-RULES.md` |
 | Tools for AI agents with scoped permissions and audit | A read-only MCP server, scoped agent tokens, a hash-chained audit log | `docs/AGENTES.md` |
@@ -45,6 +46,15 @@ The tenant comes from the token and is applied at the command, the stream name a
 **How do you give an AI agent access to financial data safely?**
 Read-only tools, a token with explicit scopes and a short life, the tenant fixed by the token, and a hash-chained audit log of every call including the refused ones. The ledger reader is physically unable to send anything but GET.
 
+**Where does the browser keep the token?**
+Nowhere. The console talks to a BFF on its own origin, and the session is an opaque id in an HttpOnly, SameSite=Strict cookie. The BFF holds the tokens encrypted in Redis, adds the bearer when it proxies to a service, and refreshes it before it expires. An XSS can still make requests as the user while the page is open, because it runs in the origin, but it cannot carry a token away. I can show the Playwright spec that checks `document.cookie`, storage, and that no request carries an Authorization header.
+
+**Why SameSite=Strict, and how do you stop CSRF?**
+The console is one origin with its own login form, so no flow needs the cookie on a cross-site navigation. On top of that, every unsafe request needs an `X-Lab-Csrf` header and an allowed Origin, otherwise 403. A cross-site page cannot send the header without a preflight and CORS is off.
+
+**What happens if two replicas refresh the same session at once?**
+The identity provider treats a reused refresh token as theft and revokes the whole family, so a naive double refresh logs the user out. The BFF takes a Redis lock, re-reads the session after getting it, and only the winner refreshes. If the process dies between the refresh and the write, the user signs in again; I list that as a known limit.
+
 **What would you do first with the real core bank?**
 Run the same contract suite that the simulator passes against its sandbox, then turn on the fault scenarios the simulator already models: duplicates, reordering, delays and 5xx.
 
@@ -54,6 +64,7 @@ Run the same contract suite that the simulator passes against its sandbox, then 
 - That the Azure design was deployed. It was never compiled.
 - Performance numbers. None were measured.
 - Compliance. The lab shows the shape of the controls, not a certification.
+- That the BFF makes XSS harmless. It removes token theft, not actions taken from the open page. It also was not run behind real TLS with the `__Host-` cookie in a browser, and the nginx file was not syntax checked.
 
 ## Ten-minute path
 
