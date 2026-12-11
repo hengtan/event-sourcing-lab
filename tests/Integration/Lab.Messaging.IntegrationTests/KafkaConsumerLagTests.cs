@@ -71,7 +71,22 @@ public class KafkaConsumerLagTests : IAsyncLifetime
     private static long TotalLag(string group, string topic)
     {
         using var reader = new KafkaLagReader(Bootstrap, group);
-        return reader.Read([topic], TimeSpan.FromSeconds(10)).Sum(p => p.Lag);
+        return ReadWithRetry(reader, topic).Sum(p => p.Lag);
+    }
+
+    private static IReadOnlyList<PartitionLag> ReadWithRetry(KafkaLagReader reader, string topic)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return reader.Read([topic], TimeSpan.FromSeconds(10));
+            }
+            catch (Confluent.Kafka.KafkaException) when (attempt < 5)
+            {
+                Thread.Sleep(TimeSpan.FromMilliseconds(500 * attempt));
+            }
+        }
     }
 
     [RequiresInfraFact(9092)]
@@ -107,7 +122,7 @@ public class KafkaConsumerLagTests : IAsyncLifetime
         await PublishAsync(publisher, topic, produced);
 
         using var reader = new KafkaLagReader(Bootstrap, group);
-        var paused = reader.Read([topic], TimeSpan.FromSeconds(10));
+        var paused = ReadWithRetry(reader, topic);
         paused.Sum(p => p.Lag).ShouldBe(produced);
         paused.Count(p => p.Lag > 0).ShouldBeGreaterThan(1);
         using var metrics = new MetricRecorder();
@@ -120,7 +135,7 @@ public class KafkaConsumerLagTests : IAsyncLifetime
         var second = await StartAsync(topic, group, resumed, publisher);
         await Eventually.Satisfies(() => Task.FromResult(resumed.Received.Count), count => count == produced);
         await Eventually.Satisfies(() => Task.FromResult(TotalLag(group, topic)), lag => lag == 0);
-        KafkaLagMonitor.Publish(group, reader.Read([topic], TimeSpan.FromSeconds(10)));
+        KafkaLagMonitor.Publish(group, ReadWithRetry(reader, topic));
         metrics.Gauge("lab.kafka.consumer_lag");
         metrics.Of("lab.kafka.consumer_lag", "group", group).Last(s => (string?)s.Tags["topic"] == topic).Value.ShouldBe(0);
         await second.StopAsync(default);
