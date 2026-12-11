@@ -107,11 +107,13 @@ services:
       Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
       Auth__Audience: ${AUTH_AUDIENCE:-lab}
       Auth__RequireHttpsMetadata: "false"
-      Auth__SessionMinutes: ${AUTH_SESSION_MINUTES:-30}
+      Auth__SessionMinutes: ${AUTH_SESSION_MINUTES:-5}
+      Auth__RefreshHours: ${AUTH_REFRESH_HOURS:-8}
       RateLimit__Global__Permit: ${RATE_LIMIT_GLOBAL_PERMIT:-300}
       RateLimit__Global__WindowSeconds: ${RATE_LIMIT_GLOBAL_WINDOW_SECONDS:-60}
       RateLimit__Login__Permit: ${RATE_LIMIT_LOGIN_PERMIT:-10}
       RateLimit__Register__Permit: ${RATE_LIMIT_REGISTER_PERMIT:-5}
+      RateLimit__Refresh__Permit: ${RATE_LIMIT_REFRESH_PERMIT:-30}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}

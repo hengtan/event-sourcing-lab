@@ -29,6 +29,8 @@ public static class LabMetrics
     private static readonly Counter<long> Commands = Meter.CreateCounter<long>("lab.aggregate.commands", description: "Aggregate commands, by outcome.");
     private static readonly Counter<long> ConcurrencyRetries = Meter.CreateCounter<long>("lab.aggregate.concurrency_retries", description: "Commands retried after losing an expected-revision race.");
 
+    private static readonly Counter<long> RefreshAttempts = Meter.CreateCounter<long>("lab.identity.refresh", description: "Refresh token exchanges, by outcome (rotated, rejected, reused, denied). reused means a spent token came back and its whole family was revoked.");
+
     private static readonly Counter<long> HotCacheReads = Meter.CreateCounter<long>("lab.cache.reads", description: "Hot read cache lookups, by outcome (hit, miss, error, bypassed).");
 
     private static readonly Lock LagGate = new();
@@ -70,6 +72,8 @@ public static class LabMetrics
             }
         }
     }
+
+    public static void RefreshAttempt(string outcome) => RefreshAttempts.Add(1, new TagList { { "outcome", outcome } });
 
     public static void HotCacheRead(string outcome) => HotCacheReads.Add(1, new TagList { { "outcome", outcome } });
 

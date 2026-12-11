@@ -6,7 +6,11 @@ public sealed record RegistrationAcceptedResponse(string Status = "accepted");
 
 public sealed record LoginRequest(string Email, string Password, string? TotpCode = null);
 
-public sealed record SessionResponse(string AccessToken, string TokenType, int ExpiresInSeconds, Guid CustomerId, string TenantId);
+public sealed record SessionResponse(string AccessToken, string TokenType, int ExpiresInSeconds, Guid CustomerId, string TenantId, string RefreshToken, int RefreshExpiresInSeconds);
+
+public sealed record RefreshRequest(string RefreshToken);
+
+public sealed record LogoutRequest(string? RefreshToken = null);
 
 public sealed record ProfileResponse(Guid CustomerId, string Email, bool TotpEnabled, string TenantId);
 

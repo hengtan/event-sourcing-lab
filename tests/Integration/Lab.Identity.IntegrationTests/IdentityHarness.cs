@@ -39,13 +39,14 @@ internal static class Harness
     public const string Password = "a long enough password";
 
     public static WebApplicationFactory<Program> IdentityFactory(
-        Dictionary<string, string?>? config = null, ITokenRevocationStore? revocations = null) =>
+        Dictionary<string, string?>? config = null, ITokenRevocationStore? revocations = null, TimeProvider? clock = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseSetting("Auth:SigningKey", SigningKey);
             b.UseSetting("RateLimit:Global:Permit", "100000");
             b.UseSetting("RateLimit:Login:Permit", "100000");
             b.UseSetting("RateLimit:Register:Permit", "100000");
+            b.UseSetting("RateLimit:Refresh:Permit", "100000");
             foreach (var (key, value) in config ?? [])
             {
                 b.UseSetting(key, value);
@@ -54,6 +55,12 @@ internal static class Harness
             b.ConfigureServices(services =>
             {
                 services.AddTransient<IStartupFilter, RemoteIpFilter>();
+                if (clock is not null)
+                {
+                    services.RemoveAll<TimeProvider>();
+                    services.AddSingleton(clock);
+                }
+
                 if (revocations is not null)
                 {
                     services.RemoveAll<ITokenRevocationStore>();
@@ -87,6 +94,20 @@ internal static class Harness
         return await client.SendAsync(request);
     }
 
+    public static Task<HttpResponseMessage> RefreshRawAsync(HttpClient client, string? refreshToken, string? ip = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/sessions/refresh") { Content = JsonContent.Create(new { refreshToken }) };
+        WithIp(request, ip);
+        return client.SendAsync(request);
+    }
+
+    public static async Task<SessionResponse> RefreshAsync(HttpClient client, string refreshToken)
+    {
+        var response = await RefreshRawAsync(client, refreshToken);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<SessionResponse>())!;
+    }
+
     public static async Task<SessionResponse> LoginAsync(HttpClient client, string email, string password = Password)
     {
         var response = await LoginRawAsync(client, email, password);
@@ -108,4 +129,13 @@ internal static class Harness
             request.Headers.TryAddWithoutValidation(RemoteIpFilter.Header, ip);
         }
     }
+}
+
+internal sealed class TestClock : TimeProvider
+{
+    private long _offsetTicks;
+
+    public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + TimeSpan.FromTicks(Interlocked.Read(ref _offsetTicks));
+
+    public void Advance(TimeSpan by) => Interlocked.Add(ref _offsetTicks, by.Ticks);
 }

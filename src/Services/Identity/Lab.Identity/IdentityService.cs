@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using Lab.Auth;
 using Lab.SharedKernel;
 using Lab.Tenancy;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Lab.Identity;
 
@@ -47,17 +49,26 @@ public sealed class InMemoryCustomerStore : ICustomerStore
     }
 }
 
-public sealed record Session(string AccessToken, int ExpiresInSeconds, Guid CustomerId, string TenantId);
+public sealed record Session(string AccessToken, int ExpiresInSeconds, Guid CustomerId, string TenantId, string RefreshToken, int RefreshExpiresInSeconds);
 
 public sealed record TotpEnrollment(string Secret, string OtpauthUri);
 
-public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, TimeProvider time, TenantCatalog? tenantCatalog = null, TimeSpan? sessionLifetime = null)
+public sealed class IdentityService(
+    ICustomerStore store,
+    TokenIssuer issuer,
+    TimeProvider time,
+    TenantCatalog? tenantCatalog = null,
+    TimeSpan? sessionLifetime = null,
+    IRefreshTokenStore? refreshTokens = null,
+    TimeSpan? refreshLifetime = null,
+    ILogger<IdentityService>? logger = null)
 {
     public const string EmailTakenCode = "identity.email_taken";
 
     public const int MaxFailedAttempts = 5;
     public static readonly TimeSpan LockFor = TimeSpan.FromMinutes(15);
-    public static readonly TimeSpan DefaultSessionLifetime = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan DefaultSessionLifetime = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan DefaultRefreshLifetime = TimeSpan.FromHours(8);
 
     private static readonly string DummyHash = Passwords.Hash("not-a-real-password");
 
@@ -65,6 +76,11 @@ public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, Ti
 
     private static readonly Error Locked = Error.TooManyRequests("identity.locked", "Too many failed attempts. Try again later.");
 
+    private static readonly Error InvalidRefresh = Error.Unauthorized("identity.invalid_refresh_token", "The refresh token is invalid or expired. Sign in again.");
+
+    private readonly IRefreshTokenStore _refreshTokens = refreshTokens ?? new InMemoryRefreshTokenStore(time);
+    private readonly TimeSpan _refreshLifetime = refreshLifetime ?? DefaultRefreshLifetime;
+    private readonly ILogger<IdentityService> _logger = logger ?? NullLogger<IdentityService>.Instance;
     private readonly TenantCatalog _tenants = tenantCatalog ?? TenantCatalog.Demo();
     private readonly TimeSpan _sessionLifetime = sessionLifetime ?? DefaultSessionLifetime;
     private readonly UnknownLoginTracker _unknown = new(time, MaxFailedAttempts, LockFor);
@@ -141,8 +157,59 @@ public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, Ti
         }
 
         await store.SaveAsync(customer with { FailedAttempts = 0, LockedUntil = null, LastTotpStep = lastStep }, ct);
+        return await IssueSessionAsync(customer, Guid.CreateVersion7(), now + _refreshLifetime, now, RefreshTokens.NewValue(), ct);
+    }
+
+    public async Task<Result<Session>> RefreshAsync(string? refreshToken, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var replacement = RefreshTokens.NewValue();
+        var consumed = await _refreshTokens.ConsumeAsync(RefreshTokens.HashOf(refreshToken), RefreshTokens.HashOf(replacement), now, ct);
+        if (consumed.Outcome != RefreshOutcome.Rotated || consumed.Token is not { } previous)
+        {
+            if (consumed.Token is { } reused)
+            {
+                await _refreshTokens.RevokeFamilyAsync(reused.FamilyId, ct);
+                LabMetrics.RefreshAttempt("reused");
+                _logger.LogWarning("Refresh token reuse detected: family {FamilyId} revoked.", reused.FamilyId);
+            }
+            else
+            {
+                await store.GetAsync(Guid.Empty, ct);
+                LabMetrics.RefreshAttempt("rejected");
+            }
+
+            return InvalidRefresh;
+        }
+
+        var customer = await store.GetAsync(previous.CustomerId, ct);
+        if (customer is null || customer.LockedUntil is { } until && until > now)
+        {
+            await _refreshTokens.RevokeFamilyAsync(previous.FamilyId, ct);
+            LabMetrics.RefreshAttempt("denied");
+            return InvalidRefresh;
+        }
+
+        LabMetrics.RefreshAttempt("rotated");
+        return await IssueSessionAsync(customer, previous.FamilyId, previous.ExpiresAt, now, replacement, ct);
+    }
+
+    public async Task<bool> RevokeRefreshFamilyAsync(Guid customerId, string? refreshToken, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(refreshToken) || await _refreshTokens.FindAsync(RefreshTokens.HashOf(refreshToken), ct) is not { } found || found.CustomerId != customerId)
+        {
+            return false;
+        }
+
+        await _refreshTokens.RevokeFamilyAsync(found.FamilyId, ct);
+        return true;
+    }
+
+    private async Task<Session> IssueSessionAsync(Customer customer, Guid familyId, DateTimeOffset refreshExpiresAt, DateTimeOffset now, string refreshValue, CancellationToken ct)
+    {
+        await _refreshTokens.InsertAsync(new RefreshToken(RefreshTokens.HashOf(refreshValue), familyId, customer.Id, customer.TenantId, now, refreshExpiresAt), ct);
         var token = issuer.Issue(customer.Id.ToString(), LabRoles.Customer, _sessionLifetime, customer.TenantId);
-        return new Session(token.Value, (int)_sessionLifetime.TotalSeconds, customer.Id, customer.TenantId);
+        return new Session(token.Value, (int)_sessionLifetime.TotalSeconds, customer.Id, customer.TenantId, refreshValue, Math.Max(1, (int)(refreshExpiresAt - now).TotalSeconds));
     }
 
     public IReadOnlyCollection<TenantSettings> Banks() => [.. _tenants.Ids.Where(id => id != TenantCatalog.DefaultTenant).Select(id => _tenants.Find(id)!)];

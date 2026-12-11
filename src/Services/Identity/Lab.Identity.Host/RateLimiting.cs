@@ -7,17 +7,19 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Lab.Identity.Host;
 
-public sealed record IdentityRateLimitSettings(RateLimitRule Login, RateLimitRule Register)
+public sealed record IdentityRateLimitSettings(RateLimitRule Login, RateLimitRule Register, RateLimitRule Refresh)
 {
     public static IdentityRateLimitSettings From(IConfiguration configuration) => new(
         RateLimitSettings.Rule(configuration, "Login", 10, 60),
-        RateLimitSettings.Rule(configuration, "Register", 5, 60));
+        RateLimitSettings.Rule(configuration, "Register", 5, 60),
+        RateLimitSettings.Rule(configuration, "Refresh", 30, 60));
 }
 
 public static class IdentityRateLimiting
 {
     public const string LoginPolicy = "identity-login";
     public const string RegisterPolicy = "identity-register";
+    public const string RefreshPolicy = "identity-refresh";
 
     public static IServiceCollection AddIdentityRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -26,6 +28,7 @@ public static class IdentityRateLimiting
         {
             o.AddPolicy(LoginPolicy, context => Fixed(context, settings.Login));
             o.AddPolicy(RegisterPolicy, context => Fixed(context, settings.Register));
+            o.AddPolicy(RefreshPolicy, context => Fixed(context, settings.Refresh));
         });
         return services;
     }
