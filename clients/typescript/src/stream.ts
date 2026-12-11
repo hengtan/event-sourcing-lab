@@ -81,7 +81,12 @@ export interface StreamEnd {
 
 export interface StreamConfig {
   url: string;
-  token: () => string | undefined;
+  /** Returns the access token to send as a Bearer header. Leave it out when the session is a cookie the browser carries on its own, as with the BFF. */
+  token?: () => string | undefined;
+  /** Sends the cookie with the request. "same-origin" is what the BFF mode uses. */
+  credentials?: RequestCredentials;
+  /** Extra headers on every connection, for example an Origin outside a browser. */
+  headers?: Record<string, string>;
   lastEventId?: string;
   signal?: AbortSignal;
   fetch?: typeof fetch;
@@ -165,12 +170,12 @@ export function openStream(config: StreamConfig, handlers: StreamHandlers): Open
         idle = setTimeout(() => attempt.abort(), idleMs);
       };
       try {
-        const headers: Record<string, string> = { Accept: "text/event-stream" };
-        const token = config.token();
+        const headers: Record<string, string> = { ...config.headers, Accept: "text/event-stream" };
+        const token = config.token?.();
         if (token) headers.Authorization = `Bearer ${token}`;
         if (lastEventId !== undefined) headers["Last-Event-ID"] = lastEventId;
         rearm();
-        const response = await doFetch(config.url, { headers, signal: attempt.signal, cache: "no-store" });
+        const response = await doFetch(config.url, { headers, signal: attempt.signal, cache: "no-store", ...(config.credentials ? { credentials: config.credentials } : {}) });
         const terminal = terminalStatus[response.status];
         if (terminal) {
           if (terminal === "unauthorized" && token && config.refresh && refusals++ === 0) {
@@ -204,7 +209,7 @@ export function openStream(config: StreamConfig, handlers: StreamHandlers): Open
                 serverReason = undefined;
               }
               void reader.cancel();
-              if (serverReason === "token_expired" && token && config.refresh && refusals++ === 0 && (await config.refresh(token))) continue attempts;
+              if (serverReason === "token_expired" && refusals++ === 0 && (token ? config.refresh && (await config.refresh(token)) : config.credentials !== undefined)) continue attempts;
               return { reason: "ended", serverReason };
             }
             handlers.onMessage({ id: item.id, event: item.event, data: item.data });

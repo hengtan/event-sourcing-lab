@@ -1,4 +1,5 @@
 import createClient from "openapi-fetch";
+import type { components as BffComponents, paths as BffPaths } from "./generated/bff.js";
 import type { paths as AccountsPaths } from "./generated/accounts.js";
 import type { paths as AntifraudPaths } from "./generated/antifraud.js";
 import type { paths as IdentityPaths } from "./generated/identity.js";
@@ -11,6 +12,7 @@ import type { paths as PaymentsPaths } from "./generated/payments.js";
 import type { paths as TransfersPaths } from "./generated/transfers.js";
 
 export type * as Accounts from "./generated/accounts.js";
+export type * as Bff from "./generated/bff.js";
 export type * as Antifraud from "./generated/antifraud.js";
 export type * as Identity from "./generated/identity.js";
 export type * as Inventory from "./generated/inventory.js";
@@ -127,3 +129,87 @@ export interface Problem {
 
 export const errorCode = (error: unknown): string | undefined =>
   typeof error === "object" && error !== null ? ((error as Problem).title ?? undefined) : undefined;
+
+export const bffCsrfHeader = "X-Lab-Csrf";
+
+export const sessionExpiredCode = "session.expired";
+
+export type BffSession = BffComponents["schemas"]["BffSessionResponse"];
+
+export interface BffOptions {
+  /** Origin that serves both the page and the BFF, for example https://app.example.com. Defaults to the page origin in a browser. */
+  origin?: string;
+  /** Replaces fetch, for tests or for a runtime that keeps its own cookie jar. */
+  fetch?: typeof fetch;
+  /** Headers added to every request, for example an Origin when no browser sets it. */
+  headers?: Record<string, string>;
+  /** Called when the BFF answers 401 session.expired, which means the cookie no longer maps to a session and the person must sign in again. */
+  onSessionExpired?: () => void;
+}
+
+const unsafe = (method: string): boolean => !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase());
+
+const pageOrigin = (): string => (typeof location === "undefined" ? "" : location.origin);
+
+const isSessionExpired = async (response: Response): Promise<boolean> => {
+  if (response.status !== 401) return false;
+  try {
+    return errorCode(await response.clone().json()) === sessionExpiredCode;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Client for a browser that talks to the BFF instead of to the services. The session lives in an HttpOnly cookie the script cannot read, so there is no token to pass or renew:
+ * paths are the service paths under /api/{service}, the cookie rides along on its own, and every unsafe method carries the X-Lab-Csrf header the BFF requires.
+ */
+export function createBffClient(options: BffOptions = {}) {
+  const origin = (options.origin ?? pageOrigin()).replace(/\/+$/, "");
+  const make = <P extends object>(service: string) => {
+    const client = createClient<P>({
+      baseUrl: `${origin}/api/${service}`,
+      credentials: "same-origin",
+      ...(options.fetch ? { fetch: options.fetch as never } : {}),
+    });
+    client.use({
+      onRequest({ request }) {
+        for (const [name, value] of Object.entries(options.headers ?? {})) request.headers.set(name, value);
+        if (unsafe(request.method)) request.headers.set(bffCsrfHeader, "1");
+        return request;
+      },
+      async onResponse({ response }) {
+        if (await isSessionExpired(response)) options.onSessionExpired?.();
+        return response;
+      },
+    });
+    return client;
+  };
+  const bff = createClient<BffPaths>({
+    baseUrl: origin,
+    credentials: "same-origin",
+    ...(options.fetch ? { fetch: options.fetch as never } : {}),
+  });
+  bff.use({
+    onRequest({ request }) {
+      for (const [name, value] of Object.entries(options.headers ?? {})) request.headers.set(name, value);
+      if (unsafe(request.method)) request.headers.set(bffCsrfHeader, "1");
+      return request;
+    },
+  });
+  return {
+    bff,
+    accounts: make<AccountsPaths>("accounts"),
+    identity: make<IdentityPaths>("identity"),
+    orders: make<OrdersPaths>("orders"),
+    inventory: make<InventoryPaths>("inventory"),
+    payments: make<PaymentsPaths>("payments"),
+    invoices: make<InvoicesPaths>("invoices"),
+    notifications: make<NotificationsPaths>("notifications"),
+    antifraud: make<AntifraudPaths>("antifraud"),
+    transfers: make<TransfersPaths>("transfers"),
+    ledger: make<LedgerPaths>("ledger"),
+  };
+}
+
+export type BffClient = ReturnType<typeof createBffClient>;
