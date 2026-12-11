@@ -241,7 +241,7 @@ public sealed class EmailConfirmationTests
         _outbox.All.Count.ShouldBe(4);
         foreach (var mail in _outbox.All)
         {
-            (mail.Subject + mail.Body).ShouldNotContain("—");
+            (mail.Subject + mail.Body).ShouldNotContain("\u2014");
             (mail.Subject + mail.Body).Where(c => c > 0x7f && c is not ('ç' or 'ã' or 'é' or 'ê' or 'á' or 'õ' or 'ó' or 'í' or 'ú' or 'â')).ShouldBeEmpty();
         }
     }
