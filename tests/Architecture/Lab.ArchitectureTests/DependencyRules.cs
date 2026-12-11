@@ -228,4 +228,24 @@ public class DependencyRules
     {
         MustNotDependOn(typeof(Lab.Ledger.Application.Books).Assembly, "Lab.FakeBank", "Lab.Resilience", "System.Net.Http");
     }
+
+    [Fact]
+    public void The_bff_session_logic_knows_no_http_framework_store_adapter_or_service()
+    {
+        MustNotDependOn(typeof(Lab.Bff.SessionService).Assembly,
+            ["Lab.Bff.Host", "Lab.Web", "Lab.Identity", "Lab.Accounts", "Lab.Transfers", "Lab.Orders", "Lab.Ledger", "Lab.Mongo", "Lab.Kafka", "Lab.Postgres", .. Frameworks]);
+    }
+
+    [Fact]
+    public void The_bff_contracts_depend_on_nothing_of_ours()
+    {
+        typeof(Lab.Bff.Contracts.BffSessionResponse).Assembly.GetReferencedAssemblies().Select(a => a.Name!).ShouldNotContain(name => name.StartsWith("Lab.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_bff_host_reaches_services_only_over_http_never_through_their_code()
+    {
+        MustNotDependOn(typeof(Lab.Bff.Host.BffHost).Assembly,
+            "Lab.Identity", "Lab.Accounts", "Lab.Transfers", "Lab.Orders", "Lab.Inventory", "Lab.Payments", "Lab.Invoices", "Lab.Notifications", "Lab.Antifraud", "Lab.Ledger", "Lab.Mongo", "Lab.Auth");
+    }
 }
