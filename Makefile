@@ -39,11 +39,11 @@ secret-scan:
 up-agents:
 	$(C) --profile core --profile saga --profile ledger --profile agents up -d --build eventstore postgres fakebank ledger agenttools
 up-servicebus:
-	$(C) --profile saga --profile checkout up -d --build fakeservicebus
+	$(C) --profile core --profile saga --profile checkout up -d --build fakeservicebus
 up-ledger:
 	$(C) --profile core --profile saga --profile ledger up -d --build eventstore postgres fakebank ledger
 down-checkout:
-	$(C) --profile checkout stop orders inventory payments invoices notifications antifraud
+	$(C) --profile core --profile checkout stop orders inventory payments invoices notifications antifraud
 down:
 	$(C) --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger down
 logs:
