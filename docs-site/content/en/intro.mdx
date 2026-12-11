@@ -1,0 +1,26 @@
+import Card, { Cards } from "@site/src/components/Card.js";
+
+# Event Sourcing Lab
+
+A .NET 9 lab of an event-sourced financial system: accounts, saga-driven transfers, a double-entry ledger, identity with rotating refresh tokens, and a web console that never sees a token. This portal gathers the architecture and security guides and the reference of every API.
+
+## Where to start
+
+<Cards>
+  <Card icon="service" to="/arquitetura" title="Architecture">The design of the system, layer by layer, and the decisions behind it.</Card>
+  <Card icon="saga" to="/demo" title="Ten-minute demo">Run the stack and watch a transfer with compensation.</Card>
+  <Card icon="api" to="/api" title="API reference">The eleven OpenAPI contracts, with examples and a live try-it.</Card>
+  <Card icon="shield" to="/autenticacao" title="Authentication and security">Tokens, rotating refresh, the BFF and what protects what.</Card>
+  <Card icon="sse" to="/tempo-real" title="Real time">SSE streams, the hot cache and how the screen follows the balance.</Card>
+  <Card icon="circuit-breaker" to="/limites-e-degradacao" title="Limits and degradation">What happens under pressure, with honest load numbers.</Card>
+</Cards>
+
+Want to see every drawing at once? Open the [diagram gallery](./diagrams.md). To call the API, follow the [API guide](./api-guide.md).
+
+## What this portal guarantees
+
+Documentation that lies is worse than none. So the portal is tested: the contract is compared with the real services, the examples in the reference are executed, the code snippets in the guides run against the test stack, links and images are checked, and both languages must have the same pages and the same operations. See [how this is tested](./quality.md).
+
+## Languages
+
+Brazilian Portuguese is the source language of the guides. The English version is a complete translation kept next to the code. Use the language switcher at the top of the page.

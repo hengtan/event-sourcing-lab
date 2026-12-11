@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Event Sourcing Lab">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#000"/></linearGradient>
+<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+<rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+<rect width="1024" height="1024" rx="228" fill="url(#gl)"/>
+<path d="M176 512h672" stroke="#0a84ff" stroke-width="18" stroke-linecap="round"/>
+<g fill="#000" stroke="#0a84ff" stroke-width="18"><circle cx="216" cy="512" r="38"/><circle cx="372" cy="512" r="38"/><circle cx="528" cy="512" r="38"/><circle cx="684" cy="512" r="38"/></g>
+<circle cx="808" cy="512" r="38" fill="#0a84ff"/>
+</svg>

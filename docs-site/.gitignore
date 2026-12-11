@@ -1,0 +1,10 @@
+node_modules/
+build/
+.docusaurus/
+.generated/
+i18n/
+static/openapi/
+static/vendor/
+test-results/
+.venv/
+__pycache__/

@@ -1,0 +1,7 @@
+{
+  "identity": { "Identity": ["auth-session", "email-confirmation"] },
+  "bff": { "Bff": ["auth-session", "realtime-sse"] },
+  "accounts": { "Accounts": ["account-write-path", "account-read-path", "realtime-sse"] },
+  "transfers": { "TransfersService": ["transfer-saga", "realtime-sse"], "Lab.Transfers.Host": ["transfer-saga", "realtime-sse"] },
+  "orders": { "Lab.Orders.Host": ["checkout-outbox"] }
+}

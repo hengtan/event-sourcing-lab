@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#0e1317" role="img" aria-label="Circuit breaker">
+  <title>Circuit breaker</title>
+  <circle cx="4.5" cy="15" r="1.75" />
+  <circle cx="19.5" cy="15" r="1.75" />
+  <path d="M6.25 15h3M14.75 15h3"/>
+  <path d="M9.25 15L15 8.5" stroke="#0a6e94"/>
+</svg>

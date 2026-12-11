@@ -1,0 +1,231 @@
+{
+  "repo": "https://github.com/hengtan/event-sourcing-lab",
+  "groups": [
+    {
+      "id": "overview",
+      "label": {
+        "pt-BR": "Visão geral",
+        "en": "Overview"
+      },
+      "pages": [
+        "intro",
+        "arquitetura",
+        "conceitos",
+        "demo",
+        "diagrams"
+      ]
+    },
+    {
+      "id": "identity",
+      "label": {
+        "pt-BR": "Identidade e segurança",
+        "en": "Identity and security"
+      },
+      "pages": [
+        "autenticacao",
+        "seguranca-identidade",
+        "seguranca-web",
+        "bff"
+      ]
+    },
+    {
+      "id": "reliability",
+      "label": {
+        "pt-BR": "Tempo real e resiliência",
+        "en": "Real time and resilience"
+      },
+      "pages": [
+        "tempo-real",
+        "cache-quente",
+        "dual-write",
+        "limites-e-degradacao",
+        "carga"
+      ]
+    },
+    {
+      "id": "operations",
+      "label": {
+        "pt-BR": "Operação",
+        "en": "Operations"
+      },
+      "pages": [
+        "deploy"
+      ]
+    },
+    {
+      "id": "api",
+      "label": {
+        "pt-BR": "API",
+        "en": "API"
+      },
+      "pages": [
+        "api-guide",
+        "quality"
+      ]
+    }
+  ],
+  "pages": {
+    "intro": {
+      "kind": "hand",
+      "label": {
+        "pt-BR": "Introdução",
+        "en": "Introduction"
+      }
+    },
+    "arquitetura": {
+      "kind": "doc",
+      "source": "ARQUITETURA.md",
+      "label": {
+        "pt-BR": "Arquitetura",
+        "en": "Architecture"
+      }
+    },
+    "conceitos": {
+      "kind": "doc",
+      "source": "CONCEITOS.md",
+      "label": {
+        "pt-BR": "Conceitos",
+        "en": "Concepts"
+      }
+    },
+    "demo": {
+      "kind": "doc",
+      "source": "DEMO.md",
+      "label": {
+        "pt-BR": "Demo de dez minutos",
+        "en": "Ten-minute demo"
+      }
+    },
+    "autenticacao": {
+      "kind": "doc",
+      "source": "AUTENTICACAO.md",
+      "label": {
+        "pt-BR": "Autenticação",
+        "en": "Authentication"
+      }
+    },
+    "seguranca-identidade": {
+      "kind": "doc",
+      "source": "SEGURANCA-IDENTIDADE.md",
+      "label": {
+        "pt-BR": "Segurança da identidade",
+        "en": "Identity security"
+      }
+    },
+    "seguranca-web": {
+      "kind": "doc",
+      "source": "SEGURANCA-WEB.md",
+      "label": {
+        "pt-BR": "Segurança da web",
+        "en": "Web security"
+      }
+    },
+    "bff": {
+      "kind": "doc",
+      "source": "BFF.md",
+      "label": {
+        "pt-BR": "BFF",
+        "en": "BFF"
+      }
+    },
+    "tempo-real": {
+      "kind": "doc",
+      "source": "TEMPO-REAL.md",
+      "label": {
+        "pt-BR": "Tempo real",
+        "en": "Real time"
+      }
+    },
+    "cache-quente": {
+      "kind": "doc",
+      "source": "CACHE-QUENTE.md",
+      "label": {
+        "pt-BR": "Cache quente",
+        "en": "Hot cache"
+      }
+    },
+    "dual-write": {
+      "kind": "doc",
+      "source": "DUAL-WRITE.md",
+      "label": {
+        "pt-BR": "Dual write e outbox",
+        "en": "Dual write and outbox"
+      }
+    },
+    "limites-e-degradacao": {
+      "kind": "doc",
+      "source": "LIMITES-E-DEGRADACAO.md",
+      "label": {
+        "pt-BR": "Limites e degradação",
+        "en": "Limits and degradation"
+      }
+    },
+    "carga": {
+      "kind": "doc",
+      "source": "CARGA.md",
+      "label": {
+        "pt-BR": "Teste de carga",
+        "en": "Load test"
+      }
+    },
+    "deploy": {
+      "kind": "doc",
+      "source": "DEPLOY.md",
+      "label": {
+        "pt-BR": "Deploy",
+        "en": "Deploy"
+      }
+    },
+    "api-guide": {
+      "kind": "hand",
+      "label": {
+        "pt-BR": "Guia da API",
+        "en": "API guide"
+      }
+    },
+    "quality": {
+      "kind": "hand",
+      "label": {
+        "pt-BR": "Como isto é testado",
+        "en": "How this is tested"
+      }
+    },
+    "diagrams": {
+      "kind": "generated",
+      "label": {
+        "pt-BR": "Diagramas",
+        "en": "Diagrams"
+      }
+    }
+  },
+  "services": [
+    "identity",
+    "accounts",
+    "transfers",
+    "ledger",
+    "bff",
+    "orders",
+    "inventory",
+    "payments",
+    "invoices",
+    "notifications",
+    "antifraud"
+  ],
+  "servicePorts": {
+    "accounts": 5080,
+    "orders": 5081,
+    "inventory": 5082,
+    "payments": 5083,
+    "invoices": 5084,
+    "notifications": 5085,
+    "antifraud": 5086,
+    "transfers": 5087,
+    "identity": 5088,
+    "ledger": 5089,
+    "bff": 5094
+  },
+  "locales": [
+    "pt-BR",
+    "en"
+  ]
+}

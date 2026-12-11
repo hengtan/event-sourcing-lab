@@ -1,0 +1,40 @@
+{
+  "name": "@lab/docs-site",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bilingual documentation portal: guides (Docusaurus) and API reference (Scalar)",
+  "scripts": {
+    "i18n:stamp": "node scripts/stamp.mjs",
+    "sync": "node scripts/sync-docs.mjs",
+    "openapi": "node scripts/build-openapi.mjs",
+    "prebuild": "npm run sync && npm run openapi",
+    "build": "docusaurus build",
+    "postbuild": "node scripts/post-build.mjs",
+    "start": "npm run prebuild && docusaurus start",
+    "serve": "node tests/serve.mjs",
+    "test:static": "node --test tests/static/*.test.mjs",
+    "test:links": "node tests/links/check-links.mjs",
+    "test:examples": "node --test tests/examples/*.test.mjs",
+    "test:snippets": "node tests/snippets/run.mjs",
+    "test:e2e": "playwright test",
+    "test:contract": "bash tests/contract/run.sh"
+  },
+  "dependencies": {
+    "@docusaurus/core": "3.10.2",
+    "@docusaurus/preset-classic": "3.10.2",
+    "@docusaurus/theme-mermaid": "3.10.2",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "@mermaid-js/layout-elk": "^0.1.9",
+    "@scalar/api-reference": "1.88.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "^22.0.0",
+    "ajv": "^8.18.0",
+    "ajv-formats": "^3.0.1"
+  }
+}

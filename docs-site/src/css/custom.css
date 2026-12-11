@@ -1,0 +1,170 @@
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+:root {
+  --bg: #ffffff;
+  --side: #f5f6f7;
+  --sunk: #f1f3f4;
+  --raised: #ffffff;
+  --line: rgba(14, 19, 23, 0.08);
+  --line-2: rgba(14, 19, 23, 0.16);
+  --t1: #0e1317;
+  --t2: #47525c;
+  --t3: #5f6b76;
+  --accent: #0a6e94;
+  --accent-soft: rgba(10, 110, 148, 0.09);
+  --sh-xs: 0 1px 1px rgba(14, 19, 23, 0.04), 0 1px 2px rgba(14, 19, 23, 0.06);
+  --sh-pop: 0 0 0 1px rgba(14, 19, 23, 0.06), 0 2px 4px rgba(14, 19, 23, 0.04), 0 12px 24px -6px rgba(14, 19, 23, 0.1);
+  --sans: "Geist Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --r-ctl: 8px;
+  --r-fld: 12px;
+  --r-pan: 16px;
+  --top-h: 64px;
+
+  --ifm-font-family-base: var(--sans);
+  --ifm-font-family-monospace: var(--mono);
+  --ifm-line-height-base: 1.6;
+  --ifm-font-weight-base: 450;
+  --ifm-color-primary: var(--accent);
+  --ifm-color-primary-dark: var(--accent);
+  --ifm-color-primary-darker: var(--accent);
+  --ifm-color-primary-darkest: var(--accent);
+  --ifm-color-primary-light: var(--accent);
+  --ifm-color-primary-lighter: var(--accent);
+  --ifm-color-primary-lightest: var(--accent);
+  --ifm-background-color: var(--bg);
+  --ifm-background-surface-color: var(--bg);
+  --ifm-font-color-base: var(--t1);
+  --ifm-font-color-secondary: var(--t2);
+  --ifm-link-color: var(--accent);
+  --ifm-link-hover-color: var(--accent);
+  --ifm-heading-color: var(--t1);
+  --ifm-heading-font-weight: 600;
+  --ifm-global-radius: var(--r-ctl);
+  --ifm-code-font-size: 90%;
+  --ifm-navbar-height: var(--top-h);
+  --ifm-navbar-background-color: var(--bg);
+  --ifm-navbar-shadow: 0 1px 0 var(--line);
+  --ifm-navbar-link-color: var(--t2);
+  --ifm-navbar-link-hover-color: var(--t1);
+  --ifm-toc-border-color: var(--line);
+  --ifm-table-border-color: var(--line);
+  --ifm-table-stripe-background: var(--sunk);
+  --ifm-table-head-background: var(--sunk);
+  --ifm-menu-color: var(--t2);
+  --ifm-menu-color-active: var(--t1);
+  --ifm-menu-color-background-active: var(--raised);
+  --ifm-menu-color-background-hover: var(--sunk);
+  --ifm-footer-background-color: var(--side);
+  --ifm-footer-color: var(--t2);
+  --ifm-hr-border-color: var(--line);
+  --ifm-code-background: var(--sunk);
+  --ifm-pre-background: var(--sunk);
+  --ifm-color-emphasis-100: var(--sunk);
+  --ifm-color-emphasis-200: var(--line);
+  --ifm-color-emphasis-300: var(--line-2);
+  --docusaurus-highlighted-code-line-bg: var(--accent-soft);
+}
+
+html[data-theme="dark"] {
+  --bg: #0c1114;
+  --side: #12181c;
+  --sunk: #12181c;
+  --raised: #182026;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.16);
+  --t1: #e9edf0;
+  --t2: #a4afb9;
+  --t3: #8793a0;
+  --accent: #5cc4ee;
+  --accent-soft: rgba(92, 196, 238, 0.12);
+  --sh-xs: 0 1px 1px rgba(0, 0, 0, 0.3);
+  --sh-pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 2px 4px rgba(0, 0, 0, 0.3), 0 12px 24px -6px rgba(0, 0, 0, 0.5);
+}
+
+html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; background: var(--bg); }
+body { font-weight: 450; font-optical-sizing: auto; background: var(--bg); color: var(--t1); }
+h1, h2, h3, h4 { letter-spacing: -0.02em; }
+.markdown h1 { font-size: 28px; line-height: 36px; margin-bottom: 24px; }
+.markdown h2 { font-size: 20px; line-height: 28px; letter-spacing: -0.01em; margin-top: 40px; }
+a { text-decoration: none; }
+.markdown a:hover { text-decoration: underline; }
+code { font-family: var(--mono); border: 0; border-radius: 6px; }
+pre code { font-size: 13px; line-height: 20px; }
+pre { border-radius: var(--r-fld); box-shadow: inset 0 0 0 1px var(--line); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.navbar { height: var(--top-h); padding: 0 16px; }
+.navbar__title { font-weight: 600; letter-spacing: -0.01em; color: var(--t1); }
+.navbar__logo img { border-radius: 6px; }
+.navbar__link { font-weight: 500; border-radius: var(--r-ctl); padding: 8px 12px; }
+.navbar__link--active { color: var(--t1); background: var(--raised); box-shadow: var(--sh-xs); }
+.menu__link { border-radius: var(--r-ctl); font-weight: 500; min-height: 40px; display: flex; align-items: center; }
+.menu__link--active { background: var(--raised); box-shadow: var(--sh-xs); color: var(--t1); }
+.theme-doc-sidebar-container { background: var(--side); box-shadow: inset -1px 0 0 var(--line); }
+.menu { padding: 8px 16px; }
+.table-of-contents__link { color: var(--t2); }
+.table-of-contents__link--active { color: var(--accent); }
+.footer { box-shadow: inset 0 1px 0 var(--line); }
+.footer__copyright { color: var(--t3); font-size: 13px; }
+.dropdown__menu { background: var(--raised); border-radius: var(--r-fld); box-shadow: var(--sh-pop); }
+.dropdown__link--active { color: var(--accent); background: var(--accent-soft); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.lab-scalar { min-height: calc(100vh - var(--top-h)); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+.lab-scalar, .lab-scalar .scalar-app, .lab-scalar .scalar-api-reference, body.light-mode, body.dark-mode, .scalar-app, .scalar-modal-layout, .scalar-client {
+  --scalar-font: var(--sans);
+  --scalar-font-code: var(--mono);
+  --scalar-radius: var(--r-ctl);
+  --scalar-radius-lg: var(--r-fld);
+  --scalar-radius-xl: var(--r-pan);
+  --scalar-background-1: var(--bg);
+  --scalar-background-2: var(--side);
+  --scalar-background-3: var(--sunk);
+  --scalar-background-accent: var(--accent-soft);
+  --scalar-color-1: var(--t1);
+  --scalar-color-2: var(--t2);
+  --scalar-color-3: var(--t3);
+  --scalar-color-accent: var(--accent);
+  --scalar-border-color: var(--line-2);
+  --scalar-button-1: var(--t1);
+  --scalar-button-1-color: var(--bg);
+  --scalar-button-1-hover: var(--t2);
+  --scalar-color-green: var(--in);
+  --scalar-color-red: var(--out);
+  --scalar-color-orange: var(--warn);
+  --scalar-color-blue: var(--accent);
+  --scalar-sidebar-background-1: var(--side);
+  --scalar-sidebar-color-1: var(--t1);
+  --scalar-sidebar-color-2: var(--t2);
+  --scalar-sidebar-border-color: var(--line);
+  --scalar-sidebar-item-hover-background: var(--sunk);
+  --scalar-sidebar-item-active-background: var(--raised);
+  --scalar-sidebar-search-background: var(--sunk);
+  --scalar-sidebar-search-color: var(--t3);
+  --scalar-sidebar-search-border-color: var(--line);
+}
+:root { --in: #0b7a4b; --out: #b42318; --warn: #8a5100; }
+html[data-theme="dark"] { --in: #4ade9a; --out: #ff8f85; --warn: #f2a93b; }
+
+.markdown a:not(.hash-link) { text-decoration: underline; text-underline-offset: 2px; }
+.markdown table { display: table; width: 100%; overflow: visible; }
+.markdown th, .markdown td { overflow-wrap: anywhere; }
+
+.lab-icon { display: inline-block; flex: none; background: var(--accent); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; -webkit-mask-size: contain; mask-size: contain; }
+.lab-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin: 24px 0 32px; }
+.lab-card { display: grid; grid-template-columns: 24px 1fr; column-gap: 12px; row-gap: 4px; align-items: center; padding: 16px; border-radius: var(--r-fld); background: var(--raised); box-shadow: var(--sh-xs), inset 0 0 0 1px var(--line); color: var(--t1); }
+.lab-card:hover { box-shadow: var(--sh-pop); text-decoration: none; }
+.lab-card-title { font-weight: 600; letter-spacing: -0.01em; }
+.lab-card-text { grid-column: 1 / -1; font-size: 13px; line-height: 20px; color: var(--t2); }
+.lab-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding: 0; list-style: none; }
+.lab-icons li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--r-ctl); background: var(--sunk); margin: 0; }
+.markdown a.lab-card { text-decoration: none; }
+.markdown img { border-radius: var(--r-fld); }
+.markdown a > img { box-shadow: inset 0 0 0 1px var(--line); background: #fff; }
+.markdown a.lab-card, .markdown a.lab-card * { text-decoration: none; }
