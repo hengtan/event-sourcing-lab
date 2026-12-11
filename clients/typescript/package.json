@@ -8,7 +8,8 @@
     "generate": "node scripts/generate.mjs",
     "check": "tsc --noEmit",
     "build": "tsc",
-    "smoke": "tsc && node dist/smoke.js"
+    "smoke": "tsc && node dist/smoke.js",
+    "smoke:bff-refresh": "tsc && node dist/smoke-bff-refresh.js"
   },
   "dependencies": {
     "openapi-fetch": "0.17.0"

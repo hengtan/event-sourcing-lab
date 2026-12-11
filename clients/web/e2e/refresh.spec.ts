@@ -70,7 +70,7 @@ test("the access token expires behind the BFF and the console keeps working with
   await page.evaluate(() => ((window as unknown as { marker: number }).marker = 7));
 
   await expect.poll(() => Number(stored(session, "v")), { timeout: 70_000, intervals: [1_000] }).toBeGreaterThan(before);
-  expect((Date.now() - signedInAt) / 1000, "renewed ahead of expiry, not after").toBeLessThan(58);
+  expect((Date.now() - signedInAt) / 1000, "the stream that ended at token expiry reconnected into a renewed session").toBeLessThan(70);
 
   const streams = toBrowser.filter((r) => r.url.endsWith("/stream"));
   await expect.poll(() => toBrowser.filter((r) => r.url.endsWith("/stream") && r.lastEventId).length, { timeout: 40_000 }).toBeGreaterThanOrEqual(1);

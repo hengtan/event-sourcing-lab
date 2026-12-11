@@ -71,10 +71,9 @@ web:
 web-e2e:
 	cd clients/web && npm run e2e
 web-e2e-refresh:
-	AUTH_SESSION_MINUTES=1 $(C) --profile core --profile services up -d identity
-	$(C) --profile core --profile services up -d bff
+	AUTH_SESSION_MINUTES=1 $(C) --profile core --profile services up -d identity bff
 	timeout 120 bash -c 'until curl -fs http://localhost:5088/health >/dev/null && curl -fs http://localhost:5094/health >/dev/null; do sleep 2; done'
-	cd clients/web && E2E_SHORT_SESSION=1 npx playwright test e2e/refresh.spec.ts --output=/tmp/pw-refresh; status=$$?; cd ../.. && $(C) --profile core --profile services up -d identity; exit $$status
+	set -a; . ./.env; set +a; cd clients/typescript && npm run smoke:bff-refresh && cd ../web && E2E_SHORT_SESSION=1 npx playwright test e2e/refresh.spec.ts --output=/tmp/pw-refresh; status=$$?; cd ../.. && $(C) --profile core --profile services up -d identity; exit $$status
 
 web-test:
 	cd clients/web && npm test && npm run test:live

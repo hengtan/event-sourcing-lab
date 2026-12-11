@@ -512,7 +512,7 @@ await ledger();
 await unknownIdsAnswerWithAProblem();
 await corsFromTheFrontOrigin();
 await logout();
-await bffSmoke(covered, { refreshWaitSeconds: process.env.E2E_SHORT_SESSION === "1" ? 75 : undefined });
+await bffSmoke(covered);
 
 const all = contractOperations();
 const missing = all.filter((id) => !covered.has(id));
