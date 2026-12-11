@@ -1,4 +1,4 @@
-.PHONY: load k8s-up k8s-down slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
+.PHONY: web-e2e-refresh load k8s-up k8s-down slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -65,6 +65,11 @@ web:
 
 web-e2e:
 	cd clients/web && npm run e2e
+web-e2e-refresh:
+	AUTH_SESSION_MINUTES=1 $(C) --profile core --profile services up -d identity
+	timeout 120 bash -c 'until curl -fs http://localhost:5088/health >/dev/null; do sleep 2; done'
+	cd clients/web && E2E_SHORT_SESSION=1 npx playwright test e2e/refresh.spec.ts --output=/tmp/pw-refresh; status=$$?; cd ../.. && $(C) --profile core --profile services up -d identity; exit $$status
+
 web-test:
 	cd clients/web && npm test && npm run test:live
 
