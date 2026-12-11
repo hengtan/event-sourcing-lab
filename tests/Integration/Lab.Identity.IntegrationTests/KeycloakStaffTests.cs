@@ -15,7 +15,8 @@ public sealed class KeycloakStaffTests : IClassFixture<WebApplicationFactory<Pro
             .UseSetting("Auth:SigningKey", new string('i', 48))
             .UseSetting("Auth:Authority", "http://localhost:8180/realms/lab")
             .UseSetting("Auth:Audience", "lab")
-            .UseSetting("Auth:RequireHttpsMetadata", "false"));
+            .UseSetting("Auth:RequireHttpsMetadata", "false")
+            .UseSetting("Email:Provider", "fake"));
 
     private async Task<HttpStatusCode> SettingsAsync(string? username)
     {
