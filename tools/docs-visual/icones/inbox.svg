@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#0e1317" role="img" aria-label="Inbox">
+  <title>Inbox</title>
+  <path d="M6.5 11.5L3.5 14v4.5A1.5 1.5 0 0 0 5 20h14a1.5 1.5 0 0 0 1.5-1.5V14l-3-2.5"/>
+  <path d="M3.5 14h5l1 2h5l1-2h5"/>
+  <path d="M12 3.5v8M9.5 9L12 11.5 14.5 9" stroke="#0a6e94"/>
+</svg>

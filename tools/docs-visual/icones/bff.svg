@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#0e1317" role="img" aria-label="BFF gateway">
+  <title>BFF gateway</title>
+  <path d="M5 20V10a7 7 0 0 1 14 0v10"/>
+  <path d="M3 20h18"/>
+  <path d="M8 14.5h8M13.5 12l2.5 2.5-2.5 2.5" stroke="#0a6e94"/>
+</svg>

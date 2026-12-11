@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#0e1317" role="img" aria-label="AI agent">
+  <title>AI agent</title>
+  <rect x="5" y="8" width="14" height="11" rx="3.5" />
+  <path d="M12 8V5.5"/>
+  <circle cx="12" cy="4.25" r="1.25" stroke="#0a6e94"/>
+  <circle cx="9.5" cy="13" r="1.1" fill="#0a6e94" stroke="none"/>
+  <circle cx="14.5" cy="13" r="1.1" fill="#0a6e94" stroke="none"/>
+  <path d="M9.5 16.5h5M3 12v3M21 12v3" opacity="0.5"/>
+</svg>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#0e1317" role="img" aria-label="Reverse proxy">
+  <title>Reverse proxy</title>
+  <rect x="9" y="4" width="6" height="16" rx="2" />
+  <path d="M2.5 12h4.5M5 9.5L7.5 12 5 14.5" stroke="#0a6e94"/>
+  <path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" opacity="0.5"/>
+</svg>

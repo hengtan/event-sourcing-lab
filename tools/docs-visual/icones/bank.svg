@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#0e1317" role="img" aria-label="Bank">
+  <title>Bank</title>
+  <path d="M3 9l9-5 9 5z"/>
+  <path d="M5.5 11.5v5.5M9.5 11.5v5.5M14.5 11.5v5.5M18.5 11.5v5.5"/>
+  <path d="M3.5 20h17" stroke="#0a6e94"/>
+</svg>

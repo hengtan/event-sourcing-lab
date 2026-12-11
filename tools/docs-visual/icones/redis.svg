@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#0e1317" role="img" aria-label="Redis cache">
+  <title>Redis cache</title>
+  <path d="M12 3.5l8 3.5-8 3.5-8-3.5z" stroke="#0a6e94"/>
+  <path d="M4 11l8 3.5 8-3.5"/>
+  <path d="M4 15l8 3.5 8-3.5"/>
+</svg>

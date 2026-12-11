@@ -1,0 +1,7 @@
+{
+  "type": "catalog",
+  "title": "Icon set",
+  "subtitle": "24 px grid, 1.75 px stroke, round caps. Ink for the shape, the console accent for the detail, a dimmed stroke for context. Use by id: <use href=\"#i-name\">.",
+  "description": "Catalog of the icons used by the Event Sourcing Lab diagrams, with the id of each one.",
+  "sources": ["tools/docs-visual/icones", "clients/web/src/styles/tokens.css"]
+}
