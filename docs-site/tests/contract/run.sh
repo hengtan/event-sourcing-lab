@@ -38,6 +38,9 @@ for service in $services; do
       --checks all --max-examples "$examples" --workers 1 --seed "$seed" --no-color \
       ${excludes[@]+"${excludes[@]}"} > "$out/$service.txt" 2>&1 || true
   grep -E "test cases|generated|failures in|passed in" "$out/$service.txt" | tail -2 | sed 's/^/   /'
-  python3 "$here/ratchet.py" "$service" "$out/$service.txt" "$here/known-findings.json" || failed=1
+  if ! python3 "$here/ratchet.py" "$service" "$out/$service.txt" "$here/known-findings.json"; then
+    failed=1
+    grep -vE "NotOpenSSLWarning|warnings.warn" "$out/$service.txt" | head -70 | sed 's/^/   | /'
+  fi
 done
 exit $failed
