@@ -121,19 +121,39 @@ export function fakeWorkshop(status: number, error?: unknown) {
 
 export function fakeIdentity(options: { totpEnabled?: boolean; validCode?: string } = {}) {
   const users = new Map<string, string>();
+  const pending = new Set<string>();
+  const mailbox = new Map<string, string>();
+  const resent: string[] = [];
+  let issued = 0;
   const validCode = options.validCode ?? "123456";
   let enabled = options.totpEnabled ?? false;
   if (enabled) users.set("ana@example.com", "uma senha bem longa");
   const failure = (title: string, status: number) => ({ data: undefined, error: { title, status }, response: new Response(null, { status }) });
-  const POST = vi.fn(async (path: string, init?: { body?: { email?: string; password?: string; totpCode?: string; code?: string } }) => {
+  const POST = vi.fn(async (path: string, init?: { body?: { email?: string; password?: string; totpCode?: string; code?: string; token?: string } }) => {
     const body = init?.body ?? {};
     if (path === "/customers") {
       if ((body.password ?? "").length < 12) return failure("identity.weak_password", 400);
-      if (!users.has(body.email ?? "")) users.set(body.email ?? "", body.password ?? "");
+      if (!users.has(body.email ?? "")) {
+        users.set(body.email ?? "", body.password ?? "");
+        pending.add(body.email ?? "");
+        mailbox.set(body.email ?? "", `token-${++issued}`);
+      }
+      return found({ status: "accepted" });
+    }
+    if (path === "/customers/confirm") {
+      const owner = [...mailbox].find(([, token]) => token === body.token)?.[0];
+      if (!owner) return failure("identity.invalid_confirmation_token", 400);
+      mailbox.delete(owner);
+      pending.delete(owner);
+      return { data: undefined, error: undefined, response: new Response(null, { status: 204 }) };
+    }
+    if (path === "/customers/confirmation") {
+      resent.push(body.email ?? "");
+      if (resent.filter((e) => e === body.email).length > 2) return failure("identity.confirmation_rate_limited", 429);
       return found({ status: "accepted" });
     }
     if (path === "/bff/session") {
-      if (users.get(body.email ?? "") !== body.password) return failure("identity.invalid_credentials", 401);
+      if (users.get(body.email ?? "") !== body.password || pending.has(body.email ?? "")) return failure("identity.invalid_credentials", 401);
       if (enabled && !body.totpCode) return failure("identity.totp_required", 401);
       if (enabled && body.totpCode !== validCode) return failure("identity.invalid_credentials", 401);
       return found({ customerId: "c-1", tenantId: "default", email: body.email, roles: ["customer"], expiresAt: new Date(Date.now() + 8 * 3_600_000).toISOString() });
@@ -147,7 +167,7 @@ export function fakeIdentity(options: { totpEnabled?: boolean; validCode?: strin
   });
   const GET = vi.fn(async () => found({ customerId: "c-1", email: "ana@example.com", totpEnabled: enabled }));
   const DELETE = vi.fn(async () => ({ data: undefined, error: undefined, response: new Response(null, { status: 204 }) }));
-  return { api: { identity: { GET, POST }, bff: { GET, POST, DELETE } } as unknown as AuthApi, GET, POST, DELETE };
+  return { api: { identity: { GET, POST }, bff: { GET, POST, DELETE } } as unknown as AuthApi, GET, POST, DELETE, mailbox, resent };
 }
 
 const problem = (code: string, status: number) => ({ data: undefined, error: { title: code, status }, response: new Response(null, { status }) });

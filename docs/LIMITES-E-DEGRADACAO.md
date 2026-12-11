@@ -13,7 +13,7 @@ Não existe framework novo aqui. É o `Microsoft.AspNetCore.RateLimiting` e um `
 |---|---|---|---|
 | `RateLimit:Global` | toda rota não isenta | por chamador | 600 por 60 s |
 | `RateLimit:Write` | operações que exigem `Idempotency-Key` (depósito, saque, cartão, transferência, pedido, payout, etc.), somada à global | por chamador | 120 por 60 s |
-| `RateLimit:Login`, `RateLimit:Register` e `RateLimit:Refresh` | só o Identity, janela fixa por endereço | por endereço | 10, 5 e 30 por 60 s |
+| `RateLimit:Login`, `RateLimit:Register`, `RateLimit:Refresh`, `RateLimit:Confirm` e `RateLimit:Resend` | só o Identity, janela fixa por endereço | por endereço | 10, 5, 30, 10 e 3 por 60 s |
 
 A regra de escrita é descoberta pelo próprio contrato: o marcador que já gera o cabeçalho `Idempotency-Key` no OpenAPI (`RequiresIdempotencyKey`) é o que liga a janela mais estrita. Uma operação nova de escrita herda o limite sem ninguém lembrar de configurar.
 

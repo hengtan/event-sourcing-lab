@@ -47,13 +47,18 @@ Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixad
 | Accounts | 5080 | Contas event-sourced, read model no MongoDB |
 | Orders, Inventory, Payments, Invoices, Notifications, Antifraud | 5081 a 5086 | Coreografia do checkout |
 | Transfers | 5087 | Saga orquestrada de transferência |
-| Identity | 5088 | Clientes, sessões e tokens |
+| Identity | 5088 | Clientes, confirmação de e-mail, sessões e tokens |
+| Mailpit | 8025 | Caixa de entrada local que recebe os e-mails de confirmação (SMTP 1025 dentro da rede do compose) |
 | BFF | 5094 | Gateway da mesma origem do console: sessão em cookie HttpOnly, tokens só no servidor, proxy `/api/{serviço}`, proteção contra CSRF |
 | Ledger | 5089 | Razão, depósitos, cartões, repasses, conciliação e itens de operação |
 | FakeBank | 5090 | Banco simulado com falhas programáveis |
 | FakeServiceBus | 5091 | Service Bus simulado |
 | AgentTools | 5092 | Servidor MCP e trilha de auditoria dos agentes |
 | AlertSink | 5093 | Recebe as rotas do Alertmanager na demo |
+
+## Cadastro e confirmação de e-mail
+
+`POST /customers` cria uma conta pendente e manda o link de confirmação por e-mail; a resposta é o mesmo 202 para endereço novo, pendente ou já cadastrado, e o dono de um endereço já cadastrado recebe um aviso de "você já tem uma conta". O token tem 256 bits, só o SHA-256 é guardado, vale uma vez e expira em `AUTH_EMAIL_CONFIRMATION_HOURS` (24 por padrão). O login recusa conta pendente com a mesma resposta de e-mail inexistente, então o cadastro deixou de dizer quais endereços existem. Localmente o e-mail vai para o Mailpit (`make up-bff`, depois http://localhost:8025); `make seed`, `make smoke`, a demo e os testes de navegador leem o token nele. Os provedores são `smtp` (configurado por ambiente, sem segredo em código nem em log) e um `fake` em memória que se recusa a subir em produção. O que é garantido e o que não foi provado está em [Segurança do Identity](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail).
 
 ## Tempo real
 

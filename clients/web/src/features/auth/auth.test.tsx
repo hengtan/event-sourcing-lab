@@ -27,8 +27,8 @@ async function fill(email: string, password: string) {
 
 describe("SignInScreen", () => {
   it("signs in, trims the e-mail and keeps only the profile for the session", async () => {
-    const { api, POST } = fakeIdentity({ totpEnabled: false });
-    await fakeUser(POST);
+    const { api, POST, mailbox } = fakeIdentity({ totpEnabled: false });
+    await fakeUser(POST, mailbox);
     render(<SignInScreen api={api} />);
     const user = await fill("  ana@example.com ", "uma senha bem longa");
     await user.click(screen.getByRole("button", { name: "Entrar" }));
@@ -44,7 +44,7 @@ describe("SignInScreen", () => {
     const user = await fill("ana@example.com", "senha errada errada");
     await user.click(screen.getByRole("button", { name: "Entrar" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("E-mail ou senha incorretos.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("E-mail ou senha incorretos, ou a conta ainda não foi confirmada.");
     expect(getSession()).toBeUndefined();
     expect(screen.getByLabelText("Senha")).toHaveValue("");
   });
@@ -64,7 +64,7 @@ describe("SignInScreen", () => {
     await waitFor(() => expect(getSession()?.customerId).toBe("c-1"));
   });
 
-  it("creates the account and signs in, and refuses a weak password with a clear message", async () => {
+  it("creates the account without signing in, refuses a weak password and tells the person to check the e-mail", async () => {
     const { api, POST } = fakeIdentity();
     render(<SignInScreen api={api} />);
     const user = userEvent.setup();
@@ -76,13 +76,17 @@ describe("SignInScreen", () => {
 
     await user.type(screen.getByLabelText("Senha"), "uma senha bem longa");
     await user.click(screen.getByRole("button", { name: "Criar conta" }));
-    await waitFor(() => expect(getSession()?.customerId).toBe("c-1"));
-    expect(POST.mock.calls.map((c) => c[0])).toEqual(["/customers", "/customers", "/bff/session"]);
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "Confira seu e-mail" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.getByTestId("sent-to")).toHaveTextContent("bia@example.com");
+    expect(getSession()).toBeUndefined();
+    expect(POST.mock.calls.map((c) => c[0])).toEqual(["/customers", "/customers"]);
   });
 
-  it("registering an e-mail that already exists looks the same as registering a new one, and the sign-in that follows explains without confirming anything", async () => {
-    const { api, POST } = fakeIdentity({ totpEnabled: false });
-    await POST("/customers", { body: { email: "ana@example.com", password: "a senha original, bem longa" } });
+  it("says exactly the same thing after registering an e-mail that already has an account", async () => {
+    const { api, POST, mailbox } = fakeIdentity({ totpEnabled: false });
+    await fakeUser(POST, mailbox);
     render(<SignInScreen api={api} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Criar uma conta" }));
@@ -90,14 +94,64 @@ describe("SignInScreen", () => {
     await user.type(screen.getByLabelText("Senha"), "outra senha, tambem longa");
     await user.click(screen.getByRole("button", { name: "Criar conta" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir o cadastro");
-    expect(screen.getByRole("alert")).not.toHaveTextContent("Já existe");
+    expect(await screen.findByRole("heading", { level: 1, name: "Confira seu e-mail" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/já existe|já tem conta|already/i);
     expect(getSession()).toBeUndefined();
+  });
+
+  it("resends the confirmation e-mail with one click and reports a rate limit without confirming anything", async () => {
+    const { api, resent } = fakeIdentity();
+    render(<SignInScreen api={api} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Criar uma conta" }));
+    await user.type(screen.getByLabelText("E-mail"), "bia@example.com");
+    await user.type(screen.getByLabelText("Senha"), "uma senha bem longa");
+    await user.click(screen.getByRole("button", { name: "Criar conta" }));
+    await screen.findByRole("heading", { name: "Confira seu e-mail" });
+
+    await user.click(screen.getByRole("button", { name: "Reenviar o e-mail de confirmação" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Se houver uma conta aguardando este endereço");
+    await user.click(screen.getByRole("button", { name: "Reenviar o e-mail de confirmação" }));
+    await user.click(screen.getByRole("button", { name: "Reenviar o e-mail de confirmação" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Muitos e-mails para este endereço");
+    expect(resent).toEqual(["bia@example.com", "bia@example.com", "bia@example.com"]);
+  });
+
+  it("offers to resend after a failed sign in, never saying whether the account exists", async () => {
+    const { api, resent } = fakeIdentity();
+    render(<SignInScreen api={api} />);
+    expect(screen.queryByRole("button", { name: "Reenviar o e-mail de confirmação" })).not.toBeInTheDocument();
+    const user = await fill("ghost@example.com", "senha errada errada");
+    await user.click(screen.getByRole("button", { name: "Entrar" }));
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: "Reenviar o e-mail de confirmação" }));
+
+    expect(await screen.findByText(/Se houver uma conta aguardando este endereço/)).toBeInTheDocument();
+    expect(resent).toEqual(["ghost@example.com"]);
+  });
+
+  it("goes back to the sign in from the check your e-mail screen", async () => {
+    const { api } = fakeIdentity();
+    render(<SignInScreen api={api} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Criar uma conta" }));
+    await user.type(screen.getByLabelText("E-mail"), "bia@example.com");
+    await user.type(screen.getByLabelText("Senha"), "uma senha bem longa");
+    await user.click(screen.getByRole("button", { name: "Criar conta" }));
+    await screen.findByRole("heading", { name: "Confira seu e-mail" });
+
+    await user.click(screen.getByRole("button", { name: "Voltar para entrar" }));
+
+    expect(screen.getByRole("heading", { level: 1, name: "Entrar" })).toBeInTheDocument();
   });
 });
 
-async function fakeUser(POST: ReturnType<typeof fakeIdentity>["POST"]) {
+async function fakeUser(POST: ReturnType<typeof fakeIdentity>["POST"], mailbox: Map<string, string>) {
   await POST("/customers", { body: { email: "ana@example.com", password: "uma senha bem longa" } });
+  await POST("/customers/confirm", { body: { token: mailbox.get("ana@example.com") } });
 }
 
 describe("the session", () => {
@@ -187,6 +241,60 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Entrar" })).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+});
+
+describe("the confirmation link", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  const arrive = (hash: string) => window.history.replaceState(null, "", `/${hash}`);
+
+  it("confirms the account from the link, scrubs the token from the address bar and leads to the sign in", async () => {
+    const { api, POST, mailbox } = fakeIdentity();
+    await POST("/customers", { body: { email: "bia@example.com", password: "uma senha bem longa" } });
+    const token = mailbox.get("bia@example.com")!;
+    arrive(`#/confirm-email?token=${token}`);
+    render(<App api={{ ...fakeLab({}), ...api }} />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "E-mail confirmado" })).toBeInTheDocument();
+    expect(window.location.hash).toBe("");
+    expect(window.location.href).not.toContain(token);
+    expect(POST.mock.calls.filter((c) => c[0] === "/customers/confirm")).toHaveLength(1);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Entrar" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Entrar" })).toBeInTheDocument();
+  });
+
+  it("shows one message for a used, expired or malformed link and lets the person ask for a new one", async () => {
+    const { api, resent } = fakeIdentity();
+    const lab = { ...fakeLab({}), ...api };
+    for (const hash of ["#/confirm-email?token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "#/confirm-email?token=bad token!", "#/confirm-email"]) {
+      arrive(hash);
+      const view = render(<App api={lab} />);
+      expect(await screen.findByRole("heading", { level: 1, name: "Este link não funcionou" })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("inválido, expirou ou já foi usado");
+      view.unmount();
+    }
+
+    arrive("#/confirm-email?token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+    render(<App api={lab} />);
+    await screen.findByRole("heading", { name: "Este link não funcionou" });
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("E-mail"), "bia@example.com");
+    await user.click(screen.getByRole("button", { name: "Reenviar o e-mail de confirmação" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Se houver uma conta aguardando");
+    expect(resent).toEqual(["bia@example.com"]);
+  });
+
+  it("does not call the server for a link with no usable token", async () => {
+    const { api, POST } = fakeIdentity();
+    arrive("#/confirm-email?token=not%20valid");
+    render(<App api={{ ...fakeLab({}), ...api }} />);
+
+    await screen.findByRole("heading", { name: "Este link não funcionou" });
+    expect(POST).not.toHaveBeenCalled();
   });
 });
 
