@@ -77,6 +77,12 @@ services:
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
+      RateLimit__Global__Permit: ${RATE_LIMIT_GLOBAL_PERMIT:-600}
+      RateLimit__Global__WindowSeconds: ${RATE_LIMIT_GLOBAL_WINDOW_SECONDS:-60}
+      RateLimit__Write__Permit: ${RATE_LIMIT_WRITE_PERMIT:-120}
+      RateLimit__Write__WindowSeconds: ${RATE_LIMIT_WRITE_WINDOW_SECONDS:-60}
+      Capacity__WriteConcurrency: ${CAPACITY_WRITE_CONCURRENCY:-128}
+      Capacity__QueueWaitMs: ${CAPACITY_QUEUE_WAIT_MS:-1000}
     depends_on:
       eventstore:
         condition: service_started
@@ -100,6 +106,7 @@ services:
       Auth__RequireHttpsMetadata: "false"
       Auth__SessionMinutes: ${AUTH_SESSION_MINUTES:-30}
       RateLimit__Global__Permit: ${RATE_LIMIT_GLOBAL_PERMIT:-300}
+      RateLimit__Global__WindowSeconds: ${RATE_LIMIT_GLOBAL_WINDOW_SECONDS:-60}
       RateLimit__Login__Permit: ${RATE_LIMIT_LOGIN_PERMIT:-10}
       RateLimit__Register__Permit: ${RATE_LIMIT_REGISTER_PERMIT:-5}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
@@ -129,7 +136,7 @@ services:
   mongo:
     profiles: [core]
     image: mongo:7
-    command: ["--replSet", "rs0", "--bind_ip_all"]
+    command: ["--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "${MONGO_CACHE_GB:-1}"]
     ports:
       - "127.0.0.1:${MONGO_PORT:-27017}:27017"
     volumes:
@@ -294,6 +301,12 @@ services:
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
+      RateLimit__Global__Permit: ${RATE_LIMIT_GLOBAL_PERMIT:-600}
+      RateLimit__Global__WindowSeconds: ${RATE_LIMIT_GLOBAL_WINDOW_SECONDS:-60}
+      RateLimit__Write__Permit: ${RATE_LIMIT_WRITE_PERMIT:-120}
+      RateLimit__Write__WindowSeconds: ${RATE_LIMIT_WRITE_WINDOW_SECONDS:-60}
+      Capacity__WriteConcurrency: ${CAPACITY_WRITE_CONCURRENCY:-128}
+      Capacity__QueueWaitMs: ${CAPACITY_QUEUE_WAIT_MS:-1000}
     depends_on:
       eventstore:
         condition: service_started
@@ -362,6 +375,12 @@ services:
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
+      RateLimit__Global__Permit: ${RATE_LIMIT_GLOBAL_PERMIT:-600}
+      RateLimit__Global__WindowSeconds: ${RATE_LIMIT_GLOBAL_WINDOW_SECONDS:-60}
+      RateLimit__Write__Permit: ${RATE_LIMIT_WRITE_PERMIT:-120}
+      RateLimit__Write__WindowSeconds: ${RATE_LIMIT_WRITE_WINDOW_SECONDS:-60}
+      Capacity__WriteConcurrency: ${CAPACITY_WRITE_CONCURRENCY:-128}
+      Capacity__QueueWaitMs: ${CAPACITY_QUEUE_WAIT_MS:-1000}
     depends_on:
       postgres:
         condition: service_healthy

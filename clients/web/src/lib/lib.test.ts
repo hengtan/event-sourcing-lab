@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { messageFor } from "./errors";
+import { setLocale } from "./i18n";
 import { formatMoney, isAccountId, parseAmount } from "./money";
 import { forgetAccount, knownAccounts, rememberAccount } from "./storage";
 
@@ -29,6 +30,23 @@ describe("errors", () => {
     expect(messageFor({ title: "account.insufficient_funds", detail: "stack trace here" })).toBe("Saldo insuficiente para esta operação.");
     expect(messageFor({ title: "something.new", detail: "secret" })).toBe("Algo não saiu como esperado. Tente novamente.");
     expect(messageFor(undefined)).toBe("Algo não saiu como esperado. Tente novamente.");
+  });
+
+  it("tells the person to wait the exact retry time on 429 and 503, in both languages, and never leaks detail", () => {
+    const limited = { title: "rate_limited", detail: "internal detail", retryAfterSeconds: 12 };
+    const busy = { title: "service_saturated", retryAfterSeconds: 1 };
+
+    expect(messageFor(limited)).toBe("Você está indo rápido demais. Nada foi perdido. Tente de novo em 12 s.");
+    expect(messageFor(busy)).toBe("O serviço está ocupado agora e nada foi alterado. Tente de novo em 1 s.");
+    expect(messageFor({ title: "rate_limited" })).toContain("5 s");
+    setLocale("en");
+    try {
+      expect(messageFor(limited)).toBe("You are going a little fast. Nothing was lost. Try again in 12 s.");
+      expect(messageFor(busy)).toBe("The service is busy right now and nothing was changed. Try again in 1 s.");
+      expect(messageFor(limited)).not.toContain("internal detail");
+    } finally {
+      setLocale("pt-BR");
+    }
   });
 });
 

@@ -170,8 +170,11 @@ public static class TransfersService
         {
             HttpStatusCode.Forbidden => Error.Forbidden("transfer.forbidden", "The source account belongs to another customer.").ToProblem(),
             HttpStatusCode.NotFound => Error.NotFound("account.not_found", $"Account '{fromAccountId}' was not found.").ToProblem(),
+            HttpStatusCode.TooManyRequests => LabRateLimiting.Retryable(
+                StatusCodes.Status429TooManyRequests, LabRateLimiting.RateLimitedCode, "Too many requests. Try again after the time in the Retry-After header.",
+                response.Headers.RetryAfter?.Delta is { } wait ? Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)) : 1),
             _ when response.IsSuccessStatusCode => null,
-            _ => Results.Problem(title: "accounts.unavailable", detail: "The source account could not be checked.", statusCode: StatusCodes.Status503ServiceUnavailable),
+            _ => LabRateLimiting.Retryable(StatusCodes.Status503ServiceUnavailable, "accounts.unavailable", "The source account could not be checked.", 1),
         };
     }
 

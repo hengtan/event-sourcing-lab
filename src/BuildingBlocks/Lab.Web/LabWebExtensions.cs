@@ -3,6 +3,7 @@ using Lab.Auth.Mongo;
 using Lab.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -30,6 +31,8 @@ public static class LabWebExtensions
 
         services.AddLabAuth(configuration);
         services.AddLabStreams(configuration);
+        services.AddLabRateLimiting(configuration);
+        WriteCapacity.AddLabWriteCapacity(services, configuration);
         services.AddSingleton(Lab.Tenancy.TenantCatalog.From(configuration));
         services.AddHealthChecks();
         services.AddCors(o => o.AddPolicy(CorsPolicy, p => p
@@ -45,6 +48,7 @@ public static class LabWebExtensions
     {
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Lab.Web");
         app.UseExceptionHandler();
+        app.UseLabForwardedHeaders();
         app.UseCors(CorsPolicy);
         app.Use(async (context, next) =>
         {
@@ -68,6 +72,8 @@ public static class LabWebExtensions
         });
         beforeAuth?.Invoke(app);
         app.UseLabAuth();
+        app.UseRateLimiter();
+        WriteCapacity.UseLabWriteCapacity(app);
         app.MapOpenApi();
         app.MapHealthChecks("/health").WithName("health").WithTags("Ops");
         return app;

@@ -11,7 +11,7 @@ Portuguese version: [README.pt-BR.md](README.pt-BR.md). The deeper docs are writ
 | Area | Proven by tests or a live run | Simulated | Not proven |
 |---|---|---|---|
 | Event sourcing and CQRS | Append with expected revision, snapshot, replay, upcasting, projections rebuilt from the stream, against real EventStoreDB and MongoDB | | |
-| Sagas | Orchestrated transfer with compensation and a pivot, restart mid-saga without a double debit. Six-service choreography over Kafka | | Behaviour under sustained load |
+| Sagas | Orchestrated transfer with compensation and a pivot, restart mid-saga without a double debit. Six-service choreography over Kafka | | Behaviour under sustained load: measured once locally, the saga executor completes about 30 per second while `POST /transfers` accepts about 750 per second, and there is no backpressure yet ([docs/CARGA.md](docs/CARGA.md)) |
 | Messaging | Outbox, inbox, dead letter, correlation id and trace propagation, against real Postgres and Kafka | Azure Service Bus (an in-process simulator behind the same contract suite) | The real Service Bus |
 | Double-entry ledger | Balanced journals, trial balance sums to zero, term deposits and card payments as state machines | | Production volumes |
 | Reconciliation | Bank lines against books, divergences become ops items, idempotent webhooks | The core bank (FakeBank, with programmable faults) | A real BaaS provider |
@@ -21,7 +21,7 @@ Portuguese version: [README.pt-BR.md](README.pt-BR.md). The deeper docs are writ
 | Observability | Traces across 6 services in containers, metrics, SLO burn-rate alerts that reached Alertmanager and resolved, promtool tests | | Real paging, log aggregation |
 | Delivery | CI on every push, secret scan in a pre-commit hook and in CI, local Kubernetes (k3s) with restricted pod security and network policies | | The Azure Bicep design was never compiled or deployed. Images publish only on a version tag |
 | Open banking, PSP, KYC | Provider contract suite runs against the simulators | Plaid-style, Stripe-style and KYC adapters | Sandbox adapters never ran, they need your keys |
-| Performance and scale | | | Latency, throughput and multi-node behaviour were not measured |
+| Performance and scale | A reproducible load script and one local run: reads, deposits and transfers at stepped concurrency, with and without the limiter. Numbers, saturation points and caveats in [docs/CARGA.md](docs/CARGA.md) | | Capacity. The run is one machine, one node, Docker, 10 s steps, one execution per mode. Multi-node behaviour and production load were not measured |
 | Compliance | | | The lab shows the shape of controls, not a certification |
 
 Test run at the last full execution: about 600 tests passed, 17 were skipped (Keycloak not running, provider sandboxes without keys, broker-specific cases), and one Accounts integration test failed once in a parallel run and passed on its own and on repeat. The cause is unknown and it is listed here on purpose.
@@ -104,6 +104,8 @@ The console gets pushes over Server-Sent Events: `GET /accounts/{id}/stream` (ba
 | [Front contract](docs/FRONT-CONTRACT.md), [Front design](docs/FRONT-DESIGN.md) | PT | OpenAPI, typed client, screens |
 | [Realtime](docs/TEMPO-REAL.md) | PT | SSE streams, auth, fallback, and what is not proven |
 | [Hot read cache and Redis](docs/CACHE-QUENTE.md) | PT | Port with in-memory and Redis adapters, consistency rule, fail-open, measured latency |
+| [Rate limits and graceful degradation](docs/LIMITES-E-DEGRADACAO.md) | PT | One limiter for every service, 429 and 503 contract, write capacity cap, what degrades and how |
+| [Load test](docs/CARGA.md) | PT | Reproducible script, local single-node numbers with their caveats, where it saturated |
 | [Kafka consumer lag](docs/LAG-KAFKA.md) | PT | Lag gauge, alert rule, dashboard panel, limits |
 
 ## Layout

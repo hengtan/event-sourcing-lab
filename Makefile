@@ -1,4 +1,4 @@
-.PHONY: k8s-up k8s-down slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
+.PHONY: load k8s-up k8s-down slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -7,6 +7,8 @@ audit:
 	python3 scripts/audit-contracts.py
 client:
 	cd clients/typescript && npm ci && npm run generate && npm run check
+load:
+	node scripts/load/load.mjs
 smoke:
 	set -a; . ./.env; set +a; cd clients/typescript && npm run smoke
 up-tracing:

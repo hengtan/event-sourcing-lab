@@ -76,6 +76,16 @@ public static class OpenApiConventions
                     operation.Responses.TryAdd("401", new OpenApiResponse { Description = "Unauthorized" });
                 }
 
+                if (context.Description.RelativePath?.StartsWith("health", StringComparison.Ordinal) != true)
+                {
+                    Throttle(operation, "429", "Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited.");
+                }
+
+                if (context.Description.ActionDescriptor.EndpointMetadata.OfType<IdempotencyKeyRequired>().Any())
+                {
+                    Throttle(operation, "503", "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated.");
+                }
+
                 operation.Responses.TryAdd("default", new OpenApiResponse
                 {
                     Description = "Any other error. The body is a problem document whose title is the stable error code to branch on.",
@@ -91,6 +101,36 @@ public static class OpenApiConventions
             });
         });
 
+    private static void Throttle(OpenApiOperation operation, string code, string description)
+    {
+        var added = Throttled(description);
+        if (!operation.Responses.TryGetValue(code, out var existing))
+        {
+            operation.Responses[code] = added;
+            return;
+        }
+
+        existing.Headers ??= new Dictionary<string, OpenApiHeader>();
+        existing.Headers.TryAdd("Retry-After", added.Headers["Retry-After"]);
+    }
+
+    private static OpenApiResponse Throttled(string description) => new()
+    {
+        Description = description,
+        Headers = new Dictionary<string, OpenApiHeader>
+        {
+            ["Retry-After"] = new OpenApiHeader
+            {
+                Description = "Seconds to wait before trying again.",
+                Schema = new OpenApiSchema { Type = "integer", Format = "int32" },
+            },
+        },
+        Content = new Dictionary<string, OpenApiMediaType>
+        {
+            ["application/problem+json"] = new() { Schema = ProblemSchema() },
+        },
+    };
+
     private static OpenApiSchema ProblemSchema() => new()
     {
         Type = "object",
@@ -102,6 +142,7 @@ public static class OpenApiConventions
             ["status"] = new() { Type = "integer", Format = "int32", Nullable = true },
             ["detail"] = new() { Type = "string", Nullable = true, Description = "Human-readable explanation." },
             ["instance"] = new() { Type = "string", Nullable = true },
+            [LabRateLimiting.RetryAfterField] = new() { Type = "integer", Format = "int32", Nullable = true, Description = "Only on 429 and 503: seconds to wait, the same value as the Retry-After header." },
         },
     };
 

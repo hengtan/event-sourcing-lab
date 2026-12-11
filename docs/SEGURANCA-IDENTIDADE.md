@@ -47,12 +47,12 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 
 ### O que existe
 
-- Limitador do ASP.NET Core (`Microsoft.AspNetCore.RateLimiting`) no Identity, por endereço do cliente:
-  - global: janela deslizante, `RateLimit:Global` (padrão 300 por 60 s), exceto `/health`;
+- Limitador do ASP.NET Core (`Microsoft.AspNetCore.RateLimiting`) no Identity, por endereço do cliente. A parte global agora é compartilhada por todos os serviços e está em [LIMITES-E-DEGRADACAO.md](LIMITES-E-DEGRADACAO.md); aqui ficam as regras de login e cadastro:
+  - global: janela deslizante, `RateLimit:Global` (padrão do código 600 por 60 s, o Compose do Identity usa 300), exceto `/health`, `/metrics`, `/openapi` e streams;
   - `POST /sessions`: janela fixa, `RateLimit:Login` (padrão 10 por 60 s);
   - `POST /customers`: janela fixa, `RateLimit:Register` (padrão 5 por 60 s).
   Cada regra aceita `Permit` e `WindowSeconds`; valor menor que 1 impede o serviço de subir. No compose: `RATE_LIMIT_GLOBAL_PERMIT`, `RATE_LIMIT_LOGIN_PERMIT`, `RATE_LIMIT_REGISTER_PERMIT`.
-- Estouro devolve 429 com cabeçalho `Retry-After` (segundos, no mínimo 1) e corpo `application/problem+json` com `title = identity.rate_limited`.
+- Estouro devolve 429 com cabeçalho `Retry-After` (segundos, no mínimo 1) e corpo `application/problem+json` com `title = rate_limited`.
 - Atrás de proxy: `X-Forwarded-For` só vale quando a conexão vem de um proxy configurado em `Proxy:TrustedProxies` (IPs) ou `Proxy:TrustedNetworks` (CIDR). Sem configuração o cabeçalho é ignorado e vale o endereço da conexão. Com proxy confiável lê-se a entrada mais à direita (`Proxy:Hops`, padrão 1), então uma entrada falsa à esquerda é descartada. IPv6 é agrupado por prefixo /64, para que rotacionar o final do endereço não renove o orçamento.
 - Login não enumerável: e-mail desconhecido e senha errada devolvem o mesmo status e o mesmo corpo, e o desconhecido executa uma verificação PBKDF2 de mentira para gastar tempo comparável. O bloqueio por tentativas também vale para e-mail sem conta: depois de 5 falhas o desconhecido responde `429 identity.locked`, igual a uma conta real bloqueada. Em ambos os casos o bloqueio responde antes de calcular o hash.
 
