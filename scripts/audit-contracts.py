@@ -14,7 +14,7 @@ METHODS = WRITES | {"get"}
 BODYLESS_OK = {"202", "204"}
 
 
-NATURALLY_IDEMPOTENT_IDENTITY = {"register", "login", "enrollTotp", "confirmTotp"}
+NATURALLY_IDEMPOTENT_IDENTITY = {"register", "login", "refreshSession", "enrollTotp", "confirmTotp"}
 
 
 def fail(service, where, message):

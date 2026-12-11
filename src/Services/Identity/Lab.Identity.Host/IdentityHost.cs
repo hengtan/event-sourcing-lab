@@ -5,9 +5,11 @@ using Lab.SharedKernel;
 using Lab.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
 
 namespace Lab.Identity.Host;
@@ -24,10 +26,13 @@ public static class IdentityHost
         if (string.IsNullOrWhiteSpace(mongo))
         {
             services.AddSingleton<ICustomerStore, InMemoryCustomerStore>();
+            services.AddSingleton<IRefreshTokenStore>(sp => new InMemoryRefreshTokenStore(sp.GetRequiredService<TimeProvider>()));
         }
         else
         {
-            services.AddSingleton<ICustomerStore>(_ => new MongoCustomerStore(new MongoClient(mongo), configuration["Mongo:Database"] ?? "identity"));
+            var database = configuration["Mongo:Database"] ?? "identity";
+            services.AddSingleton<ICustomerStore>(_ => new MongoCustomerStore(new MongoClient(mongo), database));
+            services.AddSingleton<IRefreshTokenStore>(_ => new MongoRefreshTokenStore(new MongoClient(mongo), database));
         }
 
         services.AddIdentityRateLimiting(configuration);
@@ -37,8 +42,21 @@ public static class IdentityHost
             throw new InvalidOperationException("Auth:SessionMinutes must be between 1 and 1440.");
         }
 
+        var refresh = TimeSpan.FromHours(configuration.GetValue("Auth:RefreshHours", (int)IdentityService.DefaultRefreshLifetime.TotalHours));
+        if (refresh < TimeSpan.FromHours(1) || refresh > TimeSpan.FromHours(720))
+        {
+            throw new InvalidOperationException("Auth:RefreshHours must be between 1 and 720.");
+        }
+
         services.AddSingleton(sp => new IdentityService(
-            sp.GetRequiredService<ICustomerStore>(), sp.GetRequiredService<TokenIssuer>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<Lab.Tenancy.TenantCatalog>(), session));
+            sp.GetRequiredService<ICustomerStore>(),
+            sp.GetRequiredService<TokenIssuer>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetService<Lab.Tenancy.TenantCatalog>(),
+            session,
+            sp.GetRequiredService<IRefreshTokenStore>(),
+            refresh,
+            sp.GetRequiredService<ILogger<IdentityService>>()));
     }
 
     private static void MapEndpoints(WebApplication app)
@@ -72,16 +90,35 @@ public static class IdentityHost
             var result = await identity.LoginAsync(body.Email, body.Password, body.TotpCode, ct);
             return result.IsFailure
                 ? result.Error.ToProblem()
-                : Results.Ok(new SessionResponse(result.Value.AccessToken, "Bearer", result.Value.ExpiresInSeconds, result.Value.CustomerId, result.Value.TenantId));
+                : Results.Ok(ToResponse(result.Value));
         })
             .WithTags("Identity").WithName("login")
             .RequireRateLimiting(IdentityRateLimiting.LoginPolicy)
             .Produces<SessionResponse>().ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
-        app.MapDelete("/sessions/current", async (ClaimsPrincipal user, ITokenRevocationStore revocations, CancellationToken ct) =>
-            await revocations.RevokeCurrentAsync(user, ct)
-                ? Results.NoContent()
-                : Error.BusinessRule("session.not_revocable", "This token carries no id or expiry, so it cannot be revoked.").ToProblem())
+        app.MapPost("/sessions/refresh", async (RefreshRequest body, IdentityService identity, CancellationToken ct) =>
+        {
+            var result = await identity.RefreshAsync(body.RefreshToken, ct);
+            return result.IsFailure ? result.Error.ToProblem() : Results.Ok(ToResponse(result.Value));
+        })
+            .WithTags("Identity").WithName("refreshSession")
+            .RequireRateLimiting(IdentityRateLimiting.RefreshPolicy)
+            .Produces<SessionResponse>().ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        app.MapDelete("/sessions/current", async (ClaimsPrincipal user, [FromBody] LogoutRequest? body, IdentityService identity, ITokenRevocationStore revocations, CancellationToken ct) =>
+        {
+            if (!await revocations.RevokeCurrentAsync(user, ct))
+            {
+                return Error.BusinessRule("session.not_revocable", "This token carries no id or expiry, so it cannot be revoked.").ToProblem();
+            }
+
+            if (Guid.TryParse(user.Subject(), out var customerId))
+            {
+                await identity.RevokeRefreshFamilyAsync(customerId, body?.RefreshToken, ct);
+            }
+
+            return Results.NoContent();
+        })
             .WithTags("Identity").WithName("logout").RequireCustomer().WithMetadata(new AllowRevokedToken())
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
@@ -109,6 +146,9 @@ public static class IdentityHost
             .WithTags("Identity").WithName("confirmTotp").RequireCustomer()
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest);
     }
+
+    private static SessionResponse ToResponse(Session session) =>
+        new(session.AccessToken, "Bearer", session.ExpiresInSeconds, session.CustomerId, session.TenantId, session.RefreshToken, session.RefreshExpiresInSeconds);
 
     private static Guid CallerId(HttpContext http) =>
         Guid.TryParse(http.User.Subject(), out var id) ? id : Guid.Empty;

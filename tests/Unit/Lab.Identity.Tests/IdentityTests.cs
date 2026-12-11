@@ -89,7 +89,7 @@ public sealed class IdentityServiceTests
         (await _identity.RegisterAsync(email, password, CancellationToken.None)).Error.Code.ShouldBe(code);
 
     [Fact]
-    public async Task A_login_returns_a_signed_token_that_names_the_customer_and_expires_in_thirty_minutes()
+    public async Task A_login_returns_a_signed_token_that_names_the_customer_and_expires_in_five_minutes()
     {
         var id = await RegisterAsync();
         var session = (await _identity.LoginAsync("ana@example.com", Password, null, CancellationToken.None)).Value;
@@ -105,7 +105,7 @@ public sealed class IdentityServiceTests
         validation.IsValid.ShouldBeTrue();
         validation.Claims[LabClaims.Subject].ShouldBe(id.ToString());
         validation.Claims[LabClaims.Role].ShouldBe(LabRoles.Customer);
-        session.ExpiresInSeconds.ShouldBe(1800);
+        session.ExpiresInSeconds.ShouldBe(300);
         session.CustomerId.ShouldBe(id);
     }
 
