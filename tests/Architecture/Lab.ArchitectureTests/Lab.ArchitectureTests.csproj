@@ -24,6 +24,9 @@
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Notifications.Host\Lab.Notifications.Host.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Antifraud\Lab.Antifraud.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Antifraud.Host\Lab.Antifraud.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Bff\Lab.Bff\Lab.Bff.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Bff\Lab.Bff.Host\Lab.Bff.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Bff\Lab.Bff.Contracts\Lab.Bff.Contracts.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.AgentTools\Lab.AgentTools.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Checkout.Contracts\Lab.Checkout.Contracts.csproj" />
   </ItemGroup>

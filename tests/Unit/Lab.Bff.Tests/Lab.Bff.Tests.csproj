@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Services\Bff\Lab.Bff\Lab.Bff.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Bff\Lab.Bff.Host\Lab.Bff.Host.csproj" />
+    <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
+  </ItemGroup>
+</Project>

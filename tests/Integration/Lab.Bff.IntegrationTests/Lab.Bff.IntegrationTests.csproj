@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Services\Bff\Lab.Bff\Lab.Bff.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Bff\Lab.Bff.Host\Lab.Bff.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Identity\Lab.Identity.Host\Lab.Identity.Host.csproj" />
+    <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
+    <PackageReference Include="StackExchange.Redis" />
+  </ItemGroup>
+</Project>
