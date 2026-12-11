@@ -31,6 +31,8 @@ public static class LabMetrics
 
     private static readonly Counter<long> RefreshAttempts = Meter.CreateCounter<long>("lab.identity.refresh", description: "Refresh token exchanges, by outcome (rotated, rejected, reused, denied). reused means a spent token came back and its whole family was revoked.");
 
+    private static readonly Counter<long> EmailDeliveries = Meter.CreateCounter<long>("lab.identity.email", description: "Outgoing identity e-mails, by kind and outcome (sent, retried, failed, dropped).");
+
     private static readonly Counter<long> BffSessions = Meter.CreateCounter<long>("lab.bff.sessions", description: "BFF sessions, by event (created, ended) and reason. Active sessions are created minus ended.");
     private static readonly Counter<long> BffRefreshes = Meter.CreateCounter<long>("lab.bff.refresh", description: "Silent renewals inside the BFF, by outcome (renewed, joined, rejected, unavailable).");
     private static readonly Counter<long> BffCsrfRejections = Meter.CreateCounter<long>("lab.bff.csrf_rejections", description: "Unsafe requests refused by the BFF, by reason (header, origin).");
@@ -80,6 +82,8 @@ public static class LabMetrics
     }
 
     public static void RefreshAttempt(string outcome) => RefreshAttempts.Add(1, new TagList { { "outcome", outcome } });
+
+    public static void EmailDelivery(string kind, string outcome) => EmailDeliveries.Add(1, new TagList { { "kind", kind }, { "outcome", outcome } });
 
     public static void BffSession(string evt, string reason) => BffSessions.Add(1, new TagList { { "event", evt }, { "reason", reason } });
 

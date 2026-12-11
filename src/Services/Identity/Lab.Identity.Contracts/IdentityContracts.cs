@@ -4,6 +4,10 @@ public sealed record RegisterRequest(string Email, string Password, string? Tena
 
 public sealed record RegistrationAcceptedResponse(string Status = "accepted");
 
+public sealed record ConfirmEmailRequest(string Token);
+
+public sealed record ResendConfirmationRequest(string Email);
+
 public sealed record LoginRequest(string Email, string Password, string? TotpCode = null);
 
 public sealed record SessionResponse(string AccessToken, string TokenType, int ExpiresInSeconds, Guid CustomerId, string TenantId, string RefreshToken, int RefreshExpiresInSeconds);

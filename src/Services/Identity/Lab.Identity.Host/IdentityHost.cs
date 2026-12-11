@@ -27,15 +27,18 @@ public static class IdentityHost
         {
             services.AddSingleton<ICustomerStore, InMemoryCustomerStore>();
             services.AddSingleton<IRefreshTokenStore>(sp => new InMemoryRefreshTokenStore(sp.GetRequiredService<TimeProvider>()));
+            services.AddSingleton<IConfirmationTokenStore>(sp => new InMemoryConfirmationTokenStore(sp.GetRequiredService<TimeProvider>()));
         }
         else
         {
             var database = configuration["Mongo:Database"] ?? "identity";
             services.AddSingleton<ICustomerStore>(_ => new MongoCustomerStore(new MongoClient(mongo), database));
             services.AddSingleton<IRefreshTokenStore>(_ => new MongoRefreshTokenStore(new MongoClient(mongo), database));
+            services.AddSingleton<IConfirmationTokenStore>(_ => new MongoConfirmationTokenStore(new MongoClient(mongo), database));
         }
 
         services.AddIdentityRateLimiting(configuration);
+        var flow = services.AddIdentityEmail(configuration);
         var session = TimeSpan.FromMinutes(configuration.GetValue("Auth:SessionMinutes", (int)IdentityService.DefaultSessionLifetime.TotalMinutes));
         if (session < TimeSpan.FromMinutes(1) || session > TimeSpan.FromHours(24))
         {
@@ -56,11 +59,19 @@ public static class IdentityHost
             session,
             sp.GetRequiredService<IRefreshTokenStore>(),
             refresh,
-            sp.GetRequiredService<ILogger<IdentityService>>()));
+            sp.GetRequiredService<ILogger<IdentityService>>(),
+            sp.GetRequiredService<IEmailSender>(),
+            sp.GetRequiredService<IConfirmationTokenStore>(),
+            flow));
     }
 
     private static void MapEndpoints(WebApplication app)
     {
+        if (EmailRegistration.DevOutboxEnabled(app.Configuration))
+        {
+            MapDevOutbox(app);
+        }
+
         app.MapPost("/customers", async (RegisterRequest body, IdentityService identity, CancellationToken ct) =>
         {
             var result = await identity.RegisterAsync(body.Email, body.Password, body.Tenant, ct);
@@ -72,6 +83,34 @@ public static class IdentityHost
             .RequireRateLimiting(IdentityRateLimiting.RegisterPolicy)
             .Produces<RegistrationAcceptedResponse>(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        app.MapPost("/customers/confirm", async (ConfirmEmailRequest body, IdentityService identity, CancellationToken ct) =>
+        {
+            var result = await identity.ConfirmEmailAsync(body.Token, ct);
+            return result.IsFailure ? result.Error.ToProblem() : Results.NoContent();
+        })
+            .WithTags("Identity").WithName("confirmEmail")
+            .RequireRateLimiting(IdentityRateLimiting.ConfirmPolicy)
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        app.MapPost("/customers/confirmation", async (ResendConfirmationRequest body, HttpContext http, IdentityService identity, CancellationToken ct) =>
+        {
+            var result = await identity.ResendConfirmationAsync(body.Email, ct);
+            if (result.IsSuccess)
+            {
+                return Results.Accepted(uri: null, new RegistrationAcceptedResponse());
+            }
+
+            if (result.Error.Code == IdentityService.ConfirmationRateLimitedCode)
+            {
+                http.Response.Headers.RetryAfter = identity.ResendRetryAfterSeconds(body.Email).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            return result.Error.ToProblem();
+        })
+            .WithTags("Identity").WithName("resendConfirmation")
+            .RequireRateLimiting(IdentityRateLimiting.ResendPolicy)
+            .Produces<RegistrationAcceptedResponse>(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         app.MapGet("/banks", (IdentityService identity) =>
             Results.Ok(identity.Banks().Select(b => new BankResponse(b.Id, b.Name, b.Currency, b.TimeZone, b.Locale))))
@@ -146,6 +185,20 @@ public static class IdentityHost
             .WithTags("Identity").WithName("confirmTotp").RequireCustomer()
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest);
     }
+
+    private static void MapDevOutbox(WebApplication app)
+    {
+        app.MapGet("/dev/outbox", (string to, InMemoryEmailSender outbox) =>
+            Results.Ok(outbox.To(to).Select(m => new OutboxMessage(m.To, m.Kind.ToString(), m.Subject, m.Body))))
+            .ExcludeFromDescription();
+        app.MapDelete("/dev/outbox", (InMemoryEmailSender outbox) =>
+        {
+            outbox.Clear();
+            return Results.NoContent();
+        }).ExcludeFromDescription();
+    }
+
+    private sealed record OutboxMessage(string To, string Kind, string Subject, string Body);
 
     private static SessionResponse ToResponse(Session session) =>
         new(session.AccessToken, "Bearer", session.ExpiresInSeconds, session.CustomerId, session.TenantId, session.RefreshToken, session.RefreshExpiresInSeconds);

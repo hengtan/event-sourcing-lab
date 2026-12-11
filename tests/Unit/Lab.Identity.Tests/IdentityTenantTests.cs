@@ -8,15 +8,16 @@ public sealed class IdentityTenantTests
     private const string Password = "a long enough password";
 
     private readonly FixedClock _clock = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
+    private readonly InMemoryEmailSender _outbox = new();
     private readonly IdentityService _identity;
 
     public IdentityTenantTests() =>
-        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(new AuthSettings(new string('k', 48)), _clock), _clock);
+        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(new AuthSettings(new string('k', 48)), _clock), _clock, emailSender: _outbox);
 
     [Fact]
     public async Task A_customer_registered_at_a_bank_gets_a_token_that_carries_that_bank()
     {
-        await _identity.RegisterAsync("ana@example.com", Password, "uk", CancellationToken.None);
+        await _identity.RegisterConfirmedAsync(_outbox, "ana@example.com", Password, "uk");
 
         var session = (await _identity.LoginAsync("ana@example.com", Password, null, CancellationToken.None)).Value;
 
@@ -27,7 +28,7 @@ public sealed class IdentityTenantTests
     [Fact]
     public async Task With_no_bank_chosen_the_customer_lands_in_the_default_tenant()
     {
-        await _identity.RegisterAsync("bia@example.com", Password, null, CancellationToken.None);
+        await _identity.RegisterConfirmedAsync(_outbox, "bia@example.com", Password);
 
         (await _identity.LoginAsync("bia@example.com", Password, null, CancellationToken.None)).Value.TenantId.ShouldBe("default");
     }

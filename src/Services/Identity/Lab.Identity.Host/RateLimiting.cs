@@ -7,12 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Lab.Identity.Host;
 
-public sealed record IdentityRateLimitSettings(RateLimitRule Login, RateLimitRule Register, RateLimitRule Refresh)
+public sealed record IdentityRateLimitSettings(RateLimitRule Login, RateLimitRule Register, RateLimitRule Refresh, RateLimitRule Confirm, RateLimitRule Resend)
 {
     public static IdentityRateLimitSettings From(IConfiguration configuration) => new(
         RateLimitSettings.Rule(configuration, "Login", 10, 60),
         RateLimitSettings.Rule(configuration, "Register", 5, 60),
-        RateLimitSettings.Rule(configuration, "Refresh", 30, 60));
+        RateLimitSettings.Rule(configuration, "Refresh", 30, 60),
+        RateLimitSettings.Rule(configuration, "Confirm", 10, 60),
+        RateLimitSettings.Rule(configuration, "Resend", 3, 60));
 }
 
 public static class IdentityRateLimiting
@@ -20,6 +22,8 @@ public static class IdentityRateLimiting
     public const string LoginPolicy = "identity-login";
     public const string RegisterPolicy = "identity-register";
     public const string RefreshPolicy = "identity-refresh";
+    public const string ConfirmPolicy = "identity-confirm";
+    public const string ResendPolicy = "identity-resend";
 
     public static IServiceCollection AddIdentityRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -29,6 +33,8 @@ public static class IdentityRateLimiting
             o.AddPolicy(LoginPolicy, context => Fixed(context, settings.Login));
             o.AddPolicy(RegisterPolicy, context => Fixed(context, settings.Register));
             o.AddPolicy(RefreshPolicy, context => Fixed(context, settings.Refresh));
+            o.AddPolicy(ConfirmPolicy, context => Fixed(context, settings.Confirm));
+            o.AddPolicy(ResendPolicy, context => Fixed(context, settings.Resend));
         });
         return services;
     }
