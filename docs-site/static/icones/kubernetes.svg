@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#0e1317" role="img" aria-label="Kubernetes">
+  <title>Kubernetes</title>
+  <path d="M12.00 2.75L19.23 6.23L21.02 14.06L16.01 20.33L7.99 20.33L2.98 14.06L4.77 6.23Z"/>
+  <path d="M12.00 8.75L12.00 6.00M14.54 9.97L16.69 8.26M15.17 12.72L17.85 13.34M13.41 14.93L14.60 17.41M10.59 14.93L9.40 17.41M8.83 12.72L6.15 13.34M9.46 9.97L7.31 8.26"/>
+  <circle cx="12" cy="12" r="3" stroke="#0a6e94"/>
+</svg>
