@@ -14,7 +14,7 @@ namespace Lab.Identity.Host;
 
 public static class IdentityHost
 {
-    public static WebApplication Build(string[] args, HostOverrides? overrides = null) => ServiceHost.Build(args, Register, MapEndpoints, overrides, app => app.UseIdentityRateLimiting());
+    public static WebApplication Build(string[] args, HostOverrides? overrides = null) => ServiceHost.Build(args, Register, MapEndpoints, overrides);
 
     private static void Register(IServiceCollection services, IConfiguration configuration)
     {

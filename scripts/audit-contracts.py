@@ -90,6 +90,14 @@ for path in sorted(glob.glob("contracts/openapi/*.json")):
                 if not typed and code not in BODYLESS_OK and route != "/health":
                     fail(service, where, f"{code} response has no typed body")
 
+            if route != "/health":
+                if "429" not in responses or "Retry-After" not in responses["429"].get("headers", {}):
+                    fail(service, where, "must document 429 with a Retry-After header")
+                if params.get(("header", "Idempotency-Key"), {}).get("required") is True and (
+                    "503" not in responses or "Retry-After" not in responses["503"].get("headers", {})
+                ):
+                    fail(service, where, "a write must document 503 with a Retry-After header")
+
             default = responses.get("default", {}).get("content", {}).get("application/problem+json", {}).get("schema")
             if not default:
                 fail(service, where, "needs a default problem+json response so errors are typed")

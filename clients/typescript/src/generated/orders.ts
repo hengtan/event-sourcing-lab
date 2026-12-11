@@ -129,6 +129,31 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                    };
+                };
+            };
             /** @description Any other error. The body is a problem document whose title is the stable error code to branch on. */
             default: {
                 headers: {
@@ -139,6 +164,11 @@ export interface operations {
                         /** @description Human-readable explanation. */
                         detail?: string | null;
                         instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
                         /** Format: int32 */
                         status?: number | null;
                         /** @description Stable, machine-readable error code. */
@@ -201,6 +231,56 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                    };
+                };
+            };
+            /** @description The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                    };
+                };
+            };
             /** @description Any other error. The body is a problem document whose title is the stable error code to branch on. */
             default: {
                 headers: {
@@ -211,6 +291,11 @@ export interface operations {
                         /** @description Human-readable explanation. */
                         detail?: string | null;
                         instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
                         /** Format: int32 */
                         status?: number | null;
                         /** @description Stable, machine-readable error code. */
@@ -267,6 +352,31 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                    };
+                };
+            };
             /** @description Any other error. The body is a problem document whose title is the stable error code to branch on. */
             default: {
                 headers: {
@@ -277,6 +387,11 @@ export interface operations {
                         /** @description Human-readable explanation. */
                         detail?: string | null;
                         instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
                         /** Format: int32 */
                         status?: number | null;
                         /** @description Stable, machine-readable error code. */

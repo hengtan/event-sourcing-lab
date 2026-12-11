@@ -36,7 +36,7 @@ public sealed class RateLimitTests
         limited.Headers.RetryAfter!.Delta!.Value.TotalSeconds.ShouldBeInRange(1, 60);
         limited.Content.Headers.ContentType!.MediaType.ShouldBe("application/problem+json");
         var body = await limited.Content.ReadFromJsonAsync<JsonElement>();
-        body.GetProperty("title").GetString().ShouldBe("identity.rate_limited");
+        body.GetProperty("title").GetString().ShouldBe("rate_limited");
         body.GetProperty("status").GetInt32().ShouldBe(429);
     }
 

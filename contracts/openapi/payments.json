@@ -117,6 +117,57 @@
             },
             "description": "Not Found"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "default": {
             "content": {
               "application/problem+json": {
@@ -131,6 +182,12 @@
                     "instance": {
                       "nullable": true,
                       "type": "string"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
                     },
                     "status": {
                       "format": "int32",

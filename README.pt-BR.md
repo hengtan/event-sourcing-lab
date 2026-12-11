@@ -11,7 +11,7 @@ English version: [README.md](README.md).
 | Área | Provado por teste ou execução real | Simulado | Não provado |
 |---|---|---|---|
 | Event sourcing e CQRS | Append com revisão esperada, snapshot, replay, upcasting e projeção reconstruída do stream, contra EventStoreDB e MongoDB reais | | |
-| Sagas | Transferência orquestrada com compensação e pivot, reinício no meio sem débito duplo. Coreografia de 6 serviços sobre Kafka | | Comportamento sob carga contínua |
+| Sagas | Transferência orquestrada com compensação e pivot, reinício no meio sem débito duplo. Coreografia de 6 serviços sobre Kafka | | Comportamento sob carga contínua: medido uma vez, localmente; o executor de sagas conclui cerca de 30 por segundo enquanto o `POST /transfers` aceita cerca de 750, e ainda não há contrapressão ([docs/CARGA.md](docs/CARGA.md)) |
 | Mensageria | Outbox, inbox, dead letter, correlation id e propagação de trace, contra Postgres e Kafka reais | Azure Service Bus (simulador em processo sob a mesma suíte de contrato) | O Service Bus real |
 | Razão | Lançamentos balanceados, balancete soma zero, depósito a prazo e cartão como máquinas de estado | | Volumes de produção |
 | Conciliação | Linhas do banco contra o razão, divergência vira item de operação, webhooks idempotentes | O banco (FakeBank, com falhas programáveis) | Um provedor BaaS real |
@@ -21,7 +21,7 @@ English version: [README.md](README.md).
 | Observabilidade | Traces em 6 serviços em containers, métricas, alertas de queima de SLO que chegaram ao Alertmanager e resolveram, testes de promtool | | Paging real, logs centralizados |
 | Entrega | CI a cada push, varredura de segredo no hook e no CI, Kubernetes local (k3s) com segurança restrita e políticas de rede | | O desenho Bicep do Azure nunca foi compilado nem implantado. Imagens só publicam em tag de versão |
 | Open banking, PSP, KYC | A suíte de contrato roda contra os simuladores | Adaptadores no estilo Plaid, Stripe e KYC | Os adaptadores de sandbox nunca rodaram, precisam das suas chaves |
-| Desempenho e escala | | | Latência, vazão e vários nós não foram medidos |
+| Desempenho e escala | Script de carga reproduzível e uma execução local: leitura, depósito e transferência em degraus de concorrência, com e sem o limitador. Números, pontos de saturação e ressalvas em [docs/CARGA.md](docs/CARGA.md) | | Capacidade. É uma máquina, um nó, Docker, degraus de 10 s, uma execução por modo. Vários nós e carga de produção não foram medidos |
 | Conformidade | | | O lab mostra a forma dos controles, não uma certificação |
 
 Última execução completa: cerca de 600 testes passaram, 17 foram pulados (Keycloak fora do ar, sandboxes sem chave, casos específicos de broker) e um teste de integração do Accounts falhou uma vez numa execução paralela e passou sozinho e em repetição. A causa é desconhecida e está aqui de propósito.
@@ -73,6 +73,8 @@ O console recebe push por Server-Sent Events: `GET /accounts/{id}/stream` (saldo
 | [Contrato do front](docs/FRONT-CONTRACT.md), [Design do front](docs/FRONT-DESIGN.md) | OpenAPI, client tipado, telas |
 | [Tempo real](docs/TEMPO-REAL.md) | Streams SSE, autenticação, plano B e o que não está provado |
 | [Cache quente e Redis](docs/CACHE-QUENTE.md) | Porta com adaptadores em memória e Redis, regra de consistência, falha aberta, latência medida |
+| [Limites e degradação](docs/LIMITES-E-DEGRADACAO.md) | Um limitador para todos os serviços, contrato 429 e 503, teto de escritas, o que degrada e como |
+| [Teste de carga](docs/CARGA.md) | Script reproduzível, números locais de um nó com ressalvas, onde saturou |
 | [Atraso Kafka](docs/LAG-KAFKA.md) | Gauge de atraso, alerta, painel e limites |
 
 ## Estrutura
