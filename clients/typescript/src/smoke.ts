@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createLabClient, errorCode, localUrls, newIdempotencyKey, openAccountStream, openTransferStream, type AccountChanged, type OpenStream, type StreamEnd, type TransferState } from "./index.js";
+import { bffSmoke } from "./smoke-bff.js";
 
 const session: { token?: string; customerId?: string; refreshToken?: string } = {};
 const lab = createLabClient({}, { token: () => session.token });
@@ -511,6 +512,7 @@ await ledger();
 await unknownIdsAnswerWithAProblem();
 await corsFromTheFrontOrigin();
 await logout();
+await bffSmoke(covered, { refreshWaitSeconds: process.env.E2E_SHORT_SESSION === "1" ? 75 : undefined });
 
 const all = contractOperations();
 const missing = all.filter((id) => !covered.has(id));
