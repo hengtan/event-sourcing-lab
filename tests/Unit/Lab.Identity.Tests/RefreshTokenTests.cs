@@ -14,6 +14,7 @@ public sealed class RefreshTokenTests
     private readonly InMemoryCustomerStore _customers = new();
     private readonly InMemoryRefreshTokenStore _refreshes;
     private readonly CapturingLogger _log = new();
+    private readonly InMemoryEmailSender _outbox = new();
     private readonly IdentityService _identity;
 
     public RefreshTokenTests()
@@ -23,12 +24,12 @@ public sealed class RefreshTokenTests
     }
 
     private IdentityService Build(ICustomerStore customers) =>
-        new(customers, new TokenIssuer(Settings, _clock), _clock, null, null, _refreshes, null, _log);
+        new(customers, new TokenIssuer(Settings, _clock), _clock, null, null, _refreshes, null, _log, _outbox);
 
     private async Task<Session> LoginAsync(IdentityService? identity = null, string email = Email)
     {
         identity ??= _identity;
-        await identity.RegisterAsync(email, Password, CancellationToken.None);
+        await identity.RegisterConfirmedAsync(_outbox, email, Password);
         return (await identity.LoginAsync(email, Password, null, CancellationToken.None)).Value;
     }
 
@@ -273,7 +274,7 @@ public sealed class RefreshTokenTests
     [Fact]
     public async Task The_refresh_lifetime_follows_configuration()
     {
-        var identity = new IdentityService(_customers, new TokenIssuer(Settings, _clock), _clock, null, TimeSpan.FromMinutes(2), _refreshes, TimeSpan.FromHours(3));
+        var identity = new IdentityService(_customers, new TokenIssuer(Settings, _clock), _clock, null, TimeSpan.FromMinutes(2), _refreshes, TimeSpan.FromHours(3), null, _outbox);
 
         var session = await LoginAsync(identity);
 

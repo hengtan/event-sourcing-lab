@@ -135,10 +135,11 @@ public sealed class LoginEnumerationTests
     private static readonly AuthSettings Settings = new(new string('k', 48));
 
     private readonly FixedClock _clock = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
+    private readonly InMemoryEmailSender _outbox = new();
     private readonly IdentityService _identity;
 
     public LoginEnumerationTests() =>
-        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock);
+        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock, emailSender: _outbox);
 
     private async Task<Error> Attempt(string email, int times, string password = "wrong password here")
     {
@@ -154,7 +155,7 @@ public sealed class LoginEnumerationTests
     [Fact]
     public async Task An_unknown_email_locks_after_the_same_number_of_failures_and_answers_like_a_real_locked_account()
     {
-        await _identity.RegisterAsync("ana@example.com", Password, CancellationToken.None);
+        await _identity.RegisterConfirmedAsync(_outbox, "ana@example.com", Password);
 
         var realFifth = await Attempt("ana@example.com", IdentityService.MaxFailedAttempts);
         var unknownFifth = await Attempt("ghost@example.com", IdentityService.MaxFailedAttempts);
@@ -170,7 +171,7 @@ public sealed class LoginEnumerationTests
     [Fact]
     public async Task Before_the_lock_a_real_and_an_unknown_email_answer_the_same_at_every_step()
     {
-        await _identity.RegisterAsync("ana@example.com", Password, CancellationToken.None);
+        await _identity.RegisterConfirmedAsync(_outbox, "ana@example.com", Password);
 
         for (var step = 1; step < IdentityService.MaxFailedAttempts; step++)
         {
@@ -208,8 +209,8 @@ public sealed class LoginEnumerationTests
     [Fact]
     public async Task The_session_lifetime_is_configurable_and_reported_in_seconds()
     {
-        var identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock, sessionLifetime: TimeSpan.FromMinutes(5));
-        await identity.RegisterAsync("ana@example.com", Password, CancellationToken.None);
+        var identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock, sessionLifetime: TimeSpan.FromMinutes(5), emailSender: _outbox);
+        await identity.RegisterConfirmedAsync(_outbox, "ana@example.com", Password);
 
         (await identity.LoginAsync("ana@example.com", Password, null, CancellationToken.None)).Value.ExpiresInSeconds.ShouldBe(300);
     }

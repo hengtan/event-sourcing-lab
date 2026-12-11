@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using Lab.Auth;
 using Lab.SharedKernel;
 using Lab.Tenancy;
@@ -8,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Lab.Identity;
 
 public sealed record Customer(
-    Guid Id, string Email, string PasswordHash, string? TotpSecret, bool TotpEnabled, long LastTotpStep, int FailedAttempts, DateTimeOffset? LockedUntil, string TenantId = "default");
+    Guid Id, string Email, string PasswordHash, string? TotpSecret, bool TotpEnabled, long LastTotpStep, int FailedAttempts, DateTimeOffset? LockedUntil, string TenantId = "default", bool Pending = false);
 
 public interface ICustomerStore
 {
@@ -61,9 +63,14 @@ public sealed class IdentityService(
     TimeSpan? sessionLifetime = null,
     IRefreshTokenStore? refreshTokens = null,
     TimeSpan? refreshLifetime = null,
-    ILogger<IdentityService>? logger = null)
+    ILogger<IdentityService>? logger = null,
+    IEmailSender? emailSender = null,
+    IConfirmationTokenStore? confirmationTokens = null,
+    EmailFlowSettings? emailFlow = null)
 {
     public const string EmailTakenCode = "identity.email_taken";
+    public const string InvalidConfirmationCode = "identity.invalid_confirmation_token";
+    public const string ConfirmationRateLimitedCode = "identity.confirmation_rate_limited";
 
     public const int MaxFailedAttempts = 5;
     public static readonly TimeSpan LockFor = TimeSpan.FromMinutes(15);
@@ -78,6 +85,12 @@ public sealed class IdentityService(
 
     private static readonly Error InvalidRefresh = Error.Unauthorized("identity.invalid_refresh_token", "The refresh token is invalid or expired. Sign in again.");
 
+    private static readonly Error InvalidConfirmation = Error.Validation(InvalidConfirmationCode, "The confirmation link is invalid, expired or already used. Ask for a new one.");
+
+    private readonly IEmailSender _email = emailSender ?? new InMemoryEmailSender();
+    private readonly IConfirmationTokenStore _confirmations = confirmationTokens ?? new InMemoryConfirmationTokenStore(time);
+    private readonly EmailFlowSettings _flow = emailFlow ?? EmailFlowSettings.Default;
+    private readonly SendBudget _sendBudget = new(time, (emailFlow ?? EmailFlowSettings.Default).MaxSendsPerWindow, (emailFlow ?? EmailFlowSettings.Default).SendWindow);
     private readonly IRefreshTokenStore _refreshTokens = refreshTokens ?? new InMemoryRefreshTokenStore(time);
     private readonly TimeSpan _refreshLifetime = refreshLifetime ?? DefaultRefreshLifetime;
     private readonly ILogger<IdentityService> _logger = logger ?? NullLogger<IdentityService>.Instance;
@@ -105,18 +118,119 @@ public sealed class IdentityService(
             return Error.Validation("identity.weak_password", $"The password needs {Passwords.MinimumLength} to 128 characters.");
         }
 
-        var customer = new Customer(Guid.CreateVersion7(), normalized, Passwords.Hash(password), null, false, 0, 0, null, tenantId);
-        return await store.TryInsertAsync(customer, ct)
-            ? customer.Id
-            : Error.Conflict(EmailTakenCode, "This e-mail is already registered.");
+        var customer = new Customer(Guid.CreateVersion7(), normalized, Passwords.Hash(password), null, false, 0, 0, null, tenantId, Pending: true);
+        if (await store.TryInsertAsync(customer, ct))
+        {
+            if (_sendBudget.TryTake(normalized))
+            {
+                await IssueAndSendConfirmationAsync(customer, ct);
+            }
+
+            return customer.Id;
+        }
+
+        var existing = await store.FindByEmailAsync(normalized, ct);
+        if (existing is { Pending: true })
+        {
+            var renewed = existing with { PasswordHash = customer.PasswordHash, TenantId = tenantId };
+            await store.SaveAsync(renewed, ct);
+            if (_sendBudget.TryTake(normalized))
+            {
+                await IssueAndSendConfirmationAsync(renewed, ct);
+            }
+        }
+        else if (existing is not null && _sendBudget.TryTake(normalized))
+        {
+            await SendAsync(EmailTemplates.AlreadyRegistered(existing.Email, LocaleOf(existing), _flow.SignInUrl), ct);
+        }
+
+        return Error.Conflict(EmailTakenCode, "This e-mail is already registered.");
     }
+
+    public async Task<Result> ConfirmEmailAsync(string? token, CancellationToken ct)
+    {
+        var hash = ConfirmationTokens.HashOf(token);
+        var consumed = await _confirmations.ConsumeAsync(hash, time.GetUtcNow(), ct);
+        if (consumed is null || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(consumed.Hash), Encoding.UTF8.GetBytes(hash)))
+        {
+            await store.GetAsync(Guid.Empty, ct);
+            return InvalidConfirmation;
+        }
+
+        if (await store.GetAsync(consumed.CustomerId, ct) is not { } customer)
+        {
+            return InvalidConfirmation;
+        }
+
+        if (customer.Pending)
+        {
+            await store.SaveAsync(customer with { Pending = false }, ct);
+        }
+
+        return Result.Success();
+    }
+
+    public async Task<Result> ResendConfirmationAsync(string email, CancellationToken ct)
+    {
+        if (!EmailAddress.TryNormalize(email, out var normalized))
+        {
+            return Error.BusinessRule("identity.invalid_email", "Send a valid e-mail address.");
+        }
+
+        if (!_sendBudget.TryTake(normalized))
+        {
+            return Error.TooManyRequests(ConfirmationRateLimitedCode, "Too many e-mails for this address. Try again later.");
+        }
+
+        var customer = await store.FindByEmailAsync(normalized, ct);
+        if (customer is { Pending: true })
+        {
+            await IssueAndSendConfirmationAsync(customer, ct);
+        }
+        else if (customer is not null)
+        {
+            await SendAsync(EmailTemplates.AlreadyRegistered(customer.Email, LocaleOf(customer), _flow.SignInUrl), ct);
+        }
+        else
+        {
+            await store.GetAsync(Guid.Empty, ct);
+        }
+
+        return Result.Success();
+    }
+
+    public int ResendRetryAfterSeconds(string email) =>
+        EmailAddress.TryNormalize(email, out var normalized) ? _sendBudget.RetryAfterSeconds(normalized) : 1;
+
+    private async Task IssueAndSendConfirmationAsync(Customer customer, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var value = ConfirmationTokens.NewValue();
+        await _confirmations.RevokeForCustomerAsync(customer.Id, ct);
+        await _confirmations.InsertAsync(new ConfirmationToken(ConfirmationTokens.HashOf(value), customer.Id, now, now + _flow.ConfirmationLifetime), ct);
+        await SendAsync(EmailTemplates.Confirmation(customer.Email, LocaleOf(customer), _flow.ConfirmationLink(value), _flow.ConfirmationLifetime), ct);
+    }
+
+    private async Task SendAsync(OutgoingEmail message, CancellationToken ct)
+    {
+        try
+        {
+            await _email.SendAsync(message, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning("Outgoing e-mail of kind {Kind} could not be handed to the sender ({Error}).", message.Kind, ex.GetType().Name);
+        }
+    }
+
+    private string? LocaleOf(Customer customer) => _tenants.Find(customer.TenantId)?.Locale;
 
     public async Task<Result<Session>> LoginAsync(string email, string password, string? totpCode, CancellationToken ct)
     {
         var now = time.GetUtcNow();
         var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
         var customer = await store.FindByEmailAsync(normalized, ct);
-        if (customer is null)
+        if (customer is null or { Pending: true })
         {
             if (_unknown.IsLocked(normalized))
             {

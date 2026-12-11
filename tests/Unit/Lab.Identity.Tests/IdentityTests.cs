@@ -63,13 +63,14 @@ public sealed class IdentityServiceTests
     private static readonly AuthSettings Settings = new(new string('k', 48));
 
     private readonly FixedClock _clock = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
+    private readonly InMemoryEmailSender _outbox = new();
     private readonly IdentityService _identity;
 
     public IdentityServiceTests() =>
-        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock);
+        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock, emailSender: _outbox);
 
-    private async Task<Guid> RegisterAsync(string email = "ana@example.com") =>
-        (await _identity.RegisterAsync(email, Password, CancellationToken.None)).Value;
+    private Task<Guid> RegisterAsync(string email = "ana@example.com") =>
+        _identity.RegisterConfirmedAsync(_outbox, email, Password);
 
     [Fact]
     public async Task Registering_normalizes_the_email_and_refuses_a_second_account_with_it()
