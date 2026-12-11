@@ -60,9 +60,9 @@ Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixad
 | AgentTools | 5092 | Servidor MCP e trilha de auditoria dos agentes |
 | AlertSink | 5093 | Recebe as rotas do Alertmanager na demo |
 
-![Topologia de implantação: perfis do compose, k3s local e o lab público planejado](docs/imagens/diagramas/deployment.png)
+![Topologia de implantação: o lab público no ar, compose local, k3s e Azure](docs/imagens/diagramas/deployment.png)
 
-*Figura: hoje tudo roda localmente. O lab público atrás do Caddy está planejado, não está no ar.*
+*Figura: o lab público em lab.mocktstudio.com roda uma stack reduzida atrás do Caddy, com só o edge exposto. Compose, k3s e Azure são outros alvos, e o Azure não foi verificado.*
 
 ## Cadastro e confirmação de e-mail
 

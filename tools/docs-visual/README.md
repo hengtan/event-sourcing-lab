@@ -27,7 +27,7 @@ Taken from the web console tokens in `clients/web/src/styles`, so diagrams and t
 | ok / warn | `#0b7a4b` / `#8a5100` | success, planned or unverified |
 | zone / line | `#f5f6f7` / `#cdd1d4` | zone fill, box border |
 
-Boxes have radius 12, zones 16, stroke 1.75. Font stack: Geist (bundled in `fonts/`, OFL), then system sans. The PNG embeds Geist, so it looks the same on macOS and Linux. Text colors all pass 4.5:1 on white or on the zone fill.
+Boxes have radius 12, zones 16, stroke 1.75. Font stack: Geist (bundled in `fonts/`, OFL), then system sans. The PNG embeds Geist, so it looks the same on macOS and Linux. Text colors are checked at 4.5:1 or better on white and on the zone fill by `test/contrast.test.mjs`.
 
 Arrows: `main` accent solid, `response` accent dashed, `call` grey solid, `async` grey dotted, `fail` red solid. Planned things use a dashed warn border.
 

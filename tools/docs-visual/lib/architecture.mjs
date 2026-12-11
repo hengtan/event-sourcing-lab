@@ -60,7 +60,7 @@ export function renderArchitecture(d) {
 
   for (const z of d.zones ?? []) {
     geo[z.id] = { x: z.x, y: z.y, w: z.w, h: z.h };
-    under.push(`<rect class="zone" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="16"/>`);
+    under.push(`<rect class="${z.inner ? "zone-inner" : "zone"}" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="16"/>`);
     under.push(textEl(z.labelAnchor === "end" ? z.x + z.w - 24 : z.x + 24 + (z.labelDx ?? 0), z.y + 28, z.label, "zone-label", z.labelAnchor));
     maxY = Math.max(maxY, z.y + z.h);
   }

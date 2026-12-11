@@ -95,4 +95,4 @@ docs-visual:
 
 docs-visual-check:
 	node tools/docs-visual/build.mjs check
-	node --test tools/docs-visual/test/render.test.mjs
+	node --test tools/docs-visual/test/render.test.mjs tools/docs-visual/test/contrast.test.mjs

@@ -88,9 +88,9 @@ Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned 
 | AgentTools | 5092 | MCP server and agent audit log |
 | AlertSink | 5093 | Receives Alertmanager routes for the demo |
 
-![Deployment topology: compose profiles, local k3s and the planned public lab](docs/imagens/diagramas/deployment.png)
+![Deployment topology: the live public lab, local compose, k3s and Azure](docs/imagens/diagramas/deployment.png)
 
-*Figure: everything runs locally today. The public lab behind Caddy is planned, not live.*
+*Figure: the public lab at lab.mocktstudio.com runs a reduced stack behind Caddy, with only the edge exposed. Compose, k3s and Azure are other targets, and Azure is unverified.*
 
 ## Sign-up and e-mail confirmation
 

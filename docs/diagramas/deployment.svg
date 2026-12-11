@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1132" viewBox="0 0 1600 1132" role="img" aria-labelledby="title-deployment desc-deployment">
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1344" viewBox="0 0 1600 1344" role="img" aria-labelledby="title-deployment desc-deployment">
   <title id="title-deployment">Deployment topology</title>
-  <desc id="desc-deployment">Docker compose profiles on a developer machine, the local k3s manifests, and the planned public lab at lab.mocktstudio.com served by Caddy.</desc>
+  <desc id="desc-deployment">The live public lab at lab.mocktstudio.com: the shared proxy, the lab edge, the BFF and the internal-only services and stores, plus the local compose stack, the k3s manifests and the unverified Azure template.</desc>
   <style>
     text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
     .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
     .subtitle { font-size: 15px; fill: #47525c; }
     .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
     .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
     .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
     .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
@@ -39,13 +40,12 @@
     <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
   </defs>
   <defs id="icons">
-    <symbol id="i-agent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="5" y="8" width="14" height="11" rx="3.5" />
-      <path d="M12 8V5.5"/>
-      <circle cx="12" cy="4.25" r="1.25" stroke="#0a6e94"/>
-      <circle cx="9.5" cy="13" r="1.1" fill="#0a6e94" stroke="none"/>
-      <circle cx="14.5" cy="13" r="1.1" fill="#0a6e94" stroke="none"/>
-      <path d="M9.5 16.5h5M3 12v3M21 12v3" opacity="0.5"/>
+    <symbol id="i-aggregate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9" stroke-dasharray="3 3.4" opacity="0.5"/>
+      <circle cx="12" cy="9.25" r="2" fill="#0a6e94" stroke="none"/>
+      <path d="M12 11.25v1.5M12 12.75l-3 2.25M12 12.75l3 2.25"/>
+      <circle cx="8.5" cy="16" r="1.5" />
+      <circle cx="15.5" cy="16" r="1.5" />
     </symbol>
     <symbol id="i-bff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <path d="M5 20V10a7 7 0 0 1 14 0v10"/>
@@ -63,17 +63,15 @@
       <path d="M7.5 7v11M12 7v11M16.5 7v11" stroke="#0a6e94"/>
       <path d="M5 4.5h14"/>
     </symbol>
+    <symbol id="i-email" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="5.5" width="18" height="13" rx="3" />
+      <path d="M3.5 7.5l8.5 6 8.5-6" stroke="#0a6e94"/>
+    </symbol>
     <symbol id="i-event-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3.5" y="3.5" width="12" height="4" rx="1.5" />
       <rect x="3.5" y="10" width="12" height="4" rx="1.5" />
       <rect x="3.5" y="16.5" width="12" height="4" rx="1.5" stroke="#0a6e94"/>
       <path d="M18 18.5h3.5M20 16.75l1.75 1.75L20 20.25" stroke="#0a6e94"/>
-    </symbol>
-    <symbol id="i-kafka-topic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="2.5" y="6" width="14" height="12" rx="2.5" />
-      <path d="M2.5 10h14M2.5 14h14"/>
-      <path d="M5 8h3.5M10.5 12h3.5M5.5 16h3.5" stroke="#0a6e94"/>
-      <path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" opacity="0.5"/>
     </symbol>
     <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="7.5" cy="12" r="3.5" />
@@ -85,16 +83,25 @@
       <path d="M12.00 8.75L12.00 6.00M14.54 9.97L16.69 8.26M15.17 12.72L17.85 13.34M13.41 14.93L14.60 17.41M10.59 14.93L9.40 17.41M8.83 12.72L6.15 13.34M9.46 9.97L7.31 8.26"/>
       <circle cx="12" cy="12" r="3" stroke="#0a6e94"/>
     </symbol>
-    <symbol id="i-ledger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M12 6v14"/>
-      <path d="M12 6C10.5 4.8 7.5 4.5 4 5v13.5c3.5-.5 6.5-.2 8 1 1.5-1.2 4.5-1.5 8-1V5c-3.5-.5-6.5-.2-8 1z"/>
-      <path d="M6.5 9h3M6.5 12.5h3" stroke="#0a6e94"/>
-      <path d="M14.5 9h3M14.5 12.5h3" opacity="0.5"/>
+    <symbol id="i-mongodb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 3.5h8l4 4v13H6z"/>
+      <path d="M14 3.5v4h4" opacity="0.5"/>
+      <path d="M9.5 12.5h5M9.5 16h5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-postgres" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+      <path d="M3.5 14.5h17M10 9.5v10"/>
+      <path d="M3.5 9.5h17" stroke="#0a6e94"/>
     </symbol>
     <symbol id="i-proxy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <rect x="9" y="4" width="6" height="16" rx="2" />
       <path d="M2.5 12h4.5M5 9.5L7.5 12 5 14.5" stroke="#0a6e94"/>
       <path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-redis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5l8 3.5-8 3.5-8-3.5z" stroke="#0a6e94"/>
+      <path d="M4 11l8 3.5 8-3.5"/>
+      <path d="M4 15l8 3.5 8-3.5"/>
     </symbol>
     <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3" y="4" width="18" height="6.5" rx="2.5" />
@@ -103,129 +110,133 @@
       <circle cx="7" cy="16.75" r="1" fill="#0a6e94" stroke="none"/>
       <path d="M11 7.25h6M11 16.75h6" opacity="0.5"/>
     </symbol>
-    <symbol id="i-service" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>
-      <circle cx="12" cy="12" r="2.25" stroke="#0a6e94"/>
-    </symbol>
-    <symbol id="i-traces" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M4 17l5-8 5 5 6-8"/>
-      <circle cx="4" cy="17" r="1.5" />
-      <circle cx="9" cy="9" r="1.5" />
-      <circle cx="14" cy="14" r="1.5" />
-      <circle cx="20" cy="6" r="1.9" fill="#0a6e94" stroke="none"/>
-    </symbol>
     <symbol id="i-transfer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 8h14M15 5l3 3-3 3"/>
       <path d="M20 16H6M9 13l-3 3 3 3" stroke="#0a6e94"/>
     </symbol>
   </defs>
-  <rect width="1600" height="1132" fill="#ffffff"/>
+  <rect width="1600" height="1344" fill="#ffffff"/>
   <text x="40" y="64" class="title">Deployment topology</text>
-  <text x="40" y="92" class="subtitle">Today everything runs locally. The public lab behind Caddy is planned and drawn dashed because it is not live yet.</text>
-  <rect class="zone" x="40" y="120" width="1000" height="496" rx="16"/>
-  <text x="64" y="148" class="zone-label">DEV MACHINE: infra/docker-compose.yml, all ports on 127.0.0.1</text>
-  <rect class="zone" x="1080" y="120" width="480" height="496" rx="16"/>
-  <text x="1104" y="148" class="zone-label">PLANNED: lab.mocktstudio.com</text>
-  <rect class="zone" x="40" y="664" width="1000" height="216" rx="16"/>
-  <text x="64" y="692" class="zone-label">OTHER TARGETS</text>
-  <rect class="box" data-id="core" x="64" y="168" width="288" height="112" rx="12"/>
-  <use href="#i-event-store" x="80" y="208" width="32" height="32" class="icon"/>
-  <text x="128" y="200.5" class="node-title" data-max="212">Profile core</text>
-  <text x="128" y="220.5" class="node-detail" data-max="212">EventStoreDB</text>
-  <text x="128" y="239.5" class="node-detail" data-max="212">MongoDB</text>
-  <text x="128" y="258.5" class="node-detail" data-max="212">Redis</text>
-  <rect class="box" data-id="saga" x="384" y="168" width="288" height="112" rx="12"/>
-  <use href="#i-kafka-topic" x="400" y="208" width="32" height="32" class="icon"/>
-  <text x="448" y="200.5" class="node-title" data-max="212">Profile saga</text>
-  <text x="448" y="220.5" class="node-detail" data-max="212">Postgres</text>
-  <text x="448" y="239.5" class="node-detail" data-max="212">Kafka and Kafka Connect</text>
-  <text x="448" y="258.5" class="node-detail" data-max="212">Kafka UI</text>
-  <rect class="box" data-id="services" x="704" y="168" width="288" height="112" rx="12"/>
-  <use href="#i-service" x="720" y="208" width="32" height="32" class="icon"/>
-  <text x="768" y="200.5" class="node-title" data-max="212">Profile services</text>
-  <text x="768" y="220.5" class="node-detail" data-max="212">Accounts API, Identity</text>
-  <text x="768" y="239.5" class="node-detail" data-max="212">BFF</text>
-  <text x="768" y="258.5" class="node-detail" data-max="212">Mailpit</text>
-  <rect class="box" data-id="checkout" x="64" y="312" width="288" height="112" rx="12"/>
-  <use href="#i-service" x="80" y="352" width="32" height="32" class="icon"/>
-  <text x="128" y="344.5" class="node-title" data-max="212">Profile checkout</text>
-  <text x="128" y="364.5" class="node-detail" data-max="212">Orders, Inventory, Payments</text>
-  <text x="128" y="383.5" class="node-detail" data-max="212">Invoices, Notifications,</text>
-  <text x="128" y="402.5" class="node-detail" data-max="212">Antifraud, fake service bus</text>
-  <rect class="box" data-id="ledger" x="384" y="312" width="288" height="112" rx="12"/>
-  <use href="#i-ledger" x="400" y="352" width="32" height="32" class="icon"/>
-  <text x="448" y="354" class="node-title" data-max="212">Profile ledger</text>
-  <text x="448" y="374" class="node-detail" data-max="212">Ledger</text>
-  <text x="448" y="393" class="node-detail" data-max="212">FakeBank (simulated)</text>
-  <rect class="box" data-id="agents" x="704" y="312" width="288" height="112" rx="12"/>
-  <use href="#i-agent" x="720" y="352" width="32" height="32" class="icon"/>
-  <text x="768" y="363.5" class="node-title" data-max="212">Profile agents</text>
-  <text x="768" y="383.5" class="node-detail" data-max="212">AgentTools</text>
-  <rect class="box" data-id="transfers" x="64" y="456" width="288" height="112" rx="12"/>
-  <use href="#i-transfer" x="80" y="496" width="32" height="32" class="icon"/>
-  <text x="128" y="498" class="node-title" data-max="212">Profile transfers</text>
-  <text x="128" y="518" class="node-detail" data-max="212">Transfers API</text>
-  <text x="128" y="537" class="node-detail" data-max="212">saga runner</text>
-  <rect class="box" data-id="obs" x="384" y="456" width="288" height="112" rx="12"/>
-  <use href="#i-traces" x="400" y="496" width="32" height="32" class="icon"/>
-  <text x="448" y="488.5" class="node-title" data-max="212">Profile observability</text>
-  <text x="448" y="508.5" class="node-detail" data-max="212">Jaeger, Prometheus</text>
-  <text x="448" y="527.5" class="node-detail" data-max="212">Alertmanager, alert sink</text>
-  <text x="448" y="546.5" class="node-detail" data-max="212">Grafana</text>
-  <rect class="box" data-id="ident" x="704" y="456" width="288" height="112" rx="12"/>
-  <use href="#i-key" x="720" y="496" width="32" height="32" class="icon"/>
-  <text x="768" y="507.5" class="node-title" data-max="212">Profile identity</text>
-  <text x="768" y="527.5" class="node-detail" data-max="212">Keycloak</text>
-  <rect class="box" data-id="console" x="64" y="712" width="288" height="128" rx="12"/>
-  <use href="#i-browser" x="80" y="760" width="32" height="32" class="icon"/>
-  <text x="128" y="752.5" class="node-title" data-max="212">React console</text>
-  <text x="128" y="772.5" class="node-code" data-max="212">Vite, :5173</text>
-  <text x="128" y="791.5" class="node-detail" data-max="212">runs outside compose</text>
-  <text x="128" y="810.5" class="node-detail" data-max="212">talks to the BFF</text>
-  <rect class="box" data-id="k3s" x="384" y="712" width="288" height="128" rx="12"/>
-  <use href="#i-kubernetes" x="400" y="760" width="32" height="32" class="icon"/>
-  <text x="448" y="752.5" class="node-title" data-max="212">Local k3s</text>
-  <text x="448" y="772.5" class="node-code" data-max="212">deploy/k8s</text>
-  <text x="448" y="791.5" class="node-detail" data-max="212">ledger, fakebank, agenttools</text>
-  <text x="448" y="810.5" class="node-detail" data-max="212">namespace, network policy</text>
-  <rect class="box" data-id="azure" x="704" y="712" width="288" height="128" rx="12"/>
-  <use href="#i-server" x="720" y="760" width="32" height="32" class="icon"/>
-  <text x="768" y="762" class="node-title" data-max="212">Azure Bicep</text>
-  <text x="768" y="782" class="node-code" data-max="212">deploy/azure/main.bicep</text>
-  <text x="768" y="801" class="node-detail" data-max="212">never compiled or deployed</text>
-  <text x="980" y="732" class="tag" text-anchor="end">UNVERIFIED</text>
-  <rect class="box-planned" data-id="caddy" x="1104" y="168" width="432" height="88" rx="12"/>
-  <use href="#i-proxy" x="1120" y="196" width="32" height="32" class="icon"/>
-  <text x="1168" y="198" class="node-title" data-max="356">Caddy</text>
-  <text x="1168" y="218" class="node-code" data-max="356">clients/web/deploy/Caddyfile</text>
-  <text x="1168" y="237" class="node-detail" data-max="356">TLS, CSP and HSTS headers</text>
-  <rect class="box-planned" data-id="static" x="1104" y="312" width="204" height="128" rx="12"/>
-  <use href="#i-browser" x="1120" y="326" width="32" height="32" class="icon"/>
-  <text x="1120" y="382" class="node-title" data-max="176">Static console</text>
-  <text x="1120" y="402" class="node-code" data-max="176">/srv/lab-web</text>
-  <text x="1120" y="421" class="node-detail" data-max="176">Vite build</text>
-  <rect class="box-planned" data-id="pbff" x="1332" y="312" width="204" height="128" rx="12"/>
-  <use href="#i-bff" x="1348" y="326" width="32" height="32" class="icon"/>
-  <text x="1348" y="382" class="node-title" data-max="176">BFF</text>
-  <text x="1348" y="402" class="node-code" data-max="176">bff:8080</text>
-  <text x="1348" y="421" class="node-detail" data-max="176">cookie session</text>
-  <rect class="box-planned" data-id="psvc" x="1104" y="520" width="432" height="72" rx="12"/>
-  <use href="#i-container" x="1120" y="540" width="32" height="32" class="icon"/>
-  <text x="1168" y="551.5" class="node-title" data-max="356">Services and data</text>
-  <text x="1168" y="571.5" class="node-detail" data-max="356">compose on the VPS, not defined yet</text>
-  <path class="edge" stroke="#0a6e94" d="M1205.9952 256L1205.9952 283.99760000000003Q1205.9952 284 1205.9976000000001 284L1205.9976000000001 284Q1206 284 1206 284.00239999999997L1206 312" marker-end="url(#m-accent)"/>
-  <path class="edge" stroke="#0a6e94" d="M1434.0048 256L1434.0048 283.99760000000003Q1434.0048 284 1434.0023999999999 284L1434.0023999999999 284Q1434 284 1434 284.00239999999997L1434 312" marker-end="url(#m-accent)"/>
-  <path class="edge" stroke="#5f6b76" d="M1434 440L1434 479.99760000000003Q1434 480 1434.0023999999999 480L1434.0023999999999 480Q1434.0048 480 1434.0048 480.00239999999997L1434.0048 520" marker-end="url(#m-grey)"/>
-  <text x="1120" y="290" class="label elabel halo-zone">static files</text>
-  <text x="1422" y="290" class="label elabel halo-zone" text-anchor="end">/bff/* and /api/*</text>
-  <text x="1448" y="500" class="label elabel halo-zone">Bearer</text>
-  <rect class="box" x="40" y="920" width="360" height="140" rx="12"/>
-  <text x="64" y="952" class="zone-label">LEGEND</text>
-  <path class="edge" stroke="#0a6e94" d="M64 982L112 982" marker-end="url(#m-accent)"/>
-  <text x="128" y="986" class="text">request through Caddy</text>
-  <path class="edge" stroke="#5f6b76" d="M64 1010L112 1010" marker-end="url(#m-grey)"/>
-  <text x="128" y="1014" class="text">call</text>
-  <rect class="box-planned" x="64" y="1030" width="48" height="16" rx="5"/>
-  <text x="128" y="1042" class="text">planned, not deployed yet</text>
-  <text x="40" y="1092" class="src mono">Derived from: infra/docker-compose.yml, clients/web/deploy/Caddyfile, deploy/k8s, deploy/azure/main.bicep</text>
+  <text x="40" y="92" class="subtitle">The public lab runs a reduced stack on one VPS, and only the edge reaches the internet. Compose, k3s and Azure are other targets.</text>
+  <rect class="zone" x="40" y="120" width="1520" height="744" rx="16"/>
+  <text x="64" y="148" class="zone-label">PUBLIC VPS: lab.mocktstudio.com, live</text>
+  <rect class="zone-inner" x="64" y="344" width="1472" height="496" rx="16"/>
+  <text x="1512" y="372" class="zone-label" text-anchor="end">lab_internal: internal network 10.77.77.0/24, no route out, no host ports</text>
+  <rect class="zone" x="40" y="904" width="1520" height="216" rx="16"/>
+  <text x="64" y="932" class="zone-label">LOCAL AND OTHER TARGETS</text>
+  <rect class="box" data-id="visitor" x="88" y="168" width="240" height="88" rx="12"/>
+  <use href="#i-browser" x="104" y="196" width="32" height="32" class="icon"/>
+  <text x="152" y="207.5" class="node-title" data-max="164">Visitor browser</text>
+  <text x="152" y="227.5" class="node-detail" data-max="164">HTTPS only</text>
+  <rect class="box" data-id="proxy" x="424" y="168" width="288" height="88" rx="12"/>
+  <use href="#i-proxy" x="440" y="196" width="32" height="32" class="icon"/>
+  <text x="488" y="198" class="node-title" data-max="212">proxy-caddy</text>
+  <text x="488" y="218" class="node-code" data-max="212">TLS, Let's Encrypt</text>
+  <text x="488" y="237" class="node-detail" data-max="212">shared proxy, ports 80, 443</text>
+  <rect class="box" data-id="edge" x="808" y="168" width="288" height="88" rx="12"/>
+  <use href="#i-proxy" x="824" y="196" width="32" height="32" class="icon"/>
+  <text x="872" y="198" class="node-title" data-max="212">lab-edge</text>
+  <text x="872" y="218" class="node-code" data-max="212">caddy:2-alpine</text>
+  <text x="872" y="237" class="node-detail" data-max="212">console and BFF proxy</text>
+  <rect class="box" data-id="bff" x="88" y="392" width="288" height="416" rx="12"/>
+  <use href="#i-bff" x="104" y="584" width="32" height="32" class="icon"/>
+  <text x="152" y="576.5" class="node-title" data-max="212">BFF</text>
+  <text x="152" y="596.5" class="node-code" data-max="212">bff:8080</text>
+  <text x="152" y="615.5" class="node-detail" data-max="212">cookie session,</text>
+  <text x="152" y="634.5" class="node-detail" data-max="212">proxy to the services</text>
+  <rect class="box" data-id="identity" x="456" y="452" width="288" height="88" rx="12"/>
+  <use href="#i-key" x="472" y="480" width="32" height="32" class="icon"/>
+  <text x="520" y="482" class="node-title" data-max="212">Identity</text>
+  <text x="520" y="502" class="node-code" data-max="212">identity:8080</text>
+  <text x="520" y="521" class="node-detail" data-max="212">sessions, tokens, e-mail</text>
+  <rect class="box" data-id="accounts" x="456" y="556" width="288" height="88" rx="12"/>
+  <use href="#i-aggregate" x="472" y="584" width="32" height="32" class="icon"/>
+  <text x="520" y="586" class="node-title" data-max="212">Accounts</text>
+  <text x="520" y="606" class="node-code" data-max="212">accounts-api:8080</text>
+  <text x="520" y="625" class="node-detail" data-max="212">event-sourced, SSE</text>
+  <rect class="box" data-id="transfers" x="456" y="660" width="288" height="88" rx="12"/>
+  <use href="#i-transfer" x="472" y="688" width="32" height="32" class="icon"/>
+  <text x="520" y="690" class="node-title" data-max="212">Transfers</text>
+  <text x="520" y="710" class="node-code" data-max="212">transfers:8080</text>
+  <text x="520" y="729" class="node-detail" data-max="212">saga runner</text>
+  <rect class="box" data-id="mongo" x="856" y="452" width="288" height="88" rx="12"/>
+  <use href="#i-mongodb" x="872" y="480" width="32" height="32" class="icon"/>
+  <text x="920" y="482" class="node-title" data-max="212">MongoDB</text>
+  <text x="920" y="502" class="node-code" data-max="212">replica set rs0</text>
+  <text x="920" y="521" class="node-detail" data-max="212">read models, identity</text>
+  <rect class="box" data-id="es" x="856" y="556" width="288" height="88" rx="12"/>
+  <use href="#i-event-store" x="872" y="584" width="32" height="32" class="icon"/>
+  <text x="920" y="586" class="node-title" data-max="212">EventStoreDB</text>
+  <text x="920" y="606" class="node-code" data-max="212">eventstore:2113</text>
+  <text x="920" y="625" class="node-detail" data-max="212">account streams</text>
+  <rect class="box" data-id="pg" x="856" y="660" width="288" height="88" rx="12"/>
+  <use href="#i-postgres" x="872" y="688" width="32" height="32" class="icon"/>
+  <text x="920" y="690" class="node-title" data-max="212">Postgres</text>
+  <text x="920" y="710" class="node-code" data-max="212">postgres:5432</text>
+  <text x="920" y="729" class="node-detail" data-max="212">saga state</text>
+  <rect class="box" data-id="redis" x="1232" y="452" width="288" height="88" rx="12"/>
+  <use href="#i-redis" x="1248" y="480" width="32" height="32" class="icon"/>
+  <text x="1296" y="482" class="node-title" data-max="212">Redis</text>
+  <text x="1296" y="502" class="node-code" data-max="212">no persistence, 64 MB</text>
+  <text x="1296" y="521" class="node-detail" data-max="212">BFF sessions, hot cache</text>
+  <rect class="box" data-id="mail" x="1232" y="556" width="288" height="88" rx="12"/>
+  <use href="#i-email" x="1248" y="584" width="32" height="32" class="icon"/>
+  <text x="1296" y="586" class="node-title" data-max="212">Mailpit</text>
+  <text x="1296" y="606" class="node-code" data-max="212">SMTP :1025</text>
+  <text x="1296" y="625" class="node-detail" data-max="212">internal only, no public UI</text>
+  <rect class="box" data-id="compose" x="64" y="952" width="336" height="128" rx="12"/>
+  <use href="#i-container" x="80" y="1000" width="32" height="32" class="icon"/>
+  <text x="128" y="983" class="node-title" data-max="260">Local compose</text>
+  <text x="128" y="1003" class="node-code" data-max="260">infra/docker-compose.yml</text>
+  <text x="128" y="1022" class="node-detail" data-max="260">core, saga, services, checkout,</text>
+  <text x="128" y="1041" class="node-detail" data-max="260">ledger, agents, transfers,</text>
+  <text x="128" y="1060" class="node-detail" data-max="260">observability, Keycloak</text>
+  <rect class="box" data-id="console" x="432" y="952" width="336" height="128" rx="12"/>
+  <use href="#i-browser" x="448" y="1000" width="32" height="32" class="icon"/>
+  <text x="496" y="992.5" class="node-title" data-max="260">React console</text>
+  <text x="496" y="1012.5" class="node-code" data-max="260">Vite, :5173</text>
+  <text x="496" y="1031.5" class="node-detail" data-max="260">local dev server, outside</text>
+  <text x="496" y="1050.5" class="node-detail" data-max="260">compose, talks to the BFF</text>
+  <rect class="box" data-id="k3s" x="800" y="952" width="336" height="128" rx="12"/>
+  <use href="#i-kubernetes" x="816" y="1000" width="32" height="32" class="icon"/>
+  <text x="864" y="992.5" class="node-title" data-max="260">Local k3s</text>
+  <text x="864" y="1012.5" class="node-code" data-max="260">deploy/k8s</text>
+  <text x="864" y="1031.5" class="node-detail" data-max="260">ledger, fakebank, agenttools</text>
+  <text x="864" y="1050.5" class="node-detail" data-max="260">namespace, network policy</text>
+  <rect class="box" data-id="azure" x="1168" y="952" width="336" height="128" rx="12"/>
+  <use href="#i-server" x="1184" y="1000" width="32" height="32" class="icon"/>
+  <text x="1232" y="1002" class="node-title" data-max="260">Azure Bicep</text>
+  <text x="1232" y="1022" class="node-code" data-max="260">deploy/azure/main.bicep</text>
+  <text x="1232" y="1041" class="node-detail" data-max="260">never compiled or deployed</text>
+  <text x="1492" y="972" class="tag" text-anchor="end">UNVERIFIED</text>
+  <rect class="note" x="1184" y="168" width="336" height="96" rx="12"/>
+  <text x="1204" y="196" class="node-title" data-max="296">Registration closed</text>
+  <text x="1204" y="220" class="text" data-max="296">/api/identity/customers* gets 403</text>
+  <text x="1204" y="238" class="text" data-max="296">demo.registration_closed</text>
+  <rect class="note" x="1232" y="660" width="288" height="112" rx="12"/>
+  <text x="1252" y="688" class="node-title" data-max="248">Left out on purpose</text>
+  <text x="1252" y="712" class="text" data-max="248">Kafka, checkout x6, Ledger,</text>
+  <text x="1252" y="730" class="text" data-max="248">FakeBank, AgentTools and</text>
+  <text x="1252" y="748" class="text" data-max="248">observability are not deployed.</text>
+  <path class="edge" stroke="#0a6e94" d="M328 212L424 212" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M712 212L808 212" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M836.8 256L836.8 316Q836.8 324 828.8 324L240 324Q232 324 232 332L232 392" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#5f6b76" d="M376 496L456 496" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M376 600L456 600" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M376 704L456 704" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M744 496L856 496" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M744 600L856 600" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M744 704L856 704" marker-end="url(#m-grey)"/>
+  <text x="376" y="204" class="label elabel halo-zone" text-anchor="middle">HTTPS</text>
+  <text x="760" y="204" class="label elabel halo-zone" text-anchor="middle">web network</text>
+  <text x="540" y="316" class="label elabel halo-zone" text-anchor="middle">/bff/* and /api/*</text>
+  <text x="800" y="592" class="label elabel halo-zone" text-anchor="middle">events</text>
+  <text x="800" y="696" class="label elabel halo-zone" text-anchor="middle">saga state</text>
+  <rect class="box" x="40" y="1160" width="360" height="112" rx="12"/>
+  <text x="64" y="1192" class="zone-label">LEGEND</text>
+  <path class="edge" stroke="#0a6e94" d="M64 1222L112 1222" marker-end="url(#m-accent)"/>
+  <text x="128" y="1226" class="text">public request path</text>
+  <path class="edge" stroke="#5f6b76" d="M64 1250L112 1250" marker-end="url(#m-grey)"/>
+  <text x="128" y="1254" class="text">call inside lab_internal</text>
+  <text x="40" y="1304" class="src mono">Derived from: deploy/vps/docker-compose.yml, deploy/vps/edge/Caddyfile, docs/DEPLOY.md, infra/docker-compose.yml, deploy/k8s, deploy/azure/main.bicep</text>
 </svg>

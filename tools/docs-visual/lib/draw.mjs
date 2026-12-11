@@ -62,6 +62,7 @@ export const css = `
     .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
     .subtitle { font-size: 15px; fill: ${color.text2}; }
     .zone { fill: ${color.zone}; }
+    .zone-inner { fill: ${color.zone}; stroke: ${color.dash}; stroke-width: 1.5; stroke-dasharray: 8 6; }
     .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: ${color.text2}; }
     .box { fill: ${color.bg}; stroke: ${color.line}; stroke-width: 1; }
     .box-planned { fill: ${color.bg}; stroke: ${color.warn}; stroke-width: 1; stroke-dasharray: 5 4; }
