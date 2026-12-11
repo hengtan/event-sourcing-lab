@@ -133,8 +133,8 @@ public sealed class AccountStreamTests : IClassFixture<WebApplicationFactory<Pro
             revision = (await first.NextEventAsync()).Id!;
         }
 
-        using var caughtUp = await SseReader.OpenAsync(client, $"/accounts/{account}/stream", token, lastEventId: revision);
-        using var behind = await SseReader.OpenAsync(client, $"/accounts/{account}/stream", token, lastEventId: "0");
+        using var caughtUp = await OpenWhenSlotFree(client, account, token, revision);
+        using var behind = await OpenWhenSlotFree(client, account, token, "0");
 
         var replayed = await behind.NextEventAsync();
         Payload(replayed).Balance.ShouldBe(100m);
@@ -177,17 +177,7 @@ public sealed class AccountStreamTests : IClassFixture<WebApplicationFactory<Pro
         someoneElse.Status.ShouldBe(HttpStatusCode.OK);
 
         one.Dispose();
-        var again = await Eventually.AsyncValue(async () =>
-        {
-            var attempt = await SseReader.OpenAsync(client, $"/accounts/{account}/stream", token);
-            if (attempt.Status == HttpStatusCode.OK)
-            {
-                return attempt;
-            }
-
-            attempt.Dispose();
-            return null;
-        });
+        var again = await OpenWhenSlotFree(client, account, token);
         again.Dispose();
     }
 
@@ -205,6 +195,19 @@ public sealed class AccountStreamTests : IClassFixture<WebApplicationFactory<Pro
         end.Data.ShouldBe("{\"reason\":\"token_expired\"}");
         (await stream.EndedAsync()).ShouldBeTrue();
     }
+
+    private static Task<SseReader> OpenWhenSlotFree(HttpClient client, Guid account, string token, string? lastEventId = null) =>
+        Eventually.AsyncValue(async () =>
+        {
+            var attempt = await SseReader.OpenAsync(client, $"/accounts/{account}/stream", token, lastEventId);
+            if (attempt.Status == HttpStatusCode.OK)
+            {
+                return attempt;
+            }
+
+            attempt.Dispose();
+            return null;
+        });
 
     private static async Task<SseMessage> Until(SseReader stream, Func<SseMessage, bool> match, TimeSpan? timeout = null)
     {
