@@ -58,8 +58,14 @@ public static class LabRateLimiting
             ? $"customer:{subject}"
             : $"ip:{ClientAddress.Key(context)}";
 
-    public static bool IsWrite(HttpContext context) =>
-        context.GetEndpoint()?.Metadata.GetMetadata<IdempotencyKeyRequired>() is not null;
+    private static readonly string[] SafeMethods = ["GET", "HEAD", "OPTIONS", "TRACE"];
+
+    public static bool IsWrite(HttpContext context)
+    {
+        var metadata = context.GetEndpoint()?.Metadata;
+        return metadata?.GetMetadata<IdempotencyKeyRequired>() is not null
+            || (metadata?.GetMetadata<WritesOnUnsafeMethods>() is not null && !SafeMethods.Contains(context.Request.Method, StringComparer.OrdinalIgnoreCase));
+    }
 
     public static bool IsExempt(HttpContext context)
     {

@@ -35,11 +35,15 @@ public static class LabWebExtensions
         WriteCapacity.AddLabWriteCapacity(services, configuration);
         services.AddSingleton(Lab.Tenancy.TenantCatalog.From(configuration));
         services.AddHealthChecks();
-        services.AddCors(o => o.AddPolicy(CorsPolicy, p => p
-            .WithOrigins(origins)
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .WithExposedHeaders(CorrelationIdHeader, "Location", IdempotencyScope.ReplayedHeader)));
+        if (!CorsDisabled(configuration))
+        {
+            services.AddCors(o => o.AddPolicy(CorsPolicy, p => p
+                .WithOrigins(origins)
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .WithExposedHeaders(CorrelationIdHeader, "Location", IdempotencyScope.ReplayedHeader)));
+        }
+
         services.AddSingleton(TimeProvider.System);
         return services;
     }
@@ -49,7 +53,11 @@ public static class LabWebExtensions
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Lab.Web");
         app.UseExceptionHandler();
         app.UseLabForwardedHeaders();
-        app.UseCors(CorsPolicy);
+        if (!CorsDisabled(app.Configuration))
+        {
+            app.UseCors(CorsPolicy);
+        }
+
         app.Use(async (context, next) =>
         {
             var id = context.Request.Headers[CorrelationIdHeader].FirstOrDefault() is { Length: > 0 } sent ? sent : CorrelationContext.NewId();
@@ -78,6 +86,8 @@ public static class LabWebExtensions
         app.MapHealthChecks("/health").WithName("health").WithTags("Ops");
         return app;
     }
+
+    public static bool CorsDisabled(IConfiguration configuration) => configuration.GetValue("Cors:Disabled", false);
 
     public static string CorrelationId(this HttpContext context) =>
         context.Items[CorrelationIdHeader] as string ?? string.Empty;
