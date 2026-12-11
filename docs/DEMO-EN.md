@@ -8,6 +8,7 @@ Every command below was run against the stack in this repository. The output sho
 cp .env.example .env
 make key                 # paste the value into PRIVACY_MASTER_KEY in .env
 openssl rand -base64 48  # paste into AUTH_SIGNING_KEY in .env
+openssl rand -base64 48  # paste into BFF_SESSION_KEY in .env (the BFF refuses to start without it)
 make up-agents           # EventStoreDB, Postgres, FakeBank, Ledger and AgentTools
 make demo-product        # the money lifecycle in about 2 seconds
 ```
@@ -41,6 +42,8 @@ Keep open: the Jaeger UI at http://localhost:16687 (`make up-tracing`) and the c
 | 401 from the Ledger | Key differs between `.env` and the running containers | Recreate the containers after changing it |
 | Step 6 fails | AgentTools is not up | `make up-agents` |
 | Screen says the service is unreachable | Opened through `127.0.0.1` | Use `http://localhost:5173` |
+| Console signs out right after sign in, or every call is 403 `csrf.rejected` | The page was opened from an origin that is not in `Bff:AllowedOrigins` (`FRONT_ORIGIN`) | Use `http://localhost:5173` or set `FRONT_ORIGIN` and recreate the BFF |
+| `BFF_SESSION_KEY` error when the stack starts | The key is missing from `.env` | Generate one and run `make up-bff` |
 
 ## What this demo does not prove
 

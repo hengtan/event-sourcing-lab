@@ -48,6 +48,7 @@ Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixad
 | Orders, Inventory, Payments, Invoices, Notifications, Antifraud | 5081 a 5086 | Coreografia do checkout |
 | Transfers | 5087 | Saga orquestrada de transferência |
 | Identity | 5088 | Clientes, sessões e tokens |
+| BFF | 5094 | Gateway da mesma origem do console: sessão em cookie HttpOnly, tokens só no servidor, proxy `/api/{serviço}`, proteção contra CSRF |
 | Ledger | 5089 | Razão, depósitos, cartões, repasses, conciliação e itens de operação |
 | FakeBank | 5090 | Banco simulado com falhas programáveis |
 | FakeServiceBus | 5091 | Service Bus simulado |
@@ -81,7 +82,7 @@ O console recebe push por Server-Sent Events: `GET /accounts/{id}/stream` (saldo
 
 ```
 src/BuildingBlocks/    peças reutilizáveis: event store, idempotência, outbox, sagas, brokers, auth, tenancy, agentes
-src/Services/          Accounts, Transfers, Checkout (6 serviços), Identity, Ledger, FakeBank, FakeServiceBus, AgentTools, AlertSink
+src/Services/          Accounts, Transfers, Checkout (6 serviços), Identity, Bff, Ledger, FakeBank, FakeServiceBus, AgentTools, AlertSink
 tests/                 Unit, Architecture, Integration, Support
 contracts/openapi/     um documento OpenAPI por serviço
 clients/typescript/    client tipado gerado dos contratos
