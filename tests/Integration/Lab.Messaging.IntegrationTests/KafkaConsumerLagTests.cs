@@ -98,7 +98,8 @@ public class KafkaConsumerLagTests : IAsyncLifetime
         await PublishAsync(publisher, topic, 9);
 
         using var reader = new KafkaLagReader(Bootstrap, NewGroup());
-        var partitions = reader.Read([topic], TimeSpan.FromSeconds(10));
+        await Eventually.Satisfies(() => Task.FromResult(ReadWithRetry(reader, topic).Sum(p => p.Lag)), lag => lag == 9);
+        var partitions = ReadWithRetry(reader, topic);
         partitions.Sum(p => p.Lag).ShouldBe(9);
         partitions.All(p => p.Committed is null).ShouldBeTrue();
         partitions.Count.ShouldBeGreaterThan(1);
