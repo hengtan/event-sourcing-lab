@@ -1,24 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
+import { registerAndSignIn, throughBff } from "./bff";
 import { expect, test as base, type APIRequestContext } from "@playwright/test";
 
-const accounts = "http://localhost:5080";
-const identity = "http://localhost:5088";
-
-const current = { token: "", customerId: "" };
+const current = { customerId: "" };
 
 const test = base.extend<{ user: void }>({
+  request: async ({ page }, use) => use(throughBff(page.request)),
   user: [
-    async ({ page, request }, use) => {
-      const email = `e2e-${crypto.randomUUID().slice(0, 8)}@example.com`;
-      const password = `e2e ${crypto.randomUUID()}`;
-      await request.post(`${identity}/customers`, { data: { email, password } });
-      const login = await (await request.post(`${identity}/sessions`, { data: { email, password } })).json();
-      Object.assign(current, { token: login.accessToken, customerId: login.customerId });
-      const session = { token: login.accessToken, customerId: login.customerId, email, expiresAt: Date.now() + 25 * 60_000 };
-      await page.addInitScript((value) => {
-        if (!sessionStorage.getItem("lab.session")) sessionStorage.setItem("lab.session", JSON.stringify(value));
-        if (!localStorage.getItem("lab.locale")) localStorage.setItem("lab.locale", "pt-BR");
-      }, session);
+    async ({ page }, use) => {
+      const user = await registerAndSignIn(page);
+      current.customerId = user.customerId;
       await use();
     },
     { auto: true },
@@ -26,8 +17,8 @@ const test = base.extend<{ user: void }>({
 });
 
 async function openAccount(request: APIRequestContext): Promise<string> {
-  const opened = await request.post(`${accounts}/accounts`, {
-    headers: { "Idempotency-Key": crypto.randomUUID(), Authorization: `Bearer ${current.token}` },
+  const opened = await request.post("/api/accounts/accounts", {
+    headers: { "Idempotency-Key": crypto.randomUUID() },
     data: { holderId: current.customerId, currency: "BRL" },
   });
   return (await opened.json()).accountId as string;

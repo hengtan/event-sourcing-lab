@@ -77,3 +77,7 @@
   .me-btn { height: 56px; }
 }
 .avatar::after { content: attr(data-initials); }
+
+.boot {
+  min-height: 100vh;
+}

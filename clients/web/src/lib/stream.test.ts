@@ -297,3 +297,55 @@ describe("openStream with a session that renews", () => {
     expect(end).toEqual({ reason: "ended", serverReason: "token_expired" });
   });
 });
+
+describe("openStream with the BFF cookie", () => {
+  const cookie = { token: undefined, credentials: "same-origin" as const };
+
+  it("sends no Authorization header, asks the browser to send the cookie, and keeps delivering typed events", async () => {
+    const calls: RequestInit[] = [];
+    const fetchFn = vi.fn(async (_url: string, init: RequestInit) => {
+      calls.push(init);
+      return ok([balance(1), balance(2), END])();
+    }) as unknown as typeof fetch;
+    const handle = run([], { ...cookie, fetch: fetchFn });
+
+    expect((await handle.stream.done).reason).toBe("ended");
+
+    expect(handle.seen.map((s) => s.revision)).toEqual([1, 2]);
+    expect(calls[0]?.credentials).toBe("same-origin");
+    expect(JSON.stringify(calls[0]?.headers)).not.toMatch(/authorization/i);
+  });
+
+  it("resumes with Last-Event-ID after the connection drops, still with the cookie and no token", async () => {
+    const handle = run([ok([balance(1)]), ok([balance(2), END])], cookie);
+
+    expect((await handle.stream.done).reason).toBe("ended");
+
+    expect(handle.calls[1]?.headers["Last-Event-ID"]).toBe("1");
+    expect(handle.calls.every((c) => c.headers.Authorization === undefined)).toBe(true);
+    expect(handle.delays.length).toBe(1);
+  });
+
+  it("reconnects once when the server ends the stream because the access token expired, since the BFF renews it for the next connection", async () => {
+    const handle = run([ok([balance(1), 'event: end\ndata: {"reason":"token_expired"}\n\n']), ok([balance(2), END])], cookie);
+
+    expect((await handle.stream.done).reason).toBe("ended");
+
+    expect(handle.seen.map((s) => s.revision)).toEqual([1, 2]);
+    expect(handle.calls[1]?.headers["Last-Event-ID"]).toBe("1");
+  });
+
+  it("ends as unauthorized and tells the app when the BFF answers 401, so the session is treated as gone", async () => {
+    const onUnauthorized = vi.fn();
+    const handle = run([new Response(null, { status: 401 })], { ...cookie, onUnauthorized });
+
+    expect(await handle.stream.done).toEqual({ reason: "unauthorized", status: 401 });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to polling territory on repeated failures instead of looping", async () => {
+    const handle = run([new Error("x"), new Error("x"), new Error("x"), new Error("x")], { ...cookie, maxFailures: 2 });
+
+    expect((await handle.stream.done).reason).toBe("failed");
+  });
+});

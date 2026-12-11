@@ -19,7 +19,7 @@ import { claimsOf, isStaff, setEngineeringShown, useEngineeringShown } from "./l
 import { t, useLocale, type Key } from "./lib/i18n";
 import { lab, labStreams, type LabApi, type LabStreams } from "./lib/lab";
 import { isAccountId } from "./lib/money";
-import { endSession, getRefreshToken, useSession } from "./lib/session";
+import { endSession, useSession, useSessionReady } from "./lib/session";
 import { forgetAccount, knownAccounts, rememberAccount, rememberOrder } from "./lib/storage";
 
 export type Route = { page: "home" } | { page: "stock" } | { page: "privacy" } | { page: "workshop" } | { page: "operations" } | { page: "security" } | { page: "account"; id: string } | { page: "transfers"; id?: string; from?: string } | { page: "orders"; id?: string };
@@ -54,7 +54,7 @@ const titles: Record<Route["page"], Key> = {
 
 async function signOut(api: LabApi): Promise<void> {
   try {
-    await api.identity?.DELETE("/sessions/current", { params: { header: {} }, body: { refreshToken: getRefreshToken() } });
+    await api.bff?.DELETE("/bff/session");
   } catch {
     return endSession();
   }
@@ -79,6 +79,7 @@ function crumbsOf(route: Route): Crumb[] {
 
 export function App({ api = lab, streams = api === lab ? labStreams : undefined }: { api?: LabApi; streams?: LabStreams }) {
   const session = useSession();
+  const ready = useSessionReady();
   const locale = useLocale();
   const engineering = useEngineeringShown();
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
@@ -110,6 +111,8 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
 
   const skip = <button className="skip" type="button" onClick={() => main.current?.focus()}>{t("common.skip")}</button>;
 
+  if (!session && !ready && api === lab) return <div className="boot" role="status" aria-live="polite" aria-label={t("common.wait")} />;
+
   if (!session) {
     return (
       <Fragment key={locale}>
@@ -121,7 +124,7 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
     );
   }
 
-  const staff = isStaff(claimsOf(session.token));
+  const staff = isStaff(claimsOf(session));
   const forget = (x: string) => setKnown(forgetAccount(x));
 
   return (

@@ -5,10 +5,11 @@ import { App } from "../../App";
 import { endSession, getSession, startSession } from "../../lib/session";
 import { customerId, knownAccounts, rememberAccount } from "../../lib/storage";
 import { fakeIdentity, fakeLab } from "../../test/fakeFlows";
+import { profile } from "../../test/sessions";
 import { SecurityScreen } from "./SecurityScreen";
 import { SignInScreen } from "./SignInScreen";
 
-const signedIn = (customer = "c-1") => startSession({ token: "t", customerId: customer, email: "ana@example.com", expiresAt: Date.now() + 60_000 });
+const signedIn = (customer = "c-1") => startSession(profile({ customerId: customer, expiresAt: Date.now() + 60_000 }));
 
 afterEach(() => {
   endSession();
@@ -25,16 +26,16 @@ async function fill(email: string, password: string) {
 }
 
 describe("SignInScreen", () => {
-  it("signs in, trims the e-mail and keeps the token for the session", async () => {
+  it("signs in, trims the e-mail and keeps only the profile for the session", async () => {
     const { api, POST } = fakeIdentity({ totpEnabled: false });
     await fakeUser(POST);
     render(<SignInScreen api={api} />);
     const user = await fill("  ana@example.com ", "uma senha bem longa");
     await user.click(screen.getByRole("button", { name: "Entrar" }));
 
-    await waitFor(() => expect(getSession()?.token).toBe("token-1"));
-    expect(getSession()?.customerId).toBe("c-1");
-    expect(POST).toHaveBeenCalledWith("/sessions", { body: { email: "ana@example.com", password: "uma senha bem longa", totpCode: undefined } });
+    await waitFor(() => expect(getSession()?.customerId).toBe("c-1"));
+    expect(JSON.stringify(getSession())).not.toMatch(/token/i);
+    expect(POST).toHaveBeenCalledWith("/bff/session", { body: { email: "ana@example.com", password: "uma senha bem longa", totpCode: undefined } });
   });
 
   it("says the e-mail or the password is wrong without saying which, and starts no session", async () => {
@@ -60,7 +61,7 @@ describe("SignInScreen", () => {
     await user.type(screen.getByLabelText("Código de seis dígitos"), "123456");
     await user.click(screen.getByRole("button", { name: "Entrar" }));
 
-    await waitFor(() => expect(getSession()?.token).toBe("token-1"));
+    await waitFor(() => expect(getSession()?.customerId).toBe("c-1"));
   });
 
   it("creates the account and signs in, and refuses a weak password with a clear message", async () => {
@@ -75,8 +76,8 @@ describe("SignInScreen", () => {
 
     await user.type(screen.getByLabelText("Senha"), "uma senha bem longa");
     await user.click(screen.getByRole("button", { name: "Criar conta" }));
-    await waitFor(() => expect(getSession()?.token).toBe("token-1"));
-    expect(POST.mock.calls.map((c) => c[0])).toEqual(["/customers", "/customers", "/sessions"]);
+    await waitFor(() => expect(getSession()?.customerId).toBe("c-1"));
+    expect(POST.mock.calls.map((c) => c[0])).toEqual(["/customers", "/customers", "/bff/session"]);
   });
 
   it("registering an e-mail that already exists looks the same as registering a new one, and the sign-in that follows explains without confirming anything", async () => {
@@ -101,10 +102,9 @@ async function fakeUser(POST: ReturnType<typeof fakeIdentity>["POST"]) {
 
 describe("the session", () => {
   it("expires by itself and is forgotten when it does", () => {
-    startSession({ token: "t", customerId: "c-1", email: "a@b.c", expiresAt: 1_000 });
-    expect(getSession(999)?.token).toBe("t");
+    startSession(profile({ email: "a@b.c", expiresAt: 1_000 }));
+    expect(getSession(999)?.customerId).toBe("c-1");
     expect(getSession(1_000)).toBeUndefined();
-    expect(sessionStorage.getItem("lab.session")).toBeNull();
   });
 
   it("scopes the remembered accounts and the holder to the signed in customer", () => {
@@ -120,20 +120,54 @@ describe("the session", () => {
     expect(knownAccounts().map((a) => a.id)).toEqual(["a-1"]);
   });
 
-  it("sends the bearer token on every call and ends the session when a service says 401", async () => {
-    const seen: (string | null)[] = [];
+  it("sends the cookie and the CSRF header, never an Authorization header, and ends the session when the BFF says session.expired", async () => {
+    const seen: { auth: string | null; csrf: string | null; credentials: string }[] = [];
     vi.stubGlobal("fetch", async (input: Request) => {
-      seen.push(input.headers.get("Authorization"));
-      return new Response("{}", { status: 401, headers: { "content-type": "application/json" } });
+      seen.push({ auth: input.headers.get("Authorization"), csrf: input.headers.get("X-Lab-Csrf"), credentials: input.credentials });
+      return new Response(JSON.stringify({ title: "session.expired", status: 401 }), { status: 401, headers: { "content-type": "application/problem+json" } });
     });
     vi.resetModules();
     const fresh = await import("../../lib/lab");
     const freshSession = await import("../../lib/session");
-    freshSession.startSession({ token: "t", customerId: "c-1", email: "ana@example.com", expiresAt: Date.now() + 60_000 });
-    await fresh.lab.accounts.GET("/accounts/{id}/ledger", { params: { path: { id: "0b6f9d1e-6a35-4f5e-9d3a-1c2b3d4e5f60" }, header: {} } });
+    freshSession.startSession(profile({ expiresAt: Date.now() + 60_000 }));
+    await fresh.lab.accounts.POST("/accounts", { params: { header: { "Idempotency-Key": "k" } }, body: { holderId: "h", currency: "BRL" } });
 
-    expect(seen).toEqual(["Bearer t"]);
+    expect(seen.at(-1)).toEqual({ auth: null, csrf: "1", credentials: "same-origin" });
     expect(freshSession.getSession()).toBeUndefined();
+    expect(freshSession.getSignOutReason()).toBe("expired");
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("starting the page", () => {
+  const answer = (status: number, body: unknown) => vi.fn(async (_request?: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": status >= 400 ? "application/problem+json" : "application/json" } }));
+
+  it("asks the BFF who the cookie belongs to and keeps the person signed in across a reload", async () => {
+    const fetchFn = answer(200, { customerId: "c-1", tenantId: "uk", email: "ana@example.com", roles: ["operator"], expiresAt: new Date(Date.now() + 3_600_000).toISOString() });
+    vi.stubGlobal("fetch", fetchFn);
+    vi.resetModules();
+    const fresh = await import("../../lib/lab");
+    const freshSession = await import("../../lib/session");
+    await freshSession.bootstrapSession();
+
+    const request = fetchFn.mock.calls[0]![0] as unknown as Request;
+    expect(request.url).toMatch(/\/bff\/session$/);
+    expect(request.method).toBe("GET");
+    expect(freshSession.getSession()).toMatchObject({ customerId: "c-1", tenantId: "uk", roles: ["operator"] });
+    expect(fresh.lab).toBeDefined();
+    vi.unstubAllGlobals();
+  });
+
+  it("starts signed out, without a notice, when the BFF says there is no session", async () => {
+    vi.stubGlobal("fetch", answer(401, { title: "session.required", status: 401 }));
+    vi.resetModules();
+    await import("../../lib/lab");
+    const freshSession = await import("../../lib/session");
+    await freshSession.bootstrapSession();
+
+    expect(freshSession.isSessionReady()).toBe(true);
+    expect(freshSession.getSession()).toBeUndefined();
+    expect(freshSession.getSignOutReason()).toBeUndefined();
     vi.unstubAllGlobals();
   });
 });

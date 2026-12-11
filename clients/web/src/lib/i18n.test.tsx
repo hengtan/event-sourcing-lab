@@ -7,9 +7,9 @@ import { dictionary, getLocale, setLocale, t } from "./i18n";
 import { formatMoney, parseAmount } from "./money";
 import { startSession } from "./session";
 import { fakeLab } from "../test/fakeFlows";
+import { profile } from "../test/sessions";
 import { endSession } from "./session";
 
-const jwt = (payload: object): string => `x.${btoa(JSON.stringify(payload)).replace(/=/g, "")}.y`;
 
 describe("dictionaries", () => {
   it("has every key in both languages, with the same placeholders", () => {
@@ -64,10 +64,9 @@ describe("formatting follows the language and the bank currency", () => {
 });
 
 describe("claims", () => {
-  it("reads role and tenant from a token and survives garbage", () => {
-    expect(claimsOf(jwt({ role: ["operator"], tenant: "uk" }))).toEqual({ roles: ["operator"], tenant: "uk" });
-    expect(claimsOf(jwt({ role: "customer" })).roles).toEqual(["customer"]);
-    expect(claimsOf("garbage")).toEqual({ roles: [] });
+  it("reads role and tenant from the session and survives nobody being signed in", () => {
+    expect(claimsOf(profile({ roles: ["operator"], tenantId: "uk" }))).toEqual({ roles: ["operator"], tenant: "uk" });
+    expect(claimsOf(profile({ roles: ["customer"] })).roles).toEqual(["customer"]);
     expect(claimsOf(undefined)).toEqual({ roles: [] });
   });
 });
@@ -79,7 +78,7 @@ describe("the shell", () => {
   });
 
   const signIn = (role: string, tenant = "default") =>
-    startSession({ token: jwt({ role: [role], tenant }), customerId: "00000000-0000-4000-8000-000000000001", email: "ana@example.com", expiresAt: Date.now() + 600_000 });
+    startSession(profile({ roles: [role], tenantId: tenant, customerId: "00000000-0000-4000-8000-000000000001" }));
 
   it("hides the engineering screens from a customer until she asks for them", async () => {
     signIn("customer");

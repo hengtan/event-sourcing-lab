@@ -1,30 +1,32 @@
 import { useSyncExternalStore } from "react";
-import { isPlainEmail, isSafeSubject, isSafeToken } from "./security/ids";
+import { isPlainEmail, isSafeSubject } from "./security/ids";
 
 export interface Session {
-  token: string;
   customerId: string;
+  tenantId: string;
   email: string;
+  roles: readonly string[];
   expiresAt: number;
-  refreshToken?: string;
 }
 
 export type SignOutReason = "signed_out" | "idle" | "expired" | "unauthorized";
 
-const KEY = "lab.session";
+export type Probe = { kind: "session"; session: Session } | { kind: "none" } | { kind: "unavailable" };
+
+export interface SessionHooks {
+  revoke(): void;
+  probe(): Promise<Probe>;
+}
+
 const ENDED_KEY = "lab.session.ended";
 export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+export const KEEPALIVE_EVERY_MS = 4 * 60 * 1000;
 const CHECK_EVERY_MS = 5_000;
 const ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
 const REASONS: readonly SignOutReason[] = ["idle", "expired", "unauthorized"];
 
-interface Stored extends Session {
-  activityAt: number;
-}
-
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
-const rotationListeners = new Set<() => void>();
 const endListeners = new Set<(ended: Session, reason: SignOutReason) => void>();
 
 export function subscribeSession(listener: () => void): () => void {
@@ -32,51 +34,18 @@ export function subscribeSession(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function onTokenRotated(listener: () => void): () => void {
-  rotationListeners.add(listener);
-  return () => rotationListeners.delete(listener);
-}
-
 export function onSessionEnded(listener: (ended: Session, reason: SignOutReason) => void): () => void {
   endListeners.add(listener);
   return () => endListeners.delete(listener);
 }
 
-function isSession(value: unknown): value is Session {
+export function asSession(value: unknown): Session | undefined {
   const s = value as Partial<Session> | null;
-  return (
-    typeof s === "object" &&
-    s !== null &&
-    isSafeToken(s.token) &&
-    isSafeSubject(s.customerId) &&
-    isPlainEmail(s.email) &&
-    typeof s.expiresAt === "number" &&
-    Number.isFinite(s.expiresAt) &&
-    (s.refreshToken === undefined || isSafeToken(s.refreshToken))
-  );
-}
-
-function takeStored(now: number): Stored | undefined {
-  try {
-    const raw = sessionStorage.getItem(KEY);
-    sessionStorage.removeItem(KEY);
-    if (!raw) return undefined;
-    const parsed: unknown = JSON.parse(raw);
-    if (!isSession(parsed)) return undefined;
-    const at = (parsed as Partial<Stored>).activityAt;
-    return { token: parsed.token, customerId: parsed.customerId, email: parsed.email, expiresAt: parsed.expiresAt, activityAt: typeof at === "number" && Number.isFinite(at) ? at : now };
-  } catch {
-    return undefined;
-  }
-}
-
-function forget(storage: Storage, key: string): boolean {
-  try {
-    storage.removeItem(key);
-    return true;
-  } catch {
-    return false;
-  }
+  if (typeof s !== "object" || s === null) return undefined;
+  if (!isSafeSubject(s.customerId) || !isPlainEmail(s.email) || !isSafeSubject(s.tenantId)) return undefined;
+  if (typeof s.expiresAt !== "number" || !Number.isFinite(s.expiresAt)) return undefined;
+  const roles = Array.isArray(s.roles) ? s.roles.filter((r): r is string => typeof r === "string" && isSafeSubject(r)) : [];
+  return { customerId: s.customerId, tenantId: s.tenantId, email: s.email, roles, expiresAt: s.expiresAt };
 }
 
 function readEnded(): SignOutReason | undefined {
@@ -100,19 +69,14 @@ function rememberEnded(reason: SignOutReason | undefined): void {
 let current: Session | undefined;
 let epoch = 0;
 let activityAt = Date.now();
+let keptAliveAt = Date.now();
 let ended: SignOutReason | undefined = readEnded();
 let ticker: ReturnType<typeof setInterval> | undefined;
+let hooks: SessionHooks | undefined;
+let ready = false;
 
-function adopt(): void {
-  const now = Date.now();
-  const stored = takeStored(now);
-  if (!stored) return;
-  if (stored.expiresAt <= now) return void finish("expired");
-  if (now - stored.activityAt >= IDLE_TIMEOUT_MS) return void finish("idle");
-  current = { token: stored.token, customerId: stored.customerId, email: stored.email, expiresAt: stored.expiresAt };
-  activityAt = stored.activityAt;
-  ended = undefined;
-  rememberEnded(undefined);
+export function configureSession(next: SessionHooks | undefined): void {
+  hooks = next;
 }
 
 function finish(reason: SignOutReason): void {
@@ -128,13 +92,14 @@ function finish(reason: SignOutReason): void {
 
 export function getSession(now: number = Date.now()): Session | undefined {
   if (!current) return undefined;
-  if (current.expiresAt <= now && !current.refreshToken) {
+  if (current.expiresAt <= now) {
     finish("expired");
     queueMicrotask(notify);
     return undefined;
   }
   if (now - activityAt >= IDLE_TIMEOUT_MS) {
     finish("idle");
+    hooks?.revoke();
     queueMicrotask(notify);
     return undefined;
   }
@@ -145,79 +110,91 @@ export const peekSession = (): Session | undefined => current;
 
 export const getEpoch = (): number => epoch;
 
-export const getToken = (): string | undefined => getSession()?.token;
-
-export const getRefreshToken = (): string | undefined => getSession()?.refreshToken;
-
-export function rotateSession(next: { token: string; refreshToken: string; expiresAt: number }): void {
-  if (!current || !isSafeToken(next.token) || !isSafeToken(next.refreshToken) || !Number.isFinite(next.expiresAt)) return;
-  current = { ...current, token: next.token, refreshToken: next.refreshToken, expiresAt: next.expiresAt };
-  rotationListeners.forEach((l) => l());
-  notify();
-}
-
 export const getSignOutReason = (): SignOutReason | undefined => ended;
 
 export function recordActivity(now: number = Date.now()): void {
   if (current) activityAt = now;
 }
 
-function arm(): void {
-  if (ticker || typeof window === "undefined") return;
-  ticker = setInterval(() => void getSession(), CHECK_EVERY_MS);
+async function keepAlive(now: number): Promise<void> {
+  if (!current || !hooks || activityAt <= keptAliveAt || now - keptAliveAt < KEEPALIVE_EVERY_MS) return;
+  keptAliveAt = now;
+  const answer = await hooks.probe();
+  if (answer.kind === "none" && current) {
+    finish("expired");
+    notify();
+  }
 }
 
-export function startSession(session: Session, storage: Storage = sessionStorage): void {
-  if (!isSession(session)) return;
-  current = { token: session.token, customerId: session.customerId, email: session.email, expiresAt: session.expiresAt, refreshToken: session.refreshToken };
+function arm(): void {
+  if (ticker || typeof window === "undefined") return;
+  ticker = setInterval(() => {
+    void getSession();
+    void keepAlive(Date.now());
+  }, CHECK_EVERY_MS);
+}
+
+export function startSession(session: Session): void {
+  const clean = asSession(session);
+  if (!clean) return;
+  current = clean;
   epoch++;
   activityAt = Date.now();
+  keptAliveAt = activityAt;
   ended = undefined;
-  forget(storage, KEY);
-  forget(storage, ENDED_KEY);
+  rememberEnded(undefined);
+  ready = true;
   arm();
   notify();
 }
 
-export function endSession(storage: Storage = sessionStorage, reason: SignOutReason = "signed_out"): void {
-  forget(storage, KEY);
+export function endSession(_storage?: Storage, reason: SignOutReason = "signed_out"): void {
   if (!current) return;
   finish(reason);
   notify();
 }
 
-function persistForReload(): void {
-  const live = getSession();
-  if (!live) return;
-  try {
-    const stored: Stored = { token: live.token, customerId: live.customerId, email: live.email, expiresAt: live.expiresAt, activityAt };
-    sessionStorage.setItem(KEY, JSON.stringify(stored));
-  } catch {
+export async function bootstrapSession(): Promise<void> {
+  if (ready || !hooks) {
+    ready = true;
+    notify();
     return;
   }
+  let answer: Probe = { kind: "unavailable" };
+  try {
+    answer = await hooks.probe();
+  } catch {
+    answer = { kind: "unavailable" };
+  }
+  if (!current && answer.kind === "session") {
+    current = answer.session;
+    epoch++;
+    activityAt = Date.now();
+    keptAliveAt = activityAt;
+    ended = undefined;
+    rememberEnded(undefined);
+    arm();
+  }
+  ready = true;
+  notify();
 }
 
-const dropPersisted = (): void => void forget(sessionStorage, KEY);
+export const isSessionReady = (): boolean => ready;
 
 if (typeof window !== "undefined") {
-  adopt();
-  if (current) arm();
   for (const name of ACTIVITY_EVENTS) window.addEventListener(name, () => recordActivity(), { passive: true, capture: true });
-  window.addEventListener("pagehide", persistForReload);
-  window.addEventListener("pageshow", dropPersisted);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") persistForReload();
-    else {
-      dropPersisted();
-      void getSession();
-    }
+    if (document.visibilityState === "visible") void getSession();
   });
   window.addEventListener("focus", () => void getSession());
-  import.meta.hot?.dispose(persistForReload);
 }
 
 export function useSession(): Session | undefined {
   return useSyncExternalStore(subscribeSession, () => getSession());
+}
+
+export function useSessionReady(): boolean {
+  return useSyncExternalStore(subscribeSession, isSessionReady);
 }
 
 export function useLoginEpoch(): number {

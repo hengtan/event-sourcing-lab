@@ -1,30 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { createHmac } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-
-function setting(name: string): string | undefined {
-  if (process.env[name]) return process.env[name];
-  try {
-    const line = readFileSync(resolve(process.cwd(), "../../.env"), "utf8").split("\n").find((l) => l.startsWith(`${name}=`));
-    return line?.slice(name.length + 1).trim();
-  } catch {
-    return undefined;
-  }
-}
+import { registerAndSignIn, seedStaffSession, setting } from "./bff";
 
 const signingKey = setting("AUTH_SIGNING_KEY");
+const sessionKey = setting("BFF_SESSION_KEY");
 const bankKey = setting("BANK_API_KEY");
 const bankPort = setting("FAKEBANK_PORT") ?? "5090";
-
-function operatorToken(): string {
-  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const now = Math.floor(Date.now() / 1000);
-  const head = b64({ alg: "HS256", typ: "JWT" });
-  const body = b64({ sub: "ana", role: "operator", tenant: "uk", jti: crypto.randomUUID(), iss: "lab-identity", aud: "lab", iat: now, nbf: now, exp: now + 1500 });
-  return `${head}.${body}.${createHmac("sha256", signingKey ?? "").update(`${head}.${body}`).digest("base64url")}`;
-}
 
 async function noViolations(page: Page, label: string) {
   await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished)));
@@ -32,14 +13,13 @@ async function noViolations(page: Page, label: string) {
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), label).toEqual([]);
 }
 
-test.skip(!signingKey || !bankKey, "needs AUTH_SIGNING_KEY and BANK_API_KEY (both are in .env)");
+test.skip(!signingKey || !bankKey || !sessionKey, "needs AUTH_SIGNING_KEY, BANK_API_KEY and BFF_SESSION_KEY (all in .env)");
 
 test.beforeEach(async ({ page }) => {
-  const session = { token: operatorToken(), customerId: crypto.randomUUID(), email: "ana@example.com", expiresAt: Date.now() + 25 * 60_000 };
-  await page.addInitScript((value) => {
-    if (!sessionStorage.getItem("lab.session")) sessionStorage.setItem("lab.session", JSON.stringify(value));
+  await seedStaffSession(page.context(), { roles: ["operator"] });
+  await page.addInitScript(() => {
     if (!localStorage.getItem("lab.locale")) localStorage.setItem("lab.locale", "pt-BR");
-  }, session);
+  });
 });
 
 async function plantStrayTransfer(request: import("@playwright/test").APIRequestContext): Promise<string> {
@@ -79,20 +59,16 @@ test("an operator finds a difference with the bank, takes it, and closes it with
   await expect(page.getByRole("listitem").filter({ hasText: stray })).toHaveCount(1);
 });
 
-test("the operations link is there for staff, and a customer never sees it", async ({ page }) => {
+test("the operations link is there for staff, and a customer never sees it", async ({ page, browser }) => {
   await page.goto("/#/operations");
   await expect(page.getByRole("navigation").getByRole("link", { name: "Operações" })).toBeVisible();
-  const customer = await page.context().newPage();
-  await customer.addInitScript(() => {
-    const encode = (value: object) => btoa(JSON.stringify(value)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-    const exp = Math.floor(Date.now() / 1000) + 600;
-    const token = `${encode({ alg: "none", typ: "JWT" })}.${encode({ sub: "x", role: "customer", tenant: "uk", exp })}.sig`;
-    sessionStorage.setItem("lab.session", JSON.stringify({ token, customerId: "x", email: "cliente@example.com", expiresAt: Date.now() + 600_000 }));
-    localStorage.setItem("lab.locale", "pt-BR");
-  });
+  const other = await browser.newContext();
+  const customer = await other.newPage();
+  await registerAndSignIn(customer);
   await customer.goto("/#/operations");
   await expect(customer.getByRole("navigation").getByRole("link", { name: "Operações" })).toHaveCount(0);
   await expect(customer.getByText("Esta área é da equipe de operações.")).toBeVisible();
+  await other.close();
 });
 
 for (const scheme of ["light", "dark"] as const) {
