@@ -109,7 +109,16 @@ public sealed class SseReader : IDisposable
         }
     }
 
-    private async Task<string?> ReadLineAsync(CancellationToken ct) => await _reader!.ReadLineAsync(ct);
+    private async Task<string?> ReadLineAsync(CancellationToken ct)
+    {
+        if (_reader is null)
+        {
+            var body = await _response.Content.ReadAsStringAsync(ct);
+            throw new InvalidOperationException($"The stream never opened: {(int)_response.StatusCode} {_response.StatusCode} {body}");
+        }
+
+        return await _reader.ReadLineAsync(ct);
+    }
 
     public void Dispose()
     {
