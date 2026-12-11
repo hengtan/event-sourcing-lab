@@ -1,27 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
+import { registerAndSignIn, sameSiteHeaders, throughBff } from "./bff";
 
-const accounts = "http://localhost:5080";
-const orders = "http://localhost:5081";
-const inventory = "http://localhost:5082";
-const identity = "http://localhost:5088";
-
-const current = { token: "", customerId: "", email: "" };
-const bearer = () => ({ Authorization: `Bearer ${current.token}` });
+const current = { customerId: "", email: "" };
 
 const test = base.extend<{ watch: void; user: void }>({
+  request: async ({ page }, use) => use(throughBff(page.request)),
   user: [
-    async ({ page, request }, use) => {
-      const email = `e2e-${crypto.randomUUID().slice(0, 8)}@example.com`;
-      const password = `e2e ${crypto.randomUUID()}`;
-      await request.post(`${identity}/customers`, { data: { email, password } });
-      const login = await (await request.post(`${identity}/sessions`, { data: { email, password } })).json();
-      Object.assign(current, { token: login.accessToken, customerId: login.customerId, email });
-      const session = { token: login.accessToken, customerId: login.customerId, email, expiresAt: Date.now() + 25 * 60_000 };
-      await page.addInitScript((value) => {
-        if (!sessionStorage.getItem("lab.session")) sessionStorage.setItem("lab.session", JSON.stringify(value));
-        if (!localStorage.getItem("lab.locale")) localStorage.setItem("lab.locale", "pt-BR");
-      }, session);
+    async ({ page }, use) => {
+      const user = await registerAndSignIn(page);
+      Object.assign(current, { customerId: user.customerId, email: user.email });
       await use();
     },
     { auto: true },
@@ -56,23 +44,23 @@ async function signOut(page: Page): Promise<void> {
 const key = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
 async function openAccount(request: APIRequestContext, funded = 0): Promise<string> {
-  const opened = await request.post(`${accounts}/accounts`, { headers: { ...key(), ...bearer() }, data: { holderId: current.customerId, currency: "BRL" } });
+  const opened = await request.post(`/api/accounts/accounts`, { headers: { ...key() }, data: { holderId: current.customerId, currency: "BRL" } });
   const id = (await opened.json()).accountId as string;
-  if (funded) await request.post(`${accounts}/accounts/${id}/deposits`, { headers: { ...key(), ...bearer() }, data: { amount: funded } });
+  if (funded) await request.post(`/api/accounts/accounts/${id}/deposits`, { headers: { ...key() }, data: { amount: funded } });
   return id;
 }
 
 async function placeOrder(request: APIRequestContext, email: string) {
   const customerId = current.customerId;
   const sku = `SKU-E2E-${crypto.randomUUID().slice(0, 8)}`;
-  await request.put(`${inventory}/stock/${sku}`, { data: { available: 5 } });
-  const placed = await request.post(`${orders}/orders`, {
-    headers: { ...key(), ...bearer() },
+  await request.put(`/api/inventory/stock/${sku}`, { data: { available: 5 } });
+  const placed = await request.post(`/api/orders/orders`, {
+    headers: { ...key() },
     data: { customerId, customerEmail: email, lines: [{ sku, quantity: 1, unitPrice: 30 }] },
   });
   const orderId = (await placed.json()).orderId as string;
   await expect
-    .poll(async () => (await (await request.get(`${orders}/orders/${orderId}`, { headers: bearer() })).json()).status, { timeout: 30_000 })
+    .poll(async () => (await (await request.get(`/api/orders/orders/${orderId}`, )).json()).status, { timeout: 30_000 })
     .not.toBe("Pending");
   return { orderId, customerId, sku };
 }
@@ -175,7 +163,7 @@ test("a transfer to a missing account is compensated and the money comes back", 
   await expect(page.getByText("Uma das contas não existe.")).toBeVisible();
   await expect(page.getByText("Desfeito, depois de feito")).toBeVisible();
   await expect(page.getByText("Falhou", { exact: true })).toBeVisible();
-  const ledger = await (await request.get(`${accounts}/accounts/${from}/ledger`, { headers: bearer() })).json();
+  const ledger = await (await request.get(`/api/accounts/accounts/${from}/ledger`, )).json();
   expect(ledger.balance).toBe(100);
 });
 
@@ -310,10 +298,14 @@ for (const scheme of ["light", "dark"] as const) {
   });
 }
 
-test("signing out revokes the token on the server, not only in the browser", async ({ page, request }) => {
+test("signing out revokes the session on the server, not only in the browser: the cookie that was stolen before stops working", async ({ page, playwright }) => {
   await page.goto("/#/");
-  expect((await request.get(`${accounts}/accounts`, { headers: bearer() })).status()).toBe(200);
+  const cookie = (await page.context().cookies()).find((c) => c.name.endsWith("lab_session"));
+  expect(cookie, "the session cookie exists").toBeDefined();
+  const thief = await playwright.request.newContext({ baseURL: "http://localhost:5173", extraHTTPHeaders: { ...sameSiteHeaders, Cookie: `${cookie!.name}=${cookie!.value}` } });
+  expect((await thief.get("/api/accounts/accounts")).status()).toBe(200);
   await signOut(page);
   await expect(page.getByRole("heading", { name: /Entrar|Sign in/ })).toBeVisible();
-  await expect.poll(async () => (await request.get(`${accounts}/accounts`, { headers: bearer() })).status()).toBe(401);
+  await expect.poll(async () => (await thief.get("/api/accounts/accounts")).status()).toBe(401);
+  await thief.dispose();
 });

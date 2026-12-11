@@ -1,35 +1,31 @@
-import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
+import { throughBff } from "./bff";
 
-const identity = "http://localhost:5088";
-const accounts = "http://localhost:5080";
-const isService = (url: string) => /^http:\/\/localhost:50\d\d\//.test(url);
+const isService = (url: string) => /^http:\/\/localhost:(50\d\d|5173\/api\/)/.test(url);
 const payload = "<img/src=x/onerror=window.__xss=1>";
 
 if (process.env.SECURITY_BASE_URL) base.use({ baseURL: process.env.SECURITY_BASE_URL });
 
-const test = base.extend<{ user: { email: string; password: string; token: string; customerId: string } }>({
-  user: async ({ page, request }, use) => {
+type User = { email: string; password: string; customerId: string };
+
+const test = base.extend<{ user: User }>({
+  request: async ({ page }, use) => use(throughBff(page.request)),
+  user: async ({ page }, use) => {
     await page.addInitScript(() => {
       if (!localStorage.getItem("lab.locale")) localStorage.setItem("lab.locale", "pt-BR");
     });
     const email = `sec-${crypto.randomUUID().slice(0, 8)}@example.com`;
     const password = `sec ${crypto.randomUUID()}`;
-    await use(await register(request, email, password));
+    await throughBff(page.request).post("/api/identity/customers", { data: { email, password } });
+    await use({ email, password, customerId: "" });
   },
 });
 
-async function register(request: APIRequestContext, email: string, password: string) {
-  await request.post(`${identity}/customers`, { data: { email, password } });
-  const login = await (await request.post(`${identity}/sessions`, { data: { email, password } })).json();
-  return { email, password, token: login.accessToken as string, customerId: login.customerId as string };
-}
-
-async function inject(page: Page, user: { email: string; token: string; customerId: string }, minutes = 25) {
-  const session = { token: user.token, customerId: user.customerId, email: user.email, expiresAt: Date.now() + minutes * 60_000 };
-  await page.addInitScript((value) => {
-    if (!sessionStorage.getItem("lab.session") && !sessionStorage.getItem("lab.session.ended")) sessionStorage.setItem("lab.session", JSON.stringify(value));
-    if (!localStorage.getItem("lab.locale")) localStorage.setItem("lab.locale", "pt-BR");
-  }, session);
+async function inject(page: Page, user: User): Promise<User> {
+  const login = await throughBff(page.request).post("/bff/session", { data: { email: user.email, password: user.password } });
+  expect(login.status()).toBe(200);
+  user.customerId = (await login.json()).customerId as string;
+  return user;
 }
 
 async function watchCsp(page: Page) {
@@ -104,11 +100,15 @@ test("the page cannot run inline script injected into it", async ({ page, user }
   expect((await csp.problems()).length).toBeGreaterThan(0);
 });
 
-test("the token never reaches a URL, local storage, or a log, and storage holds it only while the page goes away", async ({ page, user }) => {
+test("no token exists in the page: not in a URL, storage, a cookie it can read, a log or a request header, and the session cookie cannot be read by script", async ({ page, user }) => {
   const logs: string[] = [];
   const urls: string[] = [];
+  const authorized: string[] = [];
   page.on("console", (m) => logs.push(m.text()));
-  page.on("request", (r) => urls.push(r.url()));
+  page.on("request", (r) => {
+    urls.push(r.url());
+    if (r.headers().authorization) authorized.push(r.url());
+  });
   await page.goto("/");
   await page.getByLabel("E-mail").fill(user.email);
   await page.getByLabel("Senha").fill(user.password);
@@ -116,25 +116,20 @@ test("the token never reaches a URL, local storage, or a log, and storage holds 
   await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
 
   const live = await page.evaluate(() => ({ href: location.href, local: JSON.stringify({ ...localStorage }), session: JSON.stringify({ ...sessionStorage }), cookie: document.cookie }));
-  expect(live.href).not.toContain(user.token.slice(0, 20));
   expect(live.href).not.toMatch(/token|access|password/i);
   expect(live.local).not.toMatch(/eyJ/);
-  expect(live.session).not.toContain("lab.session\"");
   expect(live.session).not.toMatch(/eyJ/);
-  expect(live.cookie).toBe("");
+  expect(live.cookie, "the session cookie is HttpOnly, so script sees nothing").toBe("");
 
   await page.reload();
   await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
-  const afterReload = await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
-  expect(afterReload).not.toMatch(/eyJ/);
-
   await page.getByRole("button", { name: /^Menu de / }).click();
   await page.getByRole("menuitem", { name: "Sair" }).click();
   await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }))).not.toMatch(/eyJ/);
 
-  const secrets = [user.token, user.password];
-  for (const secret of secrets) {
+  expect(authorized, "no request from the page carries an Authorization header").toEqual([]);
+  for (const secret of [user.password]) {
     expect(logs.join("\n")).not.toContain(secret);
     expect(urls.join("\n")).not.toContain(secret);
     expect(urls.join("\n")).not.toContain(encodeURIComponent(secret));
@@ -154,9 +149,10 @@ test("the sign in form uses the right autocomplete hints and clears the password
   expect(page.url()).not.toContain("senha");
 });
 
-test("an idle session is signed out, flagged, and keeps no token", async ({ page, user }) => {
+test("an idle session is signed out, flagged, revoked on the server, and survives no reload", async ({ page, user, playwright }) => {
   await page.clock.install();
   await inject(page, user);
+  const cookie = (await page.context().cookies()).find((c) => c.name.endsWith("lab_session"))!;
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
   await page.clock.fastForward("16:00");
@@ -166,37 +162,56 @@ test("an idle session is signed out, flagged, and keeps no token", async ({ page
   expect(state.ended).toBe("idle");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
+  const replay = await playwright.request.newContext({ baseURL: "http://localhost:5173", extraHTTPHeaders: { Origin: "http://localhost:5173", Cookie: `${cookie.name}=${cookie.value}` } });
+  expect((await replay.get("/bff/session")).status(), "the idle sign out also ended the session on the server").toBe(401);
+  await replay.dispose();
 });
 
-test("activity keeps a session alive past the idle window", async ({ page, user }) => {
+test("activity keeps a session alive past the idle window, with a keepalive request about every four minutes", async ({ page, user }) => {
   await page.clock.install();
-  await inject(page, user, 60);
+  await inject(page, user);
+  const probes: number[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "GET" && new URL(r.url()).pathname === "/bff/session") probes.push(Date.now());
+  });
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
+  const startup = probes.length;
   await page.clock.fastForward("10:00");
   await page.keyboard.press("Shift");
   await page.clock.fastForward("10:00");
   await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
+  expect(probes.length - startup, "an active person keeps the server idle timer fresh").toBeGreaterThanOrEqual(1);
 });
 
-test("a session past its expiry is refused on load", async ({ page, user }) => {
-  await inject(page, user, -1);
+test("a session cookie the server does not know is refused on load, and signs nobody in", async ({ page, user }) => {
+  await page.context().addCookies([{ name: "lab_session", value: "A".repeat(43), url: "http://localhost:5173", httpOnly: true, sameSite: "Strict" }]);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
+  void user;
 });
 
-test("a 401 from any service ends the session and removes the token", async ({ page, user }) => {
+test("reloading keeps the person signed in, because the page asks the BFF who the cookie belongs to", async ({ page, user }) => {
   await inject(page, user);
-  await page.route(`${accounts}/**`, (route) => route.fulfill({ status: 401, contentType: "application/problem+json", body: JSON.stringify({ title: "auth.unauthorized" }) }));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^Menu de / })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Entrar" })).toHaveCount(0);
+});
+
+test("a 401 session.expired from the BFF ends the session and shows the expired notice", async ({ page, user }) => {
+  await inject(page, user);
+  await page.route("**/api/accounts/**", (route) => route.fulfill({ status: 401, contentType: "application/problem+json", body: JSON.stringify({ title: "session.expired", status: 401 }) }));
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
-  expect(await page.evaluate(() => sessionStorage.getItem("lab.session"))).toBeNull();
+  await expect(page.getByRole("status").filter({ hasText: "Sua sessão expirou" })).toBeVisible();
 });
 
 test("malicious ids in the hash never reach a service", async ({ page, user }) => {
   const calls: string[] = [];
   page.on("request", (r) => {
-    if (/localhost:50\d\d/.test(r.url())) calls.push(r.url());
+    if (/\/api\//.test(r.url())) calls.push(r.url());
   });
   await inject(page, user);
   const evil = [
@@ -226,7 +241,7 @@ test("malicious ids in the hash never reach a service", async ({ page, user }) =
 
 test("markup in an e-mail is refused by the server and never becomes elements in the form", async ({ page, request }) => {
   const email = `${payload}${crypto.randomUUID().slice(0, 6)}@example.com`;
-  const created = await request.post(`${identity}/customers`, { data: { email, password: `sec ${crypto.randomUUID()}` } });
+  const created = await request.post("/api/identity/customers", { data: { email, password: `sec ${crypto.randomUUID()}` } });
   expect(created.status()).toBe(422);
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(e.message));
@@ -243,7 +258,7 @@ test("markup in an e-mail is refused by the server and never becomes elements in
 
 test("markup typed in a field and markup in a server error render as text", async ({ page, user }) => {
   await inject(page, user);
-  await page.route(`${accounts}/accounts/*/ledger`, (route) =>
+  await page.route("**/api/accounts/accounts/*/ledger", (route) =>
     route.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: payload, detail: `<script>window.__xss=1</script>${payload}` }) }),
   );
   await page.goto("/#/orders");
@@ -274,6 +289,7 @@ test("a service path that would be altered by a hostile id is refused before it 
 });
 
 test("poisoned local storage is ignored", async ({ page, user }) => {
+  await inject(page, user);
   await page.addInitScript(
     ({ customerId }) => {
       localStorage.setItem(`lab.accounts.${customerId}`, JSON.stringify([{ id: "<img src=x onerror=window.__xss=1>" }, { id: "../../admin" }, { id: 5 }, null, { id: "0b0c3f2e-0a4f-4d3c-9d3e-8b7d6a5c4b3a", openedAt: "junk" }]));
@@ -286,7 +302,6 @@ test("poisoned local storage is ignored", async ({ page, user }) => {
   );
   const calls: string[] = [];
   page.on("request", (r) => calls.push(r.url()));
-  await inject(page, user);
   await page.goto("/");
   await expect(page.locator("main h1").first()).toBeVisible();
   await page.waitForTimeout(500);
@@ -309,10 +324,16 @@ test("every link that opens a new tab is isolated from this page", async ({ page
   }
 });
 
-test("nothing in the page tries to read or write cookies, and no cross origin frame can embed it", async ({ page, user, request }) => {
+test("the session cookie carries the right flags, script cannot see it, and no cross origin frame can embed the page", async ({ page, user, request }) => {
   await inject(page, user);
   await page.goto("/");
   await expect(page.locator("main h1").first()).toBeVisible();
   expect(await page.evaluate(() => document.cookie)).toBe("");
+  const cookies = (await page.context().cookies()).filter((c) => c.name.endsWith("lab_session"));
+  expect(cookies).toHaveLength(1);
+  const [cookie] = cookies;
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Strict", path: "/", expires: -1 });
+  expect(cookie!.domain, "no Domain attribute, so the cookie is host-only").toBe("localhost");
+  expect(cookie!.value).toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect((await request.get("/")).headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
 });

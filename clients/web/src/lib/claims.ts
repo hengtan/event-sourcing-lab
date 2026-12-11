@@ -1,23 +1,12 @@
 import { useSyncExternalStore } from "react";
-import { getSession } from "./session";
+import { getSession, type Session } from "./session";
 
 export interface Claims {
-  roles: string[];
+  roles: readonly string[];
   tenant?: string;
 }
 
-export function claimsOf(token: string | undefined): Claims {
-  if (!token) return { roles: [] };
-  try {
-    const payload = token.split(".")[1] ?? "";
-    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "="));
-    const parsed = JSON.parse(json) as { role?: string | string[]; tenant?: string };
-    const roles = Array.isArray(parsed.role) ? parsed.role : parsed.role ? [parsed.role] : [];
-    return { roles, tenant: typeof parsed.tenant === "string" ? parsed.tenant : undefined };
-  } catch {
-    return { roles: [] };
-  }
-}
+export const claimsOf = (session: Session | undefined): Claims => (session ? { roles: session.roles, tenant: session.tenantId } : { roles: [] });
 
 export const isStaff = (claims: Claims): boolean => claims.roles.includes("operator") || claims.roles.includes("admin");
 
@@ -25,7 +14,7 @@ const tenantCurrencies: Record<string, string> = { uk: "GBP", us: "USD", br: "BR
 
 export const currencyOf = (tenant: string | undefined): string => tenantCurrencies[tenant ?? "default"] ?? "BRL";
 
-export const tenantCurrency = (): string => currencyOf(claimsOf(getSession()?.token).tenant);
+export const tenantCurrency = (): string => currencyOf(claimsOf(getSession()).tenant);
 
 const KEY = "lab.engineering";
 const listeners = new Set<() => void>();
@@ -58,5 +47,5 @@ export function useEngineeringShown(): boolean {
 
 export function useDetailsShown(): boolean {
   const engineering = useEngineeringShown();
-  return engineering || isStaff(claimsOf(getSession()?.token));
+  return engineering || isStaff(claimsOf(getSession()));
 }

@@ -132,11 +132,11 @@ export function fakeIdentity(options: { totpEnabled?: boolean; validCode?: strin
       if (!users.has(body.email ?? "")) users.set(body.email ?? "", body.password ?? "");
       return found({ status: "accepted" });
     }
-    if (path === "/sessions") {
+    if (path === "/bff/session") {
       if (users.get(body.email ?? "") !== body.password) return failure("identity.invalid_credentials", 401);
       if (enabled && !body.totpCode) return failure("identity.totp_required", 401);
       if (enabled && body.totpCode !== validCode) return failure("identity.invalid_credentials", 401);
-      return found({ accessToken: "token-1", tokenType: "Bearer", expiresInSeconds: 300, customerId: "c-1", tenantId: "default", refreshToken: "refresh-1", refreshExpiresInSeconds: 28800 });
+      return found({ customerId: "c-1", tenantId: "default", email: body.email, roles: ["customer"], expiresAt: new Date(Date.now() + 8 * 3_600_000).toISOString() });
     }
     if (path === "/me/totp") return found({ secret: "JBSWY3DPEHPK3PXP", otpauthUri: "otpauth://totp/Lab:ana?secret=JBSWY3DPEHPK3PXP" });
     if (body.code === validCode) {
@@ -146,7 +146,8 @@ export function fakeIdentity(options: { totpEnabled?: boolean; validCode?: strin
     return failure("identity.totp_invalid", 400);
   });
   const GET = vi.fn(async () => found({ customerId: "c-1", email: "ana@example.com", totpEnabled: enabled }));
-  return { api: { identity: { GET, POST } } as unknown as AuthApi, GET, POST };
+  const DELETE = vi.fn(async () => ({ data: undefined, error: undefined, response: new Response(null, { status: 204 }) }));
+  return { api: { identity: { GET, POST }, bff: { GET, POST, DELETE } } as unknown as AuthApi, GET, POST, DELETE };
 }
 
 const problem = (code: string, status: number) => ({ data: undefined, error: { title: code, status }, response: new Response(null, { status }) });

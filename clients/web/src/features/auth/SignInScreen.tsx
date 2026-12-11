@@ -6,7 +6,7 @@ import { LanguageSwitch } from "../../components/LanguageSwitch";
 import { explain } from "../../lib/errors";
 import { t } from "../../lib/i18n";
 import type { AuthApi } from "../../lib/lab";
-import { startSession } from "../../lib/session";
+import { asSession, startSession } from "../../lib/session";
 import { Button, Input, Mark, Notice, Select, SessionNotice, type SelectOption } from "../../ui";
 
 type Mode = "signin" | "register";
@@ -53,19 +53,14 @@ export function SignInScreen({ api }: { api: AuthApi }) {
           return;
         }
       }
-      const login = await api.identity.POST("/sessions", { body: { email: email.trim(), password, totpCode: code.trim() || undefined } });
-      if (!login.data) {
+      const login = await api.bff.POST("/bff/session", { body: { email: email.trim(), password, totpCode: code.trim() || undefined } });
+      const profile = login.data ? asSession({ ...login.data, expiresAt: Date.parse(login.data.expiresAt) }) : undefined;
+      if (!profile) {
         if (errorCode(login.error) === "identity.totp_required") setNeedsCode(true);
         setError(mode === "register" && errorCode(login.error) === "identity.invalid_credentials" ? t("signin.registerNotCompleted") : explain(login.error));
         return;
       }
-      startSession({
-        token: login.data.accessToken,
-        refreshToken: login.data.refreshToken,
-        customerId: login.data.customerId,
-        email: email.trim().toLowerCase(),
-        expiresAt: Date.now() + login.data.expiresInSeconds * 1000,
-      });
+      startSession(profile);
     } catch (e) {
       setError(explain(e));
     } finally {

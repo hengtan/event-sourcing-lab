@@ -1,27 +1,16 @@
 import AxeBuilder from "@axe-core/playwright";
+import { registerAndSignIn, throughBff } from "./bff";
 import { expect, test as base, type APIRequestContext, type Page, type Request } from "@playwright/test";
 
-const accounts = "http://localhost:5080";
-const transfers = "http://localhost:5087";
-const identity = "http://localhost:5088";
-
-const current = { token: "", customerId: "", email: "" };
-const bearer = () => ({ Authorization: `Bearer ${current.token}` });
+const current = { customerId: "", email: "" };
 const key = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
 const test = base.extend<{ user: void; csp: string[] }>({
+  request: async ({ page }, use) => use(throughBff(page.request)),
   user: [
-    async ({ page, request }, use) => {
-      const email = `rt-${crypto.randomUUID().slice(0, 8)}@example.com`;
-      const password = `rt ${crypto.randomUUID()}`;
-      await request.post(`${identity}/customers`, { data: { email, password } });
-      const login = await (await request.post(`${identity}/sessions`, { data: { email, password } })).json();
-      Object.assign(current, { token: login.accessToken, customerId: login.customerId, email });
-      const session = { token: login.accessToken, customerId: login.customerId, email, expiresAt: Date.now() + 25 * 60_000 };
-      await page.addInitScript((value) => {
-        if (!sessionStorage.getItem("lab.session")) sessionStorage.setItem("lab.session", JSON.stringify(value));
-        if (!localStorage.getItem("lab.locale")) localStorage.setItem("lab.locale", "pt-BR");
-      }, session);
+    async ({ page }, use) => {
+      const user = await registerAndSignIn(page, "rt");
+      Object.assign(current, { customerId: user.customerId, email: user.email });
       await use();
     },
     { auto: true },
@@ -41,14 +30,14 @@ const test = base.extend<{ user: void; csp: string[] }>({
 });
 
 async function openAccount(request: APIRequestContext, funded = 0): Promise<string> {
-  const opened = await request.post(`${accounts}/accounts`, { headers: { ...key(), ...bearer() }, data: { holderId: current.customerId, currency: "BRL" } });
+  const opened = await request.post(`/api/accounts/accounts`, { headers: { ...key() }, data: { holderId: current.customerId, currency: "BRL" } });
   const id = (await opened.json()).accountId as string;
-  if (funded) await request.post(`${accounts}/accounts/${id}/deposits`, { headers: { ...key(), ...bearer() }, data: { amount: funded } });
+  if (funded) await request.post(`/api/accounts/accounts/${id}/deposits`, { headers: { ...key() }, data: { amount: funded } });
   return id;
 }
 
 const deposit = (request: APIRequestContext, id: string, amount: number) =>
-  request.post(`${accounts}/accounts/${id}/deposits`, { headers: { ...key(), ...bearer() }, data: { amount } });
+  request.post(`/api/accounts/accounts/${id}/deposits`, { headers: { ...key() }, data: { amount } });
 
 const streamPath = (url: URL) => /\/(accounts|transfers)\/[^/]+\/stream$/.test(url.pathname);
 const isStream = (r: Request) => streamPath(new URL(r.url()));
@@ -59,7 +48,7 @@ async function noViolations(page: Page, label: string) {
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), label).toEqual([]);
 }
 
-test("a deposit made through the API appears in the open console without a reload, over the stream, with the token in a header", async ({ page, request }) => {
+test("a deposit made through the API appears in the open console without a reload, over the stream, with the cookie and no token in a header", async ({ page, request }) => {
   const id = await openAccount(request);
   const streamRequest = page.waitForRequest(isStream);
   const ledgerReads: string[] = [];
@@ -75,7 +64,9 @@ test("a deposit made through the API appears in the open console without a reloa
   await expect(live).toContainText("ao vivo");
 
   const opened = await streamRequest;
-  expect(opened.headers().authorization).toMatch(/^Bearer /);
+  expect(opened.headers().authorization, "the browser sends no token").toBeUndefined();
+  expect(new URL(opened.url()).origin, "the stream goes through the same origin").toBe("http://localhost:5173");
+  expect(new URL(opened.url()).pathname).toMatch(/^\/api\/accounts\/accounts\/[^/]+\/stream$/);
   expect(new URL(opened.url()).search).toBe("");
 
   const quiet = ledgerReads.length;
@@ -100,8 +91,8 @@ test("a transfer receipt follows the saga over its own stream until it completes
   const from = await openAccount(request, 100);
   const to = await openAccount(request);
   const transferId = crypto.randomUUID();
-  const started = await request.post(`${transfers}/transfers`, {
-    headers: { "Idempotency-Key": transferId, ...bearer() },
+  const started = await request.post(`/api/transfers/transfers`, {
+    headers: { "Idempotency-Key": transferId },
     data: { fromAccountId: from, toAccountId: to, amount: 30 },
   });
   expect(started.status()).toBe(202);
@@ -109,7 +100,7 @@ test("a transfer receipt follows the saga over its own stream until it completes
 
   await page.goto(`/#/transfers/${transferId}`);
 
-  expect((await streamRequest).headers().authorization).toMatch(/^Bearer /);
+  expect((await streamRequest).headers().authorization).toBeUndefined();
   await expect(page.getByRole("heading", { name: "Transferência concluída" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Etapas da transferência" }).getByText("Feito")).toHaveCount(3);
 });
@@ -132,7 +123,7 @@ for (const scheme of ["light", "dark"] as const) {
     const from = await openAccount(request, 80);
     const to = await openAccount(request);
     const transferId = crypto.randomUUID();
-    await request.post(`${transfers}/transfers`, { headers: { "Idempotency-Key": transferId, ...bearer() }, data: { fromAccountId: from, toAccountId: to, amount: 10 } });
+    await request.post(`/api/transfers/transfers`, { headers: { "Idempotency-Key": transferId }, data: { fromAccountId: from, toAccountId: to, amount: 10 } });
 
     await page.goto(`/#/accounts/${from}`);
     await expect(page.locator('.badge[data-live="true"]')).toBeVisible();

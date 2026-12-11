@@ -1,7 +1,6 @@
 import { runtimeStyleHashes } from "./styleHashes";
 
 export interface CspOptions {
-  connectOrigins: readonly string[];
   development?: boolean;
   scriptHashes?: readonly string[];
   upgradeInsecureRequests?: boolean;
@@ -11,7 +10,7 @@ const DEV_SOCKETS = ["ws://localhost:5173", "ws://127.0.0.1:5173"];
 
 export function buildCsp(options: CspOptions): string {
   const dev = options.development === true;
-  const connect = ["'self'", ...options.connectOrigins, ...(dev ? DEV_SOCKETS : [])];
+  const connect = ["'self'", ...(dev ? DEV_SOCKETS : [])];
   const script = ["'self'", ...(options.scriptHashes ?? []).map((h) => `'${h}'`)];
   const style = dev ? ["'self'", "'unsafe-inline'"] : ["'self'", ...runtimeStyleHashes.map((h) => `'${h}'`)];
   const directives: [string, readonly string[]][] = [

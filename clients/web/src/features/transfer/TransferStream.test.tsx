@@ -1,11 +1,12 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { endSession, startSession } from "../../lib/session";
+import { profile } from "../../test/sessions";
 import { completedHistory, fakeTransfers, transfer } from "../../test/fakeFlows";
 import { fakeStreams, state } from "../../test/fakeStreams";
 import { TransferRun } from "./TransferRun";
 
-const signIn = () => startSession({ token: "t", customerId: "c-1", email: "ana@example.com", expiresAt: Date.now() + 600_000 });
+const signIn = () => startSession(profile());
 
 afterEach(() => {
   endSession();

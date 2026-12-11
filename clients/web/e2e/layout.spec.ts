@@ -1,25 +1,18 @@
 import { expect, test as base, type Page } from "@playwright/test";
-
-const accounts = "http://localhost:5080";
-const identity = "http://localhost:5088";
+import { registerAndSignIn, throughBff } from "./bff";
 
 const test = base.extend<{ account: string }>({
+  request: async ({ page }, use) => use(throughBff(page.request)),
   account: [
     async ({ page, request }, use) => {
-      const email = `layout-${crypto.randomUUID().slice(0, 8)}@example.com`;
-      const password = `e2e ${crypto.randomUUID()}`;
-      await request.post(`${identity}/customers`, { data: { email, password } });
-      const login = await (await request.post(`${identity}/sessions`, { data: { email, password } })).json();
-      const headers = { Authorization: `Bearer ${login.accessToken}`, "Idempotency-Key": crypto.randomUUID() };
-      const opened = await request.post(`${accounts}/accounts`, { headers, data: { holderId: login.customerId, currency: "BRL" } });
+      const user = await registerAndSignIn(page, "layout");
+      const opened = await request.post("/api/accounts/accounts", { headers: { "Idempotency-Key": crypto.randomUUID() }, data: { holderId: user.customerId, currency: "BRL" } });
       const id = (await opened.json()).accountId as string;
-      await request.post(`${accounts}/accounts/${id}/deposits`, { headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, data: { amount: 1234.5 } });
-      const session = { token: login.accessToken, customerId: login.customerId, email, expiresAt: Date.now() + 25 * 60_000 };
-      await page.addInitScript((value) => {
-        sessionStorage.setItem("lab.session", JSON.stringify(value));
+      await request.post(`/api/accounts/accounts/${id}/deposits`, { headers: { "Idempotency-Key": crypto.randomUUID() }, data: { amount: 1234.5 } });
+      await page.addInitScript(() => {
         localStorage.setItem("lab.locale", "pt-BR");
         localStorage.setItem("lab.engineering", "1");
-      }, session);
+      });
       await use(id);
     },
     { auto: true },

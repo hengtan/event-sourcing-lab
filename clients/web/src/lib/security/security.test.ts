@@ -6,7 +6,7 @@ import { isPlainEmail, isSafeSegment, isUuid, requireUuid } from "./ids";
 import { sanitizeKnownAccounts } from "./knownAccounts";
 import { requestGuard } from "./requestGuard";
 import { EMPTY_STYLE_HASH, SONNER_2_0_8_STYLE_HASH } from "./styleHashes";
-import { parseServiceUrl, resolveServiceUrls, safeHttpUrl } from "./urls";
+import { safeHttpUrl } from "./urls";
 
 const id = "0b0c3f2e-0a4f-4d3c-9d3e-8b7d6a5c4b3a";
 
@@ -74,18 +74,7 @@ describe("local storage is not trusted", () => {
   });
 });
 
-describe("service urls", () => {
-  it("accepts https and loopback http only, without credentials or query", () => {
-    expect(parseServiceUrl("https://api.example.com/", "X")).toBe("https://api.example.com");
-    expect(parseServiceUrl("http://localhost:5080", "X")).toBe("http://localhost:5080");
-    for (const bad of ["http://api.example.com", "javascript:alert(1)", "https://u:p@api.example.com", "https://api.example.com?x=1", "nope"]) expect(() => parseServiceUrl(bad, "X")).toThrow();
-  });
-
-  it("reads overrides by name and keeps defaults otherwise", () => {
-    const out = resolveServiceUrls({ accounts: "http://localhost:5080", ledger: "http://localhost:5089" }, { VITE_ACCOUNTS_URL: "https://acc.example.com" });
-    expect(out).toEqual({ accounts: "https://acc.example.com", ledger: "http://localhost:5089" });
-  });
-
+describe("links", () => {
   it("never lets a link carry a script scheme", () => {
     expect(safeHttpUrl("javascript:alert(1)", "http://fallback")).toBe("http://fallback");
     expect(safeHttpUrl("https://jaeger.example.com/", "http://fallback")).toBe("https://jaeger.example.com");
@@ -93,17 +82,16 @@ describe("service urls", () => {
 });
 
 describe("content security policy", () => {
-  const origins = ["https://accounts.example.com"];
-
   it("is strict in production", () => {
-    const csp = buildCsp({ connectOrigins: origins, upgradeInsecureRequests: true });
-    for (const required of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'", "connect-src 'self' https://accounts.example.com", "upgrade-insecure-requests"]) expect(csp).toContain(required);
+    const csp = buildCsp({ upgradeInsecureRequests: true });
+    for (const required of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'", "connect-src 'self'", "upgrade-insecure-requests"]) expect(csp).toContain(required);
     expect(csp).not.toMatch(/unsafe-inline|unsafe-eval|\*/);
+    expect(csp.match(/connect-src [^;]*/)![0]).toBe("connect-src 'self'");
     expect(csp.match(/style-src [^;]*/)![0]).toBe(`style-src 'self' '${EMPTY_STYLE_HASH}' '${SONNER_2_0_8_STYLE_HASH}'`);
   });
 
   it("only relaxes styles and sockets in development, never scripts", () => {
-    const csp = buildCsp({ connectOrigins: origins, development: true, scriptHashes: ["sha256-abc"] });
+    const csp = buildCsp({ development: true, scriptHashes: ["sha256-abc"] });
     expect(csp).toContain("style-src 'self' 'unsafe-inline'");
     expect(csp).toContain("script-src 'self' 'sha256-abc'");
     expect(csp).not.toContain("unsafe-eval");
@@ -112,10 +100,7 @@ describe("content security policy", () => {
   });
 
   it("matches the policy shipped in the deploy files", () => {
-    const production = buildCsp({
-      connectOrigins: ["accounts", "identity", "orders", "inventory", "payments", "invoices", "notifications", "antifraud", "transfers", "ledger"].map((n) => `https://${n}.example.com`),
-      upgradeInsecureRequests: true,
-    });
+    const production = buildCsp({ upgradeInsecureRequests: true });
     for (const file of ["Caddyfile", "security-headers.conf"]) {
       const text = readFileSync(resolve(process.cwd(), "deploy", file), "utf8");
       expect(text, file).toContain(`"${production}"`);
@@ -132,71 +117,117 @@ describe("style hashes", () => {
 });
 
 describe("session", () => {
-  const live = () => ({ token: "aaa.bbb.ccc", customerId: "c-1", email: "ana@example.com", expiresAt: Date.now() + 3_600_000 });
+  const live = () => ({ customerId: "c-1", tenantId: "default", email: "ana@example.com", roles: ["customer"], expiresAt: Date.now() + 3_600_000 });
+  const probeOf = (answer: unknown) => vi.fn(async () => answer as never);
 
   beforeEach(() => {
     vi.resetModules();
     sessionStorage.clear();
+    localStorage.clear();
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
   });
   afterEach(() => vi.useRealTimers());
 
-  it("keeps the token out of storage while the page is live and writes it only when the page goes away", async () => {
+  it("never writes the session anywhere the page can read it back, not even when the page goes away", async () => {
     const s = await import("../session");
     s.startSession(live());
-    expect(sessionStorage.getItem("lab.session")).toBeNull();
     window.dispatchEvent(new Event("pagehide"));
-    expect(JSON.parse(sessionStorage.getItem("lab.session")!).token).toBe("aaa.bbb.ccc");
-    window.dispatchEvent(new Event("pageshow"));
-    expect(sessionStorage.getItem("lab.session")).toBeNull();
-    expect(s.getToken()).toBe("aaa.bbb.ccc");
-  });
-
-  it("restores a reloaded session once and removes it from storage", async () => {
-    sessionStorage.setItem("lab.session", JSON.stringify(live()));
-    const s = await import("../session");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(JSON.stringify({ ...sessionStorage, ...localStorage })).toBe("{}");
+    expect(document.cookie).toBe("");
     expect(s.getSession()?.customerId).toBe("c-1");
-    expect(sessionStorage.getItem("lab.session")).toBeNull();
   });
 
-  it("refuses stored sessions that are malformed, expired or idle", async () => {
-    sessionStorage.setItem("lab.session", JSON.stringify({ ...live(), token: "has space" }));
-    expect((await import("../session")).getSession()).toBeUndefined();
-
-    vi.resetModules();
-    sessionStorage.setItem("lab.session", JSON.stringify({ ...live(), expiresAt: Date.now() - 1 }));
-    const expired = await import("../session");
-    expect(expired.getSession()).toBeUndefined();
-    expect(expired.getSignOutReason()).toBe("expired");
-
-    vi.resetModules();
-    sessionStorage.setItem("lab.session", JSON.stringify({ ...live(), activityAt: Date.now() - 16 * 60_000 }));
-    const idle = await import("../session");
-    expect(idle.getSession()).toBeUndefined();
-    expect(idle.getSignOutReason()).toBe("idle");
-  });
-
-  it("signs out after the idle limit, flags it, and activity keeps the session alive", async () => {
+  it("holds no credential at all: the session is a profile", async () => {
     const s = await import("../session");
+    s.startSession({ ...live(), token: "aaa.bbb.ccc", refreshToken: "r" } as never);
+    expect(Object.keys(s.getSession()!).sort()).toEqual(["customerId", "email", "expiresAt", "roles", "tenantId"]);
+  });
+
+  it("restores the session after a reload by asking the BFF, which is what fixes the reload logout", async () => {
+    const s = await import("../session");
+    const probe = probeOf({ kind: "session", session: live() });
+    s.configureSession({ probe, revoke: vi.fn() });
+    expect(s.isSessionReady()).toBe(false);
+    await s.bootstrapSession();
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(s.isSessionReady()).toBe(true);
+    expect(s.getSession()?.email).toBe("ana@example.com");
+  });
+
+  it("starts signed out when the BFF has no session for the cookie, or cannot be reached", async () => {
+    const s = await import("../session");
+    s.configureSession({ probe: probeOf({ kind: "none" }), revoke: vi.fn() });
+    await s.bootstrapSession();
+    expect(s.isSessionReady()).toBe(true);
+    expect(s.getSession()).toBeUndefined();
+
+    vi.resetModules();
+    const down = await import("../session");
+    down.configureSession({ probe: vi.fn(async () => { throw new Error("offline"); }), revoke: vi.fn() });
+    await down.bootstrapSession();
+    expect(down.isSessionReady()).toBe(true);
+    expect(down.getSession()).toBeUndefined();
+  });
+
+  it("ends at the absolute expiry the BFF reported", async () => {
+    const s = await import("../session");
+    s.startSession({ ...live(), expiresAt: Date.now() + 1_000 });
+    expect(s.getSession()).toBeDefined();
+    vi.advanceTimersByTime(1_000);
+    expect(s.getSession()).toBeUndefined();
+    expect(s.getSignOutReason()).toBe("expired");
+  });
+
+  it("signs out after the idle limit, flags it, revokes the cookie session, and activity keeps it alive", async () => {
+    const s = await import("../session");
+    const revoke = vi.fn();
+    s.configureSession({ probe: probeOf({ kind: "none" }), revoke });
     s.startSession(live());
     vi.advanceTimersByTime(s.IDLE_TIMEOUT_MS - 1_000);
     window.dispatchEvent(new Event("keydown"));
     vi.advanceTimersByTime(s.IDLE_TIMEOUT_MS - 1_000);
     expect(s.getSession()).toBeDefined();
+    expect(revoke).not.toHaveBeenCalled();
     vi.advanceTimersByTime(2_000);
     expect(s.getSession()).toBeUndefined();
     expect(s.getSignOutReason()).toBe("idle");
+    expect(revoke).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem("lab.session.ended")).toBe("idle");
     s.startSession(live());
     expect(s.getSignOutReason()).toBeUndefined();
   });
 
+  it("keeps the server idle timer from expiring a person who is reading: one request about every four minutes while active, none while idle", async () => {
+    const s = await import("../session");
+    const probe = probeOf({ kind: "session", session: live() });
+    s.configureSession({ probe, revoke: vi.fn() });
+    s.startSession(live());
+    await vi.advanceTimersByTimeAsync(s.KEEPALIVE_EVERY_MS + 6_000);
+    expect(probe).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event("keydown"));
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(probe).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(s.KEEPALIVE_EVERY_MS);
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
+  it("signs out with expired when the keepalive learns the session is gone", async () => {
+    const s = await import("../session");
+    s.configureSession({ probe: probeOf({ kind: "none" }), revoke: vi.fn() });
+    s.startSession(live());
+    window.dispatchEvent(new Event("keydown"));
+    await vi.advanceTimersByTimeAsync(s.KEEPALIVE_EVERY_MS + 6_000);
+    window.dispatchEvent(new Event("keydown"));
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(s.getSession()).toBeUndefined();
+    expect(s.getSignOutReason()).toBe("expired");
+  });
+
   it("clears everything on sign out and on 401, and remembers why", async () => {
     const s = await import("../session");
     s.startSession(live());
-    window.dispatchEvent(new Event("pagehide"));
     s.endSession();
-    expect(sessionStorage.getItem("lab.session")).toBeNull();
     expect(s.getSession()).toBeUndefined();
     expect(s.getSignOutReason()).toBeUndefined();
     s.startSession(live());
@@ -204,7 +235,7 @@ describe("session", () => {
     expect(s.getSignOutReason()).toBe("unauthorized");
   });
 
-  it("ignores an invalid session instead of storing it", async () => {
+  it("ignores an invalid session instead of keeping it", async () => {
     const s = await import("../session");
     s.startSession({ ...live(), email: "a@b\n.c" });
     expect(s.getSession()).toBeUndefined();

@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { endSession, startSession } from "../../lib/session";
+import { profile } from "../../test/sessions";
 import { change, fakeStreams } from "../../test/fakeStreams";
 import { fakeAccounts } from "../../test/fakeAccounts";
 import { AccountScreen } from "./AccountScreen";
@@ -9,7 +10,7 @@ const id = "0b0c3f2e-0a4f-4d3c-9d3e-8b7d6a5c4b3a";
 const instant = () => Promise.resolve();
 const money = (text: string) => text.replace(/\s/g, " ");
 
-const signIn = () => startSession({ token: "t", customerId: "c-1", email: "ana@example.com", expiresAt: Date.now() + 600_000 });
+const signIn = () => startSession(profile());
 
 afterEach(() => {
   vi.useRealTimers();

@@ -1,11 +1,12 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { change, fakeStreams } from "../test/fakeStreams";
-import { endSession, rotateSession, startSession } from "./session";
+import { endSession, startSession } from "./session";
+import { profile } from "../test/sessions";
 import type { AccountChanged } from "@lab/api-client";
 import { useStream, type StreamOpener } from "./useStream";
 
-const signIn = (token = "t-1") => startSession({ token, customerId: "c-1", email: "ana@example.com", expiresAt: Date.now() + 60_000 });
+const signIn = () => startSession(profile());
 
 afterEach(() => {
   endSession();
@@ -87,25 +88,25 @@ describe("useStream", () => {
     expect(fake.account.close).toHaveBeenCalled();
   });
 
-  it("reconnects with the new token after a new sign in, and never keeps two streams", async () => {
-    signIn("t-1");
+  it("reconnects after a new sign in, and never keeps two streams", async () => {
+    signIn();
     const { fake, hook } = setup();
     act(() => fake.account.open());
-    act(() => signIn("t-2"));
+    act(() => signIn());
     await waitFor(() => expect(fake.account.opened).toBe(2));
     expect(fake.account.close).toHaveBeenCalledTimes(1);
     expect(hook.result.current).toBe("connecting");
   });
 
-  it("keeps the same stream open when the token is only renewed, leaving the swap to the client", () => {
-    signIn("t-1");
+  it("reconnects when a new login starts, so a stream never outlives the session it was opened for", () => {
+    signIn();
     const { fake, hook } = setup();
     act(() => fake.account.open());
 
-    act(() => rotateSession({ token: "t-2", refreshToken: "r-2", expiresAt: Date.now() + 300_000 }));
+    act(() => startSession(profile()));
 
-    expect(fake.account.opened).toBe(1);
-    expect(fake.account.close).not.toHaveBeenCalled();
-    expect(hook.result.current).toBe("live");
+    expect(fake.account.close).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toBe("connecting");
   });
+
 });
