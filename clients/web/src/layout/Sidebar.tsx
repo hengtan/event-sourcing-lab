@@ -36,7 +36,7 @@ export function Sidebar({ current, staff, details, engineeringOn, onEngineering,
       <div className="brand"><span className="brand-mark"><Mark size={24} /></span><span>{brand.name}</span></div>
       <nav className="nav" aria-label={t("nav.main")}>
         <Group label={t("nav.money")} items={money} current={current} onNavigate={onNavigate} />
-        <Group label={t("nav.commerce")} items={commerce} current={current} onNavigate={onNavigate} />
+        {commerce.length > 0 && <Group label={t("nav.commerce")} items={commerce} current={current} onNavigate={onNavigate} />}
         <Group label={t("nav.account")} items={account} current={current} onNavigate={onNavigate} />
         {staff && <Group label={t("nav.operations")} items={operations} current={current} onNavigate={onNavigate} />}
         {details && (
