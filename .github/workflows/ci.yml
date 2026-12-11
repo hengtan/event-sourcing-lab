@@ -34,6 +34,7 @@ jobs:
       - name: Environment
         run: |
           cp .env.example .env
+          printf "RATE_LIMIT_GLOBAL_PERMIT=100000\nRATE_LIMIT_WRITE_PERMIT=100000\nRATE_LIMIT_LOGIN_PERMIT=10000\nRATE_LIMIT_REGISTER_PERMIT=10000\n" >> .env
           sed -i "s|^PRIVACY_MASTER_KEY=.*|PRIVACY_MASTER_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^AUTH_SIGNING_KEY=.*|AUTH_SIGNING_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
       - name: Start EventStoreDB, MongoDB, Postgres and Kafka
