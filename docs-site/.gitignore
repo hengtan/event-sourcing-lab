@@ -8,3 +8,4 @@ static/vendor/
 test-results/
 .venv/
 __pycache__/
+.hypothesis/
