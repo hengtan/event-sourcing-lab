@@ -1,0 +1,84 @@
+# Demo pública em https://lab.mocktstudio.com
+
+O console, o BFF e os serviços de contas rodam em uma VPS própria atrás de TLS de verdade. Este documento diz o que sobe, como subir, como zerar e o que a demo não prova.
+
+![Console ao vivo, tema claro](imagens/live-console-light.png)
+![Console ao vivo, tema escuro](imagens/live-console-dark.png)
+
+## O que sobe
+
+Uma stack Docker Compose em `/srv/lab` (projeto `lab`), com o que está em `deploy/vps/docker-compose.yml`:
+
+| Serviço | Papel | Teto de memória |
+|---|---|---|
+| `edge` (Caddy) | serve o console estático e repassa `/bff/*` e `/api/*` ao BFF | 64 MB |
+| `bff` | sessão por cookie, proxy para os serviços | 256 MB |
+| `identity` | cadastro, login, TOTP | 256 MB |
+| `accounts-api` | contas, depósitos, saques, extrato, SSE | 256 MB |
+| `transfers` | saga de transferência | 256 MB |
+| `eventstore` | EventStoreDB | 768 MB (cache de chunks e de stream reduzidos) |
+| `mongo` | projeções e revogação (cache WiredTiger de 0,25 GB) | 512 MB |
+| `postgres` | estado do saga | 256 MB |
+| `redis` | sessões do BFF e cache quente | 96 MB (`maxmemory` 64 MB) |
+| `mailpit` | caixa de entrada do SMTP do Identity, só rede interna | 64 MB |
+
+Os tetos somam cerca de 2,8 GB. O consumo medido logo depois do deploy e do smoke foi de cerca de 1 GB.
+
+Não sobem: Kafka, Debezium, os seis serviços de checkout (pedidos, estoque, pagamentos, notas, notificações, antifraude), Ledger, FakeBank, AgentTools e observabilidade. A tela de pedidos, o estoque e a privacidade dependem do checkout, então o console público é compilado com `VITE_LAB_COMMERCE=off`, que tira esses itens do menu. A tela de operações (Ledger) só aparece para a equipe e não está disponível. Esses serviços continuam no repositório e na stack local.
+
+## Rede e exposição
+
+- O proxy da VPS (`proxy-caddy`) termina TLS (Let's Encrypt automático) e encaminha `lab.mocktstudio.com` ao container `lab-edge` pela rede `web`. O bloco no Caddyfile é adicionado pelo script, entre as marcas `# >>> lab` e `# <<< lab`, depois de um backup, e só é recarregado se `caddy validate` passar. Se falhar, o arquivo volta ao backup.
+- Nenhuma porta é publicada no host além das 80 e 443 do proxy que já existia. Tudo o mais vive na rede `lab_internal` (`internal: true`, sem rota para fora, sub-rede fixa 10.77.77.0/24).
+- Só o `edge` toca as duas redes. Pelo domínio público chegam apenas o console e as rotas `/bff/*` e `/api/*` do BFF. Kafka não existe aqui; EventStoreDB, Mongo, Postgres, Redis, Identity, Accounts, Transfers e Mailpit não têm caminho de fora.
+- O IP do visitante segue de `proxy-caddy` ao `edge` (`X-Forwarded-For`), do `edge` ao BFF e do BFF ao Identity, para o limite por IP valer por pessoa. O BFF e o Identity só confiam nesse cabeçalho vindo de 10.77.77.0/24.
+
+## Configuração de produção
+
+- `ASPNETCORE_ENVIRONMENT=Production` em todos os serviços .NET. O provedor de e-mail `fake` e o `/dev/outbox` recusam subir em Production e não estão ligados (o endpoint responde 404 dentro da rede).
+- `Bff:SecureCookies=true`: o cookie é `__Host-lab_session`, `HttpOnly`, `Secure`, `SameSite=Strict`, sem `Domain`.
+- HSTS, CSP e demais cabeçalhos vêm do `deploy/vps/edge/Caddyfile` (os mesmos de `clients/web/deploy/Caddyfile`).
+- Segredos: `AUTH_SIGNING_KEY`, `BFF_SESSION_KEY`, `ADMIN_API_KEY`, `POSTGRES_PASSWORD` e `DEMO_PASSWORD` são gerados no servidor na primeira execução e ficam em `/srv/lab/.env` (modo 600, dono do deploy). Nada disso vai para o git. Para ler a senha da demo: `ssh darktube "grep DEMO_PASSWORD /srv/lab/.env"`.
+- Limites ligados e mais apertados que os do laptop: login 6 por minuto por IP, cadastro 2, global do Identity 120, global do BFF 600 e escrita 60 por minuto, concorrência de escrita 32, no máximo 200 transferências em voo (100 por tenant), 3 streams SSE por cliente, 3 e-mails por hora por endereço.
+
+## E-mail e cadastro na demo
+
+A entrega real de e-mail não foi provada, e a confirmação de conta exige abrir o link recebido. Por isso o cadastro aberto está **fechado** na demo: o `edge` responde 403 (`demo.registration_closed`) a qualquer rota `/api/identity/customers*`. A entrada é por usuários pré-cadastrados, criados pelo fluxo real (cadastro, leitura do token na caixa do Mailpit, confirmação, login) por `scripts/seed-demo.py`:
+
+- `ana@uk.demo.test` (GBP), `bruno@us.demo.test` (USD), `carla@br.demo.test` (BRL)
+- senha: o valor de `DEMO_PASSWORD` do servidor. Quem publica a demo a divulga junto do endereço.
+
+O Mailpit fica só na rede interna, sem porta e sem rota pública. A interface dele não é exposta, nem atrás de senha.
+
+## Subir e atualizar
+
+```bash
+scripts/deploy-vps.sh
+```
+
+Idempotente. Na ordem: confere a memória disponível (para se houver menos de 7 GB de folga e a stack ainda não existir), compila o console, sincroniza o código com `rsync`, gera os segredos que faltam, constrói as imagens uma por vez com `nice` e `ionice` (para não competir com os outros apps), sobe a stack, espera os health checks, semeia os usuários (uma vez), adiciona o bloco do proxy e roda `scripts/smoke-public.sh` contra o endereço público. Variáveis: `LAB_SSH` (padrão `darktube`), `LAB_HOST`, `LAB_DIR`.
+
+## Zerar e remover
+
+```bash
+scripts/reset-vps.sh            # apaga os volumes do lab, semeia de novo
+scripts/teardown-vps.sh --yes   # tira o bloco do proxy, a stack, as imagens e /srv/lab
+```
+
+Os dois só tocam no projeto `lab`, no bloco marcado do Caddyfile e em `/srv/lab`.
+
+## Verificação
+
+`scripts/smoke-public.sh` (variável `DEMO_PASSWORD`, `LAB_URL` opcional) confere por HTTPS: certificado válido, HSTS e CSP, redirecionamento 80 para 443, `/dev/outbox` fora do ar, cadastro fechado, login sem o cabeçalho CSRF recusado, login pelo BFF, cookie `__Host-` com `HttpOnly`/`Secure`/`SameSite=Strict`/sem `Domain`, corpo do login sem token, depósito, evento de saldo chegando pelo SSE sem buffer, transferência concluída, escrita sem CSRF recusada, logout e replay do cookie recusado.
+
+O Playwright contra a URL pública: `cd clients/web && DEMO_PASSWORD=... npx playwright test -c playwright.public.config.ts --output=/tmp/pw-public`.
+
+## Limites, ditos sem enfeite
+
+- É um único nó, sem alta disponibilidade. Se a VPS cair, a demo cai. As outras aplicações da VPS dividem CPU e disco com ela.
+- Os dados são de demonstração e podem ser apagados a qualquer momento (`reset-vps.sh`). Não há backup.
+- Qualquer pessoa com a senha da demo entra como os três usuários e mexe nos mesmos saldos. Isso é de propósito, e os tetos acima limitam o estrago.
+- A entrega de e-mail para provedores reais não foi exercitada; só o SMTP até o Mailpit.
+- Sem Kafka, checkout, Ledger e observabilidade na VPS. O que a demo mostra é a parte de contas e transferências com event sourcing.
+- O proxy da VPS não tem Cloudflare na frente deste host (DNS direto). Se o proxy da Cloudflare for ligado, a regra de IP do cliente muda (veja `Cf-Connecting-Ip`).
+- Não foi feito teste de carga nem de segurança ofensiva contra a URL pública.
