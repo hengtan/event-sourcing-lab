@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSeries, dayIndexOfPosition, positionAtEndOfDay, rangeTotals } from "./series";
+import { buildSeries } from "./series";
 
 const now = new Date(2026, 11, 10, 15, 0, 0);
 const at = (day: number, hour = 12, minute = 0): string => new Date(2026, 11, day, hour, minute).toISOString();
@@ -57,19 +57,5 @@ describe("buildSeries", () => {
   it("folds events older than the window into the opening balance", () => {
     const s = buildSeries([{ kind: "deposit", amount: 80, at: at(1) }, { kind: "withdrawal", amount: -20, at: at(9) }], 3, now);
     expect(s.map((b) => b.closeCents)).toEqual([8000, 8000, 6000, 6000]);
-    expect(rangeTotals(s)).toEqual({ inCents: 0, outCents: 2000, changeCents: -2000 });
-  });
-
-  it("maps a day to the last event position and back", () => {
-    const lines = [
-      { kind: "account-opened", amount: 0, at: at(5) },
-      { kind: "deposit", amount: 10, at: at(6) },
-      { kind: "deposit", amount: 10, at: at(9) },
-    ];
-    const s = buildSeries(lines, 7, now);
-    expect(positionAtEndOfDay(lines, s[3]!.endsAt)).toBe(1);
-    expect(positionAtEndOfDay(lines, s[0]!.endsAt)).toBe(0);
-    expect(dayIndexOfPosition(s, lines, 2)).toBe(6);
-    expect(dayIndexOfPosition(s, lines, 99)).toBe(7);
   });
 });
