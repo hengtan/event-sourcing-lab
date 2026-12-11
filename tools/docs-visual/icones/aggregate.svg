@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#0e1317" role="img" aria-label="Aggregate">
+  <title>Aggregate</title>
+  <circle cx="12" cy="12" r="9" stroke-dasharray="3 3.4" opacity="0.5"/>
+  <circle cx="12" cy="9.25" r="2" fill="#0a6e94" stroke="none"/>
+  <path d="M12 11.25v1.5M12 12.75l-3 2.25M12 12.75l3 2.25"/>
+  <circle cx="8.5" cy="16" r="1.5" />
+  <circle cx="15.5" cy="16" r="1.5" />
+</svg>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#0e1317" role="img" aria-label="Event">
+  <title>Event</title>
+  <rect x="4" y="4.5" width="16" height="15" rx="3" />
+  <circle cx="8.5" cy="12" r="1.9" fill="#0a6e94" stroke="none"/>
+  <path d="M13 10.5h4M13 13.5h4" opacity="0.5"/>
+</svg>

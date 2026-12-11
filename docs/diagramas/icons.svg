@@ -1,0 +1,434 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1096" viewBox="0 0 1600 1096" role="img" aria-labelledby="title-icons desc-icons">
+  <title id="title-icons">Icon set</title>
+  <desc id="desc-icons">Catalog of the icons used by the Event Sourcing Lab diagrams, with the id of each one.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-agent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="5" y="8" width="14" height="11" rx="3.5" />
+      <path d="M12 8V5.5"/>
+      <circle cx="12" cy="4.25" r="1.25" stroke="#0a6e94"/>
+      <circle cx="9.5" cy="13" r="1.1" fill="#0a6e94" stroke="none"/>
+      <circle cx="14.5" cy="13" r="1.1" fill="#0a6e94" stroke="none"/>
+      <path d="M9.5 16.5h5M3 12v3M21 12v3" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-aggregate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9" stroke-dasharray="3 3.4" opacity="0.5"/>
+      <circle cx="12" cy="9.25" r="2" fill="#0a6e94" stroke="none"/>
+      <path d="M12 11.25v1.5M12 12.75l-3 2.25M12 12.75l3 2.25"/>
+      <circle cx="8.5" cy="16" r="1.5" />
+      <circle cx="15.5" cy="16" r="1.5" />
+    </symbol>
+    <symbol id="i-api" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>
+      <path d="M13.5 5l-3 14" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-bank" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 9l9-5 9 5z"/>
+      <path d="M5.5 11.5v5.5M9.5 11.5v5.5M14.5 11.5v5.5M18.5 11.5v5.5"/>
+      <path d="M3.5 20h17" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-bff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 20V10a7 7 0 0 1 14 0v10"/>
+      <path d="M3 20h18"/>
+      <path d="M8 14.5h8M13.5 12l2.5 2.5-2.5 2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-browser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="18" height="15" rx="3" />
+      <path d="M3 9h18"/>
+      <circle cx="6.5" cy="6.75" r="0.9" fill="#0a6e94" stroke="none"/>
+      <path d="M7 13h5M7 16h9" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-cipher" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="5" y="10.5" width="14" height="10" rx="3" />
+      <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>
+      <circle cx="12" cy="15.5" r="1.4" fill="#0a6e94" stroke="none"/>
+    </symbol>
+    <symbol id="i-circuit-breaker" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="4.5" cy="15" r="1.75" />
+      <circle cx="19.5" cy="15" r="1.75" />
+      <path d="M6.25 15h3M14.75 15h3"/>
+      <path d="M9.25 15L15 8.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-compensation" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8.5 6.5H4.5V10.5"/>
+      <path d="M5 10a8 8 0 1 1 1.4 6.5"/>
+      <circle cx="12" cy="12" r="2.25" fill="#0a6e94" stroke="none"/>
+    </symbol>
+    <symbol id="i-container" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="7" width="18" height="11" rx="2.5" />
+      <path d="M7.5 7v11M12 7v11M16.5 7v11" stroke="#0a6e94"/>
+      <path d="M5 4.5h14"/>
+    </symbol>
+    <symbol id="i-cookie" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5 3.5 3.5 0 0 1-3.5-3.5A3.5 3.5 0 0 1 13.5 5 2 2 0 0 1 12 3.5z"/>
+      <circle cx="9" cy="10.5" r="0.95" fill="#0a6e94" stroke="none"/>
+      <circle cx="14.25" cy="15" r="0.95" fill="#0a6e94" stroke="none"/>
+      <circle cx="8.75" cy="15.5" r="0.95" fill="#0a6e94" stroke="none"/>
+    </symbol>
+    <symbol id="i-dead-letter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="5.5" width="18" height="13" rx="3" />
+      <path d="M3.5 7.5l8.5 6 8.5-6"/>
+      <path d="M9.5 15.5l5 3.5M14.5 15.5l-5 3.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-email" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="5.5" width="18" height="13" rx="3" />
+      <path d="M3.5 7.5l8.5 6 8.5-6" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-event" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="4.5" width="16" height="15" rx="3" />
+      <circle cx="8.5" cy="12" r="1.9" fill="#0a6e94" stroke="none"/>
+      <path d="M13 10.5h4M13 13.5h4" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-event-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="3.5" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="10" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="16.5" width="12" height="4" rx="1.5" stroke="#0a6e94"/>
+      <path d="M18 18.5h3.5M20 16.75l1.75 1.75L20 20.25" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6.5 11.5L3.5 14v4.5A1.5 1.5 0 0 0 5 20h14a1.5 1.5 0 0 0 1.5-1.5V14l-3-2.5"/>
+      <path d="M3.5 14h5l1 2h5l1-2h5"/>
+      <path d="M12 3.5v8M9.5 9L12 11.5 14.5 9" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-internet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17" opacity="0.5"/>
+      <ellipse cx="12" cy="12" rx="3.75" ry="8.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-jwt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="6.5" width="18" height="11" rx="3" />
+      <path d="M9 6.5v11M15 6.5v11"/>
+      <path d="M5.5 10.5h1.5M5.5 13.5h1.5M17 10.5h2M17 13.5h2" opacity="0.5"/>
+      <path d="M10.75 12h2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-kafka-topic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2.5" y="6" width="14" height="12" rx="2.5" />
+      <path d="M2.5 10h14M2.5 14h14"/>
+      <path d="M5 8h3.5M10.5 12h3.5M5.5 16h3.5" stroke="#0a6e94"/>
+      <path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="7.5" cy="12" r="3.5" />
+      <path d="M11 12h10.5"/>
+      <path d="M17.5 12v3M20.5 12v2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-kubernetes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12.00 2.75L19.23 6.23L21.02 14.06L16.01 20.33L7.99 20.33L2.98 14.06L4.77 6.23Z"/>
+      <path d="M12.00 8.75L12.00 6.00M14.54 9.97L16.69 8.26M15.17 12.72L17.85 13.34M13.41 14.93L14.60 17.41M10.59 14.93L9.40 17.41M8.83 12.72L6.15 13.34M9.46 9.97L7.31 8.26"/>
+      <circle cx="12" cy="12" r="3" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-ledger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 6v14"/>
+      <path d="M12 6C10.5 4.8 7.5 4.5 4 5v13.5c3.5-.5 6.5-.2 8 1 1.5-1.2 4.5-1.5 8-1V5c-3.5-.5-6.5-.2-8 1z"/>
+      <path d="M6.5 9h3M6.5 12.5h3" stroke="#0a6e94"/>
+      <path d="M14.5 9h3M14.5 12.5h3" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-logs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 3.5h9l4 4v13H6z"/>
+      <path d="M15 3.5v4h4" opacity="0.5"/>
+      <path d="M9 12.5h6" stroke="#0a6e94"/>
+      <path d="M9 16h4"/>
+    </symbol>
+    <symbol id="i-mongodb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 3.5h8l4 4v13H6z"/>
+      <path d="M14 3.5v4h4" opacity="0.5"/>
+      <path d="M9.5 12.5h5M9.5 16h5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-outbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6.5 8.5L3.5 14v4.5A1.5 1.5 0 0 0 5 20h14a1.5 1.5 0 0 0 1.5-1.5V14l-3-5.5"/>
+      <path d="M3.5 14h5l1 2h5l1-2h5"/>
+      <path d="M12 12.5V3.5M9.5 6L12 3.5 14.5 6" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-postgres" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+      <path d="M3.5 14.5h17M10 9.5v10"/>
+      <path d="M3.5 9.5h17" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-projection" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7h4M3 12h4M3 17h4" opacity="0.5"/>
+      <path d="M8.5 12h3M10 10l2 2-2 2" stroke="#0a6e94"/>
+      <rect x="13" y="5" width="8" height="14" rx="2" />
+      <path d="M13 14.5h8M17 9.5v9.5"/>
+      <path d="M13 9.5h8" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-proxy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="4" width="6" height="16" rx="2" />
+      <path d="M2.5 12h4.5M5 9.5L7.5 12 5 14.5" stroke="#0a6e94"/>
+      <path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-rate-limiter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 16a8 8 0 0 1 16 0"/>
+      <path d="M3.5 19.5h17"/>
+      <path d="M12 16l4-5" stroke="#0a6e94"/>
+      <path d="M7 11l1 1M12 8v1.5M17 11l-1 1" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-redis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5l8 3.5-8 3.5-8-3.5z" stroke="#0a6e94"/>
+      <path d="M4 11l8 3.5 8-3.5"/>
+      <path d="M4 15l8 3.5 8-3.5"/>
+    </symbol>
+    <symbol id="i-refresh-token" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M19 9.5A7.5 7.5 0 0 0 5.2 8M5 4.5V8.2h3.7"/>
+      <path d="M5 14.5a7.5 7.5 0 0 0 13.8 1.5M19 19.5v-3.7h-3.7"/>
+      <circle cx="12" cy="12" r="2" fill="#0a6e94" stroke="none"/>
+    </symbol>
+    <symbol id="i-saga" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="5" cy="8" r="2.25" />
+      <circle cx="12" cy="8" r="2.25" />
+      <circle cx="19" cy="8" r="2.25" />
+      <path d="M7.25 8h2.5M14.25 8h2.5"/>
+      <path d="M19 10.5V15a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-2.75M3.25 13.5L5 11.75l1.75 1.75" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="6.5" rx="2.5" />
+      <rect x="3" y="13.5" width="18" height="6.5" rx="2.5" />
+      <circle cx="7" cy="7.25" r="1" fill="#0a6e94" stroke="none"/>
+      <circle cx="7" cy="16.75" r="1" fill="#0a6e94" stroke="none"/>
+      <path d="M11 7.25h6M11 16.75h6" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-service" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>
+      <circle cx="12" cy="12" r="2.25" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l7.5 3v5.5c0 4.5-3 7.8-7.5 9.5-4.5-1.7-7.5-5-7.5-9.5V6z"/>
+      <path d="M8.75 12l2.25 2.25L15.25 10" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-sse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="5" cy="12" r="1.9" fill="#0a6e94" stroke="none"/>
+      <path d="M9 8.5a5 5 0 0 1 0 7" stroke="#0a6e94"/>
+      <path d="M12.5 5.5a9 9 0 0 1 0 13"/>
+      <path d="M16 3.5a13 13 0 0 1 0 17" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-stream" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 12h18" opacity="0.5"/>
+      <circle cx="5" cy="12" r="2" />
+      <circle cx="11" cy="12" r="2" />
+      <circle cx="17" cy="12" r="2" />
+      <circle cx="21" cy="12" r="1.6" fill="#0a6e94" stroke="none"/>
+    </symbol>
+    <symbol id="i-traces" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 17l5-8 5 5 6-8"/>
+      <circle cx="4" cy="17" r="1.5" />
+      <circle cx="9" cy="9" r="1.5" />
+      <circle cx="14" cy="14" r="1.5" />
+      <circle cx="20" cy="6" r="1.9" fill="#0a6e94" stroke="none"/>
+    </symbol>
+    <symbol id="i-transfer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8h14M15 5l3 3-3 3"/>
+      <path d="M20 16H6M9 13l-3 3 3 3" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 20c.6-3.6 3.4-6 7-6s6.4 2.4 7 6"/>
+      <circle cx="12" cy="8" r="3.25" stroke="#0a6e94"/>
+    </symbol>
+  </defs>
+  <rect width="1600" height="1096" fill="#ffffff"/>
+  <text x="40" y="64" class="title">Icon set</text>
+  <text x="40" y="92" class="subtitle">24 px grid, 1.75 px stroke, round caps. Ink for the shape, the console accent for the detail, a dimmed stroke for context. Use by id: &lt;use href=&quot;#i-name&quot;&gt;.</text>
+  <rect class="box" x="40" y="128" width="176" height="136" rx="12"/>
+  <use href="#i-agent" x="104" y="148" width="48" height="48" class="icon"/>
+  <text x="128" y="220" class="node-title" text-anchor="middle" data-max="160">AI agent</text>
+  <text x="128" y="242" class="node-code" text-anchor="middle" data-max="160">i-agent</text>
+  <rect class="box" x="232" y="128" width="176" height="136" rx="12"/>
+  <use href="#i-aggregate" x="296" y="148" width="48" height="48" class="icon"/>
+  <text x="320" y="220" class="node-title" text-anchor="middle" data-max="160">Aggregate</text>
+  <text x="320" y="242" class="node-code" text-anchor="middle" data-max="160">i-aggregate</text>
+  <rect class="box" x="424" y="128" width="176" height="136" rx="12"/>
+  <use href="#i-api" x="488" y="148" width="48" height="48" class="icon"/>
+  <text x="512" y="220" class="node-title" text-anchor="middle" data-max="160">API</text>
+  <text x="512" y="242" class="node-code" text-anchor="middle" data-max="160">i-api</text>
+  <rect class="box" x="616" y="128" width="176" height="136" rx="12"/>
+  <use href="#i-bank" x="680" y="148" width="48" height="48" class="icon"/>
+  <text x="704" y="220" class="node-title" text-anchor="middle" data-max="160">Bank</text>
+  <text x="704" y="242" class="node-code" text-anchor="middle" data-max="160">i-bank</text>
+  <rect class="box" x="808" y="128" width="176" height="136" rx="12"/>
+  <use href="#i-bff" x="872" y="148" width="48" height="48" class="icon"/>
+  <text x="896" y="220" class="node-title" text-anchor="middle" data-max="160">BFF gateway</text>
+  <text x="896" y="242" class="node-code" text-anchor="middle" data-max="160">i-bff</text>
+  <rect class="box" x="1000" y="128" width="176" height="136" rx="12"/>
+  <use href="#i-browser" x="1064" y="148" width="48" height="48" class="icon"/>
+  <text x="1088" y="220" class="node-title" text-anchor="middle" data-max="160">Browser</text>
+  <text x="1088" y="242" class="node-code" text-anchor="middle" data-max="160">i-browser</text>
+  <rect class="box" x="1192" y="128" width="176" height="136" rx="12"/>
+  <use href="#i-cipher" x="1256" y="148" width="48" height="48" class="icon"/>
+  <text x="1280" y="220" class="node-title" text-anchor="middle" data-max="160">Encryption</text>
+  <text x="1280" y="242" class="node-code" text-anchor="middle" data-max="160">i-cipher</text>
+  <rect class="box" x="1384" y="128" width="176" height="136" rx="12"/>
+  <use href="#i-circuit-breaker" x="1448" y="148" width="48" height="48" class="icon"/>
+  <text x="1472" y="220" class="node-title" text-anchor="middle" data-max="160">Circuit breaker</text>
+  <text x="1472" y="242" class="node-code" text-anchor="middle" data-max="160">i-circuit-breaker</text>
+  <rect class="box" x="40" y="280" width="176" height="136" rx="12"/>
+  <use href="#i-clock" x="104" y="300" width="48" height="48" class="icon"/>
+  <text x="128" y="372" class="node-title" text-anchor="middle" data-max="160">Clock</text>
+  <text x="128" y="394" class="node-code" text-anchor="middle" data-max="160">i-clock</text>
+  <rect class="box" x="232" y="280" width="176" height="136" rx="12"/>
+  <use href="#i-compensation" x="296" y="300" width="48" height="48" class="icon"/>
+  <text x="320" y="372" class="node-title" text-anchor="middle" data-max="160">Compensation</text>
+  <text x="320" y="394" class="node-code" text-anchor="middle" data-max="160">i-compensation</text>
+  <rect class="box" x="424" y="280" width="176" height="136" rx="12"/>
+  <use href="#i-container" x="488" y="300" width="48" height="48" class="icon"/>
+  <text x="512" y="372" class="node-title" text-anchor="middle" data-max="160">Container</text>
+  <text x="512" y="394" class="node-code" text-anchor="middle" data-max="160">i-container</text>
+  <rect class="box" x="616" y="280" width="176" height="136" rx="12"/>
+  <use href="#i-cookie" x="680" y="300" width="48" height="48" class="icon"/>
+  <text x="704" y="372" class="node-title" text-anchor="middle" data-max="160">Cookie session</text>
+  <text x="704" y="394" class="node-code" text-anchor="middle" data-max="160">i-cookie</text>
+  <rect class="box" x="808" y="280" width="176" height="136" rx="12"/>
+  <use href="#i-dead-letter" x="872" y="300" width="48" height="48" class="icon"/>
+  <text x="896" y="372" class="node-title" text-anchor="middle" data-max="160">Dead letter</text>
+  <text x="896" y="394" class="node-code" text-anchor="middle" data-max="160">i-dead-letter</text>
+  <rect class="box" x="1000" y="280" width="176" height="136" rx="12"/>
+  <use href="#i-email" x="1064" y="300" width="48" height="48" class="icon"/>
+  <text x="1088" y="372" class="node-title" text-anchor="middle" data-max="160">E-mail</text>
+  <text x="1088" y="394" class="node-code" text-anchor="middle" data-max="160">i-email</text>
+  <rect class="box" x="1192" y="280" width="176" height="136" rx="12"/>
+  <use href="#i-event-store" x="1256" y="300" width="48" height="48" class="icon"/>
+  <text x="1280" y="372" class="node-title" text-anchor="middle" data-max="160">Event store</text>
+  <text x="1280" y="394" class="node-code" text-anchor="middle" data-max="160">i-event-store</text>
+  <rect class="box" x="1384" y="280" width="176" height="136" rx="12"/>
+  <use href="#i-event" x="1448" y="300" width="48" height="48" class="icon"/>
+  <text x="1472" y="372" class="node-title" text-anchor="middle" data-max="160">Event</text>
+  <text x="1472" y="394" class="node-code" text-anchor="middle" data-max="160">i-event</text>
+  <rect class="box" x="40" y="432" width="176" height="136" rx="12"/>
+  <use href="#i-inbox" x="104" y="452" width="48" height="48" class="icon"/>
+  <text x="128" y="524" class="node-title" text-anchor="middle" data-max="160">Inbox</text>
+  <text x="128" y="546" class="node-code" text-anchor="middle" data-max="160">i-inbox</text>
+  <rect class="box" x="232" y="432" width="176" height="136" rx="12"/>
+  <use href="#i-internet" x="296" y="452" width="48" height="48" class="icon"/>
+  <text x="320" y="524" class="node-title" text-anchor="middle" data-max="160">Internet</text>
+  <text x="320" y="546" class="node-code" text-anchor="middle" data-max="160">i-internet</text>
+  <rect class="box" x="424" y="432" width="176" height="136" rx="12"/>
+  <use href="#i-jwt" x="488" y="452" width="48" height="48" class="icon"/>
+  <text x="512" y="524" class="node-title" text-anchor="middle" data-max="160">JWT</text>
+  <text x="512" y="546" class="node-code" text-anchor="middle" data-max="160">i-jwt</text>
+  <rect class="box" x="616" y="432" width="176" height="136" rx="12"/>
+  <use href="#i-kafka-topic" x="680" y="452" width="48" height="48" class="icon"/>
+  <text x="704" y="524" class="node-title" text-anchor="middle" data-max="160">Kafka topic</text>
+  <text x="704" y="546" class="node-code" text-anchor="middle" data-max="160">i-kafka-topic</text>
+  <rect class="box" x="808" y="432" width="176" height="136" rx="12"/>
+  <use href="#i-key" x="872" y="452" width="48" height="48" class="icon"/>
+  <text x="896" y="524" class="node-title" text-anchor="middle" data-max="160">Key</text>
+  <text x="896" y="546" class="node-code" text-anchor="middle" data-max="160">i-key</text>
+  <rect class="box" x="1000" y="432" width="176" height="136" rx="12"/>
+  <use href="#i-kubernetes" x="1064" y="452" width="48" height="48" class="icon"/>
+  <text x="1088" y="524" class="node-title" text-anchor="middle" data-max="160">Kubernetes</text>
+  <text x="1088" y="546" class="node-code" text-anchor="middle" data-max="160">i-kubernetes</text>
+  <rect class="box" x="1192" y="432" width="176" height="136" rx="12"/>
+  <use href="#i-ledger" x="1256" y="452" width="48" height="48" class="icon"/>
+  <text x="1280" y="524" class="node-title" text-anchor="middle" data-max="160">Ledger</text>
+  <text x="1280" y="546" class="node-code" text-anchor="middle" data-max="160">i-ledger</text>
+  <rect class="box" x="1384" y="432" width="176" height="136" rx="12"/>
+  <use href="#i-logs" x="1448" y="452" width="48" height="48" class="icon"/>
+  <text x="1472" y="524" class="node-title" text-anchor="middle" data-max="160">Audit log</text>
+  <text x="1472" y="546" class="node-code" text-anchor="middle" data-max="160">i-logs</text>
+  <rect class="box" x="40" y="584" width="176" height="136" rx="12"/>
+  <use href="#i-mongodb" x="104" y="604" width="48" height="48" class="icon"/>
+  <text x="128" y="676" class="node-title" text-anchor="middle" data-max="160">MongoDB</text>
+  <text x="128" y="698" class="node-code" text-anchor="middle" data-max="160">i-mongodb</text>
+  <rect class="box" x="232" y="584" width="176" height="136" rx="12"/>
+  <use href="#i-outbox" x="296" y="604" width="48" height="48" class="icon"/>
+  <text x="320" y="676" class="node-title" text-anchor="middle" data-max="160">Outbox</text>
+  <text x="320" y="698" class="node-code" text-anchor="middle" data-max="160">i-outbox</text>
+  <rect class="box" x="424" y="584" width="176" height="136" rx="12"/>
+  <use href="#i-postgres" x="488" y="604" width="48" height="48" class="icon"/>
+  <text x="512" y="676" class="node-title" text-anchor="middle" data-max="160">Postgres</text>
+  <text x="512" y="698" class="node-code" text-anchor="middle" data-max="160">i-postgres</text>
+  <rect class="box" x="616" y="584" width="176" height="136" rx="12"/>
+  <use href="#i-projection" x="680" y="604" width="48" height="48" class="icon"/>
+  <text x="704" y="676" class="node-title" text-anchor="middle" data-max="160">Projection</text>
+  <text x="704" y="698" class="node-code" text-anchor="middle" data-max="160">i-projection</text>
+  <rect class="box" x="808" y="584" width="176" height="136" rx="12"/>
+  <use href="#i-proxy" x="872" y="604" width="48" height="48" class="icon"/>
+  <text x="896" y="676" class="node-title" text-anchor="middle" data-max="160">Reverse proxy</text>
+  <text x="896" y="698" class="node-code" text-anchor="middle" data-max="160">i-proxy</text>
+  <rect class="box" x="1000" y="584" width="176" height="136" rx="12"/>
+  <use href="#i-rate-limiter" x="1064" y="604" width="48" height="48" class="icon"/>
+  <text x="1088" y="676" class="node-title" text-anchor="middle" data-max="160">Rate limiter</text>
+  <text x="1088" y="698" class="node-code" text-anchor="middle" data-max="160">i-rate-limiter</text>
+  <rect class="box" x="1192" y="584" width="176" height="136" rx="12"/>
+  <use href="#i-redis" x="1256" y="604" width="48" height="48" class="icon"/>
+  <text x="1280" y="676" class="node-title" text-anchor="middle" data-max="160">Redis cache</text>
+  <text x="1280" y="698" class="node-code" text-anchor="middle" data-max="160">i-redis</text>
+  <rect class="box" x="1384" y="584" width="176" height="136" rx="12"/>
+  <use href="#i-refresh-token" x="1448" y="604" width="48" height="48" class="icon"/>
+  <text x="1472" y="676" class="node-title" text-anchor="middle" data-max="160">Refresh token</text>
+  <text x="1472" y="698" class="node-code" text-anchor="middle" data-max="160">i-refresh-token</text>
+  <rect class="box" x="40" y="736" width="176" height="136" rx="12"/>
+  <use href="#i-saga" x="104" y="756" width="48" height="48" class="icon"/>
+  <text x="128" y="828" class="node-title" text-anchor="middle" data-max="160">Saga</text>
+  <text x="128" y="850" class="node-code" text-anchor="middle" data-max="160">i-saga</text>
+  <rect class="box" x="232" y="736" width="176" height="136" rx="12"/>
+  <use href="#i-server" x="296" y="756" width="48" height="48" class="icon"/>
+  <text x="320" y="828" class="node-title" text-anchor="middle" data-max="160">Server</text>
+  <text x="320" y="850" class="node-code" text-anchor="middle" data-max="160">i-server</text>
+  <rect class="box" x="424" y="736" width="176" height="136" rx="12"/>
+  <use href="#i-service" x="488" y="756" width="48" height="48" class="icon"/>
+  <text x="512" y="828" class="node-title" text-anchor="middle" data-max="160">Service</text>
+  <text x="512" y="850" class="node-code" text-anchor="middle" data-max="160">i-service</text>
+  <rect class="box" x="616" y="736" width="176" height="136" rx="12"/>
+  <use href="#i-shield" x="680" y="756" width="48" height="48" class="icon"/>
+  <text x="704" y="828" class="node-title" text-anchor="middle" data-max="160">Guard</text>
+  <text x="704" y="850" class="node-code" text-anchor="middle" data-max="160">i-shield</text>
+  <rect class="box" x="808" y="736" width="176" height="136" rx="12"/>
+  <use href="#i-sse" x="872" y="756" width="48" height="48" class="icon"/>
+  <text x="896" y="828" class="node-title" text-anchor="middle" data-max="160">SSE stream</text>
+  <text x="896" y="850" class="node-code" text-anchor="middle" data-max="160">i-sse</text>
+  <rect class="box" x="1000" y="736" width="176" height="136" rx="12"/>
+  <use href="#i-stream" x="1064" y="756" width="48" height="48" class="icon"/>
+  <text x="1088" y="828" class="node-title" text-anchor="middle" data-max="160">Event stream</text>
+  <text x="1088" y="850" class="node-code" text-anchor="middle" data-max="160">i-stream</text>
+  <rect class="box" x="1192" y="736" width="176" height="136" rx="12"/>
+  <use href="#i-traces" x="1256" y="756" width="48" height="48" class="icon"/>
+  <text x="1280" y="828" class="node-title" text-anchor="middle" data-max="160">Traces</text>
+  <text x="1280" y="850" class="node-code" text-anchor="middle" data-max="160">i-traces</text>
+  <rect class="box" x="1384" y="736" width="176" height="136" rx="12"/>
+  <use href="#i-transfer" x="1448" y="756" width="48" height="48" class="icon"/>
+  <text x="1472" y="828" class="node-title" text-anchor="middle" data-max="160">Transfer</text>
+  <text x="1472" y="850" class="node-code" text-anchor="middle" data-max="160">i-transfer</text>
+  <rect class="box" x="40" y="888" width="176" height="136" rx="12"/>
+  <use href="#i-user" x="104" y="908" width="48" height="48" class="icon"/>
+  <text x="128" y="980" class="node-title" text-anchor="middle" data-max="160">User</text>
+  <text x="128" y="1002" class="node-code" text-anchor="middle" data-max="160">i-user</text>
+  <text x="40" y="1048" class="src mono">Derived from: tools/docs-visual/icones, clients/web/src/styles/tokens.css</text>
+</svg>
