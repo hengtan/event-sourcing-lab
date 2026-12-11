@@ -120,7 +120,8 @@ public sealed class CompleteOrderOnInvoiceIssued(IOrderRepository orders, IOutbo
     public async Task HandleAsync(InvoiceIssued @event, ConsumedMessage message, CancellationToken ct)
     {
         if (await orders.GetAsync(@event.OrderId, ct) is not { } order
-            || !await orders.TransitionAsync(@event.OrderId, OrderStatus.Paid, OrderStatus.Completed, null, ct))
+            || !(await orders.TransitionAsync(@event.OrderId, OrderStatus.Paid, OrderStatus.Completed, null, ct)
+                || await orders.TransitionAsync(@event.OrderId, OrderStatus.Pending, OrderStatus.Completed, null, ct)))
         {
             return;
         }
