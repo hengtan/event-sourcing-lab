@@ -1,0 +1,15 @@
+{
+  "info": {
+    "title": "API de Notas Fiscais",
+    "description": "Emite uma nota fiscal para cada pedido pago, disparada pelo evento de aprovação do pagamento. O endpoint HTTP apenas consulta a nota de um pedido."
+  },
+  "tags": {
+    "Lab.Invoices.Host": "Consultar a nota fiscal emitida para um pedido."
+  },
+  "operations": {
+    "getInvoice": {
+      "summary": "Consulta a nota fiscal de um pedido",
+      "description": "Devolve o id do pedido, o número da nota e o valor. Neste laboratório o número tem a forma `NF-` seguida de 8 caracteres tirados do id do pedido. `404` `invoice.not_found` até a nota ser emitida, o que só acontece depois da aprovação do pagamento. Este endpoint não declara token Bearer."
+    }
+  }
+}

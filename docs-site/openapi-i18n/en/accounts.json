@@ -1,0 +1,72 @@
+{
+  "info": {
+    "title": "Accounts API",
+    "description": "Event-sourced bank accounts: open an account, move money (deposits, withdrawals, card purchases, transfers out) and read it back as a balance, statement, double-entry journal or live stream. Amounts are decimal numbers in the account currency (the contract types them as `double`), not integers in minor units. Customer routes need a Bearer token from the identity service and are scoped to the caller's tenant and, for customers, to the accounts they hold; the two admin routes use the `X-Admin-Key` operator key instead."
+  },
+  "tags": {
+    "Accounts": "Open accounts, post money movements and read balances, statements, the journal and the live stream.",
+    "Admin": "Operator-only routes guarded by the X-Admin-Key header: reconciliation and projection rebuild."
+  },
+  "operations": {
+    "listAccounts": {
+      "summary": "List my accounts",
+      "description": "Returns the accounts held by the signed-in customer (the token subject), limited to the caller's tenant. Needs a Bearer token. Read from a projection, so a just-opened account can take a moment to appear; a token without a valid subject gets an empty list."
+    },
+    "openAccount": {
+      "summary": "Open an account",
+      "description": "Opens an account for `holderId` in the given 3-letter `currency` and answers `201` with the new account and a `Location` header. Needs a Bearer token and an `Idempotency-Key` (up to 128 characters); a customer may only open an account for itself (`account.forbidden`), and with auth on the currency must match the tenant's (`account.currency_not_allowed`, 422). Other errors: `account.invalid_currency` (400), `tenant.unknown` (403)."
+    },
+    "getAccount": {
+      "summary": "Get an account (fast read)",
+      "description": "Returns the account id, holder, currency, balance, version and tenant from the read model through a short-lived hot cache, so it is eventually consistent. Use `/accounts/{id}/ledger` when you need the current value. Needs a Bearer token; another customer's account answers `403 account.forbidden`, another tenant's `404 aggregate.not_found`."
+    },
+    "getBalanceAt": {
+      "summary": "Get the balance at a past moment",
+      "description": "Time travel: replays only the events whose `occurredAt` is at or before the `at` query parameter (ISO 8601 date-time) and returns the resulting balance and how many events were applied. Before the first event the balance is `0` with `eventsApplied` `0`. Reads the event store directly; `404 aggregate.not_found` if the account does not exist. Needs a Bearer token."
+    },
+    "authorizeCardPurchase": {
+      "summary": "Authorize a card purchase",
+      "description": "Debits the account for a card purchase at `merchant` and answers with the updated account read from the event store. Needs a Bearer token and an `Idempotency-Key`; an empty merchant is `card.merchant_required` (400), an amount that is not positive `account.invalid_amount` (400) and a balance that is too low `account.insufficient_funds` (422). A repeated `reference` is a no-op that still returns `200`."
+    },
+    "deposit": {
+      "summary": "Deposit money",
+      "description": "Credits the account and answers with the updated account read from the event store, so the caller sees its own write. Needs a Bearer token and an `Idempotency-Key`: repeating the key replays the first result with `Idempotency-Replayed: true`. `counterpartyAccountId` may only be sent by platform services (`deposit.counterparty_forbidden`, 403); an amount that is not positive is `account.invalid_amount` (400)."
+    },
+    "getJournal": {
+      "summary": "Get the double-entry journal",
+      "description": "Returns one entry per account event, each with balanced debit and credit postings against the chart of accounts, plus the counterparty and correlation id when known. Read from a projection, so it is eventually consistent. Needs a Bearer token; `404 aggregate.not_found` if the account is unknown."
+    },
+    "getLedger": {
+      "summary": "Get the account (strong read)",
+      "description": "Returns the same body as `GET /accounts/{id}` but loads the account from the event store, bypassing the cache and the projections, so it reflects every accepted write. Needs a Bearer token; `404 aggregate.not_found` if the account is unknown. Compare `version` between reads to detect staleness."
+    },
+    "getSpending": {
+      "summary": "Get monthly spending",
+      "description": "Returns the total debited in a calendar month (`yyyy-MM`, UTC), summing withdrawals, transfers out and card purchases, from a projection. A month with no debits returns `0`, and an invalid month is `spending.invalid_month` (400). Needs a Bearer token."
+    },
+    "getStatement": {
+      "summary": "Get the account statement",
+      "description": "Returns the current balance and one line per money movement, in order, with signed amounts (deposits positive, withdrawals, transfers out and card purchases negative), reference, merchant, counterparty and correlation id. Read from a projection, so it is eventually consistent. Needs a Bearer token; `404 aggregate.not_found` if the account is unknown."
+    },
+    "streamAccount": {
+      "summary": "Stream balance changes (SSE)",
+      "description": "Opens a `text/event-stream` that sends a `balance` event (balance, currency, revision, occurredAt) with the revision as the event `id`, starting with the current state unless `Last-Event-ID` shows the client is already up to date. A `: heartbeat` comment arrives after 15 s of silence; the stream ends with an `end` event (`token_expired`, `revoked` or `completed`). Needs a Bearer token and allows 5 open streams per customer (`429 stream.too_many`)."
+    },
+    "transferOut": {
+      "summary": "Transfer money out (internal)",
+      "description": "Debits the account and records a transfer to `destinationAccountId`; it does not credit the destination, which is the job of the transfers service. Needs a Bearer token and takes no `Idempotency-Key`: idempotency comes from the required `reference`, and repeating it is a no-op that returns `200`. Errors: `account.same_account` and `account.insufficient_funds` (422), `account.invalid_amount` (400)."
+    },
+    "withdraw": {
+      "summary": "Withdraw money",
+      "description": "Debits the account and answers with the updated account read from the event store. Needs a Bearer token and an `Idempotency-Key`: repeating the key replays the first result with `Idempotency-Replayed: true`. A balance that is too low is `account.insufficient_funds` (422) and an amount that is not positive `account.invalid_amount` (400)."
+    },
+    "rebuildProjection": {
+      "summary": "Rebuild a projection",
+      "description": "Operator route: wipes the named projection and replays it from the event store, answering `202` when it is done. Needs the `X-Admin-Key` header (wrong or missing key is `401`) and no Bearer token; `404` if no admin key is configured or the name is unknown (`projection.not_found`). The hot read cache is not invalidated by a rebuild."
+    },
+    "reconcile": {
+      "summary": "Reconcile the journal",
+      "description": "Operator route: checks that the double-entry journal balances and that each account's read-model balance matches the journal, returning the trial balance, totals and any divergences. Needs the `X-Admin-Key` header (wrong or missing key is `401`) and no Bearer token; `404` when no admin key is configured. Safe to call repeatedly, it only reads."
+    }
+  }
+}

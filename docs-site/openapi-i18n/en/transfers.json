@@ -1,0 +1,24 @@
+{
+  "info": {
+    "title": "Transfers API",
+    "description": "Orchestrated money transfers between two accounts. A transfer is a saga that debits the source, credits the destination and notifies both sides, running in the background after the request returns. Start one, then poll it or follow it over a live stream. All routes need a Bearer token from the identity service and are scoped to the caller's tenant. Amounts are decimal numbers in the account currency (the contract types them as `double`), not integers in minor units."
+  },
+  "tags": {
+    "Lab.Transfers.Host": "Start a transfer and read its status, steps and failure reason.",
+    "TransfersService": "Follow a transfer live over a server-sent events stream."
+  },
+  "operations": {
+    "startTransfer": {
+      "summary": "Start a transfer",
+      "description": "Starts a transfer saga and answers `202 Accepted` with the transfer and a `Location` header; the money moves afterwards, so read the result from `GET /transfers/{id}`. Needs a Bearer token and an `Idempotency-Key` that must be a GUID, which becomes the transfer id, so retrying a key returns the same transfer. Errors: `transfer.invalid` (400, amount not positive or same account), `transfer.forbidden` (403, source belongs to another customer), `account.not_found` (404), `503` with `Retry-After` when too many transfers are in flight."
+    },
+    "getTransfer": {
+      "summary": "Get a transfer",
+      "description": "Returns the transfer status (`Running`, `Compensating`, `Completed`, `Compensated` or `NeedsAttention`), the failure reason, the accounts, the amount and every step it went through with timestamps. Needs a Bearer token; a transfer from another tenant, or an unknown id, answers `404 transfer.not_found`. The check is by tenant, not by account owner."
+    },
+    "streamTransfer": {
+      "summary": "Stream transfer progress (SSE)",
+      "description": "Opens a `text/event-stream` that sends a `transfer` event (state, step, at, revision, failureReason) each time the saga changes, with its version as the event `id`. The server checks the saga about every 250 ms, ends with an `end` event once the transfer is terminal, and sends a `: heartbeat` comment after 15 s of silence. Needs a Bearer token, allows 5 open streams per customer (`429 stream.too_many`) and supports `Last-Event-ID`."
+    }
+  }
+}

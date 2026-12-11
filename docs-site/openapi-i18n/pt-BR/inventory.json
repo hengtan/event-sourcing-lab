@@ -1,0 +1,19 @@
+{
+  "info": {
+    "title": "API de Estoque",
+    "description": "Níveis de estoque por SKU. O estoque é reservado e liberado por eventos do checkout (tudo ou nada por pedido); os endpoints HTTP apenas consultam um nível ou o definem diretamente. O contrato não declara exigência de token Bearer."
+  },
+  "tags": {
+    "Lab.Inventory.Host": "Consultar e definir a quantidade disponível de um SKU."
+  },
+  "operations": {
+    "getStock": {
+      "summary": "Consulta o estoque disponível de um SKU",
+      "description": "Devolve o SKU e a quantidade disponível no momento, já descontadas as reservas. `404` `stock.not_found` quando o SKU nunca foi definido. Este endpoint não declara token Bearer."
+    },
+    "setStock": {
+      "summary": "Define o estoque disponível de um SKU",
+      "description": "Cria o SKU ou sobrescreve a quantidade disponível com o valor absoluto informado (não é um incremento), então repetir a mesma chamada deixa o mesmo resultado. `400` `stock.negative` quando `available` é menor que zero. Não usa `Idempotency-Key` e não declara exigência de token Bearer."
+    }
+  }
+}

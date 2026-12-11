@@ -1,0 +1,55 @@
+{
+  "info": {
+    "title": "Identity API",
+    "description": "Customer registration with e-mail confirmation, login, rotating refresh tokens, optional TOTP second factor and tenant (bank) settings. It issues the Bearer access tokens the other services validate."
+  },
+  "tags": {
+    "Identity": "Accounts, sessions and two-factor enrollment for customers, plus the public bank list and staff-only tenant settings."
+  },
+  "operations": {
+    "listBanks": {
+      "summary": "List the banks a customer can join",
+      "description": "Public endpoint (no token) that returns every tenant except the default one, with its id, name, currency, time zone and locale. Use the id as the `tenant` of `POST /customers`. Subject to the per-IP rate limit (`429`)."
+    },
+    "register": {
+      "summary": "Register a customer account",
+      "description": "Creates a pending account and e-mails a confirmation link (valid 24 hours by default). The answer is always `202` with `{\"status\":\"accepted\"}`, identical for a new, a pending and an already registered e-mail, so the endpoint cannot be used to discover which addresses exist; the customer id is only returned at login. Errors: `400` `identity.weak_password` (12 to 128 characters) or `identity.unknown_tenant`, `422` `identity.invalid_email`, `429` when the per-IP limit is hit (5 per minute by default). The account cannot sign in until the e-mail is confirmed."
+    },
+    "confirmEmail": {
+      "summary": "Confirm an e-mail address with the token from the link",
+      "description": "Activates the pending account that owns the token and answers `204`. An unknown, expired, already used or empty token always returns the same `400` `identity.invalid_confirmation_token`. Rate limited per IP (10 per minute by default). No Bearer token needed."
+    },
+    "resendConfirmation": {
+      "summary": "Resend the confirmation e-mail",
+      "description": "Always answers `202` for a pending address (new link), an active one (a \"you already have an account\" notice) and an unknown one (nothing is sent), so existence is not revealed. `422` `identity.invalid_email` for a malformed address. `429` with `Retry-After` when the per-IP limit (3 per minute) or the per-address e-mail cap (`identity.confirmation_rate_limited`, 5 per hour by default) is exceeded."
+    },
+    "getProfile": {
+      "summary": "Get the signed-in customer's profile",
+      "description": "Requires a Bearer access token and returns the customer id, e-mail, whether TOTP is enabled and the tenant of the token's subject. `404` `identity.not_found` if the account no longer exists, `401` for a missing, expired or revoked token."
+    },
+    "enrollTotp": {
+      "summary": "Start TOTP enrollment and get the secret",
+      "description": "Requires a Bearer token. Generates a new authenticator secret and an `otpauth://` URI (6 digits, 30 second step) and returns them; the second factor stays off until `POST /me/totp/confirm` succeeds. Calling it again before confirming replaces the pending secret. `409` `identity.totp_already_enabled` when two-factor is already on."
+    },
+    "confirmTotp": {
+      "summary": "Confirm TOTP enrollment with a code",
+      "description": "Requires a Bearer token. Checks the six digit code from the authenticator app and, if valid, turns the second factor on (`204`); from then on login needs `totpCode`. `400` `identity.totp_invalid` for a wrong, expired or already used code, `422` `identity.totp_not_started` if enrollment was not started."
+    },
+    "login": {
+      "summary": "Sign in and get access and refresh tokens",
+      "description": "Exchanges e-mail, password and, when two-factor is on, `totpCode` for a Bearer access token (5 minutes by default) and a rotating refresh token (8 hours by default). Unknown e-mail, unconfirmed account and wrong password all return the same `401` `identity.invalid_credentials`; `401` `identity.totp_required` means send the code. After 5 failed attempts the account (or unknown e-mail) answers `429` `identity.locked` for 15 minutes. Also limited per IP (10 per minute by default)."
+    },
+    "logout": {
+      "summary": "Sign out and revoke the current token",
+      "description": "Requires a Bearer token. Revokes the access token used in the call and, if the optional body carries the `refreshToken` of the same customer, revokes that refresh token's whole family; without it the refresh token is left valid. Answers `204`; `422` `session.not_revocable` if the token has no id or expiry."
+    },
+    "refreshSession": {
+      "summary": "Exchange a refresh token for a new token pair",
+      "description": "No Bearer token needed. Each call consumes the refresh token and returns a new access and refresh token; presenting a token that was already used is treated as reuse and revokes its whole family. Unknown, expired, reused, locked-customer and removed-customer cases all return the same `401` `identity.invalid_refresh_token`. Limited per IP (30 per minute by default)."
+    },
+    "getTenantSettings": {
+      "summary": "Get the settings of a tenant",
+      "description": "Staff only: needs a Bearer token with the operator or admin role, a customer token gets `403`. Returns name, currency, time zone, locale, `maxOperation` and `kycRequired`; pass `product` to apply that product's overrides on top of the tenant values. `404` `tenant.not_found` for an unknown tenant."
+    }
+  }
+}

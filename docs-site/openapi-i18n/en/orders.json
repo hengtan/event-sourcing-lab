@@ -1,0 +1,23 @@
+{
+  "info": {
+    "title": "Orders API",
+    "description": "Entry point of the checkout saga. An order is accepted at once (`202`) and then moves through stock reservation, payment and invoice by events, ending as Completed or Cancelled. Endpoints need a Bearer token from the identity service."
+  },
+  "tags": {
+    "Lab.Orders.Host": "Place and read checkout orders and erase a customer's stored personal data."
+  },
+  "operations": {
+    "placeOrder": {
+      "summary": "Place a checkout order",
+      "description": "Requires a Bearer token whose subject is the `customerId` in the body (a service token may act for anyone), otherwise `403` `order.forbidden`. The `Idempotency-Key` header is required and must be a GUID: it becomes the order id, so repeating the call returns the same order instead of creating another. Answers `202` with status `Pending`; stock, payment and invoice run asynchronously, so poll `GET /orders/{id}`. `400` for a missing or non-GUID key or for `order.empty`, `order.invalid_line`, `order.customer_email_required` and `order.invalid_customer_email`; `503` `service_saturated` when write capacity is exhausted."
+    },
+    "getOrder": {
+      "summary": "Get an order and its current status",
+      "description": "Requires a Bearer token. Returns the order id, status (`Pending`, `Paid`, `Completed` or `Cancelled`), the cancellation reason when there is one (for example `out_of_stock:<sku>` or `payment_declined:<reason>`) and the total. `404` `order.not_found` for an unknown id and `403` `order.forbidden` when the order belongs to another customer."
+    },
+    "erasePersonalData": {
+      "summary": "Erase a customer's stored personal data",
+      "description": "Requires a Bearer token whose subject is the `customerId` in the path (a service token is also accepted), otherwise `403` `order.forbidden`. Asks the personal-data protector to erase the data it holds for that customer and answers `204`; afterwards notifications show the recipient as `[erased]`."
+    }
+  }
+}

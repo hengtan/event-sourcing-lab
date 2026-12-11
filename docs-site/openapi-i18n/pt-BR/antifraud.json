@@ -1,0 +1,15 @@
+{
+  "info": {
+    "title": "API de Antifraude",
+    "description": "Pontua cada pedido criado e registra um alerta quando ele parece suspeito. Apenas observa: nunca bloqueia nem cancela um pedido. O endpoint HTTP consulta o alerta de um pedido."
+  },
+  "tags": {
+    "Lab.Antifraud.Host": "Consultar o alerta de fraude registrado para um pedido."
+  },
+  "operations": {
+    "getFraudFlag": {
+      "summary": "Consulta o alerta de fraude de um pedido",
+      "description": "Devolve o motivo e a pontuação do alerta. O pedido é sinalizado quando a pontuação chega a 50: total de 5000 ou mais soma 60 (`high_value`) e qualquer linha com quantidade 10 ou mais soma 30 (`bulk_quantity`), unidos como `high_value+bulk_quantity` quando valem os dois. `404` `fraud_flag.not_found` significa que o pedido não foi sinalizado ou ainda não foi pontuado. O alerta não interrompe o pedido. Este endpoint não declara token Bearer."
+    }
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "info": {
+    "title": "Ledger API",
+    "description": "Double-entry ledger for wallets, term deposits, card payments and payouts. Money is always a `long` in minor units (cents, pence), every journal sums to zero, and every write needs an `Idempotency-Key`. Endpoints require a Bearer token; staff-only ones need the `operator` or `admin` role."
+  },
+  "tags": {
+    "Ledger": "Trial balance proving that every journal of the tenant sums to zero.",
+    "Wallets": "Customer wallets: funding by the bank, balances and statements.",
+    "Term deposits": "Fixed-term deposits that lock the principal and pay the reward up front, funded by a merchant.",
+    "Card payments": "Card payments as explicit states: authorize, capture, settle, reverse and refund.",
+    "Payouts": "Withdrawals to an external destination through the bank, with the money held until the bank settles or fails.",
+    "Operations": "Reconciliation with the bank and the work queue for divergences, for staff only."
+  },
+  "operations": {
+    "fundWallet": {
+      "summary": "Credit a customer wallet from the bank",
+      "description": "Posts a balanced journal that credits the wallet against the bank clearing account. Only `service`, `operator` and `admin` tokens may call it; a customer token gets 403 `ledger.forbidden`. Requires `Idempotency-Key`: the journal reference comes from the key, so a retry moves no money twice. Returns 201 with the new balances; a zero or negative amount is rejected with 400."
+    },
+    "getWallet": {
+      "summary": "Get the balances of a wallet",
+      "description": "Returns the available balance, the amount held (card authorizations and payouts in flight) and the amount locked in term deposits, all in minor units and computed from the journals. A wallet that never moved returns zeros. Requires a Bearer token. A customer token reaches only its own customer; `service`, `operator` and `admin` tokens reach any customer of the tenant. A resource of another tenant answers 404."
+    },
+    "getWalletStatement": {
+      "summary": "List the journals that touch a wallet",
+      "description": "Returns the wallet account, its current balance and every journal that touches it, each with its reference, memo, timestamp and signed postings. The ledger only grows, so earlier entries never change. Requires a Bearer token. A customer token reaches only its own customer; `service`, `operator` and `admin` tokens reach any customer of the tenant. A resource of another tenant answers 404."
+    },
+    "openDeposit": {
+      "summary": "Open a term deposit",
+      "description": "Locks the principal (`wallet -P`, `deposit +P`) and, in the same call, activates the deposit and pays the reward up front from the merchant (`P x basis points / 10,000`). The term is 1 to 3650 days and the reward 0 to 5000 basis points. Requires `Idempotency-Key` and a Bearer token. If the wallet cannot cover the principal the deposit is cancelled, nothing moves and the call fails with 422 `ledger.insufficient_funds`; invalid terms give 400 `deposit.invalid`."
+    },
+    "getDeposit": {
+      "summary": "Get a term deposit",
+      "description": "Returns the deposit with its principal, reward, term, merchant, status (`Opened`, `Funded`, `Active`, `Matured`, `Redeemed` or `Cancelled`) and maturity date. Requires a Bearer token. A customer token reaches only its own customer; `service`, `operator` and `admin` tokens reach any customer of the tenant. A deposit of another tenant, or one that does not exist, answers 404 `aggregate.not_found`."
+    },
+    "advanceDeposit": {
+      "summary": "Push a stuck deposit forward",
+      "description": "Takes an `Opened` deposit as far as it can go on its own: lock the principal, then activate it and pay the reward. A deposit already `Active` or later is returned unchanged. Requires `Idempotency-Key` and a Bearer token for the owner or a privileged role. Returns 422 `ledger.insufficient_funds` when the wallet cannot cover the principal, and 404 when the deposit is unknown."
+    },
+    "redeemDeposit": {
+      "summary": "Redeem a term deposit",
+      "description": "Returns the principal to the wallet and moves the deposit to `Redeemed`. At or after maturity the customer keeps the reward; before maturity the redemption is early and the reward is taken back from the principal and returned to the merchant. Requires `Idempotency-Key` and a Bearer token. Only an `Active` or `Matured` deposit can be redeemed; any other state gives 409 `deposit.wrong_state`."
+    },
+    "cancelDeposit": {
+      "summary": "Cancel a deposit that is not yet active",
+      "description": "Cancels a deposit in `Opened` or `Funded`; if the principal was already locked it goes back to the wallet. An `Active`, `Redeemed` or `Cancelled` deposit cannot be cancelled and answers 409 `deposit.wrong_state` (use redeem for an active one). Requires `Idempotency-Key` and a Bearer token."
+    },
+    "authorizeCardPayment": {
+      "summary": "Authorize a card payment and hold the amount",
+      "description": "Reserves the amount by moving it from the wallet to a hold account (`wallet -> hold`) without spending it, and creates the payment in `Authorized`. Requires `Idempotency-Key` and a Bearer token for the customer or a privileged role. Returns 201; 422 `ledger.insufficient_funds` when the wallet cannot cover it, 400 for an invalid payment (`card.invalid`, zero amount, bad currency)."
+    },
+    "getCardPayment": {
+      "summary": "Get a card payment",
+      "description": "Returns the payment with its authorized amount, captured amount, merchant and status (`Authorized`, `Captured`, `Settled`, `Reversed` or `Refunded`). Requires a Bearer token. A customer sees only its own payments; `service`, `operator` and `admin` tokens see any of the tenant. Unknown payments, or ones of another tenant, answer 404 `aggregate.not_found`."
+    },
+    "captureCardPayment": {
+      "summary": "Capture an authorized card payment",
+      "description": "Moves the captured amount from the hold to the merchant and returns any leftover to the customer wallet (a partial capture). The amount must be positive and no more than the authorization, otherwise 422 `card.capture_too_large`. Only an `Authorized` payment can be captured (409 `card.wrong_state`). Reserved for the bank or the card network (`service`, `operator`, `admin`); a customer token gets 403. Requires `Idempotency-Key`."
+    },
+    "settleCardPayment": {
+      "summary": "Settle a captured card payment",
+      "description": "Moves the merchant balance of a captured payment to the bank clearing account and sets the status to `Settled`. Only a `Captured` payment can be settled (409 `card.wrong_state`). Reserved for the bank or the card network (`service`, `operator`, `admin`); a customer token gets 403. Requires `Idempotency-Key`."
+    },
+    "reverseCardPayment": {
+      "summary": "Reverse an authorization that was never captured",
+      "description": "Releases the hold and returns the full authorized amount to the customer wallet, moving the payment to `Reversed`. Only an `Authorized` payment can be reversed (409 `card.wrong_state`); after the capture use refund. The customer may call it for its own reservation, and so may privileged roles. Requires `Idempotency-Key`."
+    },
+    "refundCardPayment": {
+      "summary": "Refund a captured card payment",
+      "description": "Takes the captured amount back from the merchant and credits it to the customer wallet, moving the payment to `Refunded`. Only a `Captured` payment that has not settled can be refunded (409 `card.wrong_state`). Reserved for the bank or the card network (`service`, `operator`, `admin`); a customer token gets 403. Requires `Idempotency-Key`."
+    },
+    "requestPayout": {
+      "summary": "Request a payout to an external destination",
+      "description": "Holds the money at once (`wallet -> hold`) and then sends the transfer to the bank, using the payout id as the bank idempotency key. Returns 201 with the payout in whatever state the bank answered (`Requested`, `Submitted`, `Settled` or `Failed`). If the bank is down the payout stays `Requested` with the money held. Requires `Idempotency-Key` and a Bearer token; 422 `ledger.insufficient_funds` when the wallet cannot cover it, 400 `payout.invalid` for bad input."
+    },
+    "getPayout": {
+      "summary": "Get a payout",
+      "description": "Returns the payout with its amount, destination, status (`Requested`, `Submitted`, `Settled` or `Failed`), the bank `transferId` and the failure reason when it failed. Requires a Bearer token. A customer sees only its own payouts; `service`, `operator` and `admin` tokens see any of the tenant. Unknown payouts, or ones of another tenant, answer 404."
+    },
+    "advancePayout": {
+      "summary": "Retry sending a payout to the bank",
+      "description": "Resends a `Requested` payout to the bank; the bank does not create a second transfer because the reference is the same. A payout in any other state is returned unchanged. Requires `Idempotency-Key` and a Bearer token for the owner or a privileged role. If the bank is still unreachable the call answers 409 `payout.bank_unavailable` and the money stays held."
+    },
+    "getTrialBalance": {
+      "summary": "Get the trial balance of the tenant",
+      "description": "Returns the balance of every account of the caller's tenant, their sum and a `balanced` flag that is true when the sum is zero, which must always hold because each journal sums to zero. Staff only: requires a Bearer token with the `operator` or `admin` role."
+    },
+    "runReconciliation": {
+      "summary": "Compare the ledger with the bank statement",
+      "description": "Compares the bank statement with the payouts the ledger shows as settled, opens one work item per divergence (the same problem never opens twice) and closes items whose divergence disappeared. It only reads and opens items; it never moves money. Staff only (`operator` or `admin`) with `Idempotency-Key`. 400 `ops.currency_invalid` unless the currency has three letters; 503 `bank.unavailable` when the bank cannot be reached, and nothing is opened."
+    },
+    "getOpsSummary": {
+      "summary": "Count the work items by status",
+      "description": "Returns the counters of the tenant's work queue: open, in progress, overdue, resolved and resolved within the deadline. Staff only: requires a Bearer token with the `operator` or `admin` role."
+    },
+    "listOpsItems": {
+      "summary": "List the work items of the queue",
+      "description": "Lists the tenant's work items, optionally filtered by `status` (`Open`, `InProgress` or `Resolved`, case-insensitive). Each item carries its kind, owner, deadline, overdue flag, version and history. Staff only: requires a Bearer token with the `operator` or `admin` role. An unknown status gives 400 `ops.status_invalid`."
+    },
+    "getOpsItem": {
+      "summary": "Get a work item with its history",
+      "description": "Returns one work item with its kind, subject, detail, owner, deadline, resolution and full history. Staff only: requires a Bearer token with the `operator` or `admin` role. An item that does not exist, or belongs to another tenant, answers 404 `ops.not_found`."
+    },
+    "assignOpsItem": {
+      "summary": "Take ownership of a work item",
+      "description": "Sets the owner and moves the item to `InProgress`, recording who did it. Assigning again to the same owner changes nothing. Staff only (`operator` or `admin`) with `Idempotency-Key`. An empty owner gives 400 `ops.owner_required`, a resolved item 409 `ops.already_resolved`, and a concurrent edit 409 `ops.concurrent_update` (reload and retry)."
+    },
+    "resolveOpsItem": {
+      "summary": "Close a work item with a resolution",
+      "description": "Closes the item as `Resolved` with a written resolution. Nobody can close an item nobody took (422 `ops.needs_owner`), and the resolution text is required (400 `ops.resolution_required`). Closing again with the same text changes nothing; a different text on a resolved item gives 409 `ops.already_resolved`. Staff only (`operator` or `admin`) with `Idempotency-Key`."
+    }
+  }
+}

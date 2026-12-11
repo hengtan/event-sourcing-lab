@@ -1,0 +1,23 @@
+{
+  "info": {
+    "title": "API do BFF",
+    "description": "Backend de mesma origem do console web. Guarda os tokens de acesso e de refresh no servidor e entrega ao navegador apenas um cookie de sessão HttpOnly. Requisições não seguras exigem o cabeçalho `X-Lab-Csrf: 1` e uma `Origin` permitida. O proxy reverso `/api/{service}/{path}` não faz parte deste contrato."
+  },
+  "tags": {
+    "Bff": "Sessão do navegador por cookie: entrar, consultar a sessão atual e sair."
+  },
+  "operations": {
+    "bffLogin": {
+      "summary": "Faz login e inicia a sessão por cookie",
+      "description": "Valida e-mail e senha (`totpCode` opcional) no serviço de identidade, guarda os tokens no servidor e define um cookie de sessão HttpOnly e SameSite=Strict; o corpo traz só o perfil (id do cliente, tenant, e-mail, papéis, validade), nunca um token. Exige `X-Lab-Csrf: 1` e uma `Origin` ou `Referer` permitida, senão `403` `csrf.rejected`. `400` `bff.invalid_request` para e-mail ou senha vazios; recusas da identidade, como `401` `identity.invalid_credentials` ou `429` `identity.locked`, são repassadas sem alteração; `503` quando a identidade ou o armazenamento de sessões está indisponível."
+    },
+    "bffGetSession": {
+      "summary": "Consulta o perfil da sessão atual",
+      "description": "Identificada pelo cookie de sessão, sem cabeçalho Bearer. Devolve o perfil e renova o token de acesso por baixo dos panos quando ele está perto de vencer. `401` `session.required` sem cookie, `401` `session.expired` quando a sessão acabou (inatividade, prazo absoluto ou refresh token recusado), o que também limpa o cookie. `503` `bff.session_store_unavailable` ou `bff.identity_unavailable` quando a renovação não é possível. A resposta usa `Cache-Control: no-store`."
+    },
+    "bffLogout": {
+      "summary": "Encerra a sessão e limpa o cookie",
+      "description": "Revoga os tokens no serviço de identidade quando a sessão ainda é válida, apaga a sessão no servidor e limpa o cookie. Sempre `204`, mesmo sem sessão, então é seguro repetir. Exige `X-Lab-Csrf: 1` e uma `Origin` permitida, senão `403` `csrf.rejected`; `503` se o armazenamento de sessões estiver inacessível."
+    }
+  }
+}
