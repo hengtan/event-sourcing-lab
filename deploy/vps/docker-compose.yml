@@ -1,0 +1,252 @@
+name: lab
+
+x-dotnet: &dotnet
+  restart: unless-stopped
+  networks: [internal]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  eventstore:
+    image: eventstore/eventstore:24.10
+    restart: unless-stopped
+    networks: [internal]
+    mem_limit: 768m
+    cpus: 1.0
+    environment:
+      EVENTSTORE_INSECURE: "true"
+      EVENTSTORE_RUN_PROJECTIONS: "All"
+      EVENTSTORE_START_STANDARD_PROJECTIONS: "true"
+      EVENTSTORE_ENABLE_ATOM_PUB_OVER_HTTP: "true"
+      EVENTSTORE_CLUSTER_SIZE: "1"
+      EVENTSTORE_STREAM_INFO_CACHE_CAPACITY: "20000"
+      EVENTSTORE_CACHED_CHUNKS: "8"
+    volumes:
+      - eventstore-data:/var/lib/eventstore
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:2113/health/live || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    networks: [internal]
+    mem_limit: 512m
+    cpus: 1.0
+    command: ["--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: >
+        mongosh --quiet --eval
+        "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }"
+      interval: 5s
+      timeout: 10s
+      retries: 40
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    networks: [internal]
+    mem_limit: 256m
+    cpus: 0.75
+    environment:
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/deploy-vps.sh, it writes the env file}
+      POSTGRES_DB: ledger
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks: [internal]
+    mem_limit: 96m
+    cpus: 0.25
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    restart: unless-stopped
+    networks: [internal]
+    mem_limit: 64m
+    cpus: 0.25
+    environment:
+      MP_MAX_MESSAGES: 200
+
+  accounts-api:
+    <<: *dotnet
+    build:
+      context: ../..
+      dockerfile: src/Services/Accounts/Lab.Accounts.Api/Dockerfile
+    image: lab/accounts:local
+    mem_limit: 256m
+    cpus: 0.75
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DOTNET_gcServer: "0"
+      EventStore__Provider: EventStoreDb
+      EventStore__ConnectionString: esdb://eventstore:2113?tls=false
+      Mongo__ConnectionString: mongodb://mongo:27017/?directConnection=true
+      Admin__ApiKey: ${ADMIN_API_KEY:?}
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:?}
+      Auth__Audience: lab
+      Auth__RequireHttpsMetadata: "false"
+      Redis__ConnectionString: redis:6379
+      Cache__HotRead__TtlSeconds: "5"
+      Cors__Disabled: "true"
+      RateLimit__Global__Permit: "300"
+      RateLimit__Global__WindowSeconds: "60"
+      RateLimit__Write__Permit: "60"
+      RateLimit__Write__WindowSeconds: "60"
+      Capacity__WriteConcurrency: "32"
+      Capacity__QueueWaitMs: "1000"
+      Streams__MaxPerCustomer: "3"
+    depends_on:
+      eventstore: {condition: service_healthy}
+      mongo: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  identity:
+    <<: *dotnet
+    build:
+      context: ../..
+      dockerfile: src/Services/Identity/Lab.Identity.Host/Dockerfile
+    image: lab/identity:local
+    mem_limit: 256m
+    cpus: 0.75
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DOTNET_gcServer: "0"
+      Mongo__ConnectionString: mongodb://mongo:27017/?directConnection=true
+      Mongo__Database: identity
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:?}
+      Auth__Audience: lab
+      Auth__RequireHttpsMetadata: "false"
+      Auth__SessionMinutes: "5"
+      Auth__RefreshHours: "8"
+      RateLimit__Global__Permit: "120"
+      RateLimit__Global__WindowSeconds: "60"
+      RateLimit__Login__Permit: "6"
+      RateLimit__Register__Permit: "2"
+      RateLimit__Refresh__Permit: "20"
+      RateLimit__Confirm__Permit: "5"
+      RateLimit__Resend__Permit: "2"
+      Email__Provider: smtp
+      Email__From: no-reply@lab.mocktstudio.com
+      Email__Smtp__Host: mailpit
+      Email__Smtp__Port: "1025"
+      Email__Smtp__StartTls: "false"
+      Auth__ConsoleUrl: https://lab.mocktstudio.com
+      Auth__EmailMaxPerHour: "3"
+      Cors__Disabled: "true"
+      Proxy__TrustedNetworks__0: 10.77.77.0/24
+    depends_on:
+      mongo: {condition: service_healthy}
+      mailpit: {condition: service_started}
+
+  transfers:
+    <<: *dotnet
+    build:
+      context: ../..
+      dockerfile: src/Services/Transfers/Dockerfile
+    image: lab/transfers:local
+    mem_limit: 256m
+    cpus: 0.75
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DOTNET_gcServer: "0"
+      Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=${POSTGRES_PASSWORD};Database=ledger
+      Accounts__BaseUrl: http://accounts-api:8080
+      Auth__SigningKey: ${AUTH_SIGNING_KEY:?}
+      Auth__Audience: lab
+      Auth__RequireHttpsMetadata: "false"
+      Auth__Revocation__ConnectionString: mongodb://mongo:27017/?directConnection=true
+      Cors__Disabled: "true"
+      RateLimit__Global__Permit: "300"
+      RateLimit__Global__WindowSeconds: "60"
+      RateLimit__Write__Permit: "60"
+      RateLimit__Write__WindowSeconds: "60"
+      Capacity__WriteConcurrency: "32"
+      Capacity__QueueWaitMs: "1000"
+      Transfers__RunnerConcurrency: "8"
+      Transfers__Admission__MaxInFlight: "200"
+      Transfers__Admission__MaxInFlightPerTenant: "100"
+      Transfers__Admission__RetryAfterSeconds: "5"
+      Streams__MaxPerCustomer: "3"
+    depends_on:
+      mongo: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      accounts-api: {condition: service_started}
+
+  bff:
+    <<: *dotnet
+    build:
+      context: ../..
+      dockerfile: src/Services/Bff/Lab.Bff.Host/Dockerfile
+    image: lab/bff:local
+    mem_limit: 256m
+    cpus: 0.75
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DOTNET_gcServer: "0"
+      Bff__SessionKey: ${BFF_SESSION_KEY:?}
+      Bff__SecureCookies: "true"
+      Bff__AllowedOrigins__0: https://lab.mocktstudio.com
+      Bff__IdleMinutes: "15"
+      Bff__AbsoluteHours: "8"
+      Bff__Upstreams__identity: http://identity:8080
+      Bff__Upstreams__accounts: http://accounts-api:8080
+      Bff__Upstreams__transfers: http://transfers:8080
+      Redis__ConnectionString: redis:6379
+      Cors__Disabled: "true"
+      RateLimit__Global__Permit: "600"
+      RateLimit__Global__WindowSeconds: "60"
+      RateLimit__Write__Permit: "60"
+      RateLimit__Write__WindowSeconds: "60"
+      Capacity__WriteConcurrency: "32"
+      Capacity__QueueWaitMs: "1000"
+      Proxy__TrustedNetworks__0: 10.77.77.0/24
+    depends_on:
+      redis: {condition: service_healthy}
+      identity: {condition: service_started}
+
+  edge:
+    image: caddy:2-alpine
+    container_name: lab-edge
+    restart: unless-stopped
+    networks: [internal, web]
+    mem_limit: 64m
+    cpus: 0.5
+    volumes:
+      - ./edge/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /srv/lab/web:/srv/lab-web:ro
+    depends_on: [bff]
+
+networks:
+  internal:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.77.77.0/24
+  web:
+    external: true
+
+volumes:
+  eventstore-data:
+  mongo-data:
+  postgres-data:
