@@ -1,61 +1,93 @@
-# O que falta para virar a plataforma da vaga
+# Aderência à vaga (Stoa)
 
-Este documento compara o lab com uma vaga real de Senior .NET Backend Engineer numa fintech de Londres: plataforma multi-tenant, CQRS com event sourcing, razão em partidas dobradas, conciliação e integração com core banking. A ideia é saber o que já dá para contar na entrevista e o que ainda precisa ser construído para a história ficar completa.
+Mapa honesto entre o que a vaga e a conversa com o CTO pedem e o que o repositório entrega hoje. Cada linha foi conferida no código e nos testes, não nos outros documentos. A versão em inglês é [JOB-FIT-EN.md](JOB-FIT-EN.md).
 
-Legenda: **Feito** existe e tem teste. **Parcial** existe a ideia, mas falta o que a vaga pede. **Falta** não existe.
+Contexto da conversa (dito pelo CTO, não verificado): a Stoa vende depósito com benefícios de comerciantes no lugar de juros e tem um agente de IA. A V1 é C#/.NET 9 com event sourcing e CQRS no Azure, usando a Griffin como core banking. A V2 é uma plataforma modular, composável e multi-tenant, em que a própria Stoa é um tenant. Um parceiro novo deve levar cerca de 45 dias técnicos depois que a integração de core existe. Há preocupação com vizinho barulhento na infraestrutura compartilhada, desejo de mais infraestrutura como código, e o time usa Claude Code com um agente interno que roteia tarefas entre modelos.
 
-## Mapa requisito por requisito
+Legenda: **Feito** existe e tem teste. **Parcial** existe parte. **Simulado** roda contra um falso que escrevi. **Falta** não existe.
 
-| A vaga pede | Estado | O que o lab tem hoje | O que falta |
+Todas as afirmações abaixo valem para o estado do repositório em 11 de dezembro de 2026. Quando não rodei algo nesta auditoria, a linha diz "não reexecutado".
+
+## 1. Requisitos da vaga
+
+| Requisito | Estado | Evidência | O que dizer | O que falta |
+|---|---|---|---|---|
+| C# e .NET 9 em serviços distribuídos | Feito | `src/Services/*` (10 grupos de serviço) e `src/BuildingBlocks` (25 bibliotecas), 61 projetos em `src`, `Directory.Build.props` com aviso como erro, `tests/Architecture` com regras que quebram o build | "Camadas travadas por teste de arquitetura. Se o teste quebra, o desenho está errado." | nada |
+| Event sourcing | Feito | `src/BuildingBlocks/Lab.EventSourcing`, `Lab.EventSourcing.EventStoreDb`, agregado `Account`; testes contra EventStoreDB real em `tests/Integration/Lab.EventSourcing.EventStoreDb.IntegrationTests` | Revisão esperada no append, snapshot como cache, upcasting validado na subida | só roda contra EventStoreDB local de um nó |
+| CQRS e projeções | Feito | `Lab.Projections`, `Lab.Mongo`, read model reconstruído do stream | Escrita lê do event store, consulta aceita atraso, projeção grava dado e checkpoint juntos | nada |
+| Saga | Feito | `Lab.Sagas`, `Lab.Sagas.Postgres`, `src/Services/Transfers` (orquestrada), `src/Services/Checkout` (coreografia de 6 serviços) | Compensação é fato novo, passos após o pivô só repetem. Reinício no meio sem débito duplo | sem contrapressão: o executor conclui cerca de 30 sagas por segundo enquanto a API aceita cerca de 750 (medido uma vez, ver [CARGA.md](CARGA.md)) |
+| Entrega at-least-once, outbox, idempotência | Feito | `Lab.Messaging`, `Lab.Broker`, `Lab.Kafka`, `tests/Integration/Lab.Messaging.IntegrationTests` | Outbox no meio do dual write, consumidor deduplica por id | só Kafka real. Debezium está em `infra/debezium`, uso em produção não verificado |
+| Azure Service Bus | Simulado | `Lab.ServiceBus.Simulated`, `src/Services/FakeServiceBus`, mesma suíte de contrato do Kafka | "Troquei o broker por configuração, o checkout inteiro roda nos dois" | nenhum teste contra um Service Bus real |
+| DDD em domínio financeiro | Feito | `Lab.Ledger.Domain` (`TermDeposit`, `CardPayment`, `Payout`, `Journal`, `OpsItem`), erros de domínio como `Result` | Valor em `long` na menor unidade, agregados com máquina de estado explícita | nada relevante |
+| Razão em partidas dobradas, fonte da verdade | Feito | `PostgresJournalStore.Schema`: tabelas recusam UPDATE e DELETE, gatilho adiado recusa lançamento que não soma zero, restrição recusa saldo negativo em carteira, retenção, depósito e comerciante. Testes de propriedade em `tests/Unit/Lab.Ledger.Tests/LedgerPropertyTests.cs` | "A invariante está no banco, não só no código" | volume de produção nunca medido. Os testes de Postgres pulam sem infraestrutura |
+| Máquinas de estado de depósito, cartão e saque | Feito | `TermDeposit`, `CardPayment`, `Payout`; testes `DepositTests`, `CardTests`, `PayoutTests`, `CardNetworkTests` | Cada transição ilegal vira erro de domínio | disputa de cartão e parcelas não existem |
+| Conciliação e fila de operações | Simulado | `ReconciliationService`, `OpsService`, `OpsItem`, `DeadLetterOpsHandler`, `ReconciliationTests` (483 linhas) | Divergência vira item com dono e prazo, mensagem morta também | extrato real tem atraso, fuso e tarifas. Só pagamentos de saída têm contrapartida externa. Extrato sem filtro de data |
+| Core banking e BaaS | Simulado | porta `IBankingProvider` em `Lab.Banking`, adaptador HTTP com retry e circuit breaker em `HttpBankingProvider`, `FakeBank` com falhas programáveis, `BankChaosTests` | "Falso com caos: duplicata, ordem trocada, 5xx, timeout. O razão continua fechando" | nenhum adaptador de provedor real (Griffin, Jack Henry). Ver seção 2 |
+| Webhooks com assinatura e idempotência | Feito (no falso) | `Lab.Banking/WebhookSignature.cs`, dedupe por id de evento, testes de assinatura e rotação em `Lab.Providers.Tests` | HMAC com tolerância de 5 minutos, assinatura checada antes de ler o corpo | formato real de cada provedor |
+| Multi-tenant ponta a ponta | Parcial | tenant no token, em `AccountOpened`, no read model e em toda conta contábil (`AccountCode.Of`). `TenantIsolationTests`, `IdentityTenantTests`, `TransferTenantTests`, `JournalTests.An_account_of_another_tenant_is_refused` | 404 idêntico para conta de outro tenant e inexistente | sem stream nem banco por tenant. Checkout e Orders isolam por dono, não por tenant ([MULTITENANCY.md](MULTITENANCY.md)). O Ledger não consulta o `TenantCatalog` |
+| Keycloak e RBAC | Parcial | `infra/keycloak/lab-realm.json`, 5 testes em `KeycloakTests` e 1 em `KeycloakStaffTests` ativados por `LAB_KEYCLOAK_URL`; o job `integration` do CI sobe o Keycloak | Dois emissores aceitos, esquema escolhe pelo `iss` | realm de demonstração, sem MFA nem rotação de chave |
+| PostgreSQL e nuvem | Parcial | Postgres no razão, outbox e sagas. Bicep em `deploy/azure/main.bicep` | ver seção 4 | Bicep nunca compilado nem implantado |
+| CI/CD e testes | Feito | `.github/workflows/ci.yml` (build com aviso como erro, varredura de segredos, testes, job de integração com infraestrutura real), `images.yml` (publica só por tag) | Integração roda EventStoreDB, Mongo, Postgres, Kafka e Keycloak de verdade | contagem de testes: 752 atributos de teste nos arquivos, 600 aprovados e 17 pulados segundo o README na última execução completa. Não reexecutado nesta auditoria |
+| Observabilidade e SLO | Feito | `infra/observability` (regras, SLO de queima de orçamento, testes com promtool), `docs/SLO.md`, `make slo-test` no CI | Alerta chegou ao Alertmanager numa falha real e resolveu | sem paginação para uma pessoa, sem agregação de log |
+| KYC e KYB | Simulado | `Lab.Providers/Verification`, máquina de estado de onboarding, webhook assinado | Aprovação tardia não reabre rejeição final | sem API, sem tela, sem provedor real |
+| Open Banking e PSP | Simulado | `PlaidAggregator`, `StripePaymentProcessor` com suíte de contrato igual à do falso | Escritos contra respostas documentadas | os 10 testes de sandbox pulam por falta de chave. Nunca rodaram |
+| Rede de cartão | Simulado | `Lab.CardNetwork`, `CardNetworkProcessor` | Valor compensado pode diferir do autorizado e o razão fecha | sem regras reais de esquema |
+| Trilha de auditoria | Parcial | event store imutável, auditoria encadeada por hash em `Lab.AgentTools/AuditLog.cs` | Altera, remove ou troca ordem e a verificação quebra | auditoria só cobre o servidor de agentes. Quem reescreve o arquivo inteiro não é detectado |
+| Inglês | Feito | `README.md`, `INTERVIEW-EN.md`, `DEMO-EN.md`, console em dois idiomas | roteiro de 10 minutos em inglês | a documentação técnica profunda segue em português. Este mapa agora tem versão em inglês |
+
+## 2. Itens específicos da conversa com o CTO
+
+| Tema | Estado | O que existe (verificado) | O que NÃO existe | O que dizer |
+|---|---|---|---|---|
+| Isolamento multi-tenant | Parcial | Tenant do token em comando, evento, read model e conta contábil. `UNIQUE (tenant_id, reference)` no razão. Isolamento por conta, 404 idêntico | Banco ou stream por tenant. Filtro por tenant é convenção de código e regra de revisão (regra 3 de [REVIEW-RULES.md](REVIEW-RULES.md)), nenhum teste varre isso automaticamente | "Isolamento é lógico e provado por teste. Para regulador que exige separação física, o caminho é a colocação por tenant, que ainda não construí" |
+| Vizinho barulhento | Parcial | Limite por chamador em `Lab.Web/RateLimiting.cs`: janela deslizante por assinante ou por IP, 600 por minuto global e 120 por minuto para escrita. Bulkhead de escrita em `WriteCapacity.cs` (128 simultâneas, espera de 1 s, depois 503 com Retry-After). Medido uma vez em [CARGA.md](CARGA.md) | Cota por tenant: a chave de partição é o assinante, não o tenant, então um tenant com muitos clientes consome tudo. O bulkhead é um semáforo por processo, compartilhado entre tenants. Nenhuma rota leva um tenant pesado para instância dedicada | "O que tenho protege contra um chamador abusivo e contra saturação do processo. Não protege um tenant de outro. O desenho é particionar limite e bulkhead por tenant e depois mapear tenant para uma instância de dados" |
+| Abstração de provedor por tenant | Parcial | Porta `IBankingProvider` (3 métodos, referência como chave de idempotência), `UnconfiguredBankingProvider`, `HttpBankingProvider`, exceções neutras (`BankRejectedException`, `BankUnavailableException`). `BankTransferRequest` já carrega `TenantId`. Portas irmãs para KYC, agregação e pagamentos em `Lab.Providers` | Seleção de provedor por tenant: `AddBank` registra **um** `IBankingProvider` singleton lido de `Bank:BaseUrl`, igual para todos os tenants. Sem registro tenant para adaptador, sem segredo por tenant, sem segundo adaptador real de core banking | "A porta existe e está certa. Falta a camada que escolhe o adaptador pelo tenant. É o primeiro item que eu construiria" |
+| Quanto leva para adicionar um banco | Parcial | Hoje: escrever um adaptador de 3 métodos, mapear webhook para `BankEvent`, passar na suíte de contrato, apontar a configuração. Tenant novo é dado: `TenantCatalog.From` lê a seção `Tenants` da configuração (moeda, fuso, idioma, limite, KYC) | Roteiro executável de "novo banco em N passos". Hoje o passo 1 é impossível sem mexer no registro de dependências, porque a escolha não é por tenant. Estimar prazos de integração real (arquivo de conciliação, janela de corte) não é possível com simulados | "Sem a camada de seleção um dos passos é alterar o registro de dependências do host, o que um parceiro novo não deveria exigir. Com ela, os passos seriam um adaptador e configuração. Não afirmo 45 dias nem outro número: o prazo depende do provedor" |
+| Depósito vinculado a benefício de comerciante | Parcial | `TermDeposit` (Opened, Funded, Active, Matured, Redeemed, Cancelled). Recompensa antecipada paga por conta `RewardFunding` do comerciante na carteira do cliente (`Books.PayReward`), estorno da recompensa em resgate antecipado (`Books.Release`). Testes `DepositTests` (8 cenários, entre eles resgate duplo e retry após lançamento) | Benefício como produto: o `Merchant` é uma string sem catálogo, a recompensa é dinheiro creditado e não uma assinatura (por exemplo Netflix), sem resgate nem renovação do benefício, sem contrato com o comerciante, sem conciliação com o comerciante | "Modelei o fluxo financeiro do depósito com recompensa financiada pelo comerciante. Não modelei o benefício em si. Se o benefício for uma assinatura, o próximo agregado é o benefício, com seu próprio ciclo" |
+| IaC | Parcial | `infra/docker-compose.yml` (perfis), `deploy/k8s/*.yaml` renderizados no CI com `kubectl kustomize`, k3s local com Pod Security restrito e política de rede (`make k8s-up`), `deploy/vps/docker-compose.yml` para o laboratório público | `deploy/azure/main.bicep` nunca compilado: o CI não chama `az bicep build` e a CLI não está instalada nesta máquina. Só 3 dos 10 serviços têm manifesto Kubernetes. Sem Terraform nem módulos por nuvem | "Compose e Kubernetes são verificados. O Bicep é um desenho. Para trocar de nuvem, o ponto de apoio é que o código só fala com portas, mas o IaC não prova isso" |
+| Engenharia nativa de IA | Parcial | `AGENTS.md` (comandos, regras de dinheiro, segurança, quando parar), `docs/REVIEW-RULES.md` (10 regras bloqueantes, cada uma com comando), `scripts/secret-scan.sh` (14 padrões) no gancho `.githooks/pre-commit` e no CI, `tests/Architecture` (29 testes) que um agente não consegue contornar sem quebrar o build, servidor MCP somente leitura (`Lab.AgentTools`, 47 testes citados em [AGENTES.md](AGENTES.md)) | Sem `CLAUDE.md` apontando para o `AGENTS.md`. Nenhuma medição de quanto um agente real segue as regras. Das 10 regras de revisão, só as com comando são impostas. Sem registro de quais partes o agente escreveu | "Meu processo é: regra escrita, teste de arquitetura que quebra o build, varredura de segredo no gancho e no CI, e o revisor quebra a regra de propósito para ver o teste falhar" |
+| Roteamento de modelos por custo | Falta | Nada no repositório (busca por "model routing" e "token cost" não encontra código) | Tudo | "Não construí. Encaixa assim: tarefa de baixo risco e mecânica para modelo barato, mudança em razão, segurança ou migração para o modelo mais forte, decidido por caminho do arquivo. A fronteira é a que o `AGENTS.md` já marca como não negociável" |
+| Serviços de produção e operação | Parcial | `docs/OPERACOES.md`, `docs/SLO.md`, alertas, `make demo-product`, simulações de falha em [DEMO-EN.md](DEMO-EN.md) | Nunca operei isto em produção. Sem runbook de incidente real, sem on-call | "Operei em laboratório com falhas provocadas. Não afirmo experiência de produção deste sistema" |
+
+## 3. O que cada pergunta provável encontra
+
+| Pergunta | Onde está a resposta | Fraqueza que vão achar |
+|---|---|---|
+| Por que esse padrão e quais alternativas? | [CONCEITOS.md](CONCEITOS.md), [ORQUESTRACAO-VS-COREOGRAFIA.md](ORQUESTRACAO-VS-COREOGRAFIA.md), [ENTREVISTA.md](ENTREVISTA.md) | O razão em Postgres e as contas em EventStoreDB são duas fontes. Está assumido e há conciliação, mas a defesa precisa ser clara |
+| Como garante consistência financeira? | `Journal.Create`, gatilhos do Postgres, chave de idempotência, reconciliador, `LedgerPropertyTests` | Confiança no gatilho de Postgres depende de rodar o teste de integração, que pula sem infraestrutura |
+| O que acontece sob falha? | `BankChaosTests`, [DEMO-EN.md](DEMO-EN.md), `proof-late-kafka.sh` | Saga sem contrapressão (30 por segundo contra 750 aceitas) |
+| Como usou IA e como verificou? | seção 2, linha de engenharia nativa de IA | Nenhuma medição. Sem registro de autoria |
+| Como evolui e escala? | [CARGA.md](CARGA.md), [LIMITES-E-DEGRADACAO.md](LIMITES-E-DEGRADACAO.md) | Uma máquina, um nó, uma execução por modo. Não há prova multi-nó |
+
+## 4. Os 8 maiores buracos antes da entrevista
+
+Ordenados por retorno na conversa dividido pelo esforço. Horas são estimativas minhas, não medidas.
+
+| # | Buraco | Esforço | O que demonstrar no fim |
 |---|---|---|---|
-| C# e .NET moderno em serviços distribuídos | Feito | .NET 9, 8 serviços, regras de arquitetura que quebram o build | nada |
-| Event sourcing, CQRS, sagas, entrega at-least-once | Feito | EventStoreDB, projeções com checkpoint, saga orquestrada e coreografada, outbox, consumidor idempotente | nada |
-| Azure Service Bus | Simulado | Kafka e um Service Bus simulado atrás de `IMessageBroker`, trocados por configuração | falar com um Service Bus real (adaptador sobre `Azure.Messaging.ServiceBus`), que exige conta Azure. Ver [MENSAGERIA.md](MENSAGERIA.md) |
-| DDD em domínio financeiro | Feito | agregado `Account`, erros de domínio, eventos versionados | um segundo agregado com ciclo de vida longo (depósito a prazo) |
-| Razão em partidas dobradas, append-only, fonte da verdade | Parcial | razão derivado dos eventos da conta, com reconciliador | hoje é projeção. A vaga fala em razão como fonte da verdade: serviço próprio, em Postgres, onde o lançamento é o fato |
-| Máquinas de estado de depósito e de cartão | Parcial | a saga de transferência é uma máquina de estado | funding, autorização, captura, liquidação e estorno como estados explícitos e testados |
-| Conciliação contra extrato de banco e de provedor | Simulado | `GET /statement` do banco simulado casado com o razão, divergência classificada em 4 tipos, fila de operações com dono e prazo, mensagens mortas roteadas para ela, tela no console (ver [OPERACOES](OPERACOES.md)) | o extrato real tem atraso, fuso, tarifas e outras naturezas de lançamento; só pagamentos têm contrapartida externa |
-| Integração com core banking e BaaS | Falta | nada | porta neutra de provedor, adaptador simulado, chamadas com retry e circuit breaker |
-| Webhooks e APIs com idempotência | Parcial | idempotência na entrada, replay sinalizado, dedupe no consumidor | receber webhook com assinatura, deduplicar por id do provedor e aceitar reentrega fora de ordem |
-| Multi-tenant ponta a ponta | Falta | nada | tenant em comando, evento, stream, projeção e configuração hierárquica por tenant |
-| Keycloak e RBAC | Parcial | JWT próprio, papéis `customer` e `service`, posse por agregado | Keycloak em container, validação por JWKS, papéis de operação e de administração, tenant no token |
-| PostgreSQL e nuvem | Parcial | Postgres no razão, no outbox e nas sagas. Desenho em Bicep para Container Apps, Service Bus, PostgreSQL Flexível e Key Vault, **não compilado nem implantado**. Ver [ENTREGA.md](ENTREGA.md) | compilar o Bicep, implantar numa assinatura Azure, rede privada |
-| CI/CD, testes, observabilidade | Feito no lab | CI com testes reais, varredura de segredos, testes de regra de alerta, traces, métricas, Grafana, Alertmanager com SLOs de queima de orçamento, imagens por tag e um cluster k3s local. Ver [ENTREGA.md](ENTREGA.md) e [SLO.md](SLO.md) | publicar as imagens de fato, notificar uma pessoa de verdade, cluster com persistência |
-| KYC e KYB | Simulado | máquina de estado de onboarding com porta de verificação, provedor falso e webhook assinado | um provedor de KYC de verdade, e API e tela de revisão. Ver [PROVEDORES.md](PROVEDORES.md) |
-| Open Banking e PSP (Stripe) | Simulado | portas com falsos no formato do Plaid e do Stripe, adaptadores reais escritos e testados contra respostas documentadas, a mesma suíte de contrato nos dois | rodar os adaptadores nos sandboxes (precisa das chaves do usuário). Ver [PROVEDORES.md](PROVEDORES.md) |
-| Rede de cartão | Simulado | autorização, compensação, liquidação e estorno como mensagens separadas, com valor compensado diferente do autorizado e razão fechando. Ver [CARTOES-REDE.md](CARTOES-REDE.md) | entrada por HTTP ou fila, diretório de cartões durável, parcelas e disputa |
-| Trilha de auditoria imutável | Parcial | o event store já é imutável | registro de auditoria explícito de quem fez o quê, inclusive para agentes |
-| Práticas de código com IA e guardrails | Feito | `AGENTS.md`, regras de revisão, varredura de segredos no CI, gancho de pré-commit. Ver [AGENTES.md](AGENTES.md) | gitleaks no histórico, e medir se um agente de verdade segue as regras |
-| APIs e ferramentas para agentes de IA com permissão restrita e auditoria | Feito | servidor MCP somente leitura com token de escopo, audiência própria, tenant vindo do token e auditoria encadeada por hash. Ver [AGENTES.md](AGENTES.md) | cliente MCP de verdade, revogação de token, âncora externa da cadeia |
-| Inglês forte | Parcial | [INTERVIEW-EN.md](INTERVIEW-EN.md), [DEMO-EN.md](DEMO-EN.md) e o README em inglês | a documentação técnica ainda está em português |
+| 1 | Seleção de provedor por tenant: `IBankingProviderResolver` por tenant, segundo adaptador fake com payload diferente, segredo por tenant, e um roteiro `docs/NOVO-BANCO.md` com passos executáveis | 7 h | Dois tenants no mesmo processo falando com dois bancos falsos diferentes, e um teste mostrando que o tenant A nunca usa o adaptador do B. É a resposta direta ao "45 dias" |
+| 2 | Cota e bulkhead por tenant: particionar o limite de taxa e o semáforo de escrita pelo tenant do token, com limites configuráveis no `TenantCatalog` | 5 h | `scripts/load/load.mjs` com um tenant saturando e outro com latência estável, antes e depois. Responde o vizinho barulhento com número |
+| 3 | O Ledger respeitar o `TenantCatalog` (moeda do tenant, limite por operação, KYC) como a conta já respeita | 3 h | Teste: depósito em moeda fora do tenant recusado com 422 no Ledger. Hoje só Accounts e Identity consultam o catálogo |
+| 4 | Compilar o Bicep no CI (`az bicep build`) e corrigir o que quebrar, com o tenant como parâmetro | 3 h | Passo verde no CI. Troca "desenho" por "compila". Implantar continua fora |
+| 5 | Processo de IA mensurável: `CLAUDE.md` apontando ao `AGENTS.md`, teste que reprova leitura de tenant vindo do corpo ou `decimal` em tipos de dinheiro, e um registro curto de quais mudanças foram escritas por agente e como foram verificadas | 4 h | "Veja a regra, veja o teste que a prende, veja a mudança em que o agente errou e o teste pegou". Também a nota de roteamento de modelo |
+| 6 | Mapa de colocação por tenant: tenant para cadeia de conexão de dados (Postgres e EventStoreDB), com um tenant apontando para outra instância | 6 h | Subir dois Postgres, um tenant em cada, mesmo código. É a rota do "mover tenant pesado para instância dedicada" |
+| 7 | Benefício de comerciante como agregado: catálogo de benefícios por tenant, ativação ao ficar Active, cancelamento no resgate antecipado | 6 h | Depósito que ativa uma assinatura simulada e a cancela no resgate antecipado, ligado ao produto da empresa |
+| 8 | Rodar o sandbox do Stripe e do Plaid com chaves de teste suas | 3 h | Os 10 testes pulados passam, e "escrito da documentação" vira "rodou no sandbox". Precisa das suas chaves |
 
-## Um desenho que combina com a empresa da vaga
+Dependências: o 1 e o 6 usam o mesmo mapa por tenant e conviria fazer o 1 primeiro. O 2 depende só do `TenantCatalog`.
 
-A empresa vende depósito a prazo com recompensa antecipada de comerciante em vez de juros. Isso vira o melhor exemplo para a entrevista, porque exige tudo ao mesmo tempo:
+## 5. Afirmações arriscadas, evite
 
-1. O cliente abre um depósito a prazo (estado: aberto, financiado, ativo, vencido, resgatado).
-2. O financiamento move dinheiro da conta para o depósito (lançamentos no razão).
-3. A recompensa do comerciante entra no começo, como um lançamento separado.
-4. No vencimento, o principal volta para a conta.
-5. Cada passo vive dentro de um tenant, o banco parceiro, com sua moeda e seu fuso.
-
-Contar essa história com código rodando vale mais do que listar tecnologias.
-
-## Ordem sugerida
-
-1. **Multi-tenant mais Keycloak.** É o núcleo da vaga e muda tudo, então vem primeiro.
-2. **Razão como fonte da verdade e depósito a prazo.** O domínio do negócio, com máquina de estado e partidas dobradas em Postgres.
-3. **Provedor simulado, webhooks e conciliação externa** com fila de operações, dono e prazo.
-4. **Service Bus** atrás da interface de mensageria que já existe.
-5. **KYC, Open Banking e Stripe** como adaptadores simulados.
-6. **Agentes de IA:** `AGENTS.md`, guardrails e o servidor MCP com permissão restrita.
-7. **Console de operações no front** e **roteiro de entrevista em inglês.**
-
-## O front também conta
-
-A vaga cita mensagens mortas que chegam a filas de operações com dono e prazo. Isso pede uma tela real: a fila de divergências, o explorador do razão por conta e por tenant, e a troca de tenant. É o que faz a demonstração parecer um produto, e é onde o redesenho Apple entra com mais força.
-
-## O que dizer na entrevista
-
-- **O que o lab prova hoje:** consistência sem transação distribuída (outbox, saga, idempotência), reconstrução de leitura a partir de eventos, razão que fecha, autenticação com posse por agregado e observabilidade ponta a ponta.
-- **O que o lab ainda não prova:** multi-tenancy, integração externa, conciliação contra extrato de verdade, entrega em nuvem. Dizer isso com clareza e mostrar o plano é melhor do que fingir.
+- "Pronto para produção" ou qualquer número de capacidade. A carga foi uma máquina, um nó, Docker, passos de 10 s, uma execução por modo.
+- "Multi-tenant com isolamento físico". O isolamento é lógico. Não há stream nem banco por tenant.
+- "Resolve vizinho barulhento". Há limite por chamador e bulkhead por processo, nenhum por tenant.
+- "Adicionar um banco leva N dias". Não há segundo provedor, nem seleção por tenant.
+- "Integrado com Griffin, Plaid, Stripe ou Service Bus". Nada rodou contra o real. Plaid e Stripe têm adaptador escrito, nunca executado.
+- "Implantado no Azure". O Bicep nunca foi compilado.
+- "O benefício do comerciante está modelado". Está modelada a recompensa em dinheiro, com o comerciante como string.
+- "O token fica seguro contra XSS". O BFF impede o roubo do token, não ações feitas pela página aberta.
+- "Conformidade" (FCA, PSD2, PCI). O laboratório mostra o formato dos controles, não uma certificação.
+- "Experiência de produção neste sistema". É um laboratório de estudo.
+- "Medi que o agente segue as regras". As regras de revisão são texto. Só as que têm comando são impostas.
+- "O Keycloak está provado em todo lugar". Os testes dependem de um realm no ar, e pulam sem ele. O CI sobe o Keycloak, o teste local não.
+- Em `INTERVIEW-EN.md`, a linha "Performance numbers. None were measured" está desatualizada: existe uma medição em [CARGA.md](CARGA.md). Corrija antes de usar o roteiro.
