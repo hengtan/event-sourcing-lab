@@ -114,6 +114,18 @@ services:
       RateLimit__Login__Permit: ${RATE_LIMIT_LOGIN_PERMIT:-10}
       RateLimit__Register__Permit: ${RATE_LIMIT_REGISTER_PERMIT:-5}
       RateLimit__Refresh__Permit: ${RATE_LIMIT_REFRESH_PERMIT:-30}
+      RateLimit__Confirm__Permit: ${RATE_LIMIT_CONFIRM_PERMIT:-10}
+      RateLimit__Resend__Permit: ${RATE_LIMIT_RESEND_PERMIT:-3}
+      Email__Provider: ${EMAIL_PROVIDER:-smtp}
+      Email__From: ${EMAIL_FROM:-no-reply@lab.local}
+      Email__Smtp__Host: ${EMAIL_SMTP_HOST:-mailpit}
+      Email__Smtp__Port: ${EMAIL_SMTP_PORT:-1025}
+      Email__Smtp__StartTls: ${EMAIL_SMTP_STARTTLS:-false}
+      Email__Smtp__User: ${EMAIL_SMTP_USER:-}
+      Email__Smtp__Password: ${EMAIL_SMTP_PASSWORD:-}
+      Auth__ConsoleUrl: ${FRONT_ORIGIN:-http://localhost:5173}
+      Auth__EmailConfirmationHours: ${AUTH_EMAIL_CONFIRMATION_HOURS:-24}
+      Auth__EmailMaxPerHour: ${AUTH_EMAIL_MAX_PER_HOUR:-5}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
@@ -121,8 +133,18 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     ports:
       - "127.0.0.1:${IDENTITY_PORT:-5088}:8080"
+
+  mailpit:
+    profiles: [services]
+    image: axllent/mailpit:v1.21.8
+    environment:
+      MP_MAX_MESSAGES: 500
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
 
   bff:
     profiles: [services]

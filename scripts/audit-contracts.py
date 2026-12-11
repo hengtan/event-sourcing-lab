@@ -15,7 +15,7 @@ BODYLESS_OK = {"202", "204"}
 
 
 NATURALLY_IDEMPOTENT = {
-    "identity": {"register", "login", "refreshSession", "enrollTotp", "confirmTotp"},
+    "identity": {"register", "login", "refreshSession", "enrollTotp", "confirmTotp", "confirmEmail", "resendConfirmation"},
     "bff": {"bffLogin"},
 }
 

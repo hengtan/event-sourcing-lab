@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createLabClient, errorCode, localUrls, newIdempotencyKey, openAccountStream, openTransferStream, type AccountChanged, type OpenStream, type StreamEnd, type TransferState } from "./index.js";
+import { confirmationToken } from "./mailbox.js";
 import { bffSmoke } from "./smoke-bff.js";
 
 const session: { token?: string; customerId?: string; refreshToken?: string } = {};
@@ -56,8 +57,21 @@ async function identity() {
   const password = `smoke ${crypto.randomUUID()}`;
   const registered = await call("register", () => lab.identity.POST("/customers", { body: { email, password } }));
   expect(registered.response.status === 202 && registered.data?.status === "accepted", "register");
+  const beforeConfirming = await lab.identity.POST("/sessions", { body: { email, password } });
+  const unknown = await lab.identity.POST("/sessions", { body: { email: `ghost-${email}`, password } });
+  expect(beforeConfirming.response.status === 401 && unknown.response.status === 401 && errorCode(beforeConfirming.error) === errorCode(unknown.error) && beforeConfirming.error?.detail === unknown.error?.detail, "an unconfirmed account is refused exactly like an unknown e-mail");
+  const wrongToken = await call("confirmEmail", () => lab.identity.POST("/customers/confirm", { body: { token: "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v" } }));
+  expect(wrongToken.response.status === 400 && errorCode(wrongToken.error) === "identity.invalid_confirmation_token", "a wrong confirmation token is a 400");
+  const token = await confirmationToken(email);
+  const emailConfirmed = await lab.identity.POST("/customers/confirm", { body: { token } });
+  expect(emailConfirmed.response.status === 204, "the token from the mail confirms the account");
+  const replayed = await lab.identity.POST("/customers/confirm", { body: { token } });
+  expect(replayed.response.status === 400 && errorCode(replayed.error) === "identity.invalid_confirmation_token", "a used confirmation token is a 400");
   const again = await lab.identity.POST("/customers", { body: { email: email.toUpperCase(), password: `${password} other` } });
   expect(again.response.status === registered.response.status && JSON.stringify(again.data) === JSON.stringify(registered.data), "registering an existing e-mail answers exactly like a new one");
+  const resent = await call("resendConfirmation", () => lab.identity.POST("/customers/confirmation", { body: { email } }));
+  const resentUnknown = await lab.identity.POST("/customers/confirmation", { body: { email: `ghost-${email}` } });
+  expect(resent.response.status === 202 && resentUnknown.response.status === 202 && JSON.stringify(resent.data) === JSON.stringify(resentUnknown.data), "resending answers 202 alike for a known and an unknown address");
   const wrong = await lab.identity.POST("/sessions", { body: { email, password: `${password}x` } });
   expect(wrong.response.status === 401, "a wrong password is a 401");
   const hijack = await lab.identity.POST("/sessions", { body: { email, password: `${password} other` } });
@@ -175,6 +189,7 @@ async function register(): Promise<string> {
   const email = `smoke-${crypto.randomUUID().slice(0, 8)}@example.com`;
   const password = `smoke ${crypto.randomUUID()}`;
   await lab.identity.POST("/customers", { body: { email, password } });
+  await lab.identity.POST("/customers/confirm", { body: { token: await confirmationToken(email) } });
   const login = await lab.identity.POST("/sessions", { body: { email, password } });
   return login.data!.accessToken;
 }

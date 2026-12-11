@@ -5,6 +5,8 @@ ACCOUNTS="${ACCOUNTS_URL:-http://localhost:5080}"
 IDENTITY="${IDENTITY_URL:-http://localhost:5088}"
 PASSWORD="${DEMO_PASSWORD:-demo-password-123}"
 
+. "$(dirname "$0")/lib/mailbox.sh"
+
 json() { python3 -c "import sys,json;d=json.load(sys.stdin);print(d$1)"; }
 key() { python3 -c "import uuid;print(uuid.uuid4())"; }
 
@@ -15,9 +17,13 @@ post() {
 
 seed_customer() {
   local email="$1" tenant="$2" currency="$3"
-  curl -s -o /dev/null -X POST "$IDENTITY/customers" -H "Content-Type: application/json" -d "{\"email\":\"$email\",\"password\":\"$PASSWORD\",\"tenant\":\"$tenant\"}" || true
   local login token holder account
-  login=$(curl -sf -X POST "$IDENTITY/sessions" -H "Content-Type: application/json" -d "{\"email\":\"$email\",\"password\":\"$PASSWORD\"}")
+  login=$(curl -sf -X POST "$IDENTITY/sessions" -H "Content-Type: application/json" -d "{\"email\":\"$email\",\"password\":\"$PASSWORD\"}" || true)
+  if [ -z "$login" ]; then
+    curl -sf -o /dev/null -X POST "$IDENTITY/customers" -H "Content-Type: application/json" -d "{\"email\":\"$email\",\"password\":\"$PASSWORD\",\"tenant\":\"$tenant\"}"
+    confirm_email "$IDENTITY" "$email"
+    login=$(curl -sf -X POST "$IDENTITY/sessions" -H "Content-Type: application/json" -d "{\"email\":\"$email\",\"password\":\"$PASSWORD\"}")
+  fi
   token=$(echo "$login" | json "['accessToken']")
   holder=$(echo "$login" | json "['customerId']")
   account=$(post "$ACCOUNTS/accounts" "$token" "{\"holderId\":\"$holder\",\"currency\":\"$currency\"}" | json "['accountId']")

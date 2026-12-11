@@ -1,5 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
-import { throughBff } from "./bff";
+import { registerConfirmed, throughBff } from "./bff";
 
 const isService = (url: string) => /^http:\/\/localhost:(50\d\d|5173\/api\/)/.test(url);
 const payload = "<img/src=x/onerror=window.__xss=1>";
@@ -16,7 +16,7 @@ const test = base.extend<{ user: User }>({
     });
     const email = `sec-${crypto.randomUUID().slice(0, 8)}@example.com`;
     const password = `sec ${crypto.randomUUID()}`;
-    await throughBff(page.request).post("/api/identity/customers", { data: { email, password } });
+    await registerConfirmed(throughBff(page.request), email, password);
     await use({ email, password, customerId: "" });
   },
 });

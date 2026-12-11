@@ -1,6 +1,6 @@
 import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { setting, sameSiteHeaders, throughBff } from "./bff";
+import { registerConfirmed, setting, sameSiteHeaders, throughBff } from "./bff";
 
 const shortSession = process.env.E2E_SHORT_SESSION === "1";
 const redis = process.env.BFF_REDIS_CONTAINER ?? "event-sourcing-lab-redis-1";
@@ -12,7 +12,7 @@ const test = base.extend<{ user: { email: string; password: string; customerId: 
     const email = `refresh-${crypto.randomUUID().slice(0, 8)}@example.com`;
     const password = `refresh ${crypto.randomUUID()}`;
     const http = throughBff(page.request);
-    await http.post("/api/identity/customers", { data: { email, password } });
+    await registerConfirmed(http, email, password);
     await use({ email, password, customerId: "" });
   },
 });
