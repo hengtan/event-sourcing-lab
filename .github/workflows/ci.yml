@@ -115,6 +115,9 @@ jobs:
         run: npm run e2e
       - name: Browser end to end with one minute access tokens (silent renewal, reuse, logout)
         run: make web-e2e-refresh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Docs portal, contract against the real services (Schemathesis)
         working-directory: docs-site
         run: |

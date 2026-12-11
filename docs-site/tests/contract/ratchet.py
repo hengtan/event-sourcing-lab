@@ -11,6 +11,9 @@ if section:
         match = re.match(r"\s*\S+\s+(.*?): \d+$", line)
         if match:
             found.add(match.group(1))
+if "Traceback (most recent call last)" in text:
+    print("   the Schemathesis run crashed, the report cannot be trusted")
+    sys.exit(1)
 entry = json.load(open(baseline_file)).get(service, {"stable": [], "intermittent": []})
 known = set(entry["stable"])
 found -= set(entry["intermittent"])
