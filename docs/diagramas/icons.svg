@@ -7,6 +7,7 @@
     .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
     .subtitle { font-size: 15px; fill: #47525c; }
     .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
     .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
     .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
     .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }

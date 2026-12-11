@@ -12,7 +12,7 @@ Os diagramas deste repositório são gerados a partir de descrições em JSON, c
 | Sessão, tokens e CSRF | AUTENTICACAO.md, BFF.md |
 | Confirmação de e-mail | README, AUTENTICACAO.md, SEGURANCA-IDENTIDADE.md |
 | Tempo real com SSE | README, TEMPO-REAL.md |
-| Topologia de implantação (a VPS pública está planejada) | README |
+| Topologia de implantação (VPS pública no ar, compose, k3s e Azure) | README |
 | Catálogo de ícones | este arquivo |
 
 ![Catálogo de ícones do projeto](imagens/diagramas/icons.png)

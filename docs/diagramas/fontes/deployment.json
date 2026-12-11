@@ -1,175 +1,198 @@
 {
   "type": "architecture",
   "title": "Deployment topology",
-  "subtitle": "Today everything runs locally. The public lab behind Caddy is planned and drawn dashed because it is not live yet.",
-  "description": "Docker compose profiles on a developer machine, the local k3s manifests, and the planned public lab at lab.mocktstudio.com served by Caddy.",
+  "subtitle": "The public lab runs a reduced stack on one VPS, and only the edge reaches the internet. Compose, k3s and Azure are other targets.",
+  "description": "The live public lab at lab.mocktstudio.com: the shared proxy, the lab edge, the BFF and the internal-only services and stores, plus the local compose stack, the k3s manifests and the unverified Azure template.",
   "width": 1600,
   "zones": [
     {
-      "id": "zd",
-      "label": "DEV MACHINE: infra/docker-compose.yml, all ports on 127.0.0.1",
+      "id": "za",
+      "label": "PUBLIC VPS: lab.mocktstudio.com, live",
       "x": 40,
       "y": 120,
-      "w": 1000,
-      "h": 496
+      "w": 1520,
+      "h": 744
     },
     {
-      "id": "zp",
-      "label": "PLANNED: lab.mocktstudio.com",
-      "x": 1080,
-      "y": 120,
-      "w": 480,
-      "h": 496
+      "id": "zb",
+      "label": "lab_internal: internal network 10.77.77.0/24, no route out, no host ports",
+      "x": 64,
+      "y": 344,
+      "w": 1472,
+      "h": 496,
+      "inner": true,
+      "labelAnchor": "end"
     },
     {
       "id": "zo",
-      "label": "OTHER TARGETS",
+      "label": "LOCAL AND OTHER TARGETS",
       "x": 40,
-      "y": 664,
-      "w": 1000,
+      "y": 904,
+      "w": 1520,
       "h": 216
     }
   ],
   "nodes": [
     {
-      "id": "core",
-      "x": 64,
+      "id": "visitor",
+      "x": 88,
+      "y": 168,
+      "w": 240,
+      "h": 88,
+      "icon": "browser",
+      "title": "Visitor browser",
+      "detail": [
+        "HTTPS only"
+      ]
+    },
+    {
+      "id": "proxy",
+      "x": 424,
       "y": 168,
       "w": 288,
-      "h": 112,
-      "icon": "event-store",
-      "title": "Profile core",
-      "detail": [
-        "EventStoreDB",
-        "MongoDB",
-        "Redis"
-      ]
+      "icon": "proxy",
+      "title": "proxy-caddy",
+      "code": "TLS, Let's Encrypt",
+      "detail": "shared proxy, ports 80, 443"
     },
     {
-      "id": "saga",
-      "x": 384,
+      "id": "edge",
+      "x": 808,
       "y": 168,
       "w": 288,
-      "h": 112,
-      "icon": "kafka-topic",
-      "title": "Profile saga",
+      "icon": "proxy",
+      "title": "lab-edge",
+      "code": "caddy:2-alpine",
+      "detail": "console and BFF proxy"
+    },
+    {
+      "id": "bff",
+      "x": 88,
+      "y": 392,
+      "w": 288,
+      "h": 416,
+      "icon": "bff",
+      "title": "BFF",
+      "code": "bff:8080",
       "detail": [
-        "Postgres",
-        "Kafka and Kafka Connect",
-        "Kafka UI"
+        "cookie session,",
+        "proxy to the services"
       ]
     },
     {
-      "id": "services",
-      "x": 704,
-      "y": 168,
+      "id": "identity",
+      "x": 456,
+      "y": 452,
       "w": 288,
-      "h": 112,
-      "icon": "service",
-      "title": "Profile services",
-      "detail": [
-        "Accounts API, Identity",
-        "BFF",
-        "Mailpit"
-      ]
+      "icon": "key",
+      "title": "Identity",
+      "code": "identity:8080",
+      "detail": "sessions, tokens, e-mail"
     },
     {
-      "id": "checkout",
-      "x": 64,
-      "y": 312,
+      "id": "accounts",
+      "x": 456,
+      "y": 556,
       "w": 288,
-      "h": 112,
-      "icon": "service",
-      "title": "Profile checkout",
-      "detail": [
-        "Orders, Inventory, Payments",
-        "Invoices, Notifications,",
-        "Antifraud, fake service bus"
-      ]
-    },
-    {
-      "id": "ledger",
-      "x": 384,
-      "y": 312,
-      "w": 288,
-      "h": 112,
-      "icon": "ledger",
-      "title": "Profile ledger",
-      "detail": [
-        "Ledger",
-        "FakeBank (simulated)"
-      ]
-    },
-    {
-      "id": "agents",
-      "x": 704,
-      "y": 312,
-      "w": 288,
-      "h": 112,
-      "icon": "agent",
-      "title": "Profile agents",
-      "detail": [
-        "AgentTools"
-      ]
+      "icon": "aggregate",
+      "title": "Accounts",
+      "code": "accounts-api:8080",
+      "detail": "event-sourced, SSE"
     },
     {
       "id": "transfers",
-      "x": 64,
-      "y": 456,
+      "x": 456,
+      "y": 660,
       "w": 288,
-      "h": 112,
       "icon": "transfer",
-      "title": "Profile transfers",
-      "detail": [
-        "Transfers API",
-        "saga runner"
-      ]
+      "title": "Transfers",
+      "code": "transfers:8080",
+      "detail": "saga runner"
     },
     {
-      "id": "obs",
-      "x": 384,
-      "y": 456,
+      "id": "mongo",
+      "x": 856,
+      "y": 452,
       "w": 288,
-      "h": 112,
-      "icon": "traces",
-      "title": "Profile observability",
-      "detail": [
-        "Jaeger, Prometheus",
-        "Alertmanager, alert sink",
-        "Grafana"
-      ]
+      "icon": "mongodb",
+      "title": "MongoDB",
+      "code": "replica set rs0",
+      "detail": "read models, identity"
     },
     {
-      "id": "ident",
-      "x": 704,
-      "y": 456,
+      "id": "es",
+      "x": 856,
+      "y": 556,
       "w": 288,
-      "h": 112,
-      "icon": "key",
-      "title": "Profile identity",
+      "icon": "event-store",
+      "title": "EventStoreDB",
+      "code": "eventstore:2113",
+      "detail": "account streams"
+    },
+    {
+      "id": "pg",
+      "x": 856,
+      "y": 660,
+      "w": 288,
+      "icon": "postgres",
+      "title": "Postgres",
+      "code": "postgres:5432",
+      "detail": "saga state"
+    },
+    {
+      "id": "redis",
+      "x": 1232,
+      "y": 452,
+      "w": 288,
+      "icon": "redis",
+      "title": "Redis",
+      "code": "no persistence, 64 MB",
+      "detail": "BFF sessions, hot cache"
+    },
+    {
+      "id": "mail",
+      "x": 1232,
+      "y": 556,
+      "w": 288,
+      "icon": "email",
+      "title": "Mailpit",
+      "code": "SMTP :1025",
+      "detail": "internal only, no public UI"
+    },
+    {
+      "id": "compose",
+      "x": 64,
+      "y": 952,
+      "w": 336,
+      "h": 128,
+      "icon": "container",
+      "title": "Local compose",
+      "code": "infra/docker-compose.yml",
       "detail": [
-        "Keycloak"
+        "core, saga, services, checkout,",
+        "ledger, agents, transfers,",
+        "observability, Keycloak"
       ]
     },
     {
       "id": "console",
-      "x": 64,
-      "y": 712,
-      "w": 288,
+      "x": 432,
+      "y": 952,
+      "w": 336,
       "h": 128,
       "icon": "browser",
       "title": "React console",
       "code": "Vite, :5173",
       "detail": [
-        "runs outside compose",
-        "talks to the BFF"
+        "local dev server, outside",
+        "compose, talks to the BFF"
       ]
     },
     {
       "id": "k3s",
-      "x": 384,
-      "y": 712,
-      "w": 288,
+      "x": 800,
+      "y": 952,
+      "w": 336,
       "h": 128,
       "icon": "kubernetes",
       "title": "Local k3s",
@@ -181,9 +204,9 @@
     },
     {
       "id": "azure",
-      "x": 704,
-      "y": 712,
-      "w": 288,
+      "x": 1168,
+      "y": 952,
+      "w": 336,
       "h": 128,
       "icon": "server",
       "title": "Azure Bicep",
@@ -192,109 +215,138 @@
         "never compiled or deployed"
       ],
       "tag": "UNVERIFIED"
-    },
+    }
+  ],
+  "notes": [
     {
-      "id": "caddy",
-      "x": 1104,
+      "id": "n-reg",
+      "x": 1184,
       "y": 168,
-      "w": 432,
-      "icon": "proxy",
-      "title": "Caddy",
-      "code": "clients/web/deploy/Caddyfile",
-      "detail": "TLS, CSP and HSTS headers",
-      "planned": true
+      "w": 336,
+      "title": "Registration closed",
+      "lines": [
+        "/api/identity/customers* gets 403",
+        "demo.registration_closed"
+      ]
     },
     {
-      "id": "static",
-      "x": 1104,
-      "y": 312,
-      "w": 204,
-      "stack": true,
-      "icon": "browser",
-      "title": "Static console",
-      "code": "/srv/lab-web",
-      "detail": [
-        "Vite build"
-      ],
-      "planned": true
-    },
-    {
-      "id": "pbff",
-      "x": 1332,
-      "y": 312,
-      "w": 204,
-      "stack": true,
-      "icon": "bff",
-      "title": "BFF",
-      "code": "bff:8080",
-      "detail": [
-        "cookie session"
-      ],
-      "planned": true
-    },
-    {
-      "id": "psvc",
-      "x": 1104,
-      "y": 520,
-      "w": 432,
-      "icon": "container",
-      "title": "Services and data",
-      "detail": "compose on the VPS, not defined yet",
-      "planned": true
+      "id": "n-out",
+      "x": 1232,
+      "y": 660,
+      "w": 288,
+      "title": "Left out on purpose",
+      "lines": [
+        "Kafka, checkout x6, Ledger,",
+        "FakeBank, AgentTools and",
+        "observability are not deployed."
+      ]
     }
   ],
   "edges": [
     {
-      "from": "caddy",
-      "to": "static",
+      "from": "visitor",
+      "to": "proxy",
       "kind": "main",
-      "fromAt": 0.2361,
-      "toAt": 0.5,
-      "label": "static files",
+      "label": "HTTPS",
       "labelAt": [
-        1120,
-        290,
-        "start"
+        376,
+        204,
+        "middle"
       ]
     },
     {
-      "from": "caddy",
-      "to": "pbff",
+      "from": "proxy",
+      "to": "edge",
       "kind": "main",
-      "fromAt": 0.7639,
-      "toAt": 0.5,
+      "label": "web network",
+      "labelAt": [
+        760,
+        204,
+        "middle"
+      ]
+    },
+    {
+      "from": "edge",
+      "to": "bff",
+      "kind": "main",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "fromAt": 0.1,
       "label": "/bff/* and /api/*",
       "labelAt": [
-        1422,
-        290,
-        "end"
+        540,
+        316,
+        "middle"
       ]
     },
     {
-      "from": "pbff",
-      "to": "psvc",
+      "from": "bff",
+      "to": "identity",
       "kind": "call",
+      "fromSide": "right",
+      "toSide": "left",
+      "fromAt": 0.25,
+      "toAt": 0.5
+    },
+    {
+      "from": "bff",
+      "to": "accounts",
+      "kind": "call",
+      "fromSide": "right",
+      "toSide": "left",
       "fromAt": 0.5,
-      "toAt": 0.7639,
-      "label": "Bearer",
+      "toAt": 0.5
+    },
+    {
+      "from": "bff",
+      "to": "transfers",
+      "kind": "call",
+      "fromSide": "right",
+      "toSide": "left",
+      "fromAt": 0.75,
+      "toAt": 0.5
+    },
+    {
+      "from": "identity",
+      "to": "mongo",
+      "kind": "call"
+    },
+    {
+      "from": "accounts",
+      "to": "es",
+      "kind": "call",
+      "label": "events",
       "labelAt": [
-        1448,
-        500,
-        "start"
+        800,
+        592,
+        "middle"
+      ]
+    },
+    {
+      "from": "transfers",
+      "to": "pg",
+      "kind": "call",
+      "label": "saga state",
+      "labelAt": [
+        800,
+        696,
+        "middle"
       ]
     }
   ],
   "legend": {
-    "main": "request through Caddy",
-    "call": "call"
+    "main": "public request path",
+    "call": "call inside lab_internal"
   },
   "legendAt": [
     40,
-    920
+    1160
   ],
   "sources": [
+    "deploy/vps/docker-compose.yml",
+    "deploy/vps/edge/Caddyfile",
+    "docs/DEPLOY.md",
     "infra/docker-compose.yml",
-    "clients/web/deploy/Caddyfile",
     "deploy/k8s",
     "deploy/azure/main.bicep"
   ]
