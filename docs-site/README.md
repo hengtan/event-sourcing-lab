@@ -51,7 +51,7 @@ On the demo the Try it requests go to `/api/<service>/...` on the same origin, t
 
 ## GitHub Pages
 
-`.github/workflows/docs.yml` builds the site with `DOCS_BASE_URL=/event-sourcing-lab/`, runs the static tests and the link check, and publishes it. Enable Pages with source "GitHub Actions" in the repository settings. On Pages there is no backend, so the Try it servers point at `http://localhost:<port>` (the local stack) through `DOCS_API_SERVERS=local`.
+`.github/workflows/docs.yml` builds the site with `DOCS_BASE_URL=/event-sourcing-lab/`, runs the static tests and the link check, and publishes it. The build, static tests and link check run on every push. The deploy job runs only when the repository variable `PAGES_ENABLED` is `true`: enable Pages with source "GitHub Actions" in the repository settings, then set that variable. On Pages there is no backend, so the Try it servers point at `http://localhost:<port>` (the local stack) through `DOCS_API_SERVERS=local`.
 
 ## For agents
 
