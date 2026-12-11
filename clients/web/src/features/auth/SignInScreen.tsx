@@ -56,7 +56,7 @@ export function SignInScreen({ api }: { api: AuthApi }) {
       const login = await api.identity.POST("/sessions", { body: { email: email.trim(), password, totpCode: code.trim() || undefined } });
       if (!login.data) {
         if (errorCode(login.error) === "identity.totp_required") setNeedsCode(true);
-        setError(explain(login.error));
+        setError(mode === "register" && errorCode(login.error) === "identity.invalid_credentials" ? t("signin.registerNotCompleted") : explain(login.error));
         return;
       }
       startSession({

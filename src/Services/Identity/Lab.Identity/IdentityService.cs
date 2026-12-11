@@ -53,6 +53,8 @@ public sealed record TotpEnrollment(string Secret, string OtpauthUri);
 
 public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, TimeProvider time, TenantCatalog? tenantCatalog = null, TimeSpan? sessionLifetime = null)
 {
+    public const string EmailTakenCode = "identity.email_taken";
+
     public const int MaxFailedAttempts = 5;
     public static readonly TimeSpan LockFor = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan DefaultSessionLifetime = TimeSpan.FromMinutes(30);
@@ -90,7 +92,7 @@ public sealed class IdentityService(ICustomerStore store, TokenIssuer issuer, Ti
         var customer = new Customer(Guid.CreateVersion7(), normalized, Passwords.Hash(password), null, false, 0, 0, null, tenantId);
         return await store.TryInsertAsync(customer, ct)
             ? customer.Id
-            : Error.Conflict("identity.email_taken", "This e-mail is already registered.");
+            : Error.Conflict(EmailTakenCode, "This e-mail is already registered.");
     }
 
     public async Task<Result<Session>> LoginAsync(string email, string password, string? totpCode, CancellationToken ct)

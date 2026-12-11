@@ -66,6 +66,10 @@ A regra é: perder uma dependência de **leitura** nunca vira erro para quem lê
 
 A saga de transferência trata 5xx e 429 de Accounts como falha transitória e repete com a mesma chave (`HttpAccountsGateway`), então um 503 do teto de escritas de Accounts vira uma nova tentativa da saga, não uma transferência perdida. Isso foi lido no código, não há teste que force um 503 no meio de uma saga.
 
+## Admissão de transferências (teto de sagas em andamento)
+
+`POST /transfers` recusa com 503, `Retry-After` e título `service_saturated` quando o número de sagas não terminais passa de `TRANSFERS_MAX_IN_FLIGHT` (global, padrão 5000) ou de `TRANSFERS_MAX_IN_FLIGHT_PER_TENANT` (por tenant, padrão 2000); 0 desliga o teto. Nada é gravado na recusa, e uma `Idempotency-Key` já aceita nunca recebe 503. Causa, números antes e depois e limites da medida: [CARGA.md](CARGA.md).
+
 ## O que isto não faz
 
 - O estado dos limitadores fica na memória de cada instância. Com N réplicas o limite efetivo é N vezes maior. Para um limite global seria preciso um contador compartilhado (Redis), que não foi feito.

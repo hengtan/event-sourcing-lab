@@ -67,6 +67,14 @@ public sealed class KafkaConsumerHost(
 
     private async Task Run(CancellationToken ct)
     {
+        await BrokerEnsure.UntilAsync(
+            _ => KafkaTopics.EnsureAsync(options.BootstrapServers, KafkaTopicSettings.FromEnvironment(logger), [.. options.Topics]),
+            $"Ensuring the topics {string.Join(",", options.Topics)} before subscribing", logger, ct);
+        if (ct.IsCancellationRequested)
+        {
+            return;
+        }
+
         using var consumer = new ConsumerBuilder<string?, string>(new ConsumerConfig
         {
             BootstrapServers = options.BootstrapServers,
@@ -74,6 +82,7 @@ public sealed class KafkaConsumerHost(
             EnableAutoCommit = false,
             AutoOffsetReset = AutoOffsetReset.Earliest,
             AllowAutoCreateTopics = options.AllowAutoCreateTopics,
+            TopicMetadataRefreshIntervalMs = 10_000,
         })
             .SetPartitionsAssignedHandler((_, partitions) =>
             {

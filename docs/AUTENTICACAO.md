@@ -2,7 +2,7 @@
 
 ## O que existe
 
-- **Serviço Identity** (porta 5088): `POST /customers` cadastra, `POST /sessions` faz login e devolve um token de acesso de 30 minutos, `DELETE /sessions/current` encerra a sessão (revoga o token), `GET /me` mostra o perfil, `POST /me/totp` e `POST /me/totp/confirm` ligam o segundo fator.
+- **Serviço Identity** (porta 5088): `POST /customers` cadastra (responde 202 igual para e-mail novo e já existente; o id vem no login), `POST /sessions` faz login e devolve um token de acesso de 30 minutos, `DELETE /sessions/current` encerra a sessão (revoga o token), `GET /me` mostra o perfil, `POST /me/totp` e `POST /me/totp/confirm` ligam o segundo fator.
 - **Senhas:** PBKDF2-SHA256 com 600 mil iterações e sal único por senha, comparação em tempo constante, mínimo de 12 caracteres. A senha nunca é guardada nem logada.
 - **Bloqueio:** 5 senhas erradas bloqueiam a conta por 15 minutos, mesmo para a senha certa. Um e-mail que não existe e uma senha errada devolvem exatamente a mesma resposta, e o login de e-mail inexistente gasta o mesmo tempo de uma verificação de verdade.
 - **Segundo fator (TOTP, RFC 6238):** 6 dígitos, janelas de 30 segundos, aceita um passo antes e um depois. Um código já usado não vale de novo. Os testes usam os vetores de referência do RFC e o smoke confirma um código calculado em Node e validado em .NET.

@@ -34,4 +34,7 @@ public interface ISagaStateStore
 
     /// <summary>The sagas still in flight (running or compensating), oldest first. What a restarted runner picks up.</summary>
     Task<IReadOnlyList<Guid>> ListOpenAsync(int limit, CancellationToken ct);
+
+    /// <summary>How many sagas are still in flight, counting at most <paramref name="limit"/>. With a tenant, only the sagas whose context carries that TenantId.</summary>
+    Task<int> CountOpenAsync(string? tenantId, int limit, CancellationToken ct);
 }

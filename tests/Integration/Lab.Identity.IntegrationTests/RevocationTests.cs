@@ -12,7 +12,7 @@ public sealed class RevocationTests
     private static async Task<(string Email, SessionResponse Session)> SignedUpAsync(HttpClient identity, string? tenant = null)
     {
         var email = NewEmail();
-        (await Harness.RegisterAsync(identity, email, tenant)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await Harness.RegisterAsync(identity, email, tenant)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
         return (email, await Harness.LoginAsync(identity, email));
     }
 

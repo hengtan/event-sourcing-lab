@@ -90,7 +90,41 @@ Aceitar uma transferência é rápido porque só grava a saga e responde 202. Qu
 | Amostra que terminou como Concluída | 100 de 100 |
 | Espera total para a fila esvaziar depois do último aceite | 489.91 s |
 
-O aceite corre a 758 por segundo e a execução anda a cerca de 30 por segundo. O resto vira fila no Postgres. A saga continua correta (nenhuma da amostra falhou), mas **uma transferência aceita sob carga pode levar minutos para completar**. Não existe hoje um limite de fila de sagas abertas nem contrapressão no `POST /transfers`: é o próximo item a decidir, e este teste é a evidência.
+O aceite corre a 758 por segundo e a execução andava a cerca de 30 por segundo. O resto virava fila no Postgres. A saga continuava correta (nenhuma da amostra falhou), mas **uma transferência aceita sob carga levava minutos para completar**. Isso foi corrigido, ver a próxima seção.
+
+### Backpressure das transferências: causa, correção e medida
+
+**Por que só ~30 por segundo.** O executor era um único laço: listava até 50 sagas abertas e levava **uma de cada vez** até o estado final (`foreach` com `await`). Cada saga faz duas chamadas HTTP ao Accounts (débito e crédito, cada uma uma escrita no EventStoreDB) mais quatro gravações de estado no Postgres, algumas dezenas de milissegundos no total. Um laço serial rende então 1 dividido por esse tempo, perto de 30 por segundo, não importa quanta CPU sobre. Não era o intervalo de espera entre consultas (50 ms com fila, 250 ms sem) nem o Postgres: era a ausência de paralelismo.
+
+**Correção 1, paralelismo com ordem por saga.** O executor agora conduz até `Transfers:RunnerConcurrency` sagas ao mesmo tempo (padrão 32, variável `TRANSFERS_RUNNER_CONCURRENCY`). Cada id de saga está em no máximo uma tarefa por processo, então os passos de uma mesma transferência continuam em ordem. Entre processos o que protege é o que já existia: a gravação confere a versão. A espera ociosa caiu de 250 para 100 ms (`Transfers:RunnerIdleMillis`).
+
+**Efeito colateral encontrado e corrigido.** Com o paralelismo, duas transferências da mesma conta de origem passaram a correr juntas, e o Accounts respondia 409 `aggregate.concurrency` a uma delas. O gateway tratava isso como recusa de negócio e a saga terminava Compensada (13 de 5000 numa execução com 48 em paralelo). Agora esse 409 é tratado como falha transitória (exceção, que o orquestrador repete com a mesma referência idempotente) e o padrão de `Transfers:RetryAttempts` subiu de 3 para 5. Teste: 24 transferências da mesma conta em paralelo terminam todas Concluídas com o saldo exato.
+
+**Correção 2, controle de admissão.** Mesmo com executor mais rápido, aceitar sem limite só empurra o problema. `POST /transfers` agora recusa com **503**, `Retry-After` e `application/problem+json` (título `service_saturated`, o mesmo código do teto de escritas) quando há sagas em andamento demais:
+
+| Variável | Padrão | Efeito |
+|---|---|---|
+| `TRANSFERS_MAX_IN_FLIGHT` | 5000 | Teto global de sagas não terminais (Running ou Compensating). 0 desliga |
+| `TRANSFERS_MAX_IN_FLIGHT_PER_TENANT` | 2000 | Teto por tenant. 0 desliga |
+| `TRANSFERS_ADMISSION_RETRY_AFTER_SECONDS` | 5 | Valor do `Retry-After` |
+
+Regras: nada é gravado quando recusa, então a mesma `Idempotency-Key` pode ser repetida depois. **Uma chave já aceita nunca recebe 503**: repetir devolve a transferência original. A contagem usa o índice parcial de sagas abertas (e um índice por tenant, `ix_sagas_open_tenant`) e para no teto, então custa pouco mesmo com o teto cheio. O teto é aproximado: duas requisições simultâneas no limite podem passar as duas, por poucas unidades.
+
+**Medida, antes e depois.** Local, um nó, mesma máquina e mesmo script: `LOAD_SCENARIOS=transfers LOAD_TRANSFER_STEPS=16 LOAD_STEP_SECONDS=3`, uma execução cada, sem repetição. Limites relaxados do `.env` local. Um degrau pequeno de propósito, para não inflar a pilha de desenvolvimento.
+
+| | Antes (executor serial) | Depois (32 em paralelo, tetos padrão) | Depois, teto global 300 |
+|---|---:|---:|---:|
+| Transferências aceitas (202) | 2391 | 731 | 655 |
+| Recusadas com 503 | 0 | 0 | 699 |
+| Aceite, req/s (só 2xx) | 794 | 237 | 218 |
+| p50 / p95 do aceite, ms | 19 / 31 | 61 / 114 | 16 / 99 |
+| Vazão ponta a ponta, sagas/s | 34.5 | 129.6 | 146.1 |
+| Fila esvaziou depois do último aceite | 66.4 s | 2.8 s | 1.7 s |
+| Amostra de 100: p50 / máximo para terminar | 35.2 s / 66.4 s | 2.3 s / 2.9 s | 2.0 s / 2.8 s |
+| Amostra concluída | 100 de 100 | 100 de 100 | 100 de 100 |
+| Erros | 0 | 0 | 0 |
+
+Como ler: o aceite caiu de 794 para 237 por segundo porque agora o executor disputa CPU e o Accounts com o aceite, na mesma máquina. O que importa é que a transferência aceita termina em segundos e não em minutos, e que a vazão ponta a ponta subiu de cerca de 34 para cerca de 130 por segundo. Com o teto 300, o serviço aceitou 655, recusou 699 com 503 (p50 de 16 ms, a recusa é barata) e a fila não passou do teto. Com 16 e 48 em paralelo, em execuções intermediárias, a vazão ponta a ponta foi 91 e 133 por segundo (um degrau de 5 s), então o ganho de 32 para 48 é pequeno e o padrão ficou em 32. Os mesmos avisos valem: um nó, o gerador na mesma máquina, nenhuma repetição, nenhuma afirmação de capacidade de produção. Os backlogs de 16 mil a 60 mil das execuções grandes não foram reproduzidos de novo; só o degrau pequeno foi medido.
 
 ## Resultado 2: limites padrão, o limitador em ação
 
@@ -122,14 +156,14 @@ Leitura dos números:
 
 - **Leitura:** a vazão sobe até uns 5 mil por segundo a partir de 64 clientes e a latência segue subindo (p50 de 12 ms para 22 ms ao dobrar para 128). Não se sabe se o gargalo é o serviço ou o gerador de carga (um processo Node só); não foi medido separadamente.
 - **Depósito:** satura perto de 575 por segundo (64 e 128 clientes dão a mesma vazão, e a latência dobra). Não foi feito perfil, então não se afirma se o limite é o EventStoreDB, a idempotência no Mongo ou a projeção.
-- **Aceite de transferência:** 758 por segundo com 64 clientes, e a latência sobe de 10 para 77 ms de p50. O gargalo real é o executor de sagas, descrito acima.
+- **Aceite de transferência:** 758 por segundo com 64 clientes, e a latência sobe de 10 para 77 ms de p50. O gargalo real era o executor de sagas serial, corrigido (ver acima).
 - **Teto de escritas (503):** nunca disparou nos testes de carga, porque o máximo de clientes virtuais (128) não passa de 128 vagas e cada depósito dura poucos milissegundos. O 503 está provado só pelo teste automatizado com uma dependência travada (ver [LIMITES-E-DEGRADACAO.md](LIMITES-E-DEGRADACAO.md)).
 
 ## O que a carga encontrou na pilha (fora do que se pediu)
 
 1. **Mongo morto pelo OOM da VM** sob escrita contínua com a configuração de cache padrão. Mitigação aplicada: `--wiredTigerCacheSizeGB` com `MONGO_CACHE_GB` (padrão 1) no Compose. Cada vez que o Mongo caiu, escritas e leituras de Accounts passaram a falhar com 500 e as sagas ficaram paradas até ele voltar.
 2. **Postgres sem conexões** ("too many clients already", 284 ocorrências no log do Transfers) enquanto uma versão anterior do script acompanhava 200 transferências com 200 leituras simultâneas de `GET /transfers/{id}`. O teto de capacidade cobre só escritas, então a leitura de transferência não tem proteção própria. O script atual limita o acompanhamento a 8 leituras simultâneas. A causa exata não foi isolada além dessa coincidência.
-3. **Fila de sagas sem limite**, descrita acima.
+3. **Fila de sagas sem limite**, corrigida (executor paralelo e controle de admissão), descrita acima.
 
 ## Depois da carga
 

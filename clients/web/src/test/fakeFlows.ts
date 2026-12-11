@@ -129,9 +129,8 @@ export function fakeIdentity(options: { totpEnabled?: boolean; validCode?: strin
     const body = init?.body ?? {};
     if (path === "/customers") {
       if ((body.password ?? "").length < 12) return failure("identity.weak_password", 400);
-      if (users.has(body.email ?? "")) return failure("identity.email_taken", 409);
-      users.set(body.email ?? "", body.password ?? "");
-      return found({ customerId: "c-1" });
+      if (!users.has(body.email ?? "")) users.set(body.email ?? "", body.password ?? "");
+      return found({ status: "accepted" });
     }
     if (path === "/sessions") {
       if (users.get(body.email ?? "") !== body.password) return failure("identity.invalid_credentials", 401);

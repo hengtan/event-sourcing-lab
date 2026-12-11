@@ -102,6 +102,25 @@ for path in sorted(glob.glob("contracts/openapi/*.json")):
             if not default:
                 fail(service, where, "needs a default problem+json response so errors are typed")
 
+COMPOSE_NO_CUSTOMER_TOKENS = {"agenttools"}
+
+
+def compose_revocation():
+    text = open("infra/docker-compose.yml").read()
+    anchor = re.search(r"^x-checkout: &checkout\n(.*?)^services:", text, re.S | re.M)
+    anchor_text = anchor.group(1) if anchor else ""
+    body = text[text.index("\nservices:") :]
+    for match in re.finditer(r"^  ([a-z][a-z0-9-]*):\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|^volumes:)", body, re.S | re.M):
+        name, block = match.groups()
+        block = block + (anchor_text if "<<: *checkout" in block else "")
+        if "Auth__SigningKey" not in block or name in COMPOSE_NO_CUSTOMER_TOKENS:
+            continue
+        if "Auth__Revocation__ConnectionString" not in block and "Mongo__ConnectionString" not in block:
+            problems.append(f"compose {name}: validates customer tokens but has no shared revocation list (Auth__Revocation__ConnectionString)")
+
+
+compose_revocation()
+
 if operations == 0:
     problems.append("no contract found under contracts/openapi")
 

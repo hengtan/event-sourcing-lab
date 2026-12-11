@@ -31,11 +31,11 @@ async function provision(index) {
   const email = `load-${crypto.randomUUID().slice(0, 8)}@example.com`;
   const password = `load ${crypto.randomUUID()}`;
   const registered = await json(`${urls.identity}/customers`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
-  if (registered.status !== 201) throw new Error(`register ${index} answered ${registered.status}`);
+  if (registered.status !== 202) throw new Error(`register ${index} answered ${registered.status}`);
   const login = await json(`${urls.identity}/sessions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
   if (login.status !== 200) throw new Error(`login ${index} answered ${login.status}`);
   const token = login.body.accessToken;
-  const holder = registered.body.customerId;
+  const holder = login.body.customerId;
   const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
   const opened = await json(`${urls.accounts}/accounts`, { method: "POST", headers: { ...headers, "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ holderId: holder, currency: "BRL" }) });
   if (opened.status !== 201) throw new Error(`open account ${index} answered ${opened.status}`);

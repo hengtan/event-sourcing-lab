@@ -1,4 +1,5 @@
 using Lab.Broker;
+using Microsoft.Extensions.Logging;
 using Lab.Messaging;
 using Lab.Postgres;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,7 +42,8 @@ public static class ChoreographyServiceExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddPostgresMessaging(PostgresDatabase.WithDatabase(options.PostgresConnectionString, options.Database));
         services.AddHostedService(sp => new ServiceInitializer(
-            options, sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<IMessageBroker>(), [publishTopic, .. subscribed], subscribed));
+            options, sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<IMessageBroker>(), [publishTopic, .. subscribed], subscribed,
+            sp.GetRequiredService<ILogger<ServiceInitializer>>()));
         services.AddMessageBroker(options.Broker);
         services.AddBrokerPublisher(publishTopic);
         services.AddOutboxRelay();
@@ -62,17 +64,28 @@ public static class ChoreographyServiceExtensions
     }
 
     private sealed class ServiceInitializer(
-        ChoreographyOptions options, NpgsqlDataSource dataSource, IMessageBroker broker, IReadOnlyList<string> topics, IReadOnlyList<string> subscribed)
-        : IHostedService
+        ChoreographyOptions options, NpgsqlDataSource dataSource, IMessageBroker broker, IReadOnlyList<string> topics, IReadOnlyList<string> subscribed,
+        ILogger<ServiceInitializer> logger)
+        : IHostedService, IDisposable
     {
+        private readonly CancellationTokenSource _stopping = new();
+        private Task _topics = Task.CompletedTask;
+
         public async Task StartAsync(CancellationToken ct)
         {
             await PostgresDatabase.EnsureExistsAsync(options.PostgresConnectionString, options.Database, ct);
             await PostgresSchema.EnsureAsync(dataSource, ct, options.SchemaDdl);
             var group = options.TopicPrefix + options.Service;
-            await broker.EnsureAsync(new BrokerTopology(topics, [.. subscribed.Select(t => new Subscription(t, group, 3))]), ct);
+            var topology = new BrokerTopology(topics, [.. subscribed.Select(t => new Subscription(t, group, 3))]);
+            _topics = Task.Run(() => BrokerEnsure.UntilAsync(token => broker.EnsureAsync(topology, token), $"Ensuring the topics of {options.Service}", logger, _stopping.Token), CancellationToken.None);
         }
 
-        public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
+        public async Task StopAsync(CancellationToken ct)
+        {
+            await _stopping.CancelAsync();
+            await _topics.WaitAsync(ct);
+        }
+
+        public void Dispose() => _stopping.Dispose();
     }
 }
