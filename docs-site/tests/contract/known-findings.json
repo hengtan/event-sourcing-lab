@@ -1,0 +1,102 @@
+{
+  "accounts": {
+    "stable": [
+      "API rejected schema-compliant request",
+      "JSON deserialization error",
+      "Missing Content-Type header",
+      "Missing header not rejected"
+    ],
+    "intermittent": [
+      "Server error"
+    ]
+  },
+  "antifraud": {
+    "stable": [
+      "API rejected schema-compliant request",
+      "JSON deserialization error",
+      "Missing Content-Type header"
+    ],
+    "intermittent": []
+  },
+  "bff": {
+    "stable": [
+      "API rejected schema-compliant request",
+      "JSON deserialization error",
+      "Missing Content-Type header",
+      "Unsupported methods"
+    ],
+    "intermittent": []
+  },
+  "identity": {
+    "stable": [
+      "API rejected schema-compliant request",
+      "JSON deserialization error",
+      "Missing Content-Type header"
+    ],
+    "intermittent": []
+  },
+  "inventory": {
+    "stable": [
+      "API rejected schema-compliant request",
+      "JSON deserialization error",
+      "Missing Content-Type header"
+    ],
+    "intermittent": []
+  },
+  "invoices": {
+    "stable": [
+      "API rejected schema-compliant request",
+      "JSON deserialization error",
+      "Missing Content-Type header"
+    ],
+    "intermittent": []
+  },
+  "ledger": {
+    "stable": [
+      "API rejected schema-compliant request",
+      "JSON deserialization error",
+      "Missing Content-Type header"
+    ],
+    "intermittent": [
+      "Server error"
+    ]
+  },
+  "notifications": {
+    "stable": [
+      "API rejected schema-compliant request",
+      "JSON deserialization error",
+      "Missing Content-Type header"
+    ],
+    "intermittent": []
+  },
+  "orders": {
+    "stable": [
+      "API rejected schema-compliant request",
+      "JSON deserialization error",
+      "Missing Content-Type header",
+      "Missing header not rejected"
+    ],
+    "intermittent": [
+      "Server error"
+    ]
+  },
+  "payments": {
+    "stable": [
+      "API rejected schema-compliant request",
+      "JSON deserialization error",
+      "Missing Content-Type header"
+    ],
+    "intermittent": []
+  },
+  "transfers": {
+    "stable": [
+      "API rejected schema-compliant request",
+      "JSON deserialization error",
+      "Missing Content-Type header",
+      "Missing header not rejected"
+    ],
+    "intermittent": [
+      "Server error"
+    ]
+  }
+}
