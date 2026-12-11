@@ -53,6 +53,10 @@ sequenceDiagram
   X-->>B: resposta intacta
 ```
 
+![Login, refresh rotativo e sessão do BFF](imagens/diagramas/auth-session.png)
+
+*Figura: o navegador só tem o cookie. Os tokens ficam no servidor.*
+
 ## Sessão no servidor
 
 - **Id:** 256 bits de um gerador criptográfico, base64url, 43 caracteres. Formato errado é recusado sem ir ao store.

@@ -10,6 +10,10 @@
 - **Duração:** o token de acesso dura `Auth:SessionMinutes` (padrão 5, aceita 1 a 1440; `AUTH_SESSION_MINUTES` no compose). O refresh token dura `Auth:RefreshHours` contados do login (padrão 8, aceita 1 a 720; `AUTH_REFRESH_HOURS`), e girar o token não prolonga esse prazo.
 - **Refresh token:** opaco, 256 bits de um gerador criptográfico, em base64url. O servidor guarda só o SHA-256, junto da família (uma por login), do cliente, do tenant, da emissão, da expiração, de quando foi usado e do token que o substituiu. Cada troca em `POST /sessions/refresh` devolve token de acesso e refresh token novos e marca o antigo como usado em uma única operação atômica (no Mongo, `findOneAndUpdate`; em memória, troca por comparação), então duas trocas simultâneas com o mesmo token nunca vencem as duas. Apresentar um token já usado é reuso: a família inteira é apagada e a resposta é o mesmo 401 de um token inválido. Token desconhecido, expirado, reusado, de cliente bloqueado ou removido: sempre o mesmo 401 `identity.invalid_refresh_token`. Detalhes e limites em `docs/SEGURANCA-IDENTIDADE.md`.
 
+![Login, access token de 5 minutos, refresh rotativo e sessão do BFF](imagens/diagramas/auth-session.png)
+
+*Figura: login, renovação com detecção de reuso, cookie do BFF e CSRF.*
+
 ## Confirmação de e-mail
 
 Uma conta nasce **pendente** e só vira ativa quando o dono do endereço abre o link enviado por e-mail. Detalhes, garantias e limites em `docs/SEGURANCA-IDENTIDADE.md`, seção 5.
@@ -20,6 +24,10 @@ Uma conta nasce **pendente** e só vira ativa quando o dono do endereço abre o 
 - **Endereço que já tem conta:** o cadastro devolve o mesmo 202 e o dono recebe um e-mail "você já tem uma conta", sem link de ativação e sem mudar nada na conta.
 - **Reenvio e limites:** `POST /customers/confirmation` (`RateLimit:Resend`, padrão 3 por 60 s por endereço IP; `RateLimit:Confirm`, padrão 10 por 60 s, para a confirmação) e um teto de `Auth:EmailMaxPerHour` e-mails por endereço por hora (padrão 5), contado para endereços que existem ou não.
 - **Provedores de e-mail** (`Email:Provider`, obrigatório, sem valor padrão): `smtp` (`Email:Smtp:Host`, `Port`, `StartTls`, `User`, `Password`, `Email:From`; credenciais só por variável de ambiente) ou `fake`. O `fake` guarda as mensagens em memória, recusa subir em Production e só abre `GET /dev/outbox?to=` com `Email:DevOutbox=true` fora de Production. No compose o padrão é `smtp` para o Mailpit (`make up-bff` sobe; caixa de entrada em `http://localhost:8025`). Os scripts de seed, demo, carga e smoke leem o token na API do Mailpit (`MAILPIT_URL`).
+
+![Confirmação de e-mail](imagens/diagramas/email-confirmation.png)
+
+*Figura: cadastro Pending, token de uso único e confirmação.*
 
 ## Como o navegador entra: o BFF
 

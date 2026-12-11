@@ -14,6 +14,10 @@ Backend em **microsserviços**, cada um dono do seu dado, conversando por **even
 6. **ACID onde importa.** Dentro de um stream, o append é atômico com expected revision. Entre serviços, consistência eventual com compensação.
 7. **Contratos separados.** Cada serviço publica um projeto `Contracts` sem dependências, que o front e os outros serviços usam.
 
+![Visão geral do sistema](imagens/diagramas/system-overview.png)
+
+*Figura: visão geral. Fonte: diagramas/fontes/system-overview.json.*
+
 ## Estrutura
 
 ```
@@ -62,6 +66,14 @@ flowchart LR
 
 Regra: exibir lê o Mongo. Validar regra lê o EventStoreDB.
 
+![Escrita de uma conta com event sourcing](imagens/diagramas/account-write-path.png)
+
+*Figura: o caminho de escrita de um depósito, com concorrência otimista e idempotência.*
+
+![Leitura, projeções e notificações](imagens/diagramas/account-read-path.png)
+
+*Figura: do stream de eventos ao read model, ao cache quente, ao SSE e ao Kafka.*
+
 ## Coreografia do checkout (padrão do sistema)
 
 ```mermaid
@@ -97,6 +109,10 @@ sequenceDiagram
 ```
 
 O estado da saga é persistido a cada passo. Se o orquestrador cair, retoma de onde parou. Os passos são idempotentes porque carregam a chave `sagaId:passo`.
+
+![Saga de transferência com compensação](imagens/diagramas/transfer-saga.png)
+
+*Figura: débito, crédito e o reembolso quando o crédito falha.*
 
 ## Outbox com CDC
 

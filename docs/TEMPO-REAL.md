@@ -26,6 +26,10 @@ data: {"reason":"token_expired"}
 
 Motivos de `end`: `completed` (transferência terminal), `token_expired`, `revoked`.
 
+![Server-Sent Events com Last-Event-ID](imagens/diagramas/realtime-sse.png)
+
+*Figura: abertura, eventos, heartbeat, fim e retomada.*
+
 ## Como o servidor decide
 
 1. Mesma autenticação das outras rotas: JWT no header `Authorization`. `EventSource` não manda header, por isso o cliente usa `fetch` (ver abaixo).

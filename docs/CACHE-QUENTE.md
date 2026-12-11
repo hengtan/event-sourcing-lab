@@ -20,6 +20,10 @@ Configuração (variáveis de ambiente, `__` vira `:`):
 
 No Compose, `ACCOUNTS_REDIS_CONNECTION=redis:6379` liga o `accounts-api` ao serviço `redis` (perfil `core`, 128 MB, `allkeys-lru`, sem persistência: é cache). `ACCOUNTS_HOT_CACHE_TTL_SECONDS` muda o TTL.
 
+![Leitura, projeções e notificações](imagens/diagramas/account-read-path.png)
+
+*Figura: o cache quente e o notificador no caminho de leitura.*
+
 ## A regra de consistência do cache
 
 A regra exata, sem verificação de revisão no Mongo a cada leitura:

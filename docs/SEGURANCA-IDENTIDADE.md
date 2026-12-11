@@ -79,6 +79,10 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 
 ## 3. Validação de e-mail
 
+![Confirmação de e-mail](imagens/diagramas/email-confirmation.png)
+
+*Figura: cadastro, token de uso único e confirmação.*
+
 ### O que existe
 
 `Lab.SharedKernel/EmailAddress.cs`, uma regra só para todos os serviços:
