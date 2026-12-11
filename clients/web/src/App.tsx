@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { brand } from "./brand";
+import { ConfirmEmailScreen } from "./features/auth/ConfirmEmailScreen";
 import { SecurityScreen } from "./features/auth/SecurityScreen";
 import { SignInScreen } from "./features/auth/SignInScreen";
 import { AccountPicker } from "./features/account/AccountPicker";
@@ -39,6 +40,17 @@ export function parseRoute(hash: string): Route {
   if (match?.[1] === "security") return { page: "security" };
   return { page: "home" };
 }
+
+const CONFIRM_ROUTE = "#/confirm-email";
+
+export function confirmTokenFrom(hash: string): string | undefined {
+  const [path = "", query = ""] = hash.split("?");
+  if (path !== CONFIRM_ROUTE) return undefined;
+  const token = new URLSearchParams(query).get("token") ?? "";
+  return /^[A-Za-z0-9_-]{1,256}$/.test(token) ? token : "";
+}
+
+const scrubHash = () => window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
 const titles: Record<Route["page"], Key> = {
   home: "page.home",
@@ -83,13 +95,25 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
   const locale = useLocale();
   const engineering = useEngineeringShown();
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
+  const [confirming, setConfirming] = useState(() => confirmTokenFrom(window.location.hash));
   const [known, setKnown] = useState(() => knownAccounts());
 
   useEffect(() => {
-    const onHash = () => setRoute(parseRoute(window.location.hash));
+    const onHash = () => {
+      const token = confirmTokenFrom(window.location.hash);
+      if (token !== undefined) {
+        setConfirming(token);
+        scrubHash();
+      }
+      setRoute(parseRoute(window.location.hash));
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  useEffect(() => {
+    if (confirming !== undefined) scrubHash();
+  }, [confirming]);
 
   const open = (next: string) => {
     setKnown(rememberAccount(next));
@@ -110,6 +134,17 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
   }, [where, locale]);
 
   const skip = <button className="skip" type="button" onClick={() => main.current?.focus()}>{t("common.skip")}</button>;
+
+  if (confirming !== undefined) {
+    return (
+      <Fragment key={locale}>
+        {skip}
+        <main ref={main} className="main-bare" tabIndex={-1} style={{ outline: "none" }}>
+          <ConfirmEmailScreen key={confirming} api={api} token={confirming} onDone={() => { setConfirming(undefined); go("/"); }} />
+        </main>
+      </Fragment>
+    );
+  }
 
   if (!session && !ready && api === lab) return <div className="boot" role="status" aria-live="polite" aria-label={t("common.wait")} />;
 

@@ -14,6 +14,7 @@ flowchart LR
 
 - `POST /bff/session` recebe e-mail, senha e código TOTP, chama o Identity, guarda os tokens e responde só o perfil (`customerId`, `tenantId`, `email`, `roles`, `expiresAt`). Define o cookie.
 - `GET /bff/session` devolve o mesmo perfil e conta como atividade. O console usa essa rota ao abrir a página (é o que mantém a pessoa logada depois de recarregar) e como keepalive.
+- Rotas do Identity sem sessão (a lista é fixa em `ProxyRules`): `POST /customers`, `POST /customers/confirm`, `POST /customers/confirmation` e `GET /banks`. Todo o resto de `/api/identity` exige sessão, e `/sessions*` nunca passa pelo proxy.
 - `DELETE /bff/session` revoga a sessão no Identity, apaga do store e limpa o cookie. É idempotente (204 também sem sessão).
 - `/api/{service}/{**path}` é o proxy reverso. `service` vem de uma lista fixa (identity, accounts, transfers, ledger, orders, inventory, payments, invoices, notifications, antifraud) e as URLs internas vêm de `Bff:Upstreams:*`. Serviço desconhecido responde 404 `bff.unknown_route`. O caminho não aceita `..`, `//`, `\`, `%` nem caracteres de controle.
 

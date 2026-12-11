@@ -75,13 +75,18 @@ Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned 
 | Accounts | 5080 | Event-sourced accounts, read model in MongoDB |
 | Orders, Inventory, Payments, Invoices, Notifications, Antifraud | 5081 to 5086 | Checkout choreography |
 | Transfers | 5087 | Orchestrated transfer saga |
-| Identity | 5088 | Customers, sessions, tokens |
+| Identity | 5088 | Customers, e-mail confirmation, sessions, tokens |
+| Mailpit | 8025 | Local inbox that catches the confirmation e-mails (SMTP 1025 inside the compose network) |
 | BFF | 5094 | Same-origin gateway for the console: HttpOnly cookie session, tokens kept server side, `/api/{service}` reverse proxy, CSRF guard |
 | Ledger | 5089 | Double-entry ledger, deposits, card payments, payouts, reconciliation, ops items |
 | FakeBank | 5090 | Simulated core bank with programmable faults |
 | FakeServiceBus | 5091 | Simulated Service Bus |
 | AgentTools | 5092 | MCP server and agent audit log |
 | AlertSink | 5093 | Receives Alertmanager routes for the demo |
+
+## Sign-up and e-mail confirmation
+
+`POST /customers` creates a pending account and mails a confirmation link; the answer is the same 202 for a new, a pending and an existing address, and the owner of an existing address gets an "you already have an account" notice instead. The token is 256 bits, only its SHA-256 is stored, it is single use and expires after `AUTH_EMAIL_CONFIRMATION_HOURS` (24 by default). Login refuses a pending account with the same answer as an unknown e-mail, so sign-up no longer tells anyone which addresses exist. Locally the mail goes to Mailpit (`make up-bff`, then open http://localhost:8025); `make seed`, `make smoke`, the demo and the browser tests read the token from it. Providers are `smtp` (configured by environment, no secret in code or logs) and an in-memory `fake` that refuses to start in production. Guarantees and what is not proved are in [Identity security](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail).
 
 ## Realtime
 

@@ -1,6 +1,6 @@
 # Segurança do Identity: logout, refresh token, limite de taxa e e-mail
 
-Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGURANCA-WEB.md`). Nada aqui promete "inviolável": o texto diz o que é garantido, o que foi provado por teste e o que continua aberto. A seção 4 acrescenta o refresh token rotativo.
+Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGURANCA-WEB.md`). Nada aqui promete "inviolável": o texto diz o que é garantido, o que foi provado por teste e o que continua aberto. A seção 4 acrescenta o refresh token rotativo e a seção 5 a confirmação de e-mail, que fecha a enumeração pelo cadastro.
 
 ## Modelo de ameaça
 
@@ -13,6 +13,9 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 | Falsificar `X-Forwarded-For` para escapar do limite ou para incriminar outro endereço | Qualquer host | O limitador por IP |
 | Refresh token roubado e usado em paralelo com o dono | Quem copiou o token (XSS, log, máquina compartilhada) | Sessão do cliente por até 8 horas |
 | Adivinhar ou enumerar refresh tokens | Qualquer host | `POST /sessions/refresh` |
+| Descobrir quais e-mails têm conta pelo cadastro, pelo reenvio ou pelo login | Qualquer host | Privacidade dos cadastrados |
+| Cadastrar o e-mail de outra pessoa (pré-sequestro, spam de confirmação, bomba de e-mails) | Qualquer host | O dono do e-mail e a caixa dele |
+| Token de confirmação adivinhado, reusado ou vazado em log, proxy ou cabeçalho Referer | Qualquer host, operador de proxy | Posse de uma conta |
 
 ## 1. Logout e revogação
 
@@ -67,7 +70,7 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 ### O que NÃO é garantido
 
 1. **Negação de acesso a uma conta continua possível.** Quem erra a senha 5 vezes bloqueia a conta por 15 minutos. O limite por IP encarece (10 por minuto por endereço), mas um atacante com muitos endereços ainda consegue. Solução real: bloqueio progressivo por (conta, IP), CAPTCHA ou verificação de dispositivo. Não implementado.
-2. **O cadastro agora responde igual para e-mail novo e já existente, mas a enumeração não está fechada de verdade.** `POST /customers` devolve sempre **202** com o mesmo corpo (`{"status":"accepted"}`) e sem `Location`, para e-mail novo ou já cadastrado; a conta existente não muda (a senha enviada na repetição é descartada, provado por teste). O custo de CPU é o mesmo nos dois caminhos (o hash da senha roda antes de tentar gravar). Erros que não dependem da existência (e-mail inválido 422, senha fraca 400, limite 429) continuam como eram. O que sobra, dito com honestidade: (a) quem registra `X` com a senha `Q` e em seguida faz login com `X`/`Q` descobre se `X` era novo (o login só funciona se a conta foi criada agora), então o oráculo passou do cadastro para "cadastrar e tentar entrar", ao custo de criar uma conta quando `X` for novo; (b) o dono de um e-mail já cadastrado não é avisado de que alguém tentou cadastrar o mesmo e-mail (não há infraestrutura de e-mail); (c) o id do cliente deixou de vir no cadastro, vem no login (`SessionResponse.customerId`). O fechamento real exige confirmação por e-mail (conta inativa até confirmar, aviso ao dono do e-mail), não implementado. O limite por IP apenas reduz a velocidade da varredura. O console cadastra e entra em seguida; se o login falha depois do cadastro, mostra uma mensagem única ("não foi possível concluir o cadastro... se já tem conta, use Entrar") que não confirma nem nega a existência.
+2. **A enumeração pelo cadastro foi fechada pela confirmação de e-mail (seção 5).** `POST /customers` devolve sempre **202** com o mesmo corpo (`{"status":"accepted"}`) e sem `Location`, para e-mail novo, pendente ou já cadastrado, e o login só funciona depois de abrir o link enviado ao dono do endereço. Quem cadastra `X` com a senha `Q` e tenta entrar recebe o mesmo 401 de um e-mail inexistente até confirmar, então o oráculo "cadastrar e tentar entrar" deixou de existir. O dono de um e-mail já cadastrado agora é avisado por e-mail. O id do cliente continua vindo no login, não no cadastro. Erros que não dependem da existência (e-mail inválido 422, senha fraca 400, limite 429) continuam como eram. O console não entra mais sozinho depois de cadastrar: mostra "confira seu e-mail" com a mesma mensagem para qualquer endereço.
 3. **O contador de e-mails desconhecidos é em memória e por processo**, com teto de 50 mil entradas. Com mais de uma réplica do Identity, cada uma conta separado. Sob inundação acima do teto, e-mails novos deixam de ser rastreados (o limite por IP continua valendo).
 4. **O limitador também é por processo.** Com N réplicas o limite efetivo é N vezes maior, a menos que o balanceador use afinidade por IP.
 5. **Atrás de NAT corporativo** muitos usuários dividem um IP. Ajuste os limites por variável de ambiente.
@@ -97,7 +100,7 @@ No Identity, e-mail inválido devolve **422** `identity.invalid_email` (problem 
 
 ### O que NÃO é garantido
 
-- A validação confirma a forma, não a existência nem a posse do endereço. Não há verificação por e-mail.
+- A validação de forma confirma a sintaxe, não a existência nem a posse do endereço. A posse é provada pela confirmação da seção 5.
 - Contas já existentes com e-mail gravado fora desta regra não são migradas nem revalidadas no login (login compara só o valor normalizado).
 
 ## 4. Refresh token rotativo
@@ -144,10 +147,57 @@ Testes de unidade (`RefreshTokenTests`) e de integração pelo pipeline HTTP de 
 9. **O refresh token roubado do navegador** deixou de existir como risco do console: o BFF guarda o refresh token cifrado no servidor e o navegador só tem um cookie `HttpOnly` (ver [BFF.md](BFF.md)). Continua valendo para qualquer outro cliente que guarde o token fora do servidor. O Identity ainda é o único que decide o reuso: duas renovações com o mesmo refresh token revogam a família, e é por isso que o BFF renova com trava entre réplicas.
 10. **Não há "sair de todos os dispositivos"**, nem lista das sessões de um cliente, nem ligação do refresh token a um dispositivo ou endereço.
 
+## 5. Confirmação de e-mail
+
+### O que existe
+
+- **Conta pendente.** `POST /customers` grava o cliente com `Pending = true` (contas antigas, sem o campo, valem como confirmadas) e manda um e-mail com o link de confirmação. Cadastrar de novo um e-mail pendente troca a senha e o banco da conta pendente, invalida o link anterior e manda um novo. Cadastrar um e-mail com conta ativa não muda nada e manda ao dono um aviso "você já tem uma conta" (sem link).
+- **Token** (`Lab.Identity/ConfirmationTokens.cs`): 32 bytes de `RandomNumberGenerator` em base64url (43 caracteres), só o SHA-256 em `IConfirmationTokenStore` (memória ou Mongo, `email_confirmations`, índice único em `hash`, TTL em `expiresAt`). Uso único por troca atômica (`FindOneAndUpdate` com `usedAt = null` e `expiresAt > agora`; em memória, `TryUpdate`). Prazo `Auth:EmailConfirmationHours` (padrão 24, 1 a 168, fora disso o serviço não sobe). Emitir um token novo apaga os anteriores da conta. Após a troca, o hash recalculado é comparado com o guardado por `CryptographicOperations.FixedTimeEquals`.
+- **Link** no fragmento da URL: `{Auth:ConsoleUrl}/#/confirm-email?token=...`. O fragmento não vai em requisição HTTP, então o token não aparece em log de proxy, de servidor nem em `Referer`. O console lê o token, apaga o fragmento da barra de endereço e chama `POST /customers/confirm`.
+- **`POST /customers/confirm`** (`confirmEmail`): 204 em sucesso; token desconhecido, vazio, enorme, expirado ou usado: sempre `400 identity.invalid_confirmation_token`, mesmo corpo `application/problem+json`. Limite `RateLimit:Confirm` (10 por 60 s por endereço IP).
+- **Login de conta pendente**: segue o ramo de "e-mail desconhecido" (verificação PBKDF2 de mentira, mesmo contador de falhas, mesmo bloqueio de 5 falhas, mesmo 401 `identity.invalid_credentials`). Não importa se a senha está certa.
+- **`POST /customers/confirmation`** (`resendConfirmation`): 202 igual para endereço pendente (novo link), ativo (aviso de "já tem conta") e desconhecido (nada é enviado); 422 para formato inválido; 429 com `Retry-After` ao passar do teto por endereço. Limite por IP `RateLimit:Resend` (3 por 60 s).
+- **Teto por endereço** (`SendBudget`): no máximo `Auth:EmailMaxPerHour` e-mails (padrão 5) por endereço por hora, somando cadastro e reenvio, contado também para endereços sem conta, então o 429 do reenvio é o mesmo para qualquer endereço. No cadastro o teto estourado só deixa de enviar, a resposta continua 202. O contador é em memória, por processo, com teto de 50 mil endereços.
+- **Envio fora do caminho da requisição** (`QueuedEmailSender`): fila limitada (1000), três tentativas com espera, nada de endereço, corpo nem token em log (só tipo da mensagem e nome do tipo da exceção), métrica `lab.identity.email{kind,outcome}`. Um provedor lento ou fora do ar nunca muda a resposta do cadastro.
+- **Provedores.** `Email:Provider` é obrigatório (sem padrão: o serviço não sobe sem escolher). `smtp` usa `System.Net.Mail` com `Email:Smtp:Host`, `Port`, `StartTls`, `User`, `Password` e `Email:From`; a senha só vem de variável de ambiente e nunca é logada. `fake` guarda as mensagens em memória, **recusa subir em Production** e só expõe `GET`/`DELETE /dev/outbox` com `Email:DevOutbox=true` fora de Production; esse endpoint nem é mapeado nos outros casos e não aparece no contrato. O ambiente é lido de `ASPNETCORE_ENVIRONMENT` e, sem valor, conta como Production.
+- **Compose:** Mailpit (`axllent/mailpit`) recebe o SMTP local; a caixa de entrada fica em `http://localhost:8025` (`MAILPIT_UI_PORT`). Seed, demo, carga, smoke e e2e leem o token na API do Mailpit.
+
+### O que é garantido (provado por teste)
+
+Testes de unidade (`EmailConfirmationTests`, `SendBudgetTests`) e de integração pelo pipeline HTTP (`EmailConfirmationHttpTests`, `EmailDeliveryTests`):
+
+- o token tem 43 caracteres base64url, dois cadastros nunca dividem token, o armazenamento tem só o hash e o prazo é o configurado (um segundo antes vale, no prazo não vale);
+- confirmar ativa a conta e o login passa a funcionar; antes disso o login devolve o mesmo problema de um e-mail inexistente, passo a passo, inclusive o bloqueio por 5 falhas;
+- repetir o token dá 400; token errado, expirado, usado, vazio, nulo e de 50 mil caracteres devolvem o mesmo status, título, detalhe, tipo e mídia; 16 confirmações simultâneas com o mesmo token têm exatamente uma vencedora (em memória e pelo HTTP);
+- cadastro de e-mail novo, pendente e já ativo devolve o mesmo status, corpo, cabeçalhos e `Location`; o e-mail ativo recebe o aviso e a senha dele não muda; o tempo de cadastro de e-mail novo e de existente é da mesma ordem (mediana de 7 amostras, razão entre 0,4 e 2,5);
+- cadastrar de novo antes de confirmar troca a senha e invalida o link anterior; o reenvio invalida o link anterior;
+- o reenvio devolve o mesmo 202 para pendente, ativo e desconhecido; o teto por endereço dá 429 com `Retry-After` e a mesma forma para um endereço que existe e um que não existe; o teto volta quando a janela acaba; martelar o cadastro não manda mais que o teto de e-mails;
+- limites por IP próprios de reenvio e de confirmação, sem gastar o orçamento do login;
+- provedor que falha não muda a resposta do cadastro; a fila tenta de novo, segue para a próxima mensagem, não loga endereço nem token e descarta em vez de falhar quando enche;
+- `SmtpEmailSender` fala SMTP de verdade com um servidor de teste (remetente, destinatário, assunto, corpo) e o serviço inteiro entrega, o token do e-mail confirma e o login passa;
+- `Email:Provider` ausente ou desconhecido, `fake` em Production, host SMTP ausente, `Auth:EmailConfirmationHours` fora de 1 a 168, URL do console inválida e `Auth:EmailMaxPerHour` inválido impedem o serviço de subir; o endpoint de dev não existe sem o provedor `fake` e a flag, nem com SMTP;
+- o contrato lista `confirmEmail` e `resendConfirmation` e não lista `/dev/outbox`;
+- o texto dos e-mails (pt-BR e en) não leva travessão longo nem emoji;
+- na pilha real (`make smoke`, `make seed`, e2e do console): o e-mail chega ao Mailpit por SMTP, o token dele confirma, repetir dá 400, o reenvio responde 202 igual e o usuário do seed entra.
+
+### O que NÃO é garantido
+
+1. **Pré-sequestro por cadastro repetido.** Quem cadastra o e-mail da vítima com uma senha que conhece deixa uma conta pendente. Se a vítima cadastrar depois, a senha dela substitui a do atacante (e o link do atacante morre). Se o atacante cadastrar de novo depois da vítima e antes de ela confirmar, a senha dele vence, e a vítima que abrir o e-mail mais novo ativa uma conta com a senha do atacante. O que mitiga: o teto de e-mails por hora, o limite por IP e o texto do e-mail ("se você não pediu, ignore"). O que fecharia: pedir a senha na tela de confirmação, ou ligar a ativação ao dispositivo que cadastrou. Não implementado.
+2. **O tempo não é idêntico entre os ramos.** O hash PBKDF2 do cadastro domina e roda em todos, e o envio sai da requisição, mas o ramo de e-mail novo ainda grava a conta e o token. Testado só por razão entre medianas (0,4 a 2,5) no cadastro, não no reenvio nem na confirmação.
+3. **Contas pendentes não expiram.** O e-mail fica reservado até o dono cadastrar de novo ou pedir um novo link. Não há limpeza das nunca confirmadas.
+4. **O teto de e-mails por endereço é por processo e em memória** (50 mil endereços, acima disso novos endereços deixam de ser contados). Com N réplicas do Identity o teto efetivo é N vezes maior. Reiniciar o serviço zera o contador.
+5. **Mensagem perdida.** A fila é em memória: se o processo cai com e-mails na fila, eles se perdem, e o usuário pede o reenvio. Passadas as três tentativas o e-mail é descartado com um aviso e a métrica `failed`.
+6. **Entregabilidade real não foi provada.** Só foi provada a entrega por SMTP para um servidor de teste e para o Mailpit. Com um provedor de verdade ainda faltam SPF, DKIM, DMARC, tratamento de rejeição e bounce, e conferir que o provedor aceita `StartTls`.
+7. **A confirmação consome o token antes de ativar a conta.** Se o processo morrer entre as duas escritas, o token fica gasto e a conta pendente; o usuário pede um novo link. Falha para o lado seguro.
+8. **O limite por IP e o teto por endereço podem ser usados para negar o reenvio** de um endereço alheio (esgotar o teto dele por uma hora). O custo para a vítima é pedir de novo mais tarde.
+9. **Quem controla a caixa de entrada controla a conta.** Não há segundo canal; o link é a única prova de posse.
+10. **O link em `localhost` não é provado em HTTPS.** Em produção `Auth:ConsoleUrl` precisa ser `https`; a validação só exige http ou https.
+11. **Não há recuperação de senha** (o mesmo mecanismo de token serviria, não foi feito).
+
 ## Resumo do que ainda precisa de decisão do dono
 
 1. ~~Ligar a lista compartilhada nos serviços sem Mongo~~ Feito no Compose (Transfers, Ledger e checkout). Fica a decisão de usar outro armazenamento (Redis) se o Mongo não for aceitável como dependência desses serviços.
 2. ~~Reduzir `AUTH_SESSION_MINUTES` e introduzir refresh token~~ Feito (seção 4): 5 minutos de token de acesso e refresh token rotativo de 8 horas. Fica a janela de tolerância para resposta perdida, o alerta de reuso e o BFF com cookie `HttpOnly`.
-3. Confirmação por e-mail no cadastro (conta inativa até confirmar, aviso ao dono do e-mail) para fechar de verdade a enumeração por `POST /customers`. A resposta única já existe.
+3. ~~Confirmação por e-mail no cadastro~~ Feito (seção 5). Ficam o pré-sequestro por cadastro repetido, a limpeza de contas pendentes, um provedor SMTP real com SPF e DKIM e a recuperação de senha.
 4. Bloqueio por (conta, IP) ou CAPTCHA contra negação de acesso de conta.
 5. Limitador distribuído se o Identity passar a ter mais de uma réplica.
