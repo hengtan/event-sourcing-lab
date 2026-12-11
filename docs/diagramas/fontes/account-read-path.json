@@ -1,0 +1,278 @@
+{
+  "type": "architecture",
+  "title": "Account read path: projections and notifications",
+  "subtitle": "Each projection is a subscription on the event store with its own checkpoint. The read models are disposable and can be rebuilt.",
+  "description": "How events of an account stream become a MongoDB read model, a hot cache entry, a change notification for SSE and a Kafka integration event, and how queries read them.",
+  "width": 1600,
+  "zones": [
+    {
+      "id": "z1",
+      "label": "EVENT STORE",
+      "x": 40,
+      "y": 120,
+      "w": 1520,
+      "h": 168
+    },
+    {
+      "id": "z2",
+      "label": "SUBSCRIBERS IN PROJECTIONHOST",
+      "x": 40,
+      "y": 336,
+      "w": 1520,
+      "h": 168,
+      "labelDx": 200
+    },
+    {
+      "id": "z3",
+      "label": "STORES AND OUTPUTS",
+      "x": 40,
+      "y": 552,
+      "w": 1520,
+      "h": 168,
+      "labelDx": 200
+    },
+    {
+      "id": "z4",
+      "label": "QUERY SIDE AND OPERATIONS",
+      "x": 40,
+      "y": 768,
+      "w": 1520,
+      "h": 240,
+      "labelDx": 200
+    }
+  ],
+  "nodes": [
+    {
+      "id": "es",
+      "x": 64,
+      "y": 168,
+      "w": 288,
+      "icon": "event-store",
+      "title": "EventStoreDB",
+      "code": "stream account-{id}",
+      "detail": "append-only events"
+    },
+    {
+      "id": "proj",
+      "x": 64,
+      "y": 384,
+      "w": 288,
+      "icon": "projection",
+      "title": "Account projection",
+      "code": "AccountReadModelProjection",
+      "detail": "read model, cache, notify"
+    },
+    {
+      "id": "pub",
+      "x": 1216,
+      "y": 384,
+      "w": 288,
+      "icon": "outbox",
+      "title": "Kafka publisher",
+      "code": "AccountsIntegrationPublisher",
+      "detail": "event store is the outbox"
+    },
+    {
+      "id": "mongo",
+      "x": 64,
+      "y": 600,
+      "w": 288,
+      "icon": "mongodb",
+      "title": "MongoDB",
+      "code": "read model, checkpoint",
+      "detail": "written in one transaction"
+    },
+    {
+      "id": "redis",
+      "x": 448,
+      "y": 600,
+      "w": 288,
+      "icon": "redis",
+      "title": "Hot cache",
+      "code": "Redis, TTL 5 s",
+      "detail": "SetIfNewer, fail-open"
+    },
+    {
+      "id": "notifier",
+      "x": 832,
+      "y": 600,
+      "w": 288,
+      "icon": "event",
+      "title": "Change notifier",
+      "code": "IAccountChangeNotifier",
+      "detail": "in process or Redis pub/sub"
+    },
+    {
+      "id": "kafka",
+      "x": 1216,
+      "y": 600,
+      "w": 288,
+      "icon": "kafka-topic",
+      "title": "Kafka",
+      "code": "account integration events",
+      "detail": "for other services"
+    },
+    {
+      "id": "api",
+      "x": 64,
+      "y": 816,
+      "w": 288,
+      "icon": "api",
+      "title": "Accounts API",
+      "code": "GET /accounts/{id}",
+      "detail": "cache, then MongoDB"
+    },
+    {
+      "id": "sse",
+      "x": 832,
+      "y": 816,
+      "w": 288,
+      "icon": "sse",
+      "title": "Account stream",
+      "code": "GET /accounts/{id}/stream",
+      "detail": "event balance"
+    }
+  ],
+  "notes": [
+    {
+      "id": "rebuild",
+      "x": 1216,
+      "y": 816,
+      "w": 288,
+      "title": "Rebuild on demand",
+      "lines": [
+        "POST /admin/projections/",
+        "{name}/rebuild replays the",
+        "stream into the read model.",
+        "Also MonthlySpending and",
+        "AccountsByHolder."
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "es",
+      "to": "proj",
+      "kind": "main",
+      "label": "subscription, checkpoint",
+      "labelAt": [
+        222,
+        318,
+        "start"
+      ]
+    },
+    {
+      "from": "es",
+      "to": "pub",
+      "kind": "main",
+      "fromSide": "right",
+      "toSide": "top",
+      "label": "subscription, checkpoint",
+      "labelAt": [
+        790,
+        204,
+        "middle"
+      ]
+    },
+    {
+      "from": "proj",
+      "to": "mongo",
+      "kind": "call",
+      "label": "1 read model and checkpoint, one transaction",
+      "labelAt": [
+        222,
+        540,
+        "start"
+      ]
+    },
+    {
+      "from": "proj",
+      "to": "redis",
+      "kind": "call",
+      "fromSide": "right",
+      "toSide": "top",
+      "fromAt": 0.8,
+      "label": "2 cache",
+      "labelAt": [
+        470,
+        446,
+        "middle"
+      ]
+    },
+    {
+      "from": "proj",
+      "to": "notifier",
+      "kind": "async",
+      "fromSide": "right",
+      "toSide": "top",
+      "fromAt": 0.3,
+      "label": "3 notify",
+      "labelAt": [
+        700,
+        402,
+        "middle"
+      ]
+    },
+    {
+      "from": "pub",
+      "to": "kafka",
+      "kind": "async",
+      "label": "publish, then checkpoint",
+      "labelAt": [
+        1374,
+        540,
+        "start"
+      ]
+    },
+    {
+      "from": "notifier",
+      "to": "sse",
+      "kind": "async",
+      "label": "wake subscribers",
+      "labelAt": [
+        990,
+        748,
+        "start"
+      ]
+    },
+    {
+      "from": "api",
+      "to": "mongo",
+      "kind": "call",
+      "label": "on a cache miss",
+      "labelAt": [
+        222,
+        748,
+        "start"
+      ]
+    },
+    {
+      "from": "api",
+      "to": "redis",
+      "kind": "call",
+      "fromSide": "right",
+      "toSide": "bottom",
+      "label": "cache first",
+      "labelAt": [
+        470,
+        852,
+        "middle"
+      ]
+    }
+  ],
+  "legend": {
+    "main": "event subscription",
+    "call": "write or read",
+    "async": "notification or publish"
+  },
+  "legendAt": [
+    40,
+    1040
+  ],
+  "sources": [
+    "docs/ARQUITETURA.md",
+    "docs/CACHE-QUENTE.md",
+    "src/Services/Accounts",
+    "src/BuildingBlocks"
+  ]
+}

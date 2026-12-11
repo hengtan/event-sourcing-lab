@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="1984" viewBox="0 0 1760 1984" role="img" aria-labelledby="title-account-write-path desc-account-write-path">
+  <title id="title-account-write-path">Account write path: one command, one append</title>
+  <desc id="desc-account-write-path">Sequence of a deposit command through the Accounts API, the idempotent handler, the aggregate executor, the Account aggregate and EventStoreDB, including the optimistic concurrency retry.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-aggregate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9" stroke-dasharray="3 3.4" opacity="0.5"/>
+      <circle cx="12" cy="9.25" r="2" fill="#0a6e94" stroke="none"/>
+      <path d="M12 11.25v1.5M12 12.75l-3 2.25M12 12.75l3 2.25"/>
+      <circle cx="8.5" cy="16" r="1.5" />
+      <circle cx="15.5" cy="16" r="1.5" />
+    </symbol>
+    <symbol id="i-api" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>
+      <path d="M13.5 5l-3 14" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-browser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="18" height="15" rx="3" />
+      <path d="M3 9h18"/>
+      <circle cx="6.5" cy="6.75" r="0.9" fill="#0a6e94" stroke="none"/>
+      <path d="M7 13h5M7 16h9" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-event-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="3.5" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="10" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="16.5" width="12" height="4" rx="1.5" stroke="#0a6e94"/>
+      <path d="M18 18.5h3.5M20 16.75l1.75 1.75L20 20.25" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-service" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>
+      <circle cx="12" cy="12" r="2.25" stroke="#0a6e94"/>
+    </symbol>
+  </defs>
+  <rect width="1760" height="1984" fill="#ffffff"/>
+  <text x="40" y="64" class="title">Account write path: one command, one append</text>
+  <text x="40" y="92" class="subtitle">A deposit becomes an event in the account stream. The aggregate decides, the event store arbitrates concurrent writers.</text>
+  <rect class="frame" x="974" y="1102" width="686" height="267" rx="10"/>
+  <rect class="frame" x="962" y="738" width="710" height="659" rx="10"/>
+  <line class="lifeline" x1="152" y1="200" x2="152" y2="1720"/>
+  <line class="lifeline" x1="443" y1="200" x2="443" y2="1720"/>
+  <line class="lifeline" x1="734" y1="200" x2="734" y2="1720"/>
+  <line class="lifeline" x1="1026" y1="200" x2="1026" y2="1720"/>
+  <line class="lifeline" x1="1317" y1="200" x2="1317" y2="1720"/>
+  <line class="lifeline" x1="1608" y1="200" x2="1608" y2="1720"/>
+  <rect class="box" data-id="client" x="40" y="128" width="224" height="72" rx="12"/>
+  <use href="#i-browser" x="56" y="148" width="32" height="32" class="icon"/>
+  <text x="104" y="159.5" class="node-title" data-max="148">Client</text>
+  <text x="104" y="179.5" class="node-detail" data-max="148">through the BFF</text>
+  <rect class="box" data-id="api" x="331" y="128" width="224" height="72" rx="12"/>
+  <use href="#i-api" x="347" y="148" width="32" height="32" class="icon"/>
+  <text x="395" y="159.5" class="node-title" data-max="148">Accounts API</text>
+  <text x="395" y="179.5" class="node-detail" data-max="148">:5080</text>
+  <rect class="box" data-id="idem" x="622" y="128" width="224" height="72" rx="12"/>
+  <use href="#i-service" x="638" y="148" width="32" height="32" class="icon"/>
+  <text x="686" y="159.5" class="node-title" data-max="148">Idempotent handler</text>
+  <text x="686" y="179.5" class="node-detail" data-max="148">command decorator</text>
+  <rect class="box" data-id="exec" x="914" y="128" width="224" height="72" rx="12"/>
+  <use href="#i-service" x="930" y="148" width="32" height="32" class="icon"/>
+  <text x="978" y="159.5" class="node-title" data-max="148">AggregateExecutor</text>
+  <text x="978" y="179.5" class="node-detail" data-max="148">load, decide, save</text>
+  <rect class="box" data-id="agg" x="1205" y="128" width="224" height="72" rx="12"/>
+  <use href="#i-aggregate" x="1221" y="148" width="32" height="32" class="icon"/>
+  <text x="1269" y="159.5" class="node-title" data-max="148">Account</text>
+  <text x="1269" y="179.5" class="node-detail" data-max="148">aggregate root</text>
+  <rect class="box" data-id="es" x="1496" y="128" width="224" height="72" rx="12"/>
+  <use href="#i-event-store" x="1512" y="148" width="32" height="32" class="icon"/>
+  <text x="1560" y="159.5" class="node-title" data-max="148">EventStoreDB</text>
+  <text x="1560" y="179.5" class="node-detail" data-max="148">stream account-{id}</text>
+  <path class="edge" stroke="#0a6e94" d="M152 286L443 286" marker-end="url(#m-accent)"/>
+  <text x="305.5" y="256" class="label elabel halo" text-anchor="middle" data-max="235">deposit</text>
+  <text x="305.5" y="273" class="label-code elabel halo" text-anchor="middle" data-max="235">POST /accounts/{id}/deposits</text>
+  <circle class="num" cx="166" cy="286" r="10"/>
+  <text x="166" y="290" class="num-text">1</text>
+  <path class="edge" stroke="#5f6b76" d="M443 356L479 356Q487 356 487 364L487 374Q487 382 479 382L443 382" marker-end="url(#m-grey)"/>
+  <text x="495" y="352" class="label halo">AccountOwnerFilter</text>
+  <text x="495" y="369" class="label-code halo">tenant and holder come from the aggregate</text>
+  <circle class="num" cx="457" cy="356" r="10"/>
+  <text x="457" y="360" class="num-text">2</text>
+  <path class="edge" stroke="#0a6e94" d="M443 452L734 452" marker-end="url(#m-accent)"/>
+  <text x="596.5" y="422" class="label elabel halo" text-anchor="middle" data-max="235">DepositCommand</text>
+  <text x="596.5" y="439" class="label-code elabel halo" text-anchor="middle" data-max="235">Idempotency-Key header</text>
+  <circle class="num" cx="457" cy="452" r="10"/>
+  <text x="457" y="456" class="num-text">3</text>
+  <path class="edge" stroke="#5f6b76" d="M734 522L770 522Q778 522 778 530L778 540Q778 548 770 548L734 548" marker-end="url(#m-grey)"/>
+  <text x="786" y="518" class="label halo">BeginAsync(scope, key, hash)</text>
+  <text x="786" y="535" class="label-code halo">stored in MongoDB</text>
+  <circle class="num" cx="748" cy="522" r="10"/>
+  <text x="748" y="526" class="num-text">4</text>
+  <rect class="note" x="564" y="568" width="340" height="80" rx="10"/>
+  <text x="578" y="590" class="text" data-max="312">Completed: returns the stored result</text>
+  <text x="578" y="607" class="text" data-max="312">same key, other payload: idempotency.key_reuse</text>
+  <text x="578" y="624" class="text" data-max="312">still running: idempotency.in_progress</text>
+  <path class="edge" stroke="#0a6e94" d="M734 718L1026 718" marker-end="url(#m-accent)"/>
+  <text x="888" y="688" class="label elabel halo" text-anchor="middle" data-max="236">first execution</text>
+  <text x="888" y="705" class="label-code elabel halo" text-anchor="middle" data-max="236">ExecuteAsync(id, decide)</text>
+  <circle class="num" cx="748" cy="718" r="10"/>
+  <text x="748" y="722" class="num-text">5</text>
+  <path class="edge" stroke="#5f6b76" d="M1026 822L1608 822" marker-end="url(#m-grey)"/>
+  <text x="1325" y="792" class="label elabel halo" text-anchor="middle" data-max="526">load the stream</text>
+  <text x="1325" y="809" class="label-code elabel halo" text-anchor="middle" data-max="526">read account-{id}</text>
+  <circle class="num" cx="1040" cy="822" r="10"/>
+  <text x="1040" y="826" class="num-text">6</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M1608 875L1026 875" marker-end="url(#m-accent)"/>
+  <text x="1309" y="862" class="label elabel halo" text-anchor="middle" data-max="526">events, replayed into the aggregate</text>
+  <circle class="num" cx="1594" cy="875" r="10"/>
+  <text x="1594" y="879" class="num-text">7</text>
+  <path class="edge" stroke="#5f6b76" d="M1026 945L1317 945" marker-end="url(#m-grey)"/>
+  <text x="1179.5" y="915" class="label elabel halo" text-anchor="middle" data-max="235">decide</text>
+  <text x="1179.5" y="932" class="label-code elabel halo" text-anchor="middle" data-max="235">Deposit(amount, reference)</text>
+  <circle class="num" cx="1040" cy="945" r="10"/>
+  <text x="1040" y="949" class="num-text">8</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M1317 998L1026 998" marker-end="url(#m-accent)"/>
+  <text x="1163.5" y="985" class="label elabel halo" text-anchor="middle" data-max="235">MoneyDeposited, not yet saved</text>
+  <circle class="num" cx="1303" cy="998" r="10"/>
+  <text x="1303" y="1002" class="num-text">9</text>
+  <rect class="note" x="1167" y="1018" width="300" height="64" rx="10"/>
+  <text x="1181" y="1040" class="text label-fail" data-max="272">A broken rule returns an error here</text>
+  <text x="1181" y="1057" class="text label-fail" data-max="272">and nothing is appended.</text>
+  <path class="edge" stroke="#0a6e94" d="M1026 1186L1608 1186" marker-end="url(#m-accent)"/>
+  <text x="1325" y="1156" class="label elabel halo" text-anchor="middle" data-max="526">append</text>
+  <text x="1325" y="1173" class="label-code elabel halo" text-anchor="middle" data-max="526">expected revision = loaded revision</text>
+  <circle class="num" cx="1040" cy="1186" r="10"/>
+  <text x="1040" y="1190" class="num-text">10</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M1608 1239L1026 1239" marker-end="url(#m-accent)"/>
+  <text x="1309" y="1226" class="label elabel halo" text-anchor="middle" data-max="526">appended</text>
+  <circle class="num" cx="1594" cy="1239" r="10"/>
+  <text x="1594" y="1243" class="num-text">11</text>
+  <line x1="974" y1="1263" x2="1660" y2="1263" stroke="#8b959d" stroke-width="1" stroke-dasharray="6 5"/>
+  <text x="988" y="1283" class="text halo" data-max="658">[another writer appended first]</text>
+  <path class="edge" stroke="#b42318" d="M1608 1345L1026 1345" marker-end="url(#m-fail)"/>
+  <text x="1309" y="1315" class="label elabel halo label-fail" text-anchor="middle" data-max="526">wrong expected revision</text>
+  <text x="1309" y="1332" class="label-code elabel halo" text-anchor="middle" data-max="526">ConcurrencyException, reload and retry</text>
+  <circle class="num-fail" cx="1594" cy="1345" r="10"/>
+  <text x="1594" y="1349" class="num-text">12</text>
+  <rect class="frame-tag" x="974" y="1102" width="34.616" height="22" rx="6"/>
+  <text x="991.308" y="1117" class="text" text-anchor="middle" font-weight="600">alt</text>
+  <text x="1018.616" y="1117" class="text" data-max="627.384">[no other writer]</text>
+  <rect class="frame-tag" x="962" y="738" width="44.94800000000001" height="22" rx="6"/>
+  <text x="984.474" y="753" class="text" text-anchor="middle" font-weight="600">loop</text>
+  <text x="1016.948" y="753" class="text" data-max="641.052">[up to 5 attempts]</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M1026 1471L734 1471" marker-end="url(#m-accent)"/>
+  <text x="872" y="1441" class="label elabel halo" text-anchor="middle" data-max="236">result</text>
+  <text x="872" y="1458" class="label-code elabel halo" text-anchor="middle" data-max="236">or aggregate.concurrency</text>
+  <circle class="num" cx="1012" cy="1471" r="10"/>
+  <text x="1012" y="1475" class="num-text">13</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M734 1524L443 1524" marker-end="url(#m-accent)"/>
+  <text x="580.5" y="1511" class="label elabel halo" text-anchor="middle" data-max="235">result stored under the key</text>
+  <circle class="num" cx="720" cy="1524" r="10"/>
+  <text x="720" y="1528" class="num-text">14</text>
+  <path class="edge" stroke="#5f6b76" d="M443 1594L1608 1594" marker-end="url(#m-grey)"/>
+  <text x="1033.5" y="1564" class="label elabel halo" text-anchor="middle" data-max="1109">read the account</text>
+  <text x="1033.5" y="1581" class="label-code elabel halo" text-anchor="middle" data-max="1109">IAccountLedger.GetAsync</text>
+  <circle class="num" cx="457" cy="1594" r="10"/>
+  <text x="457" y="1598" class="num-text">15</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M1608 1647L443 1647" marker-end="url(#m-accent)"/>
+  <text x="1017.5" y="1634" class="label elabel halo" text-anchor="middle" data-max="1109">state from the stream, not from MongoDB</text>
+  <circle class="num" cx="1594" cy="1647" r="10"/>
+  <text x="1594" y="1651" class="num-text">16</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M443 1700L152 1700" marker-end="url(#m-accent)"/>
+  <text x="289.5" y="1687" class="label elabel halo" text-anchor="middle" data-max="235">200 account view with the new balance</text>
+  <circle class="num" cx="429" cy="1700" r="10"/>
+  <text x="429" y="1704" class="num-text">17</text>
+  <rect class="box" x="40" y="1744" width="360" height="168" rx="12"/>
+  <text x="64" y="1776" class="zone-label">LEGEND</text>
+  <path class="edge" stroke="#0a6e94" d="M64 1806L112 1806" marker-end="url(#m-accent)"/>
+  <text x="128" y="1810" class="text">command</text>
+  <path class="edge" stroke="#5f6b76" d="M64 1834L112 1834" marker-end="url(#m-grey)"/>
+  <text x="128" y="1838" class="text">load or decide</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M64 1862L112 1862" marker-end="url(#m-accent)"/>
+  <text x="128" y="1866" class="text">result</text>
+  <path class="edge" stroke="#b42318" d="M64 1890L112 1890" marker-end="url(#m-fail)"/>
+  <text x="128" y="1894" class="text">concurrency conflict</text>
+  <text x="40" y="1944" class="src mono">Derived from: src/Services/Accounts/Lab.Accounts.Api/AccountEndpoints.cs, src/Services/Accounts/Lab.Accounts.Application/Handlers.cs, src/BuildingBlocks/Lab.EventSourcing/AggregateExecutor.cs, src/BuildingBlocks/Lab.Application/IdempotentCommandHandler.cs</text>
+</svg>

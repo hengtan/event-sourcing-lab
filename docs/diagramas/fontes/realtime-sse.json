@@ -1,0 +1,35 @@
+{
+  "type": "sequence",
+  "title": "Real time with Server-Sent Events",
+  "subtitle": "The console keeps one stream open per account. A dropped connection resumes with Last-Event-ID, and a plain poll is the plan B.",
+  "description": "Opening an account stream through the BFF, balance events after a projection update, heartbeat, end reasons and reconnection with Last-Event-ID.",
+  "width": 1600,
+  "participantWidth": 216,
+  "participants": [
+    { "id": "console", "icon": "browser", "title": "Console", "detail": "stream.ts" },
+    { "id": "bff", "icon": "bff", "title": "BFF", "detail": "no buffering" },
+    { "id": "accounts", "icon": "sse", "title": "Accounts stream", "detail": "per account" },
+    { "id": "notifier", "icon": "redis", "title": "Change notifier", "detail": "in process or Redis" },
+    { "id": "proj", "icon": "projection", "title": "Account projection", "detail": "ProjectionHost" }
+  ],
+  "steps": [
+    { "divider": "Open the stream" },
+    { "from": "console", "to": "bff", "kind": "main", "label": "open the stream", "code": "cookie, same origin" },
+    { "from": "bff", "to": "accounts", "kind": "call", "label": "proxy with the access token", "code": "flush after every frame" },
+    { "from": "accounts", "to": "accounts", "kind": "call", "label": "check the owner, count streams", "code": "429 stream.too_many above 5" },
+    { "from": "accounts", "to": "console", "kind": "response", "label": "first frame, current state", "code": "event: balance, id: revision" },
+    { "divider": "Live updates" },
+    { "from": "proj", "to": "notifier", "kind": "call", "label": "balance changed", "code": "after Mongo and cache are written" },
+    { "from": "notifier", "to": "accounts", "kind": "async", "label": "wake the subscribers" },
+    { "from": "accounts", "to": "console", "kind": "response", "label": "next frame", "code": "event: balance, id: revision" },
+    { "from": "accounts", "to": "console", "kind": "async", "label": "heartbeat every 15 s", "code": ": heartbeat, revocation re-checked" },
+    { "divider": "End and reconnect" },
+    { "from": "accounts", "to": "console", "kind": "fail", "label": "end of stream", "code": "token_expired or revoked" },
+    { "from": "console", "to": "bff", "kind": "main", "label": "reconnect, backoff 500 ms to 8 s", "code": "Last-Event-ID: revision" },
+    { "from": "bff", "to": "accounts", "kind": "call", "label": "proxy" },
+    { "from": "accounts", "to": "console", "kind": "response", "label": "state only if newer", "code": "revision greater than Last-Event-ID" },
+    { "note": { "over": ["console", "accounts"], "lines": ["The client gives up after 5 failures, or at once on 401, 403, 404, 429 or end,", "and then polls every 10 s. Transfers have GET /transfers/{id}/stream with event transfer,", "which reads Postgres every 250 ms and ends at a terminal state."], "w": 760 } }
+  ],
+  "legend": { "main": "request", "call": "forward or check", "response": "frame on the open stream", "async": "internal signal or heartbeat", "fail": "stream ended" },
+  "sources": ["docs/TEMPO-REAL.md", "docs/BFF.md", "clients/web/src/lib/stream.ts", "src/Services/Accounts"]
+}

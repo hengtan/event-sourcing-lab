@@ -15,6 +15,8 @@ jobs:
           global-json-file: global.json
       - name: No secret in the repository
         run: scripts/secret-scan.sh --all
+      - name: Visual docs are current
+        run: make docs-visual-check
       - name: Alert rules, SLO burn rates and the Alertmanager config
         run: make slo-test
       - name: Kubernetes manifests render

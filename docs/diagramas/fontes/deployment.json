@@ -1,0 +1,301 @@
+{
+  "type": "architecture",
+  "title": "Deployment topology",
+  "subtitle": "Today everything runs locally. The public lab behind Caddy is planned and drawn dashed because it is not live yet.",
+  "description": "Docker compose profiles on a developer machine, the local k3s manifests, and the planned public lab at lab.mocktstudio.com served by Caddy.",
+  "width": 1600,
+  "zones": [
+    {
+      "id": "zd",
+      "label": "DEV MACHINE: infra/docker-compose.yml, all ports on 127.0.0.1",
+      "x": 40,
+      "y": 120,
+      "w": 1000,
+      "h": 496
+    },
+    {
+      "id": "zp",
+      "label": "PLANNED: lab.mocktstudio.com",
+      "x": 1080,
+      "y": 120,
+      "w": 480,
+      "h": 496
+    },
+    {
+      "id": "zo",
+      "label": "OTHER TARGETS",
+      "x": 40,
+      "y": 664,
+      "w": 1000,
+      "h": 216
+    }
+  ],
+  "nodes": [
+    {
+      "id": "core",
+      "x": 64,
+      "y": 168,
+      "w": 288,
+      "h": 112,
+      "icon": "event-store",
+      "title": "Profile core",
+      "detail": [
+        "EventStoreDB",
+        "MongoDB",
+        "Redis"
+      ]
+    },
+    {
+      "id": "saga",
+      "x": 384,
+      "y": 168,
+      "w": 288,
+      "h": 112,
+      "icon": "kafka-topic",
+      "title": "Profile saga",
+      "detail": [
+        "Postgres",
+        "Kafka and Kafka Connect",
+        "Kafka UI"
+      ]
+    },
+    {
+      "id": "services",
+      "x": 704,
+      "y": 168,
+      "w": 288,
+      "h": 112,
+      "icon": "service",
+      "title": "Profile services",
+      "detail": [
+        "Accounts API, Identity",
+        "BFF",
+        "Mailpit"
+      ]
+    },
+    {
+      "id": "checkout",
+      "x": 64,
+      "y": 312,
+      "w": 288,
+      "h": 112,
+      "icon": "service",
+      "title": "Profile checkout",
+      "detail": [
+        "Orders, Inventory, Payments",
+        "Invoices, Notifications,",
+        "Antifraud, fake service bus"
+      ]
+    },
+    {
+      "id": "ledger",
+      "x": 384,
+      "y": 312,
+      "w": 288,
+      "h": 112,
+      "icon": "ledger",
+      "title": "Profile ledger",
+      "detail": [
+        "Ledger",
+        "FakeBank (simulated)"
+      ]
+    },
+    {
+      "id": "agents",
+      "x": 704,
+      "y": 312,
+      "w": 288,
+      "h": 112,
+      "icon": "agent",
+      "title": "Profile agents",
+      "detail": [
+        "AgentTools"
+      ]
+    },
+    {
+      "id": "transfers",
+      "x": 64,
+      "y": 456,
+      "w": 288,
+      "h": 112,
+      "icon": "transfer",
+      "title": "Profile transfers",
+      "detail": [
+        "Transfers API",
+        "saga runner"
+      ]
+    },
+    {
+      "id": "obs",
+      "x": 384,
+      "y": 456,
+      "w": 288,
+      "h": 112,
+      "icon": "traces",
+      "title": "Profile observability",
+      "detail": [
+        "Jaeger, Prometheus",
+        "Alertmanager, alert sink",
+        "Grafana"
+      ]
+    },
+    {
+      "id": "ident",
+      "x": 704,
+      "y": 456,
+      "w": 288,
+      "h": 112,
+      "icon": "key",
+      "title": "Profile identity",
+      "detail": [
+        "Keycloak"
+      ]
+    },
+    {
+      "id": "console",
+      "x": 64,
+      "y": 712,
+      "w": 288,
+      "h": 128,
+      "icon": "browser",
+      "title": "React console",
+      "code": "Vite, :5173",
+      "detail": [
+        "runs outside compose",
+        "talks to the BFF"
+      ]
+    },
+    {
+      "id": "k3s",
+      "x": 384,
+      "y": 712,
+      "w": 288,
+      "h": 128,
+      "icon": "kubernetes",
+      "title": "Local k3s",
+      "code": "deploy/k8s",
+      "detail": [
+        "ledger, fakebank, agenttools",
+        "namespace, network policy"
+      ]
+    },
+    {
+      "id": "azure",
+      "x": 704,
+      "y": 712,
+      "w": 288,
+      "h": 128,
+      "icon": "server",
+      "title": "Azure Bicep",
+      "code": "deploy/azure/main.bicep",
+      "detail": [
+        "never compiled or deployed"
+      ],
+      "tag": "UNVERIFIED"
+    },
+    {
+      "id": "caddy",
+      "x": 1104,
+      "y": 168,
+      "w": 432,
+      "icon": "proxy",
+      "title": "Caddy",
+      "code": "clients/web/deploy/Caddyfile",
+      "detail": "TLS, CSP and HSTS headers",
+      "planned": true
+    },
+    {
+      "id": "static",
+      "x": 1104,
+      "y": 312,
+      "w": 204,
+      "stack": true,
+      "icon": "browser",
+      "title": "Static console",
+      "code": "/srv/lab-web",
+      "detail": [
+        "Vite build"
+      ],
+      "planned": true
+    },
+    {
+      "id": "pbff",
+      "x": 1332,
+      "y": 312,
+      "w": 204,
+      "stack": true,
+      "icon": "bff",
+      "title": "BFF",
+      "code": "bff:8080",
+      "detail": [
+        "cookie session"
+      ],
+      "planned": true
+    },
+    {
+      "id": "psvc",
+      "x": 1104,
+      "y": 520,
+      "w": 432,
+      "icon": "container",
+      "title": "Services and data",
+      "detail": "compose on the VPS, not defined yet",
+      "planned": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "caddy",
+      "to": "static",
+      "kind": "main",
+      "fromAt": 0.2361,
+      "toAt": 0.5,
+      "label": "static files",
+      "labelAt": [
+        1120,
+        290,
+        "start"
+      ]
+    },
+    {
+      "from": "caddy",
+      "to": "pbff",
+      "kind": "main",
+      "fromAt": 0.7639,
+      "toAt": 0.5,
+      "label": "/bff/* and /api/*",
+      "labelAt": [
+        1422,
+        290,
+        "end"
+      ]
+    },
+    {
+      "from": "pbff",
+      "to": "psvc",
+      "kind": "call",
+      "fromAt": 0.5,
+      "toAt": 0.7639,
+      "label": "Bearer",
+      "labelAt": [
+        1448,
+        500,
+        "start"
+      ]
+    }
+  ],
+  "legend": {
+    "main": "request through Caddy",
+    "call": "call"
+  },
+  "legendAt": [
+    40,
+    920
+  ],
+  "sources": [
+    "infra/docker-compose.yml",
+    "clients/web/deploy/Caddyfile",
+    "deploy/k8s",
+    "deploy/azure/main.bicep"
+  ]
+}
