@@ -21,7 +21,11 @@ public sealed class RealIdentityTests
             Config: new Dictionary<string, string?>
             {
                 ["Auth:SigningKey"] = "real-identity-integration-signing-key-0123456789",
+                ["ASPNETCORE_ENVIRONMENT"] = "Development",
+                ["Email:Provider"] = "fake",
+                ["Email:DevOutbox"] = "true",
                 ["RateLimit:Global:Permit"] = "100000",
+                ["RateLimit:Confirm:Permit"] = "100000",
                 ["RateLimit:Login:Permit"] = loginPermit.ToString(),
                 ["RateLimit:Register:Permit"] = "100000",
                 ["RateLimit:Refresh:Permit"] = "100000",
@@ -30,6 +34,16 @@ public sealed class RealIdentityTests
             WebHost: b => b.UseUrls("http://127.0.0.1:0")));
         await app.StartAsync();
         return (app, app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First());
+    }
+
+    private static async Task ConfirmAsync(string identityUrl, string email)
+    {
+        using var direct = new HttpClient { BaseAddress = new Uri(identityUrl) };
+        var messages = await direct.GetFromJsonAsync<System.Text.Json.JsonElement>($"/dev/outbox?to={Uri.EscapeDataString(email)}");
+        var body = messages.EnumerateArray().Last(m => m.GetProperty("kind").GetString() == "Confirmation").GetProperty("body").GetString()!;
+        var start = body.IndexOf("?token=", StringComparison.Ordinal) + "?token=".Length;
+        var token = body[start..body.IndexOfAny(['\n', '\r', ' '], start)];
+        (await direct.PostAsJsonAsync("/customers/confirm", new { token })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
     private static async Task<RunningBff> StartBffAsync(string identityUrl)
@@ -50,6 +64,7 @@ public sealed class RealIdentityTests
         await using var bff = await StartBffAsync(url);
         using var browser = bff.Browser();
         (await browser.SendAsync("POST", "/api/identity/customers", new { email = "real@example.com", password = Password })).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await ConfirmAsync(url, "real@example.com");
 
         var login = await browser.LoginAsync("real@example.com");
         login.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -77,6 +92,7 @@ public sealed class RealIdentityTests
         using var attacker = bff.Browser();
         using var friend = bff.Browser();
         await attacker.SendAsync("POST", "/api/identity/customers", new { email = "friend@example.com", password = Password });
+        await ConfirmAsync(url, "friend@example.com");
 
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i < 5; i++)

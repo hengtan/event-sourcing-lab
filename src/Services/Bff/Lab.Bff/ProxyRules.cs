@@ -42,7 +42,7 @@ public static class ProxyRules
             return new RouteDecision(RouteVerdict.Blocked, name, clean, true);
         }
 
-        var open = name == "identity" && ((method.Equals("POST", StringComparison.OrdinalIgnoreCase) && clean == "/customers")
+        var open = name == "identity" && ((method.Equals("POST", StringComparison.OrdinalIgnoreCase) && clean is "/customers" or "/customers/confirm" or "/customers/confirmation")
             || (method.Equals("GET", StringComparison.OrdinalIgnoreCase) && clean == "/banks"));
         return new RouteDecision(RouteVerdict.Allowed, name, clean, !open);
     }

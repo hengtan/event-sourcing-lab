@@ -5,7 +5,14 @@ namespace Lab.Identity.Tests;
 
 internal static class ConfirmedRegistration
 {
-    public const string Marker = "#token=";
+    public const string Marker = "?token=";
+
+    public static string LinkIn(OutgoingEmail mail)
+    {
+        var start = mail.Body.IndexOf("http", StringComparison.Ordinal);
+        var end = mail.Body.IndexOfAny(['\n', '\r', ' '], start);
+        return mail.Body[start..(end < 0 ? mail.Body.Length : end)];
+    }
 
     public static string TokenIn(OutgoingEmail mail)
     {

@@ -1,7 +1,9 @@
 extern alias accounts;
 
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Lab.Auth;
 using Lab.Identity.Contracts;
 using Microsoft.AspNetCore.Builder;
@@ -10,6 +12,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Shouldly;
 using AccountsProgram = accounts::Program;
 
 namespace Lab.Identity.IntegrationTests;
@@ -43,10 +46,14 @@ internal static class Harness
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseSetting("Auth:SigningKey", SigningKey);
+            b.UseSetting("Email:Provider", "fake");
+            b.UseSetting("Email:DevOutbox", "true");
             b.UseSetting("RateLimit:Global:Permit", "100000");
             b.UseSetting("RateLimit:Login:Permit", "100000");
             b.UseSetting("RateLimit:Register:Permit", "100000");
             b.UseSetting("RateLimit:Refresh:Permit", "100000");
+            b.UseSetting("RateLimit:Confirm:Permit", "100000");
+            b.UseSetting("RateLimit:Resend:Permit", "100000");
             foreach (var (key, value) in config ?? [])
             {
                 b.UseSetting(key, value);
@@ -85,6 +92,41 @@ internal static class Harness
         using var request = new HttpRequestMessage(HttpMethod.Post, "/customers") { Content = JsonContent.Create(new RegisterRequest(email, password, tenant)) };
         WithIp(request, ip);
         return await client.SendAsync(request);
+    }
+
+    public static async Task<string> ConfirmationTokenAsync(HttpClient client, string email)
+    {
+        var messages = await client.GetFromJsonAsync<JsonElement>($"/dev/outbox?to={Uri.EscapeDataString(email.Trim().ToLowerInvariant())}");
+        var body = messages.EnumerateArray().Last(m => m.GetProperty("kind").GetString() == "Confirmation").GetProperty("body").GetString()!;
+        var start = body.IndexOf("?token=", StringComparison.Ordinal) + "?token=".Length;
+        var end = body.IndexOfAny(['\n', '\r', ' '], start);
+        return body[start..(end < 0 ? body.Length : end)];
+    }
+
+    public static Task<HttpResponseMessage> ConfirmRawAsync(HttpClient client, string? token, string? ip = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/customers/confirm") { Content = JsonContent.Create(new ConfirmEmailRequest(token!)) };
+        WithIp(request, ip);
+        return client.SendAsync(request);
+    }
+
+    public static async Task ConfirmAsync(HttpClient client, string email)
+    {
+        var response = await ConfirmRawAsync(client, await ConfirmationTokenAsync(client, email));
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    public static async Task RegisterConfirmedAsync(HttpClient client, string email, string? tenant = null, string? ip = null, string password = Password)
+    {
+        (await RegisterAsync(client, email, tenant, ip, password)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await ConfirmAsync(client, email);
+    }
+
+    public static Task<HttpResponseMessage> ResendRawAsync(HttpClient client, string email, string? ip = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/customers/confirmation") { Content = JsonContent.Create(new ResendConfirmationRequest(email)) };
+        WithIp(request, ip);
+        return client.SendAsync(request);
     }
 
     public static async Task<HttpResponseMessage> LoginRawAsync(HttpClient client, string email, string password = Password, string? ip = null)

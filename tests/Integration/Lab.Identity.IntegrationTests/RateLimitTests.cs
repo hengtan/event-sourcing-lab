@@ -215,7 +215,7 @@ public sealed class LoginIndistinguishabilityTests
         using var factory = Harness.IdentityFactory();
         using var client = factory.CreateClient();
         var known = NewEmail();
-        await Harness.RegisterAsync(client, known);
+        await Harness.RegisterConfirmedAsync(client, known);
 
         var unknown = await Shape(await Harness.LoginRawAsync(client, NewEmail()));
         var wrong = await Shape(await Harness.LoginRawAsync(client, known, "this is the wrong password"));
@@ -234,7 +234,7 @@ public sealed class LoginIndistinguishabilityTests
         for (var i = 0; i < samples; i++)
         {
             var email = NewEmail();
-            await Harness.RegisterAsync(client, email);
+            await Harness.RegisterConfirmedAsync(client, email);
             known.Add(email);
         }
 
@@ -266,7 +266,7 @@ public sealed class LoginIndistinguishabilityTests
         using var client = factory.CreateClient();
         var known = NewEmail();
         var ghost = NewEmail();
-        await Harness.RegisterAsync(client, known);
+        await Harness.RegisterConfirmedAsync(client, known);
 
         var knownShapes = new List<(HttpStatusCode, string, string?, string?)>();
         var ghostShapes = new List<(HttpStatusCode, string, string?, string?)>();
@@ -311,6 +311,7 @@ public sealed class RegistrationEmailHttpTests
         var email = $"Ana.{Guid.NewGuid():N}@Example.com";
 
         var fresh = await Harness.RegisterAsync(client, email);
+        await Harness.ConfirmAsync(client, email);
         var repeated = await Harness.RegisterAsync(client, email.ToUpperInvariant(), password: "another password, longer than twelve");
 
         fresh.StatusCode.ShouldBe(HttpStatusCode.Accepted);

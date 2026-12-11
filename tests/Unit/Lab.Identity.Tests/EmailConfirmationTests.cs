@@ -40,8 +40,10 @@ public sealed class EmailConfirmationTests
 
         var mail = _outbox.To(Email).ShouldHaveSingleItem();
         mail.Kind.ShouldBe(EmailKind.Confirmation);
-        mail.Body.ShouldContain("http://localhost:5173/confirm-email#token=");
-        mail.Body.ShouldNotContain("?token=");
+        mail.Body.ShouldContain("http://localhost:5173/#/confirm-email?token=");
+        var link = new Uri(ConfirmedRegistration.LinkIn(mail));
+        link.Query.ShouldBeEmpty();
+        link.Fragment.ShouldStartWith("#/confirm-email?token=");
         (await Login()).IsFailure.ShouldBeTrue();
     }
 

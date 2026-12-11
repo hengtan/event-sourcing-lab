@@ -18,7 +18,7 @@ public sealed class RefreshTests
     private static async Task<(string Email, SessionResponse Session)> SignedUpAsync(HttpClient identity)
     {
         var email = NewEmail();
-        (await Harness.RegisterAsync(identity, email)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await Harness.RegisterConfirmedAsync(identity, email);
         return (email, await Harness.LoginAsync(identity, email));
     }
 
@@ -206,7 +206,7 @@ public sealed class RefreshTests
         using var factory = Harness.IdentityFactory(new() { ["RateLimit:Refresh:Permit"] = "2", ["RateLimit:Refresh:WindowSeconds"] = "60", ["RateLimit:Login:Permit"] = "3" });
         using var identity = factory.CreateClient();
         var email = NewEmail();
-        await Harness.RegisterAsync(identity, email, ip: "203.0.113.80");
+        await Harness.RegisterConfirmedAsync(identity, email, ip: "203.0.113.80");
         var login = await Harness.LoginRawAsync(identity, email, ip: "203.0.113.80");
         var session = (await login.Content.ReadFromJsonAsync<SessionResponse>())!;
 
@@ -431,7 +431,7 @@ public sealed class MongoRefreshTokenStoreTests
             using (var first = Harness.IdentityFactory(config))
             {
                 using var identity = first.CreateClient();
-                await Harness.RegisterAsync(identity, email);
+                await Harness.RegisterConfirmedAsync(identity, email);
                 var session = await Harness.LoginAsync(identity, email);
                 refresh = (await Harness.RefreshAsync(identity, session.RefreshToken)).RefreshToken;
                 (await Harness.RefreshRawAsync(identity, session.RefreshToken)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);

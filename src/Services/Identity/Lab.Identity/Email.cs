@@ -40,15 +40,17 @@ public sealed class InMemoryEmailSender(int capacity = 1000) : IEmailSender
     public void Clear() => _sent.Clear();
 }
 
-public sealed record EmailFlowSettings(string ConfirmationUrl, string SignInUrl, TimeSpan ConfirmationLifetime, int MaxSendsPerWindow, TimeSpan SendWindow)
+public sealed record EmailFlowSettings(string ConsoleUrl, TimeSpan ConfirmationLifetime, int MaxSendsPerWindow, TimeSpan SendWindow)
 {
-    public const string DefaultConfirmationUrl = "http://localhost:5173/confirm-email";
-    public const string DefaultSignInUrl = "http://localhost:5173/";
+    public const string DefaultConsoleUrl = "http://localhost:5173/";
+    public const string ConfirmationRoute = "#/confirm-email?token=";
     public static readonly TimeSpan DefaultConfirmationLifetime = TimeSpan.FromHours(24);
 
-    public static EmailFlowSettings Default { get; } = new(DefaultConfirmationUrl, DefaultSignInUrl, DefaultConfirmationLifetime, 5, TimeSpan.FromHours(1));
+    public static EmailFlowSettings Default { get; } = new(DefaultConsoleUrl, DefaultConfirmationLifetime, 5, TimeSpan.FromHours(1));
 
-    public string ConfirmationLink(string token) => $"{ConfirmationUrl}#token={token}";
+    public string SignInUrl => ConsoleUrl;
+
+    public string ConfirmationLink(string token) => $"{ConsoleUrl}{ConfirmationRoute}{token}";
 }
 
 public static class EmailTemplates

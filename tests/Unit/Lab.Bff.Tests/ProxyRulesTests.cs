@@ -54,6 +54,10 @@ public sealed class ProxyRulesTests
     {
         ProxyRules.Decide("POST", "identity", "customers").NeedsSession.ShouldBeFalse();
         ProxyRules.Decide("GET", "identity", "banks").NeedsSession.ShouldBeFalse();
+        ProxyRules.Decide("POST", "identity", "customers/confirm").NeedsSession.ShouldBeFalse();
+        ProxyRules.Decide("POST", "identity", "customers/confirmation").NeedsSession.ShouldBeFalse();
+        ProxyRules.Decide("GET", "identity", "customers/confirm").NeedsSession.ShouldBeTrue();
+        ProxyRules.Decide("POST", "identity", "customers/other").NeedsSession.ShouldBeTrue();
         ProxyRules.Decide("GET", "identity", "customers").NeedsSession.ShouldBeTrue();
         ProxyRules.Decide("POST", "identity", "banks").NeedsSession.ShouldBeTrue();
         ProxyRules.Decide("GET", "identity", "me").NeedsSession.ShouldBeTrue();
