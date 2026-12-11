@@ -86,3 +86,16 @@ test("no horizontal overflow on a phone", async ({ page }) => {
   await openWithHistory(page, history);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+test("a stale account link shows a proper not-found page with a way back", async ({ page }) => {
+  await registerAndSignIn(page, "gone", "en");
+  await page.goto(`/#/accounts/${crypto.randomUUID()}`);
+  await page.reload();
+  await expect(page.getByTestId("account-not-found")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Account not found" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your balance" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await expect(page).toHaveURL(/#\/$/);
+});

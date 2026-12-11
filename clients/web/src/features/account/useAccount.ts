@@ -1,4 +1,4 @@
-import { newIdempotencyKey } from "@lab/api-client";
+import { errorCode, newIdempotencyKey } from "@lab/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AccountChanged } from "@lab/api-client";
 import { explain, messageFor } from "../../lib/errors";
@@ -26,6 +26,7 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
   const [error, setError] = useState<string>();
   const [correlationId, setCorrelationId] = useState<string>();
   const [replayed, setReplayed] = useState(false);
+  const [missing, setMissing] = useState(false);
   const key = useRef<{ intent: string; value: string } | undefined>(undefined);
   const alive = useRef(true);
   const generation = useRef(0);
@@ -58,6 +59,7 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
         setSnapshot(current.next);
         setLines(current.rows);
         setError(undefined);
+        setMissing(false);
         markFresh();
         const delay = backoff[attempt];
         if (isSynced(current.rows, current.next.version) || delay === undefined) return;
@@ -66,6 +68,7 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
       }
     } catch (e) {
       if (!alive.current || mine !== generation.current) return;
+      setMissing(errorCode(e) === "aggregate.not_found");
       setError(explain(e));
     }
   }, [read, wait]);
@@ -127,5 +130,5 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
   }, [live, refresh]);
 
   const synced = snapshot ? isSynced(lines, snapshot.version) : true;
-  return { snapshot, lines, synced, busy, error, correlationId, replayed, live: live === "live", run, refresh };
+  return { snapshot, lines, synced, busy, error, missing, correlationId, replayed, live: live === "live", run, refresh };
 }
