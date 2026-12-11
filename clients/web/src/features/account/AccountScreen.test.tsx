@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fakeAccounts } from "../../test/fakeAccounts";
 import { AccountScreen } from "./AccountScreen";
 import { EventTimeline } from "./EventTimeline";
@@ -208,5 +208,27 @@ describe("EventTimeline", () => {
     expect(screen.queryByText("Depósito")).not.toBeInTheDocument();
     expect(screen.getByText("Padaria Central")).toBeInTheDocument();
     expect(screen.getByText("Saque")).toBeInTheDocument();
+  });
+
+  it("shows a proper not-found state with a way back and no retry or balance heading", async () => {
+    const { api } = fakeAccounts(id);
+    (api.accounts as unknown as { GET: unknown }).GET = vi.fn(async () => ({ error: { title: "aggregate.not_found" }, response: { status: 404, ok: false, headers: new Headers() } }));
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    const box = await screen.findByTestId("account-not-found");
+    expect(screen.getByRole("heading", { level: 1, name: "Conta não encontrada" })).toBeInTheDocument();
+    expect(box).toHaveTextContent("Esta conta não existe");
+    expect(screen.getByRole("button", { name: "Voltar para as contas" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Seu saldo")).not.toBeInTheDocument();
+  });
+
+  it("keeps the retry for errors that can pass, like an unreachable service", async () => {
+    const { api } = fakeAccounts(id);
+    (api.accounts as unknown as { GET: unknown }).GET = vi.fn(async () => {
+      throw new TypeError("fetch failed");
+    });
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    expect(await screen.findByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+    expect(screen.queryByTestId("account-not-found")).not.toBeInTheDocument();
   });
 });

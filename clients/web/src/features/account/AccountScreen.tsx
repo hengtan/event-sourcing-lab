@@ -5,7 +5,7 @@ import { localeFor } from "../../lib/money";
 import { traceUrl, type AccountsApi, type LabStreams } from "../../lib/lab";
 import { buildHistory } from "../../lib/history";
 import { RANGES, type Range } from "../../lib/series";
-import { Amount, Badge, Card, CardBody, CardHeader, Description, ErrorState, Notice, Section, Segmented, Skeleton, StatStrip, Tabs } from "../../ui";
+import { Amount, Badge, Button, Card, CardBody, CardHeader, Description, ErrorState, Notice, PageHeader, Section, Segmented, Skeleton, StatStrip, Tabs } from "../../ui";
 import { BalanceChart } from "./BalanceChart";
 import { BalanceHero } from "./BalanceHero";
 import { ChartSummary } from "./ChartSummary";
@@ -33,7 +33,7 @@ interface Shown {
 }
 
 export function AccountScreen({ api, id, wait, streams }: Props) {
-  const { snapshot, lines, synced, live, busy, error, correlationId, replayed, run, refresh } = useAccount(api, id, wait, streams);
+  const { snapshot, lines, synced, live, busy, error, missing, correlationId, replayed, run, refresh } = useAccount(api, id, wait, streams);
   const last = Math.max(lines.length - 1, 0);
   const [position, setPosition] = useState<number>();
   const [shown, setShown] = useState<Shown>();
@@ -112,6 +112,17 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
   );
 
   const openEntry = open === undefined ? undefined : entries[open];
+
+  if (missing && !snapshot) {
+    return (
+      <div className="stack stack-5" data-testid="account-not-found">
+        <PageHeader title={t("account.notFoundTitle")} description={t("account.notFoundText")} />
+        <div>
+          <Button variant="primary" onClick={() => (window.location.hash = "/")}>{t("account.backToAccounts")}</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="stack stack-6">
