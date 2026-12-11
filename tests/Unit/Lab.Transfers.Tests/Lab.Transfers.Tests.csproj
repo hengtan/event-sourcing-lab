@@ -2,5 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\Services\Transfers\Lab.Transfers.Application\Lab.Transfers.Application.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.InMemory\Lab.InMemory.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Transfers\Lab.Transfers.Host\Lab.Transfers.Host.csproj" />
   </ItemGroup>
 </Project>

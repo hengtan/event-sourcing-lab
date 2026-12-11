@@ -168,9 +168,9 @@ export interface components {
             password: string;
             tenant?: string | null;
         };
-        RegisteredResponse: {
-            /** Format: uuid */
-            customerId: string;
+        RegistrationAcceptedResponse: {
+            /** @default accepted */
+            status: string;
         };
         SessionResponse: {
             accessToken: string;
@@ -294,26 +294,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
-            201: {
+            /** @description Accepted */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RegisteredResponse"];
+                    "application/json": components["schemas"]["RegistrationAcceptedResponse"];
                 };
             };
             /** @description Bad Request */
             400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Conflict */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

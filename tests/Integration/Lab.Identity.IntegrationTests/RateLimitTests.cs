@@ -46,8 +46,8 @@ public sealed class RateLimitTests
         using var factory = Harness.IdentityFactory(Tight(login: 3, register: 2));
         using var client = factory.CreateClient();
 
-        (await Harness.RegisterAsync(client, NewEmail(), ip: "203.0.113.20")).StatusCode.ShouldBe(HttpStatusCode.Created);
-        (await Harness.RegisterAsync(client, NewEmail(), ip: "203.0.113.20")).StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await Harness.RegisterAsync(client, NewEmail(), ip: "203.0.113.20")).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await Harness.RegisterAsync(client, NewEmail(), ip: "203.0.113.20")).StatusCode.ShouldBe(HttpStatusCode.Accepted);
         var limited = await Harness.RegisterAsync(client, NewEmail(), ip: "203.0.113.20");
 
         limited.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
@@ -298,14 +298,21 @@ public sealed class RegistrationEmailHttpTests
     }
 
     [Fact]
-    public async Task A_valid_email_registers_and_a_case_variant_is_a_409()
+    public async Task A_valid_email_registers_and_a_case_variant_gets_the_very_same_answer_without_touching_the_account()
     {
         using var factory = Harness.IdentityFactory();
         using var client = factory.CreateClient();
         var email = $"Ana.{Guid.NewGuid():N}@Example.com";
 
-        (await Harness.RegisterAsync(client, email)).StatusCode.ShouldBe(HttpStatusCode.Created);
-        (await Harness.RegisterAsync(client, email.ToUpperInvariant())).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var fresh = await Harness.RegisterAsync(client, email);
+        var repeated = await Harness.RegisterAsync(client, email.ToUpperInvariant(), password: "another password, longer than twelve");
+
+        fresh.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        repeated.StatusCode.ShouldBe(fresh.StatusCode);
+        (await repeated.Content.ReadAsStringAsync()).ShouldBe(await fresh.Content.ReadAsStringAsync());
+        repeated.Headers.Location.ShouldBe(fresh.Headers.Location);
+        repeated.Content.Headers.ContentType.ShouldBe(fresh.Content.Headers.ContentType);
         (await Harness.LoginRawAsync(client, email.ToLowerInvariant())).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await Harness.LoginRawAsync(client, email.ToLowerInvariant(), "another password, longer than twelve")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 }

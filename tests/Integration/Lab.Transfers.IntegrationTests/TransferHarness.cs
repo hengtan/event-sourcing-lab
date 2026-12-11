@@ -95,6 +95,13 @@ internal sealed class TransferHarness : IAsyncDisposable
         return id;
     }
 
+    public async Task<HttpResponseMessage> PostTransferAsync(Guid from, Guid to, decimal amount, Guid transferId)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/transfers") { Content = JsonContent.Create(new StartTransferRequest(from, to, amount)) };
+        request.Headers.Add("Idempotency-Key", transferId.ToString());
+        return await Transfers.SendAsync(request);
+    }
+
     public async Task<TransferResponse?> TransferAsync(Guid id)
     {
         var response = await Transfers.GetAsync($"/transfers/{id}");

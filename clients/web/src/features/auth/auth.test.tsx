@@ -63,7 +63,7 @@ describe("SignInScreen", () => {
     await waitFor(() => expect(getSession()?.token).toBe("token-1"));
   });
 
-  it("creates the account and signs in, and refuses a weak password or a taken e-mail with a clear message", async () => {
+  it("creates the account and signs in, and refuses a weak password with a clear message", async () => {
     const { api, POST } = fakeIdentity();
     render(<SignInScreen api={api} />);
     const user = userEvent.setup();
@@ -77,12 +77,21 @@ describe("SignInScreen", () => {
     await user.click(screen.getByRole("button", { name: "Criar conta" }));
     await waitFor(() => expect(getSession()?.token).toBe("token-1"));
     expect(POST.mock.calls.map((c) => c[0])).toEqual(["/customers", "/customers", "/sessions"]);
+  });
 
-    endSession();
+  it("registering an e-mail that already exists looks the same as registering a new one, and the sign-in that follows explains without confirming anything", async () => {
+    const { api, POST } = fakeIdentity({ totpEnabled: false });
+    await POST("/customers", { body: { email: "ana@example.com", password: "a senha original, bem longa" } });
+    render(<SignInScreen api={api} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Criar uma conta" }));
+    await user.type(screen.getByLabelText("E-mail"), "ana@example.com");
+    await user.type(screen.getByLabelText("Senha"), "outra senha, tambem longa");
     await user.click(screen.getByRole("button", { name: "Criar conta" }));
-    await user.type(screen.getByLabelText("Senha"), "uma senha bem longa");
-    await user.click(screen.getByRole("button", { name: "Criar conta" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Já existe uma conta com esse e-mail.");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir o cadastro");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("Já existe");
+    expect(getSession()).toBeUndefined();
   });
 });
 
@@ -121,7 +130,7 @@ describe("the session", () => {
     const fresh = await import("../../lib/lab");
     const freshSession = await import("../../lib/session");
     freshSession.startSession({ token: "t", customerId: "c-1", email: "ana@example.com", expiresAt: Date.now() + 60_000 });
-    await fresh.lab.accounts.GET("/accounts/{id}/ledger", { params: { path: { id: "x" }, header: {} } });
+    await fresh.lab.accounts.GET("/accounts/{id}/ledger", { params: { path: { id: "0b6f9d1e-6a35-4f5e-9d3a-1c2b3d4e5f60" }, header: {} } });
 
     expect(seen).toEqual(["Bearer t"]);
     expect(freshSession.getSession()).toBeUndefined();

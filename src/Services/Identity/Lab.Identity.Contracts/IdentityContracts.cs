@@ -2,7 +2,7 @@ namespace Lab.Identity.Contracts;
 
 public sealed record RegisterRequest(string Email, string Password, string? Tenant = null);
 
-public sealed record RegisteredResponse(Guid CustomerId);
+public sealed record RegistrationAcceptedResponse(string Status = "accepted");
 
 public sealed record LoginRequest(string Email, string Password, string? TotpCode = null);
 

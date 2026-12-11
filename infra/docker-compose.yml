@@ -26,6 +26,7 @@ x-checkout: &checkout
     Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
     Auth__Audience: ${AUTH_AUDIENCE:-lab}
     Auth__RequireHttpsMetadata: "false"
+    Auth__Revocation__ConnectionString: ${AUTH_REVOCATION_CONNECTION_STRING:-mongodb://mongo:27017/?directConnection=true}
     Otel__Endpoint: ${OTEL_ENDPOINT:-}
     Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
     Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
@@ -33,7 +34,9 @@ x-checkout: &checkout
     postgres:
       condition: service_healthy
     kafka:
-      condition: service_started
+      condition: service_healthy
+    mongo:
+      condition: service_healthy
 
 services:
   eventstore:
@@ -197,6 +200,12 @@ services:
       KAFKA_NUM_PARTITIONS: ${KAFKA_TOPIC_PARTITIONS:-6}
     ports:
       - "127.0.0.1:${KAFKA_PORT:-9092}:9092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
 
   connect:
     profiles: [saga]
@@ -205,7 +214,7 @@ services:
       postgres:
         condition: service_healthy
       kafka:
-        condition: service_started
+        condition: service_healthy
     environment:
       BOOTSTRAP_SERVERS: kafka:29092
       GROUP_ID: lab-connect
@@ -298,6 +307,7 @@ services:
       Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
       Auth__Audience: ${AUTH_AUDIENCE:-lab}
       Auth__RequireHttpsMetadata: "false"
+      Auth__Revocation__ConnectionString: ${AUTH_REVOCATION_CONNECTION_STRING:-mongodb://mongo:27017/?directConnection=true}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
@@ -308,6 +318,8 @@ services:
       Capacity__WriteConcurrency: ${CAPACITY_WRITE_CONCURRENCY:-128}
       Capacity__QueueWaitMs: ${CAPACITY_QUEUE_WAIT_MS:-1000}
     depends_on:
+      mongo:
+        condition: service_healthy
       eventstore:
         condition: service_started
       postgres:
@@ -372,6 +384,7 @@ services:
       Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
       Auth__Audience: ${AUTH_AUDIENCE:-lab}
       Auth__RequireHttpsMetadata: "false"
+      Auth__Revocation__ConnectionString: ${AUTH_REVOCATION_CONNECTION_STRING:-mongodb://mongo:27017/?directConnection=true}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
       Otel__MetricsEndpoint: ${OTEL_METRICS_ENDPOINT:-}
       Cors__Origins__0: ${FRONT_ORIGIN:-http://localhost:5173}
@@ -381,7 +394,13 @@ services:
       RateLimit__Write__WindowSeconds: ${RATE_LIMIT_WRITE_WINDOW_SECONDS:-60}
       Capacity__WriteConcurrency: ${CAPACITY_WRITE_CONCURRENCY:-128}
       Capacity__QueueWaitMs: ${CAPACITY_QUEUE_WAIT_MS:-1000}
+      Transfers__RunnerConcurrency: ${TRANSFERS_RUNNER_CONCURRENCY:-32}
+      Transfers__Admission__MaxInFlight: ${TRANSFERS_MAX_IN_FLIGHT:-5000}
+      Transfers__Admission__MaxInFlightPerTenant: ${TRANSFERS_MAX_IN_FLIGHT_PER_TENANT:-2000}
+      Transfers__Admission__RetryAfterSeconds: ${TRANSFERS_ADMISSION_RETRY_AFTER_SECONDS:-5}
     depends_on:
+      mongo:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       accounts-api:

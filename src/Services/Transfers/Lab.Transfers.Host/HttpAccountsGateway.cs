@@ -8,10 +8,12 @@ namespace Lab.Transfers.Host;
 
 /// <summary>
 /// The only place the orchestrator knows how Accounts speaks. A refusal from Accounts is a business outcome the saga can compensate;
-/// an outage is an exception, which the orchestrator retries. Mixing the two is how a saga refunds money that never left.
+/// an outage, or a write that lost an optimistic race on the account, is an exception, which the orchestrator retries. Mixing the two is how a saga refunds money that never left.
 /// </summary>
 public sealed class HttpAccountsGateway(HttpClient http) : IAccountsGateway
 {
+    private const string ConcurrencyConflictCode = "aggregate.concurrency";
+
     public Task<Result> DebitAsync(Guid accountId, Guid destinationAccountId, decimal amount, string reference, CancellationToken ct) =>
         PostAsync($"/accounts/{accountId}/transfers-out", new TransferOutRequest(destinationAccountId, amount, reference), reference, ct);
 
@@ -35,6 +37,11 @@ public sealed class HttpAccountsGateway(HttpClient http) : IAccountsGateway
         }
 
         var (code, detail) = await ReadProblemAsync(response, ct);
+        if (code == ConcurrencyConflictCode)
+        {
+            throw new HttpRequestException($"Accounts reported a concurrent change for {url}; the same reference is safe to retry.");
+        }
+
         return status == 404 ? Error.NotFound(code, detail) : Error.BusinessRule(code, detail);
     }
 

@@ -42,4 +42,21 @@ public sealed class InMemorySagaStateStore : ISagaStateStore
                 .Select(i => i.Id)]);
         }
     }
+
+    public Task<int> CountOpenAsync(string? tenantId, int limit, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            var open = _instances.Values
+                .Where(i => i.Status is SagaStatus.Running or SagaStatus.Compensating)
+                .Count(i => tenantId is null || TenantOf(i.ContextJson) == tenantId);
+            return Task.FromResult(Math.Min(open, limit));
+        }
+    }
+
+    private static string? TenantOf(string contextJson)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(contextJson);
+        return document.RootElement.TryGetProperty("TenantId", out var tenant) ? tenant.GetString() : null;
+    }
 }

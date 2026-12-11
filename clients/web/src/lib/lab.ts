@@ -17,7 +17,7 @@ const urls: ServiceUrls = resolveServiceUrls(localUrls, env);
 
 export const lab: LabClient = createLabClient(urls, { token: getToken, onUnauthorized: () => endSession(undefined, "unauthorized") });
 
-const guard = requestGuard({ allowedOrigins: Object.values(urls).map(originOf), nonUuidIdPaths: ["/tenants/{id}/settings"] });
+const guard = requestGuard({ allowedOrigins: Object.values(urls).map(originOf), strictIds: true, nonUuidIdPaths: ["/tenants/{id}/settings"] });
 for (const client of Object.values(lab)) (client as unknown as { use(m: typeof guard): void }).use(guard);
 
 export const jaegerUrl: string = safeHttpUrl(env.VITE_JAEGER_URL, "http://localhost:16687");

@@ -1,4 +1,4 @@
-using Confluent.Kafka;
+using Lab.Messaging;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -15,16 +15,8 @@ public sealed class KafkaTopicInitializer(string bootstrapServers, string[] topi
         }
 
         await Task.Yield();
-        try
-        {
-            await KafkaTopics.EnsureAsync(bootstrapServers, KafkaTopicSettings.FromEnvironment(logger), topics).WaitAsync(stoppingToken);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-        catch (KafkaException ex)
-        {
-            logger.LogWarning(ex, "Could not set the partitions of {Topics}.", string.Join(",", topics));
-        }
+        await BrokerEnsure.UntilAsync(
+            _ => KafkaTopics.EnsureAsync(bootstrapServers, KafkaTopicSettings.FromEnvironment(logger), topics),
+            $"Ensuring the topics {string.Join(",", topics)}", logger, stoppingToken);
     }
 }

@@ -57,6 +57,7 @@ export const pt = {
   "signin.code": "Código de seis dígitos",
   "signin.submitRegister": "Criar conta",
   "signin.submitSignIn": "Entrar",
+  "signin.registerNotCompleted": "Não foi possível concluir o cadastro com esses dados. Se você já tem uma conta com este e-mail, use Entrar com a senha dela.",
   "signin.haveAccount": "Já tenho conta",
   "signin.createAccount": "Criar uma conta",
 
@@ -78,7 +79,6 @@ export const pt = {
   "error.identity.invalid_credentials": "E-mail ou senha incorretos.",
   "error.identity.invalid_email": "Informe um e-mail válido.",
   "error.identity.weak_password": "A senha precisa ter de 12 a 128 caracteres.",
-  "error.identity.email_taken": "Já existe uma conta com esse e-mail.",
   "error.identity.locked": "Muitas tentativas erradas. Aguarde alguns minutos e tente de novo.",
   "error.identity.totp_required": "Informe o código de seis dígitos do aplicativo autenticador.",
   "error.identity.totp_invalid": "Esse código está errado ou expirou.",

@@ -25,8 +25,8 @@ Auditoria e endurecimento do SPA em `clients/web`. Nada aqui promete "invioláve
 | 6 | Média | URLs de serviço vindas do ambiente sem validação; só `accounts` era configurável. | Corrigido: `VITE_<SERVICO>_URL` para todos, https obrigatório fora de loopback, falha ao subir se inválida. |
 | 7 | Baixa | `VITE_JAEGER_URL` sem checagem de esquema. | Corrigido (`safeHttpUrl`). |
 | 8 | Baixa (back-end) | O Identity aceita marcação HTML no e-mail (`<img/src=x/onerror=...>@example.com` retorna 201). O front escapa, outros consumidores podem não escapar. | Corrigido no back-end: 422 (ver `SEGURANCA-IDENTIDADE.md`). |
-| 9 | Alta (back-end) | Não há endpoint de logout nem revogação: "Sair" só apaga o token do navegador; o JWT segue válido até `exp`. | Parcial: `DELETE /sessions/current` revoga; vale nos serviços que compartilham a lista (`SEGURANCA-IDENTIDADE.md`). |
-| 10 | Média (back-end) | O bloqueio de força bruta é por conta (5 falhas, depois `LockedUntil`). Não há limite por IP nem por rota no Identity. Isso permite negar acesso a uma conta alheia e não barra varredura de e-mails. | Parcial: limite por IP e login não enumerável; negação de acesso por conta segue possível (`SEGURANCA-IDENTIDADE.md`). |
+| 9 | Alta (back-end) | Não há endpoint de logout nem revogação: "Sair" só apaga o token do navegador; o JWT segue válido até `exp`. | Mitigado: `DELETE /sessions/current` revoga e o Compose liga a mesma lista (Mongo `auth.revoked_tokens`) em Identity, Accounts, Transfers, Ledger e nos seis serviços do checkout; o `make smoke` prova 401 depois do logout em Transfers, Ledger, Orders e Accounts. Limite que fica: fora do Compose cada serviço precisa da variável `Auth__Revocation__ConnectionString` (`SEGURANCA-IDENTIDADE.md`). |
+| 10 | Média (back-end) | O bloqueio de força bruta é por conta (5 falhas, depois `LockedUntil`). Não há limite por IP nem por rota no Identity. Isso permite negar acesso a uma conta alheia e não barra varredura de e-mails. | Parcial: limite por IP, login não enumerável e cadastro com resposta única (202 para e-mail novo ou existente; sem confirmação por e-mail a enumeração por "cadastrar e entrar" continua possível); negação de acesso por conta segue possível (`SEGURANCA-IDENTIDADE.md`). |
 | 11 | Baixa | `npm audit` (produção e dev): 0 vulnerabilidades. `package-lock.json` v3 com `integrity` em todos os 180 pacotes. | Sem ação. |
 
 Sem `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, `javascript:` ou `postMessage` em `src`. Os dois `target="_blank"` têm `rel` com `noopener` ou `noreferrer`. Texto de erro do servidor nunca é renderizado: `messageFor` só devolve frases do dicionário local.
@@ -59,7 +59,7 @@ Outros limites:
 
 1. `App.tsx` deve usar `useSignOutReason()` de `lib/session` para mostrar o aviso certo (`idle`, `expired`, `unauthorized`). Hoje usa `wasSignedIn`, que some após recarga.
 2. `parseRoute` já valida UUID com `isAccountId`. Qualquer rota nova com id deve passar pelo mesmo validador (`isUuid` em `lib/security/ids`).
-3. `features/auth/auth.test.tsx` chama o cliente com `id: "x"`. Por isso a camada de API valida o charset do caminho, não UUID. Quando o teste passar a usar UUID, ligue `strictIds: true` em `lib/lab.ts` para exigir UUID em todo parâmetro `id` ou `*Id`.
+3. `strictIds` está **ligado por padrão** em `lib/lab.ts`: todo parâmetro de caminho `id` ou `*Id` precisa ser UUID, com `/tenants/{id}/settings` como única exceção declarada (o id é um slug como `uk`). O teste de `features/auth/auth.test.tsx` que usava `id: "x"` passou a usar um UUID.
 
 ## Como reproduzir
 

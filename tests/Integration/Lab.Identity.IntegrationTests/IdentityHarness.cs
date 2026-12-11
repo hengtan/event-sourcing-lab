@@ -73,9 +73,9 @@ internal static class Harness
             });
         });
 
-    public static async Task<HttpResponseMessage> RegisterAsync(HttpClient client, string email, string? tenant = null, string? ip = null)
+    public static async Task<HttpResponseMessage> RegisterAsync(HttpClient client, string email, string? tenant = null, string? ip = null, string password = Password)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/customers") { Content = JsonContent.Create(new RegisterRequest(email, Password, tenant)) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/customers") { Content = JsonContent.Create(new RegisterRequest(email, password, tenant)) };
         WithIp(request, ip);
         return await client.SendAsync(request);
     }

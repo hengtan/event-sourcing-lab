@@ -66,3 +66,41 @@ public class MessagingTests
         runs.ShouldBe(2);
     }
 }
+
+public class BrokerEnsureTests
+{
+    private static readonly TimeSpan Quick = TimeSpan.FromMilliseconds(5);
+
+    [Fact]
+    public async Task A_broker_that_comes_up_late_is_waited_for_until_the_topics_are_created()
+    {
+        var attempts = 0;
+
+        await BrokerEnsure.UntilAsync(
+            _ => ++attempts < 6 ? throw new InvalidOperationException("broker not ready") : Task.CompletedTask,
+            "ensure", null, CancellationToken.None, Quick, Quick);
+
+        attempts.ShouldBe(6);
+    }
+
+    [Fact]
+    public async Task Stopping_the_host_ends_the_wait_without_an_error()
+    {
+        using var stop = new CancellationTokenSource();
+        var attempts = 0;
+
+        await BrokerEnsure.UntilAsync(
+            _ =>
+            {
+                if (++attempts == 3)
+                {
+                    stop.Cancel();
+                }
+
+                throw new InvalidOperationException("broker not ready");
+            },
+            "ensure", null, stop.Token, Quick, Quick);
+
+        attempts.ShouldBe(3);
+    }
+}

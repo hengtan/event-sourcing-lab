@@ -14,6 +14,7 @@ public static class SagaSchema
         ALTER TABLE sagas ADD COLUMN IF NOT EXISTS started_at timestamptz NULL;
         ALTER TABLE sagas ADD COLUMN IF NOT EXISTS timeline text NULL;
         CREATE INDEX IF NOT EXISTS ix_sagas_open ON sagas (updated_at) WHERE status IN ('Running', 'Compensating');
+        CREATE INDEX IF NOT EXISTS ix_sagas_open_tenant ON sagas ((context::jsonb ->> 'TenantId')) WHERE status IN ('Running', 'Compensating');
         """;
 }
 
@@ -78,6 +79,20 @@ public sealed class PostgresSagaStateStore(NpgsqlDataSource dataSource) : ISagaS
         }
 
         return ids;
+    }
+
+    public async Task<int> CountOpenAsync(string? tenantId, int limit, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand(
+            "SELECT count(*) FROM (SELECT 1 FROM sagas WHERE status IN ('Running', 'Compensating') " +
+            (tenantId is null ? string.Empty : "AND (context::jsonb ->> 'TenantId') = @tenant ") + "LIMIT @limit) open");
+        if (tenantId is not null)
+        {
+            command.Parameters.AddWithValue("tenant", tenantId);
+        }
+
+        command.Parameters.AddWithValue("limit", limit);
+        return (int)(long)(await command.ExecuteScalarAsync(ct))!;
     }
 
     private const string Insert =

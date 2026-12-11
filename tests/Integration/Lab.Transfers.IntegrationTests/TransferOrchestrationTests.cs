@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Json;
 using Lab.SharedKernel;
 using Lab.TestSupport;
 using Lab.Transfers.Application;
@@ -19,6 +21,21 @@ public class TransferOrchestrationTests
                 await Task.Delay(Timeout.Infinite, ct);
             }
 
+            return await inner.CreditAsync(accountId, amount, reference, ct, counterpartyAccountId);
+        }
+    }
+
+    private sealed class SlowGateway(IAccountsGateway inner, TimeSpan delay) : IAccountsGateway
+    {
+        public async Task<Result> DebitAsync(Guid accountId, Guid destinationAccountId, decimal amount, string reference, CancellationToken ct)
+        {
+            await Task.Delay(delay, ct);
+            return await inner.DebitAsync(accountId, destinationAccountId, amount, reference, ct);
+        }
+
+        public async Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct, Guid? counterpartyAccountId = null)
+        {
+            await Task.Delay(delay, ct);
             return await inner.CreditAsync(accountId, amount, reference, ct, counterpartyAccountId);
         }
     }
@@ -177,5 +194,85 @@ public class TransferOrchestrationTests
 
         await FrontContract.AssertBrowserCanCallAsync(harness.Transfers, "transfers");
         await FrontContract.AssertBrowserCanCallAsync(harness.Accounts, "accounts");
+    }
+
+    [RequiresInfraFact(5432)]
+    public async Task Past_the_cap_on_open_transfers_a_new_one_is_refused_with_503_and_a_repeated_key_still_returns_the_original()
+    {
+        await using var harness = new TransferHarness();
+        await harness.StartTransfersAsync(real => new BlockedCreditGateway(real), new Dictionary<string, string?>
+        {
+            ["Transfers:Admission:MaxInFlight"] = "2",
+            ["Transfers:Admission:MaxInFlightPerTenant"] = "0",
+            ["Transfers:Admission:RetryAfterSeconds"] = "9",
+        });
+        var from = await harness.OpenAccountAsync(1_000m);
+        var to = await harness.OpenAccountAsync(0m);
+        var first = Guid.NewGuid();
+        (await harness.PostTransferAsync(from, to, 10m, first)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await harness.PostTransferAsync(from, to, 10m, Guid.NewGuid())).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+
+        var refused = await harness.PostTransferAsync(from, to, 10m, Guid.NewGuid());
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        refused.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromSeconds(9));
+        refused.Content.Headers.ContentType!.MediaType.ShouldBe("application/problem+json");
+        (await refused.Content.ReadAsStringAsync()).ShouldContain("service_saturated");
+        (await harness.CountAsync("sagas")).ShouldBe(2);
+
+        var repeated = await harness.PostTransferAsync(from, to, 10m, first);
+
+        repeated.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await repeated.Content.ReadFromJsonAsync<TransferResponse>())!.TransferId.ShouldBe(first);
+    }
+
+    [RequiresInfraFact(5432)]
+    public async Task A_transfer_finishing_frees_a_place_under_the_cap()
+    {
+        await using var harness = new TransferHarness();
+        await harness.StartTransfersAsync(extra: new Dictionary<string, string?> { ["Transfers:Admission:MaxInFlight"] = "1" });
+        var from = await harness.OpenAccountAsync(1_000m);
+        var to = await harness.OpenAccountAsync(0m);
+
+        var first = await harness.StartTransferAsync(from, to, 10m);
+        (await InTerminalAsync(harness, first)).Status.ShouldBe("Completed");
+
+        (await harness.PostTransferAsync(from, to, 10m, Guid.NewGuid())).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+    }
+
+    [RequiresInfraFact(5432)]
+    public async Task Many_transfers_from_the_same_account_run_in_parallel_and_all_complete_with_the_exact_balance()
+    {
+        await using var harness = new TransferHarness();
+        await harness.StartTransfersAsync(extra: new Dictionary<string, string?> { ["Transfers:RunnerConcurrency"] = "16" });
+        var from = await harness.OpenAccountAsync(1_000m);
+        var to = await harness.OpenAccountAsync(0m);
+
+        var ids = await Task.WhenAll(Enumerable.Range(0, 24).Select(_ => harness.StartTransferAsync(from, to, 5m)));
+
+        foreach (var id in ids)
+        {
+            (await InTerminalAsync(harness, id)).Status.ShouldBe("Completed");
+        }
+
+        (await harness.LedgerAsync(from)).Balance.ShouldBe(880m);
+        (await harness.LedgerAsync(to)).Balance.ShouldBe(120m);
+    }
+
+    [RequiresInfraFact(5432)]
+    public async Task The_runner_drives_sagas_in_parallel_instead_of_one_after_the_other()
+    {
+        await using var harness = new TransferHarness();
+        await harness.StartTransfersAsync(real => new SlowGateway(real, TimeSpan.FromMilliseconds(250)), new Dictionary<string, string?> { ["Transfers:RunnerConcurrency"] = "24" });
+        var accounts = await Task.WhenAll(Enumerable.Range(0, 24).Select(async _ => (From: await harness.OpenAccountAsync(100m), To: await harness.OpenAccountAsync(0m))));
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var ids = await Task.WhenAll(accounts.Select(a => harness.StartTransferAsync(a.From, a.To, 1m)));
+        foreach (var id in ids)
+        {
+            (await InTerminalAsync(harness, id)).Status.ShouldBe("Completed");
+        }
+
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(8));
     }
 }

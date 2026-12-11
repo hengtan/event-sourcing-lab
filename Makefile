@@ -20,7 +20,7 @@ up-services:
 up-all:
 	$(C) --profile core --profile saga up -d
 up-checkout:
-	$(C) --profile saga --profile checkout up -d --build postgres kafka orders inventory payments invoices notifications antifraud
+	$(C) --profile core --profile saga --profile checkout up -d --build mongo postgres kafka orders inventory payments invoices notifications antifraud
 up-transfers:
 	$(C) --profile core --profile saga --profile services --profile transfers up -d --build eventstore mongo postgres accounts-api identity transfers
 k8s-up:

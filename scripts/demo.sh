@@ -28,8 +28,10 @@ wait_for() {
 step "0. Identidade: cadastro, login e token (todo o resto exige o token)"
 EMAIL="demo-$(uuid | cut -c1-8)@example.com"
 PASSWORD="demo $(uuid)"
-CUSTOMER=$(curl -fsS -X POST $IDENTITY/customers -H "$JSON" -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | field "['customerId']")
-TOKEN=$(curl -fsS -X POST $IDENTITY/sessions -H "$JSON" -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | field "['accessToken']")
+curl -fsS -o /dev/null -X POST $IDENTITY/customers -H "$JSON" -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}"
+SESSION=$(curl -fsS -X POST $IDENTITY/sessions -H "$JSON" -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}")
+CUSTOMER=$(echo "$SESSION" | field "['customerId']")
+TOKEN=$(echo "$SESSION" | field "['accessToken']")
 AUTH="authorization: Bearer $TOKEN"
 show "sem token:" "HTTP $(curl -s -o /dev/null -w '%{http_code}' $ACCOUNTS/accounts/$(uuid)/ledger)"
 show "com token (conta inexistente):" "HTTP $(curl -s -o /dev/null -w '%{http_code}' -H "$AUTH" $ACCOUNTS/accounts/$(uuid)/ledger)"

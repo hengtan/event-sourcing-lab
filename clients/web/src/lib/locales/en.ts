@@ -59,6 +59,7 @@ export const en: Record<Key, string> = {
   "signin.code": "Six-digit code",
   "signin.submitRegister": "Create account",
   "signin.submitSignIn": "Sign in",
+  "signin.registerNotCompleted": "We could not finish the sign-up with these details. If you already have an account with this email, use Sign in with its password.",
   "signin.haveAccount": "I already have an account",
   "signin.createAccount": "Create an account",
 
@@ -80,7 +81,6 @@ export const en: Record<Key, string> = {
   "error.identity.invalid_credentials": "Incorrect email or password.",
   "error.identity.invalid_email": "Enter a valid email.",
   "error.identity.weak_password": "The password must be 12 to 128 characters long.",
-  "error.identity.email_taken": "An account with that email already exists.",
   "error.identity.locked": "Too many wrong attempts. Wait a few minutes and try again.",
   "error.identity.totp_required": "Enter the six-digit code from your authenticator app.",
   "error.identity.totp_invalid": "That code is wrong or has expired.",

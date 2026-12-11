@@ -46,11 +46,13 @@ public static class IdentityHost
         app.MapPost("/customers", async (RegisterRequest body, IdentityService identity, CancellationToken ct) =>
         {
             var result = await identity.RegisterAsync(body.Email, body.Password, body.Tenant, ct);
-            return result.IsFailure ? result.Error.ToProblem() : Results.Created($"/me", new RegisteredResponse(result.Value));
+            return result.IsFailure && result.Error.Code != IdentityService.EmailTakenCode
+                ? result.Error.ToProblem()
+                : Results.Accepted(uri: null, new RegistrationAcceptedResponse());
         })
             .WithTags("Identity").WithName("register")
             .RequireRateLimiting(IdentityRateLimiting.RegisterPolicy)
-            .Produces<RegisteredResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict)
+            .Produces<RegistrationAcceptedResponse>(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         app.MapGet("/banks", (IdentityService identity) =>

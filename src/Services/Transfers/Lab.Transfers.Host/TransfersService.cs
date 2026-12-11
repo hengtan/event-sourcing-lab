@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
@@ -52,8 +53,10 @@ public static class TransfersService
         services.AddSingleton(sp => new SagaOrchestrator<TransferContext>(
             TransferSaga.Define(sp.GetRequiredService<IAccountsGateway>(), sp.GetRequiredService<ITransferNotifier>()),
             sp.GetRequiredService<ISagaStateStore>(),
-            SagaRetryPolicy.Exponential(configuration.GetValue("Transfers:RetryAttempts", 3), TimeSpan.FromMilliseconds(100)),
+            SagaRetryPolicy.Exponential(configuration.GetValue("Transfers:RetryAttempts", 5), TimeSpan.FromMilliseconds(100)),
             sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(TransferAdmissionSettings.From(configuration));
+        services.AddSingleton<TransferAdmission>();
         services.AddHostedService<SagaRunnerService>();
     }
 
@@ -61,7 +64,7 @@ public static class TransfersService
     {
         app.MapPost("/transfers", async (
             HttpRequest http, ClaimsPrincipal user, IConfiguration configuration, IHttpClientFactory clients,
-            StartTransferRequest body, SagaOrchestrator<TransferContext> orchestrator, CancellationToken ct) =>
+            StartTransferRequest body, SagaOrchestrator<TransferContext> orchestrator, TransferAdmission admission, CancellationToken ct) =>
         {
             if (!http.Headers.TryGetValue("Idempotency-Key", out var key) || !Guid.TryParse(key, out var transferId))
             {
@@ -74,6 +77,11 @@ public static class TransfersService
             if (body.Amount <= 0 || body.FromAccountId == body.ToAccountId)
             {
                 return Error.Validation("transfer.invalid", "The amount must be positive and the accounts must differ.").ToProblem();
+            }
+
+            if (await admission.RefuseAsync(transferId, user.Tenant() ?? "default", ct) is { } full)
+            {
+                return full;
             }
 
             if (configuration.IsEnabled() && !user.IsService() && await OwnershipProblemAsync(http, clients, body.FromAccountId, ct) is { } refused)
@@ -228,46 +236,83 @@ internal sealed class PostgresTransferNotifier(NpgsqlDataSource dataSource) : IT
 
 /// <summary>
 /// Drives every open saga, including the ones a previous process left half done. There is no separate recovery path:
-/// starting up and resuming are the same loop. Two runners cannot corrupt a saga, because each save checks the version.
+/// starting up and resuming are the same loop. Sagas run in parallel, up to Transfers:RunnerConcurrency, but one saga is never driven twice at once
+/// by this process, so its steps stay in order. Two runners cannot corrupt a saga either, because each save checks the version.
 /// </summary>
 internal sealed class SagaRunnerService(
-    SagaOrchestrator<TransferContext> orchestrator, ISagaStateStore store, ILogger<SagaRunnerService> logger) : BackgroundService
+    SagaOrchestrator<TransferContext> orchestrator, ISagaStateStore store, IConfiguration configuration, ILogger<SagaRunnerService> logger) : BackgroundService
 {
+    private readonly ConcurrentDictionary<Guid, Task> _driving = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        while (!stoppingToken.IsCancellationRequested)
+        var concurrency = Math.Max(1, configuration.GetValue("Transfers:RunnerConcurrency", 32));
+        var idle = TimeSpan.FromMilliseconds(Math.Max(10, configuration.GetValue("Transfers:RunnerIdleMillis", 100)));
+        using var slots = new SemaphoreSlim(concurrency, concurrency);
+        try
         {
-            try
+            while (!stoppingToken.IsCancellationRequested)
             {
-                var open = await store.ListOpenAsync(50, stoppingToken);
-                foreach (var id in open)
+                var started = 0;
+                try
                 {
-                    await RunAsync(id, stoppingToken);
+                    foreach (var id in await store.ListOpenAsync(concurrency * 4, stoppingToken))
+                    {
+                        if (_driving.ContainsKey(id))
+                        {
+                            continue;
+                        }
+
+                        await slots.WaitAsync(stoppingToken);
+                        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        _driving[id] = finished.Task;
+                        _ = DriveAsync(id, slots, finished, stoppingToken);
+                        started++;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+                {
+                    logger.LogError(ex, "The saga runner failed; it will try again.");
+                    await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
+                    continue;
                 }
 
-                await Task.Delay(TimeSpan.FromMilliseconds(open.Count == 0 ? 250 : 50), stoppingToken);
+                await Task.Delay(started > 0 ? TimeSpan.FromMilliseconds(5) : idle, stoppingToken);
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "The saga runner failed; it will try again.");
-                await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken.None);
-            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            await Task.WhenAll(_driving.Values);
         }
     }
 
-    private async Task RunAsync(Guid id, CancellationToken ct)
+    private async Task DriveAsync(Guid id, SemaphoreSlim slots, TaskCompletionSource finished, CancellationToken ct)
     {
         try
         {
+            await Task.Yield();
             await orchestrator.ResumeAsync(id, ct);
         }
         catch (SagaConcurrencyException)
         {
             logger.LogWarning("Saga {SagaId} is being driven by another runner; skipping.", id);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Driving saga {SagaId} failed; it will be picked up again.", id);
+            await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken.None);
+        }
+        finally
+        {
+            _driving.TryRemove(id, out _);
+            slots.Release();
+            finished.SetResult();
         }
     }
 }

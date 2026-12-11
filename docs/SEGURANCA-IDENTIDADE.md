@@ -26,6 +26,7 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 
 - Depois do logout, o token é recusado pelo Identity (`GET /me` devolve 401).
 - Se Identity e Accounts compartilham a mesma lista, o token revogado também é recusado pelo Accounts (`A_revoked_token_is_rejected_by_accounts_when_both_services_share_the_revocation_list`).
+- Na pilha real (`make smoke`, operação `logout`): antes do logout o token de cliente é aceito por Transfers, Ledger, Orders e Accounts; depois do logout os quatro respondem 401.
 - O logout revoga só o token usado. Outro login do mesmo cliente segue válido.
 - Isolamento de tenant: o logout de um cliente de um banco não afeta o de outro.
 - Tokens com papel `service` não passam pela consulta: são emitidos a cada chamada interna por quem tem a chave de assinatura, duram 5 minutos e consultar a lista em cada chamada interna seria custo sem ganho.
@@ -34,7 +35,7 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 
 ### O que NÃO é garantido
 
-1. **Alcance depende de quem compartilha a lista.** No `docker-compose`, Identity e Accounts já recebem `Mongo__ConnectionString` e passam a usar o banco `auth` do mesmo Mongo sem configuração extra. Transfers, Ledger e os serviços do checkout usam Postgres ou memória e não têm Mongo configurado: nesses, um token revogado continua aceito até `exp`. Para incluí-los, defina `Auth__Revocation__ConnectionString` (aponta para o mesmo Mongo) neles. Isso exige o Mongo no ar para esses serviços e, por falha fechada, uma queda do Mongo vira 401 neles. É decisão de infraestrutura do dono, por isso não foi ligada.
+1. **Alcance depende de quem compartilha a lista, e agora o Compose liga em todos.** No `docker-compose`, Identity e Accounts usam o banco `auth` do Mongo via `Mongo__ConnectionString`; **Transfers, Ledger e os seis serviços do checkout (Orders, Inventory, Payments, Invoices, Antifraud, Notifications) recebem `Auth__Revocation__ConnectionString` apontando para o mesmo Mongo, ligado por padrão** (`AUTH_REVOCATION_CONNECTION_STRING` troca o destino). Por falha fechada, uma queda do Mongo vira 401 em todos eles, e por isso eles agora dependem do Mongo saudável (`depends_on: mongo: service_healthy`; `make up-checkout` sobe o perfil `core` e o Mongo). Fora do Compose (outro orquestrador) quem sobe o serviço precisa definir a mesma variável: sem ela a lista volta a ser por processo. O AgentTools não aceita token de cliente (só papéis de agente e operador) e ficou de fora. `make audit` reprova um serviço do Compose que valida token e não tem a lista compartilhada.
 2. **Sem Mongo configurado a lista é por processo.** Funciona dentro de um processo (o Identity recusa o próprio token), não entre processos.
 3. **Tokens do Keycloak** passam pela mesma consulta (têm `jti`), mas o logout aqui só revoga a validade no lado dos serviços. A sessão do Keycloak continua viva no IdP.
 4. **Não há refresh token nem "sair de todos os dispositivos".** O logout revoga um token por vez. Revogar tudo de um cliente exigiria um registro de sessão ou um "revogado antes de" por cliente, não implementado.
@@ -63,7 +64,7 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 ### O que NÃO é garantido
 
 1. **Negação de acesso a uma conta continua possível.** Quem erra a senha 5 vezes bloqueia a conta por 15 minutos. O limite por IP encarece (10 por minuto por endereço), mas um atacante com muitos endereços ainda consegue. Solução real: bloqueio progressivo por (conta, IP), CAPTCHA ou verificação de dispositivo. Não implementado.
-2. **`POST /customers` ainda revela e-mail já cadastrado** (409 `identity.email_taken`). Fechar isso exige o fluxo "enviamos um e-mail de confirmação" com a mesma resposta para todos. O limite por IP apenas reduz a velocidade da varredura.
+2. **O cadastro agora responde igual para e-mail novo e já existente, mas a enumeração não está fechada de verdade.** `POST /customers` devolve sempre **202** com o mesmo corpo (`{"status":"accepted"}`) e sem `Location`, para e-mail novo ou já cadastrado; a conta existente não muda (a senha enviada na repetição é descartada, provado por teste). O custo de CPU é o mesmo nos dois caminhos (o hash da senha roda antes de tentar gravar). Erros que não dependem da existência (e-mail inválido 422, senha fraca 400, limite 429) continuam como eram. O que sobra, dito com honestidade: (a) quem registra `X` com a senha `Q` e em seguida faz login com `X`/`Q` descobre se `X` era novo (o login só funciona se a conta foi criada agora), então o oráculo passou do cadastro para "cadastrar e tentar entrar", ao custo de criar uma conta quando `X` for novo; (b) o dono de um e-mail já cadastrado não é avisado de que alguém tentou cadastrar o mesmo e-mail (não há infraestrutura de e-mail); (c) o id do cliente deixou de vir no cadastro, vem no login (`SessionResponse.customerId`). O fechamento real exige confirmação por e-mail (conta inativa até confirmar, aviso ao dono do e-mail), não implementado. O limite por IP apenas reduz a velocidade da varredura. O console cadastra e entra em seguida; se o login falha depois do cadastro, mostra uma mensagem única ("não foi possível concluir o cadastro... se já tem conta, use Entrar") que não confirma nem nega a existência.
 3. **O contador de e-mails desconhecidos é em memória e por processo**, com teto de 50 mil entradas. Com mais de uma réplica do Identity, cada uma conta separado. Sob inundação acima do teto, e-mails novos deixam de ser rastreados (o limite por IP continua valendo).
 4. **O limitador também é por processo.** Com N réplicas o limite efetivo é N vezes maior, a menos que o balanceador use afinidade por IP.
 5. **Atrás de NAT corporativo** muitos usuários dividem um IP. Ajuste os limites por variável de ambiente.
@@ -84,7 +85,7 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 
 É mais estrito que a RFC 5322 de propósito: a RFC permite aspas, comentários e pontuação que só servem para injeção. Consequência: endereços com acento (`josé@...`) e IDN em Unicode são recusados; use o domínio em punycode (`xn--...`).
 
-No Identity, e-mail inválido devolve **422** `identity.invalid_email` (problem details) e não cria conta. O e-mail é normalizado antes de gravar; a unicidade já era sobre o valor normalizado, então `ANA@x.com` e `ana@x.com` são o mesmo cadastro (409).
+No Identity, e-mail inválido devolve **422** `identity.invalid_email` (problem details) e não cria conta. O e-mail é normalizado antes de gravar; a unicidade já era sobre o valor normalizado, então `ANA@x.com` e `ana@x.com` são o mesmo cadastro (a segunda tentativa recebe a mesma resposta 202 e não altera a conta).
 
 ### Outros serviços
 
@@ -98,8 +99,8 @@ No Identity, e-mail inválido devolve **422** `identity.invalid_email` (problem 
 
 ## Resumo do que ainda precisa de decisão do dono
 
-1. Ligar a lista compartilhada nos serviços sem Mongo (Postgres/Transfers/Ledger/checkout): `Auth__Revocation__ConnectionString`, ou escolher outro armazenamento (Redis).
+1. ~~Ligar a lista compartilhada nos serviços sem Mongo~~ Feito no Compose (Transfers, Ledger e checkout). Fica a decisão de usar outro armazenamento (Redis) se o Mongo não for aceitável como dependência desses serviços.
 2. Reduzir `AUTH_SESSION_MINUTES` e introduzir refresh token (mudança de contrato com o front).
-3. Resposta única no cadastro (confirmação por e-mail) para fechar a enumeração por `POST /customers`.
+3. Confirmação por e-mail no cadastro (conta inativa até confirmar, aviso ao dono do e-mail) para fechar de verdade a enumeração por `POST /customers`. A resposta única já existe.
 4. Bloqueio por (conta, IP) ou CAPTCHA contra negação de acesso de conta.
 5. Limitador distribuído se o Identity passar a ter mais de uma réplica.

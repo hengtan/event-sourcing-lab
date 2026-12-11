@@ -54,15 +54,17 @@ async function identity() {
   const email = `smoke-${crypto.randomUUID().slice(0, 8)}@example.com`;
   const password = `smoke ${crypto.randomUUID()}`;
   const registered = await call("register", () => lab.identity.POST("/customers", { body: { email, password } }));
-  expect(registered.response.status === 201 && !!registered.data?.customerId, "register");
-  const taken = await lab.identity.POST("/customers", { body: { email, password } });
-  expect(taken.response.status === 409 && errorCode(taken.error) === "identity.email_taken", "a second registration is refused");
+  expect(registered.response.status === 202 && registered.data?.status === "accepted", "register");
+  const again = await lab.identity.POST("/customers", { body: { email: email.toUpperCase(), password: `${password} other` } });
+  expect(again.response.status === registered.response.status && JSON.stringify(again.data) === JSON.stringify(registered.data), "registering an existing e-mail answers exactly like a new one");
   const wrong = await lab.identity.POST("/sessions", { body: { email, password: `${password}x` } });
   expect(wrong.response.status === 401, "a wrong password is a 401");
+  const hijack = await lab.identity.POST("/sessions", { body: { email, password: `${password} other` } });
+  expect(hijack.response.status === 401, "the repeated registration did not change the password of the existing account");
   const login = await call("login", () => lab.identity.POST("/sessions", { body: { email, password } }));
   expect(login.response.status === 200 && !!login.data?.accessToken, "login");
   session.token = login.data!.accessToken;
-  session.customerId = registered.data!.customerId;
+  session.customerId = login.data!.customerId;
   const profile = await call("getProfile", () => lab.identity.GET("/me", { params: { header: {} } }));
   expect(profile.data?.email === email && profile.data.totpEnabled === false, "getProfile");
   const enrollment = await call("enrollTotp", () => lab.identity.POST("/me/totp", { params: { header: {} } }));
@@ -77,11 +79,26 @@ async function identity() {
   expect(anonymous.response.status === 401, "tenant settings without a token is a 401");
 }
 
+async function customerRoutesStatuses() {
+  const id = crypto.randomUUID();
+  const probes = {
+    transfers: await lab.transfers.GET("/transfers/{id}", { params: { path: { id }, header: {} } }),
+    ledger: await lab.ledger.GET("/deposits/{id}", { params: { path: { id }, header: {} } }),
+    orders: await lab.orders.GET("/orders/{id}", { params: { path: { id }, header: {} } }),
+    accounts: await lab.accounts.GET("/accounts", { params: { header: {} } }),
+  };
+  return Object.fromEntries(Object.entries(probes).map(([name, r]) => [name, r.response.status]));
+}
+
 async function logout() {
+  const before = await customerRoutesStatuses();
+  expect(Object.values(before).every((status) => status !== 401), `a live token is accepted by transfers, ledger, orders and accounts (${JSON.stringify(before)})`);
   const out = await call("logout", () => lab.identity.DELETE("/sessions/current", { params: { header: {} } }));
   expect(out.response.status === 204, "logout answers 204");
   const after = await lab.accounts.GET("/accounts", { params: { header: {} } });
   expect(after.response.status === 401, "a revoked token is refused by the accounts service");
+  const revokedEverywhere = await customerRoutesStatuses();
+  expect(Object.values(revokedEverywhere).every((status) => status === 401), `a revoked token is refused by transfers, ledger, orders and accounts (${JSON.stringify(revokedEverywhere)})`);
   const revoked = await openAccountStream(localUrls.accounts, crypto.randomUUID(), { token: () => session.token }, { onChange: () => undefined }).done;
   expect(revoked.reason === "unauthorized", "a revoked token cannot open a stream");
   const again = await lab.identity.DELETE("/sessions/current", { params: { header: {} } });
@@ -404,6 +421,8 @@ async function transfers(from: string, to: string) {
   const started = await call("startTransfer", () =>
     lab.transfers.POST("/transfers", { params: { header: { "Idempotency-Key": id } }, body: { fromAccountId: from, toAccountId: to, amount: 20 } }));
   expect(started.response.status === 202, "startTransfer");
+  const repeated = await lab.transfers.POST("/transfers", { params: { header: { "Idempotency-Key": id } }, body: { fromAccountId: from, toAccountId: to, amount: 20 } });
+  expect(repeated.response.status === 202 && repeated.data?.transferId === started.data!.transferId, "repeating the key of an accepted transfer returns the original, never a 503");
   await transferStream(started.data!.transferId);
   const done = await eventually("transfer completed", async () => {
     const r = await call("getTransfer", () => lab.transfers.GET("/transfers/{id}", { params: { path: { id: started.data!.transferId }, header: {} } }));
