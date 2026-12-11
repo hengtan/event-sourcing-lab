@@ -1,0 +1,45 @@
+{
+  "type": "sequence",
+  "title": "Sign in, session and token renewal",
+  "subtitle": "The browser holds only an HttpOnly cookie. Tokens stay on the server, encrypted, and the BFF renews them.",
+  "description": "Login through the BFF, a service call with a Bearer token, silent refresh when the access token is about to expire, and refresh token reuse detection.",
+  "width": 1600,
+  "participants": [
+    { "id": "browser", "icon": "browser", "title": "Browser", "detail": "React console" },
+    { "id": "bff", "icon": "bff", "title": "BFF", "detail": ":5094" },
+    { "id": "redis", "icon": "redis", "title": "Redis", "detail": "session store" },
+    { "id": "identity", "icon": "key", "title": "Identity", "detail": ":5088" },
+    { "id": "service", "icon": "aggregate", "title": "Accounts", "detail": "any service" }
+  ],
+  "steps": [
+    { "divider": "Login" },
+    { "from": "browser", "to": "bff", "kind": "main", "label": "e-mail, password, TOTP", "code": "POST /bff/session" },
+    { "from": "bff", "to": "bff", "kind": "call", "label": "CSRF guard", "code": "X-Lab-Csrf: 1 and an allowed Origin" },
+    { "from": "bff", "to": "identity", "kind": "main", "label": "credentials", "code": "POST /sessions" },
+    { "note": { "over": ["identity"], "lines": ["PBKDF2-SHA256, lockout after 5 failures", "access JWT for 5 min (HS256)", "refresh token 256 bit, 8 h, only its SHA-256 stored"], "w": 360 } },
+    { "from": "identity", "to": "bff", "kind": "response", "label": "access and refresh token" },
+    { "from": "bff", "to": "redis", "kind": "main", "label": "new 256-bit session id", "code": "tokens encrypted, AES-256-GCM" },
+    { "from": "bff", "to": "browser", "kind": "response", "label": "200 profile only", "code": "Set-Cookie: HttpOnly, SameSite=Strict" },
+    { "divider": "Call a service" },
+    { "from": "browser", "to": "bff", "kind": "main", "label": "cookie and X-Lab-Csrf", "code": "POST /api/{service}/{path}" },
+    { "from": "bff", "to": "redis", "kind": "call", "label": "read session" },
+    { "group": { "type": "opt", "span": ["bff", "identity"], "branches": [
+      { "label": "access token expires in under 30 s", "steps": [
+        { "from": "bff", "to": "redis", "kind": "call", "label": "single-flight lock", "code": "SET NX PX" },
+        { "from": "bff", "to": "identity", "kind": "main", "label": "rotate", "code": "POST /sessions/refresh" },
+        { "from": "identity", "to": "bff", "kind": "response", "label": "new pair, old refresh token marked used" },
+        { "from": "bff", "to": "redis", "kind": "call", "label": "save session", "code": "compare-and-swap" }
+      ] }
+    ] } },
+    { "from": "bff", "to": "service", "kind": "main", "label": "same request", "code": "Authorization: Bearer" },
+    { "from": "service", "to": "bff", "kind": "response", "label": "response" },
+    { "from": "bff", "to": "browser", "kind": "response", "label": "response, unchanged" },
+    { "divider": "Refresh token reuse" },
+    { "from": "bff", "to": "identity", "kind": "main", "label": "refresh with a token already used", "code": "POST /sessions/refresh" },
+    { "from": "identity", "to": "bff", "kind": "fail", "label": "401 identity.invalid_refresh_token", "code": "the whole token family is deleted" },
+    { "from": "bff", "to": "redis", "kind": "fail", "label": "delete session" },
+    { "from": "bff", "to": "browser", "kind": "fail", "label": "401 session.expired", "code": "the console signs the user out" }
+  ],
+  "legend": { "main": "request", "response": "response", "call": "call inside the BFF or to the session store", "fail": "rejected" },
+  "sources": ["docs/AUTENTICACAO.md", "docs/BFF.md", "docs/SEGURANCA-IDENTIDADE.md", "src/Services/Bff", "src/Services/Identity"]
+}

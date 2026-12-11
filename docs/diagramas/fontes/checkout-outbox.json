@@ -1,0 +1,41 @@
+{
+  "type": "sequence",
+  "title": "Outbox and inbox: events without a dual write",
+  "subtitle": "Checkout choreography. A service writes its row and its event in one transaction, and consumers deduplicate by message id.",
+  "description": "Orders writes an order and an outbox row in one Postgres transaction, a relay publishes it to Kafka at least once, and Inventory processes it once through its inbox.",
+  "width": 1760,
+  "participantWidth": 224,
+  "participants": [
+    { "id": "client", "icon": "browser", "title": "Client", "detail": "through the BFF" },
+    { "id": "orders", "icon": "service", "title": "Orders", "detail": "API and outbox relay" },
+    { "id": "odb", "icon": "postgres", "title": "Orders database", "detail": "orders, outbox" },
+    { "id": "kafka", "icon": "kafka-topic", "title": "Kafka", "detail": "events by key" },
+    { "id": "inv", "icon": "service", "title": "Inventory", "detail": "consumer" },
+    { "id": "idb", "icon": "postgres", "title": "Inventory database", "detail": "inbox, stock, outbox" }
+  ],
+  "steps": [
+    { "divider": "Write: the row and the event commit together" },
+    { "from": "client", "to": "orders", "kind": "main", "label": "create an order", "code": "POST /orders" },
+    { "from": "orders", "to": "odb", "kind": "main", "label": "one transaction", "code": "INSERT order, INSERT outbox" },
+    { "from": "orders", "to": "client", "kind": "response", "label": "202 Accepted, Pending" },
+    { "divider": "Relay: delivery is at least once" },
+    { "from": "orders", "to": "odb", "kind": "call", "label": "FetchPending every 250 ms", "code": "batch of 100" },
+    { "from": "orders", "to": "kafka", "kind": "async", "label": "publish order.created", "code": "id, key, trace headers" },
+    { "from": "orders", "to": "odb", "kind": "call", "label": "MarkPublished" },
+    { "note": { "over": ["orders", "odb"], "lines": ["A crash between publish and mark sends the message again.", "infra/debezium holds a CDC connector as an alternative to this relay."], "w": 560 } },
+    { "divider": "Consume: the inbox makes the handler idempotent" },
+    { "from": "kafka", "to": "inv", "kind": "async", "label": "order.created", "code": "message id" },
+    { "group": { "type": "alt", "span": ["inv", "idb"], "branches": [
+      { "label": "first delivery", "steps": [
+        { "from": "inv", "to": "idb", "kind": "main", "label": "one transaction", "code": "inbox, stock, outbox rows" }
+      ] },
+      { "label": "message id already in the inbox", "steps": [
+        { "from": "inv", "to": "inv", "kind": "call", "label": "skipped, no effect" }
+      ] }
+    ] } },
+    { "from": "inv", "to": "kafka", "kind": "async", "label": "stock.reserved", "code": "through its own relay" },
+    { "from": "inv", "to": "kafka", "kind": "fail", "label": "3 failed attempts: dead letter", "code": "<topic>.dlq" }
+  ],
+  "legend": { "main": "transactional write", "call": "relay read and update", "response": "response", "async": "event on the broker", "fail": "handler gave up" },
+  "sources": ["docs/DUAL-WRITE.md", "docs/SAGA-CHECKOUT.md", "src/BuildingBlocks/Lab.Messaging/OutboxRelayService.cs", "src/BuildingBlocks/Lab.Messaging/Outbox.cs", "src/BuildingBlocks/Lab.Postgres/PostgresInbox.cs", "src/BuildingBlocks/Lab.Choreography/ChoreographyService.cs"]
+}

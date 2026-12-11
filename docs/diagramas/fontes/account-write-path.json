@@ -1,0 +1,236 @@
+{
+  "type": "sequence",
+  "title": "Account write path: one command, one append",
+  "subtitle": "A deposit becomes an event in the account stream. The aggregate decides, the event store arbitrates concurrent writers.",
+  "description": "Sequence of a deposit command through the Accounts API, the idempotent handler, the aggregate executor, the Account aggregate and EventStoreDB, including the optimistic concurrency retry.",
+  "width": 1760,
+  "participants": [
+    {
+      "id": "client",
+      "icon": "browser",
+      "title": "Client",
+      "detail": "through the BFF"
+    },
+    {
+      "id": "api",
+      "icon": "api",
+      "title": "Accounts API",
+      "detail": ":5080"
+    },
+    {
+      "id": "idem",
+      "icon": "service",
+      "title": "Idempotent handler",
+      "detail": "command decorator"
+    },
+    {
+      "id": "exec",
+      "icon": "service",
+      "title": "AggregateExecutor",
+      "detail": "load, decide, save"
+    },
+    {
+      "id": "agg",
+      "icon": "aggregate",
+      "title": "Account",
+      "detail": "aggregate root"
+    },
+    {
+      "id": "es",
+      "icon": "event-store",
+      "title": "EventStoreDB",
+      "detail": "stream account-{id}"
+    }
+  ],
+  "steps": [
+    {
+      "from": "client",
+      "to": "api",
+      "kind": "main",
+      "label": "deposit",
+      "code": "POST /accounts/{id}/deposits"
+    },
+    {
+      "from": "api",
+      "to": "api",
+      "kind": "call",
+      "label": "AccountOwnerFilter",
+      "code": "tenant and holder come from the aggregate"
+    },
+    {
+      "from": "api",
+      "to": "idem",
+      "kind": "main",
+      "label": "DepositCommand",
+      "code": "Idempotency-Key header"
+    },
+    {
+      "from": "idem",
+      "to": "idem",
+      "kind": "call",
+      "label": "BeginAsync(scope, key, hash)",
+      "code": "stored in MongoDB"
+    },
+    {
+      "note": {
+        "over": [
+          "idem"
+        ],
+        "lines": [
+          "Completed: returns the stored result",
+          "same key, other payload: idempotency.key_reuse",
+          "still running: idempotency.in_progress"
+        ],
+        "w": 340
+      }
+    },
+    {
+      "from": "idem",
+      "to": "exec",
+      "kind": "main",
+      "label": "first execution",
+      "code": "ExecuteAsync(id, decide)"
+    },
+    {
+      "group": {
+        "type": "loop",
+        "span": [
+          "exec",
+          "es"
+        ],
+        "branches": [
+          {
+            "label": "up to 5 attempts",
+            "steps": [
+              {
+                "from": "exec",
+                "to": "es",
+                "kind": "call",
+                "label": "load the stream",
+                "code": "read account-{id}"
+              },
+              {
+                "from": "es",
+                "to": "exec",
+                "kind": "response",
+                "label": "events, replayed into the aggregate"
+              },
+              {
+                "from": "exec",
+                "to": "agg",
+                "kind": "call",
+                "label": "decide",
+                "code": "Deposit(amount, reference)"
+              },
+              {
+                "from": "agg",
+                "to": "exec",
+                "kind": "response",
+                "label": "MoneyDeposited, not yet saved"
+              },
+              {
+                "note": {
+                  "over": [
+                    "agg"
+                  ],
+                  "lines": [
+                    "A broken rule returns an error here",
+                    "and nothing is appended."
+                  ],
+                  "w": 300,
+                  "kind": "fail"
+                }
+              },
+              {
+                "group": {
+                  "type": "alt",
+                  "span": [
+                    "exec",
+                    "es"
+                  ],
+                  "branches": [
+                    {
+                      "label": "no other writer",
+                      "steps": [
+                        {
+                          "from": "exec",
+                          "to": "es",
+                          "kind": "main",
+                          "label": "append",
+                          "code": "expected revision = loaded revision"
+                        },
+                        {
+                          "from": "es",
+                          "to": "exec",
+                          "kind": "response",
+                          "label": "appended"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "another writer appended first",
+                      "steps": [
+                        {
+                          "from": "es",
+                          "to": "exec",
+                          "kind": "fail",
+                          "label": "wrong expected revision",
+                          "code": "ConcurrencyException, reload and retry"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "from": "exec",
+      "to": "idem",
+      "kind": "response",
+      "label": "result",
+      "code": "or aggregate.concurrency"
+    },
+    {
+      "from": "idem",
+      "to": "api",
+      "kind": "response",
+      "label": "result stored under the key"
+    },
+    {
+      "from": "api",
+      "to": "es",
+      "kind": "call",
+      "label": "read the account",
+      "code": "IAccountLedger.GetAsync"
+    },
+    {
+      "from": "es",
+      "to": "api",
+      "kind": "response",
+      "label": "state from the stream, not from MongoDB"
+    },
+    {
+      "from": "api",
+      "to": "client",
+      "kind": "response",
+      "label": "200 account view with the new balance"
+    }
+  ],
+  "legend": {
+    "main": "command",
+    "call": "load or decide",
+    "response": "result",
+    "fail": "concurrency conflict"
+  },
+  "sources": [
+    "src/Services/Accounts/Lab.Accounts.Api/AccountEndpoints.cs",
+    "src/Services/Accounts/Lab.Accounts.Application/Handlers.cs",
+    "src/BuildingBlocks/Lab.EventSourcing/AggregateExecutor.cs",
+    "src/BuildingBlocks/Lab.Application/IdempotentCommandHandler.cs"
+  ],
+  "participantWidth": 224
+}

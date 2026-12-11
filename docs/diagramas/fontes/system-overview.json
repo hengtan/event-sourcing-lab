@@ -1,0 +1,493 @@
+{
+  "type": "architecture",
+  "title": "Event Sourcing Lab: system overview",
+  "subtitle": "Who talks to whom. Services, data and simulated systems are the containers of infra/docker-compose.yml, ports bound to 127.0.0.1.",
+  "description": "Clients reach the services through the BFF. Services own their data in EventStoreDB, MongoDB, Postgres and Redis and exchange events over Kafka.",
+  "zones": [
+    {
+      "id": "zc",
+      "label": "CLIENTS",
+      "x": 40,
+      "y": 128,
+      "w": 1520,
+      "h": 176
+    },
+    {
+      "id": "zs",
+      "label": "SERVICES",
+      "x": 40,
+      "y": 464,
+      "w": 1520,
+      "h": 272
+    },
+    {
+      "id": "zd",
+      "label": "DATA",
+      "x": 40,
+      "y": 792,
+      "w": 1520,
+      "h": 216
+    },
+    {
+      "id": "ze",
+      "label": "SIMULATED",
+      "x": 40,
+      "y": 1048,
+      "w": 1520,
+      "h": 208
+    }
+  ],
+  "nodes": [
+    {
+      "id": "console",
+      "x": 64,
+      "y": 176,
+      "w": 184,
+      "stack": true,
+      "icon": "browser",
+      "title": "React console",
+      "detail": [
+        "Vite, :5173"
+      ]
+    },
+    {
+      "id": "agent",
+      "x": 1360,
+      "y": 176,
+      "w": 184,
+      "stack": true,
+      "icon": "agent",
+      "title": "AI agent",
+      "detail": [
+        "MCP client"
+      ]
+    },
+    {
+      "id": "bff",
+      "x": 64,
+      "y": 352,
+      "w": 1264,
+      "icon": "bff",
+      "title": "BFF",
+      "code": ":5094",
+      "detail": "HttpOnly cookie session, tokens kept server side, CSRF guard, /api/{service} reverse proxy"
+    },
+    {
+      "id": "identity",
+      "x": 280,
+      "y": 520,
+      "w": 184,
+      "stack": true,
+      "icon": "key",
+      "title": "Identity",
+      "code": ":5088",
+      "detail": [
+        "sessions, tokens,",
+        "e-mail confirmation"
+      ]
+    },
+    {
+      "id": "accounts",
+      "x": 496,
+      "y": 520,
+      "w": 184,
+      "stack": true,
+      "icon": "aggregate",
+      "title": "Accounts",
+      "code": ":5080",
+      "detail": [
+        "event-sourced",
+        "accounts"
+      ]
+    },
+    {
+      "id": "transfers",
+      "x": 712,
+      "y": 520,
+      "w": 184,
+      "stack": true,
+      "icon": "transfer",
+      "title": "Transfers",
+      "code": ":5087",
+      "detail": [
+        "orchestrated saga"
+      ]
+    },
+    {
+      "id": "checkout",
+      "x": 928,
+      "y": 520,
+      "w": 184,
+      "stack": true,
+      "icon": "service",
+      "title": "Checkout x6",
+      "code": ":5081 to 5086",
+      "detail": [
+        "Orders, Inventory,",
+        "Payments, Invoices,",
+        "Notifications,",
+        "Antifraud"
+      ]
+    },
+    {
+      "id": "ledger",
+      "x": 1144,
+      "y": 520,
+      "w": 184,
+      "stack": true,
+      "icon": "ledger",
+      "title": "Ledger",
+      "code": ":5089",
+      "detail": [
+        "double-entry",
+        "journals"
+      ]
+    },
+    {
+      "id": "agenttools",
+      "x": 1360,
+      "y": 520,
+      "w": 184,
+      "stack": true,
+      "icon": "shield",
+      "title": "AgentTools",
+      "code": ":5092",
+      "detail": [
+        "read-only MCP,",
+        "hash-chained audit"
+      ]
+    },
+    {
+      "id": "redis",
+      "x": 64,
+      "y": 840,
+      "w": 184,
+      "stack": true,
+      "icon": "redis",
+      "title": "Redis",
+      "code": ":6379",
+      "detail": [
+        "BFF sessions,",
+        "hot cache, pub/sub"
+      ]
+    },
+    {
+      "id": "mongo",
+      "x": 280,
+      "y": 840,
+      "w": 184,
+      "stack": true,
+      "icon": "mongodb",
+      "title": "MongoDB",
+      "code": ":27017",
+      "detail": [
+        "read models,",
+        "identity, revocation"
+      ]
+    },
+    {
+      "id": "es",
+      "x": 496,
+      "y": 840,
+      "w": 184,
+      "stack": true,
+      "icon": "event-store",
+      "title": "EventStoreDB",
+      "code": ":2113",
+      "detail": [
+        "account event",
+        "streams"
+      ]
+    },
+    {
+      "id": "kafka",
+      "x": 712,
+      "y": 840,
+      "w": 184,
+      "stack": true,
+      "icon": "kafka-topic",
+      "title": "Kafka",
+      "code": ":9092",
+      "detail": [
+        "checkout and",
+        "account events"
+      ]
+    },
+    {
+      "id": "postgres",
+      "x": 928,
+      "y": 840,
+      "w": 184,
+      "stack": true,
+      "icon": "postgres",
+      "title": "Postgres",
+      "code": ":5432",
+      "detail": [
+        "sagas, ledger,",
+        "checkout, outbox"
+      ]
+    },
+    {
+      "id": "mailpit",
+      "x": 64,
+      "y": 1096,
+      "w": 184,
+      "stack": true,
+      "icon": "email",
+      "title": "Mailpit",
+      "code": ":8025",
+      "detail": [
+        "local inbox,",
+        "SMTP :1025"
+      ],
+      "tag": "DEV ONLY"
+    },
+    {
+      "id": "fakebank",
+      "x": 1144,
+      "y": 1096,
+      "w": 184,
+      "stack": true,
+      "icon": "bank",
+      "title": "FakeBank",
+      "code": ":5090",
+      "detail": [
+        "programmable faults,",
+        "signed webhooks"
+      ],
+      "tag": "SIMULATED"
+    }
+  ],
+  "notes": [
+    {
+      "id": "note-clients",
+      "x": 376,
+      "y": 176,
+      "w": 880,
+      "h": 112,
+      "title": "Non-browser clients",
+      "lines": [
+        "Smoke, seed, load and the typed TypeScript client call Identity and the services",
+        "directly with a Bearer token and skip the BFF. Only the console uses the cookie session."
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "console",
+      "to": "bff",
+      "kind": "main",
+      "toAt": 0.0728,
+      "label": "HTTPS, cookie",
+      "labelAt": [
+        166,
+        332,
+        "start"
+      ]
+    },
+    {
+      "from": "bff",
+      "to": "identity",
+      "kind": "main",
+      "fromAt": 0.2437,
+      "label": "Bearer",
+      "labelAt": [
+        380,
+        480,
+        "start"
+      ]
+    },
+    {
+      "from": "bff",
+      "to": "accounts",
+      "kind": "main",
+      "fromAt": 0.4146
+    },
+    {
+      "from": "bff",
+      "to": "transfers",
+      "kind": "main",
+      "fromAt": 0.5855
+    },
+    {
+      "from": "bff",
+      "to": "checkout",
+      "kind": "main",
+      "fromAt": 0.7563
+    },
+    {
+      "from": "bff",
+      "to": "ledger",
+      "kind": "main",
+      "fromAt": 0.9272
+    },
+    {
+      "from": "bff",
+      "to": "redis",
+      "kind": "call",
+      "fromAt": 0.0728
+    },
+    {
+      "from": "agent",
+      "to": "agenttools",
+      "kind": "main",
+      "label": "MCP, scoped token",
+      "labelAt": [
+        1442,
+        404,
+        "end"
+      ]
+    },
+    {
+      "from": "agenttools",
+      "to": "ledger",
+      "kind": "call",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "GET only",
+      "labelAt": [
+        1344,
+        508,
+        "middle"
+      ]
+    },
+    {
+      "from": "transfers",
+      "to": "accounts",
+      "kind": "call",
+      "fromSide": "left",
+      "toSide": "right",
+      "label": "service token",
+      "labelAt": [
+        696,
+        512,
+        "middle"
+      ]
+    },
+    {
+      "from": "identity",
+      "to": "mongo",
+      "kind": "call"
+    },
+    {
+      "from": "identity",
+      "to": "mailpit",
+      "kind": "async",
+      "fromAt": 0.05,
+      "toSide": "right",
+      "via": [
+        [
+          289.2,
+          768
+        ],
+        [
+          264,
+          768
+        ],
+        [
+          264,
+          1172
+        ]
+      ]
+    },
+    {
+      "from": "accounts",
+      "to": "es",
+      "kind": "call"
+    },
+    {
+      "from": "accounts",
+      "to": "mongo",
+      "kind": "call",
+      "fromAt": 0.25,
+      "toAt": 0.9,
+      "mid": 778
+    },
+    {
+      "from": "accounts",
+      "to": "redis",
+      "kind": "call",
+      "fromAt": 0.1,
+      "toAt": 0.8,
+      "mid": 758
+    },
+    {
+      "from": "accounts",
+      "to": "kafka",
+      "kind": "async",
+      "fromAt": 0.85,
+      "toAt": 0.15,
+      "mid": 788
+    },
+    {
+      "from": "transfers",
+      "to": "postgres",
+      "kind": "call",
+      "fromAt": 0.95,
+      "toAt": 0.25,
+      "mid": 764
+    },
+    {
+      "from": "checkout",
+      "to": "postgres",
+      "kind": "call"
+    },
+    {
+      "from": "checkout",
+      "to": "kafka",
+      "kind": "async",
+      "fromSide": "left",
+      "toSide": "right",
+      "via": [
+        [
+          912,
+          616
+        ],
+        [
+          912,
+          916
+        ]
+      ]
+    },
+    {
+      "from": "ledger",
+      "to": "postgres",
+      "kind": "call",
+      "fromAt": 0.1,
+      "toSide": "right",
+      "via": [
+        [
+          1162.4,
+          916
+        ]
+      ]
+    },
+    {
+      "from": "ledger",
+      "to": "fakebank",
+      "kind": "call",
+      "label": "HTTP, webhook",
+      "labelAt": [
+        1246,
+        960,
+        "start"
+      ]
+    }
+  ],
+  "legend": {
+    "main": "request through the BFF",
+    "call": "call or read",
+    "async": "events, SMTP, background work"
+  },
+  "legendAt": [
+    40,
+    1296
+  ],
+  "sources": [
+    "infra/docker-compose.yml",
+    "docs/BFF.md",
+    "src/Services/Bff",
+    "src/Services/Transfers/Lab.Transfers.Host/HttpAccountsGateway.cs",
+    "src/Services/Accounts/Lab.Accounts.Application/IntegrationPublishing.cs"
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "type": "sequence",
+  "title": "E-mail confirmation",
+  "subtitle": "A new customer starts Pending and can only sign in after the link in the mail is used once. The answers never reveal whether an e-mail exists.",
+  "description": "Sign-up, the confirmation mail with a single-use token, the confirm call and the edge cases of resend and pending login.",
+  "width": 1600,
+  "participantWidth": 216,
+  "participants": [
+    { "id": "browser", "icon": "browser", "title": "Console", "detail": "no session yet" },
+    { "id": "bff", "icon": "bff", "title": "BFF", "detail": "open routes" },
+    { "id": "identity", "icon": "key", "title": "Identity", "detail": ":5088" },
+    { "id": "mongo", "icon": "mongodb", "title": "MongoDB", "detail": "email_confirmations" },
+    { "id": "mail", "icon": "email", "title": "Mail queue", "detail": "SMTP, Mailpit in dev" }
+  ],
+  "steps": [
+    { "divider": "Sign up" },
+    { "from": "browser", "to": "bff", "kind": "main", "label": "create a customer", "code": "POST /customers" },
+    { "from": "bff", "to": "identity", "kind": "call", "label": "forward, no cookie needed" },
+    { "from": "identity", "to": "identity", "kind": "call", "label": "hash the password, account Pending", "code": "PBKDF2 SHA-256" },
+    { "from": "identity", "to": "mongo", "kind": "main", "label": "store the token hash, 24 h", "code": "SHA-256 only, single use" },
+    { "from": "identity", "to": "mail", "kind": "async", "label": "enqueue the confirmation mail", "code": "bounded queue, 3 attempts" },
+    { "from": "identity", "to": "browser", "kind": "response", "label": "202 Accepted", "code": "same for new, pending and existing" },
+    { "divider": "Confirm" },
+    { "from": "mail", "to": "browser", "kind": "async", "label": "link in the mail", "code": "#/confirm-email?token=..." },
+    { "note": { "over": ["browser", "bff"], "lines": ["The token is in the URL fragment,", "so no server or proxy log receives it."], "w": 460 } },
+    { "from": "browser", "to": "bff", "kind": "main", "label": "confirm", "code": "POST /customers/confirm" },
+    { "from": "bff", "to": "identity", "kind": "call", "label": "forward" },
+    { "from": "identity", "to": "mongo", "kind": "call", "label": "look up the SHA-256 of the token", "code": "exists, not expired, not used" },
+    { "group": { "type": "alt", "span": ["browser", "mongo"], "branches": [
+      { "label": "token is valid", "steps": [
+        { "from": "identity", "to": "mongo", "kind": "main", "label": "mark used, activate the account" },
+        { "from": "identity", "to": "browser", "kind": "response", "label": "204 No Content" }
+      ] },
+      { "label": "unknown, expired or used", "steps": [
+        { "from": "identity", "to": "browser", "kind": "fail", "label": "400", "code": "identity.invalid_confirmation_token" }
+      ] }
+    ] } },
+    { "divider": "Edge cases" },
+    { "from": "browser", "to": "bff", "kind": "main", "label": "resend the mail", "code": "POST /customers/confirmation" },
+    { "from": "identity", "to": "identity", "kind": "call", "label": "202 identical, rate limited", "code": "3 per 60 s per IP, 5 mails per hour" },
+    { "from": "browser", "to": "bff", "kind": "fail", "label": "sign in while Pending", "code": "POST /sessions" },
+    { "from": "identity", "to": "browser", "kind": "fail", "label": "401", "code": "identity.invalid_credentials, as for an unknown e-mail" }
+  ],
+  "legend": { "main": "request or write", "call": "forward, read or check", "response": "response", "async": "mail delivery", "fail": "rejected" },
+  "sources": ["docs/SEGURANCA-IDENTIDADE.md", "docs/BFF.md", "src/Services/Identity", "infra/docker-compose.yml"]
+}

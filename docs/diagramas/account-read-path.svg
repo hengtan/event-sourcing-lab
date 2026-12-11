@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1252" viewBox="0 0 1600 1252" role="img" aria-labelledby="title-account-read-path desc-account-read-path">
+  <title id="title-account-read-path">Account read path: projections and notifications</title>
+  <desc id="desc-account-read-path">How events of an account stream become a MongoDB read model, a hot cache entry, a change notification for SSE and a Kafka integration event, and how queries read them.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-api" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>
+      <path d="M13.5 5l-3 14" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-event" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="4.5" width="16" height="15" rx="3" />
+      <circle cx="8.5" cy="12" r="1.9" fill="#0a6e94" stroke="none"/>
+      <path d="M13 10.5h4M13 13.5h4" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-event-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="3.5" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="10" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="16.5" width="12" height="4" rx="1.5" stroke="#0a6e94"/>
+      <path d="M18 18.5h3.5M20 16.75l1.75 1.75L20 20.25" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-kafka-topic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2.5" y="6" width="14" height="12" rx="2.5" />
+      <path d="M2.5 10h14M2.5 14h14"/>
+      <path d="M5 8h3.5M10.5 12h3.5M5.5 16h3.5" stroke="#0a6e94"/>
+      <path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-mongodb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 3.5h8l4 4v13H6z"/>
+      <path d="M14 3.5v4h4" opacity="0.5"/>
+      <path d="M9.5 12.5h5M9.5 16h5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-outbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6.5 8.5L3.5 14v4.5A1.5 1.5 0 0 0 5 20h14a1.5 1.5 0 0 0 1.5-1.5V14l-3-5.5"/>
+      <path d="M3.5 14h5l1 2h5l1-2h5"/>
+      <path d="M12 12.5V3.5M9.5 6L12 3.5 14.5 6" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-projection" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7h4M3 12h4M3 17h4" opacity="0.5"/>
+      <path d="M8.5 12h3M10 10l2 2-2 2" stroke="#0a6e94"/>
+      <rect x="13" y="5" width="8" height="14" rx="2" />
+      <path d="M13 14.5h8M17 9.5v9.5"/>
+      <path d="M13 9.5h8" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-redis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5l8 3.5-8 3.5-8-3.5z" stroke="#0a6e94"/>
+      <path d="M4 11l8 3.5 8-3.5"/>
+      <path d="M4 15l8 3.5 8-3.5"/>
+    </symbol>
+    <symbol id="i-sse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="5" cy="12" r="1.9" fill="#0a6e94" stroke="none"/>
+      <path d="M9 8.5a5 5 0 0 1 0 7" stroke="#0a6e94"/>
+      <path d="M12.5 5.5a9 9 0 0 1 0 13"/>
+      <path d="M16 3.5a13 13 0 0 1 0 17" opacity="0.5"/>
+    </symbol>
+  </defs>
+  <rect width="1600" height="1252" fill="#ffffff"/>
+  <text x="40" y="64" class="title">Account read path: projections and notifications</text>
+  <text x="40" y="92" class="subtitle">Each projection is a subscription on the event store with its own checkpoint. The read models are disposable and can be rebuilt.</text>
+  <rect class="zone" x="40" y="120" width="1520" height="168" rx="16"/>
+  <text x="64" y="148" class="zone-label">EVENT STORE</text>
+  <rect class="zone" x="40" y="336" width="1520" height="168" rx="16"/>
+  <text x="264" y="364" class="zone-label">SUBSCRIBERS IN PROJECTIONHOST</text>
+  <rect class="zone" x="40" y="552" width="1520" height="168" rx="16"/>
+  <text x="264" y="580" class="zone-label">STORES AND OUTPUTS</text>
+  <rect class="zone" x="40" y="768" width="1520" height="240" rx="16"/>
+  <text x="264" y="796" class="zone-label">QUERY SIDE AND OPERATIONS</text>
+  <rect class="box" data-id="es" x="64" y="168" width="288" height="88" rx="12"/>
+  <use href="#i-event-store" x="80" y="196" width="32" height="32" class="icon"/>
+  <text x="128" y="198" class="node-title" data-max="212">EventStoreDB</text>
+  <text x="128" y="218" class="node-code" data-max="212">stream account-{id}</text>
+  <text x="128" y="237" class="node-detail" data-max="212">append-only events</text>
+  <rect class="box" data-id="proj" x="64" y="384" width="288" height="88" rx="12"/>
+  <use href="#i-projection" x="80" y="412" width="32" height="32" class="icon"/>
+  <text x="128" y="414" class="node-title" data-max="212">Account projection</text>
+  <text x="128" y="434" class="node-code" data-max="212">AccountReadModelProjection</text>
+  <text x="128" y="453" class="node-detail" data-max="212">read model, cache, notify</text>
+  <rect class="box" data-id="pub" x="1216" y="384" width="288" height="88" rx="12"/>
+  <use href="#i-outbox" x="1232" y="412" width="32" height="32" class="icon"/>
+  <text x="1280" y="414" class="node-title" data-max="212">Kafka publisher</text>
+  <text x="1280" y="434" class="node-code" data-max="212">AccountsIntegrationPublisher</text>
+  <text x="1280" y="453" class="node-detail" data-max="212">event store is the outbox</text>
+  <rect class="box" data-id="mongo" x="64" y="600" width="288" height="88" rx="12"/>
+  <use href="#i-mongodb" x="80" y="628" width="32" height="32" class="icon"/>
+  <text x="128" y="630" class="node-title" data-max="212">MongoDB</text>
+  <text x="128" y="650" class="node-code" data-max="212">read model, checkpoint</text>
+  <text x="128" y="669" class="node-detail" data-max="212">written in one transaction</text>
+  <rect class="box" data-id="redis" x="448" y="600" width="288" height="88" rx="12"/>
+  <use href="#i-redis" x="464" y="628" width="32" height="32" class="icon"/>
+  <text x="512" y="630" class="node-title" data-max="212">Hot cache</text>
+  <text x="512" y="650" class="node-code" data-max="212">Redis, TTL 5 s</text>
+  <text x="512" y="669" class="node-detail" data-max="212">SetIfNewer, fail-open</text>
+  <rect class="box" data-id="notifier" x="832" y="600" width="288" height="88" rx="12"/>
+  <use href="#i-event" x="848" y="628" width="32" height="32" class="icon"/>
+  <text x="896" y="630" class="node-title" data-max="212">Change notifier</text>
+  <text x="896" y="650" class="node-code" data-max="212">IAccountChangeNotifier</text>
+  <text x="896" y="669" class="node-detail" data-max="212">in process or Redis pub/sub</text>
+  <rect class="box" data-id="kafka" x="1216" y="600" width="288" height="88" rx="12"/>
+  <use href="#i-kafka-topic" x="1232" y="628" width="32" height="32" class="icon"/>
+  <text x="1280" y="630" class="node-title" data-max="212">Kafka</text>
+  <text x="1280" y="650" class="node-code" data-max="212">account integration events</text>
+  <text x="1280" y="669" class="node-detail" data-max="212">for other services</text>
+  <rect class="box" data-id="api" x="64" y="816" width="288" height="88" rx="12"/>
+  <use href="#i-api" x="80" y="844" width="32" height="32" class="icon"/>
+  <text x="128" y="846" class="node-title" data-max="212">Accounts API</text>
+  <text x="128" y="866" class="node-code" data-max="212">GET /accounts/{id}</text>
+  <text x="128" y="885" class="node-detail" data-max="212">cache, then MongoDB</text>
+  <rect class="box" data-id="sse" x="832" y="816" width="288" height="88" rx="12"/>
+  <use href="#i-sse" x="848" y="844" width="32" height="32" class="icon"/>
+  <text x="896" y="846" class="node-title" data-max="212">Account stream</text>
+  <text x="896" y="866" class="node-code" data-max="212">GET /accounts/{id}/stream</text>
+  <text x="896" y="885" class="node-detail" data-max="212">event balance</text>
+  <rect class="note" x="1216" y="816" width="288" height="144" rx="12"/>
+  <text x="1236" y="844" class="node-title" data-max="248">Rebuild on demand</text>
+  <text x="1236" y="868" class="text" data-max="248">POST /admin/projections/</text>
+  <text x="1236" y="886" class="text" data-max="248">{name}/rebuild replays the</text>
+  <text x="1236" y="904" class="text" data-max="248">stream into the read model.</text>
+  <text x="1236" y="922" class="text" data-max="248">Also MonthlySpending and</text>
+  <text x="1236" y="940" class="text" data-max="248">AccountsByHolder.</text>
+  <path class="edge" stroke="#0a6e94" d="M208 256L208 384" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M352 212L1352 212Q1360 212 1360 220L1360 384" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#5f6b76" d="M208 472L208 600" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M352 454.4L584 454.4Q592 454.4 592 462.4L592 600" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M352 410.4L968 410.4Q976 410.4 976 418.4L976 600" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M1360 472L1360 600" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M976 688L976 816" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M208 816L208 688" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M352 860L584 860Q592 860 592 852L592 688" marker-end="url(#m-grey)"/>
+  <text x="222" y="318" class="label elabel halo">subscription, checkpoint</text>
+  <text x="790" y="204" class="label elabel halo-zone" text-anchor="middle">subscription, checkpoint</text>
+  <text x="222" y="540" class="label elabel halo">1 read model and checkpoint, one transaction</text>
+  <text x="470" y="446" class="label elabel halo-zone" text-anchor="middle">2 cache</text>
+  <text x="700" y="402" class="label elabel halo-zone" text-anchor="middle">3 notify</text>
+  <text x="1374" y="540" class="label elabel halo">publish, then checkpoint</text>
+  <text x="990" y="748" class="label elabel halo">wake subscribers</text>
+  <text x="222" y="748" class="label elabel halo">on a cache miss</text>
+  <text x="470" y="852" class="label elabel halo-zone" text-anchor="middle">cache first</text>
+  <rect class="box" x="40" y="1040" width="360" height="140" rx="12"/>
+  <text x="64" y="1072" class="zone-label">LEGEND</text>
+  <path class="edge" stroke="#0a6e94" d="M64 1102L112 1102" marker-end="url(#m-accent)"/>
+  <text x="128" y="1106" class="text">event subscription</text>
+  <path class="edge" stroke="#5f6b76" d="M64 1130L112 1130" marker-end="url(#m-grey)"/>
+  <text x="128" y="1134" class="text">write or read</text>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M64 1158L112 1158" marker-end="url(#m-grey)"/>
+  <text x="128" y="1162" class="text">notification or publish</text>
+  <text x="40" y="1212" class="src mono">Derived from: docs/ARQUITETURA.md, docs/CACHE-QUENTE.md, src/Services/Accounts, src/BuildingBlocks</text>
+</svg>

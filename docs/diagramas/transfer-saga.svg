@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1987" viewBox="0 0 1600 1987" role="img" aria-labelledby="title-transfer-saga desc-transfer-saga">
+  <title id="title-transfer-saga">Transfer saga: debit, credit, compensate</title>
+  <desc id="desc-transfer-saga">Sequence of an orchestrated money transfer: accepting the request, running debit, credit and notify steps, and the compensation path that refunds the source when the credit fails.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-aggregate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9" stroke-dasharray="3 3.4" opacity="0.5"/>
+      <circle cx="12" cy="9.25" r="2" fill="#0a6e94" stroke="none"/>
+      <path d="M12 11.25v1.5M12 12.75l-3 2.25M12 12.75l3 2.25"/>
+      <circle cx="8.5" cy="16" r="1.5" />
+      <circle cx="15.5" cy="16" r="1.5" />
+    </symbol>
+    <symbol id="i-browser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="18" height="15" rx="3" />
+      <path d="M3 9h18"/>
+      <circle cx="6.5" cy="6.75" r="0.9" fill="#0a6e94" stroke="none"/>
+      <path d="M7 13h5M7 16h9" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-postgres" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+      <path d="M3.5 14.5h17M10 9.5v10"/>
+      <path d="M3.5 9.5h17" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-saga" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="5" cy="8" r="2.25" />
+      <circle cx="12" cy="8" r="2.25" />
+      <circle cx="19" cy="8" r="2.25" />
+      <path d="M7.25 8h2.5M14.25 8h2.5"/>
+      <path d="M19 10.5V15a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-2.75M3.25 13.5L5 11.75l1.75 1.75" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-transfer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8h14M15 5l3 3-3 3"/>
+      <path d="M20 16H6M9 13l-3 3 3 3" stroke="#0a6e94"/>
+    </symbol>
+  </defs>
+  <rect width="1600" height="1987" fill="#ffffff"/>
+  <text x="40" y="64" class="title">Transfer saga: debit, credit, compensate</text>
+  <text x="40" y="92" class="subtitle">The saga state is saved in Postgres after every step. Each call to Accounts repeats safely because its key is saga id plus step.</text>
+  <rect class="frame" x="84" y="1032" width="1432" height="583" rx="10"/>
+  <line class="lifeline" x1="148" y1="200" x2="148" y2="1723"/>
+  <line class="lifeline" x1="474" y1="200" x2="474" y2="1723"/>
+  <line class="lifeline" x1="800" y1="200" x2="800" y2="1723"/>
+  <line class="lifeline" x1="1126" y1="200" x2="1126" y2="1723"/>
+  <line class="lifeline" x1="1452" y1="200" x2="1452" y2="1723"/>
+  <rect class="box" data-id="client" x="40" y="128" width="216" height="72" rx="12"/>
+  <use href="#i-browser" x="56" y="148" width="32" height="32" class="icon"/>
+  <text x="104" y="159.5" class="node-title" data-max="140">Client</text>
+  <text x="104" y="179.5" class="node-detail" data-max="140">through the BFF</text>
+  <rect class="box" data-id="transfers" x="366" y="128" width="216" height="72" rx="12"/>
+  <use href="#i-transfer" x="382" y="148" width="32" height="32" class="icon"/>
+  <text x="430" y="159.5" class="node-title" data-max="140">Transfers API</text>
+  <text x="430" y="179.5" class="node-detail" data-max="140">:5087</text>
+  <rect class="box" data-id="store" x="692" y="128" width="216" height="72" rx="12"/>
+  <use href="#i-postgres" x="708" y="148" width="32" height="32" class="icon"/>
+  <text x="756" y="159.5" class="node-title" data-max="140">Saga store</text>
+  <text x="756" y="179.5" class="node-detail" data-max="140">Postgres</text>
+  <rect class="box" data-id="runner" x="1018" y="128" width="216" height="72" rx="12"/>
+  <use href="#i-saga" x="1034" y="148" width="32" height="32" class="icon"/>
+  <text x="1082" y="159.5" class="node-title" data-max="140">Saga runner</text>
+  <text x="1082" y="179.5" class="node-detail" data-max="140">SagaOrchestrator</text>
+  <rect class="box" data-id="accounts" x="1344" y="128" width="216" height="72" rx="12"/>
+  <use href="#i-aggregate" x="1360" y="148" width="32" height="32" class="icon"/>
+  <text x="1408" y="159.5" class="node-title" data-max="140">Accounts</text>
+  <text x="1408" y="179.5" class="node-detail" data-max="140">:5080</text>
+  <rect class="band" x="40" y="236" width="1520" height="28" rx="8"/>
+  <text x="56" y="255" class="zone-label">ACCEPT THE TRANSFER</text>
+  <path class="edge" stroke="#0a6e94" d="M148 338L474 338" marker-end="url(#m-accent)"/>
+  <text x="319" y="308" class="label elabel halo" text-anchor="middle" data-max="270">start a transfer</text>
+  <text x="319" y="325" class="label-code elabel halo" text-anchor="middle" data-max="270">POST /transfers</text>
+  <circle class="num" cx="162" cy="338" r="10"/>
+  <text x="162" y="342" class="num-text">1</text>
+  <path class="edge" stroke="#5f6b76" d="M474 408L510 408Q518 408 518 416L518 426Q518 434 510 434L474 434" marker-end="url(#m-grey)"/>
+  <text x="526" y="404" class="label halo">Idempotency-Key is the transfer id</text>
+  <text x="526" y="421" class="label-code halo">amount &gt; 0, accounts differ, admission caps</text>
+  <circle class="num" cx="488" cy="408" r="10"/>
+  <text x="488" y="412" class="num-text">2</text>
+  <path class="edge" stroke="#5f6b76" d="M474 504L1452 504" marker-end="url(#m-grey)"/>
+  <text x="971" y="474" class="label elabel halo" text-anchor="middle" data-max="922">does the source belong to the caller?</text>
+  <text x="971" y="491" class="label-code elabel halo" text-anchor="middle" data-max="922">GET /accounts/{from}/ledger</text>
+  <circle class="num" cx="488" cy="504" r="10"/>
+  <text x="488" y="508" class="num-text">3</text>
+  <path class="edge" stroke="#0a6e94" d="M474 574L800 574" marker-end="url(#m-accent)"/>
+  <text x="645" y="544" class="label elabel halo" text-anchor="middle" data-max="270">StartAsync, state Running</text>
+  <text x="645" y="561" class="label-code elabel halo" text-anchor="middle" data-max="270">idempotent by transfer id</text>
+  <circle class="num" cx="488" cy="574" r="10"/>
+  <text x="488" y="578" class="num-text">4</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M474 627L148 627" marker-end="url(#m-accent)"/>
+  <text x="303" y="614" class="label elabel halo" text-anchor="middle" data-max="270">202 Accepted</text>
+  <circle class="num" cx="460" cy="627" r="10"/>
+  <text x="460" y="631" class="num-text">5</text>
+  <rect class="band" x="40" y="647" width="1520" height="28" rx="8"/>
+  <text x="56" y="666" class="zone-label">RUN THE SAGA IN THE BACKGROUND</text>
+  <path class="edge" stroke="#5f6b76" d="M1126 749L800 749" marker-end="url(#m-grey)"/>
+  <text x="955" y="719" class="label elabel halo" text-anchor="middle" data-max="270">ListOpenAsync, then ResumeAsync</text>
+  <text x="955" y="736" class="label-code elabel halo" text-anchor="middle" data-max="270">also how a crash recovers</text>
+  <circle class="num" cx="1112" cy="749" r="10"/>
+  <text x="1112" y="753" class="num-text">6</text>
+  <path class="edge" stroke="#0a6e94" d="M1126 819L1452 819" marker-end="url(#m-accent)"/>
+  <text x="1297" y="789" class="label elabel halo" text-anchor="middle" data-max="270">1 debit-source (compensable)</text>
+  <text x="1297" y="806" class="label-code elabel halo" text-anchor="middle" data-max="270">POST /accounts/{from}/transfers-out</text>
+  <circle class="num" cx="1140" cy="819" r="10"/>
+  <text x="1140" y="823" class="num-text">7</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M1452 872L1126 872" marker-end="url(#m-accent)"/>
+  <text x="1281" y="859" class="label elabel halo" text-anchor="middle" data-max="270">debited</text>
+  <circle class="num" cx="1438" cy="872" r="10"/>
+  <text x="1438" y="876" class="num-text">8</text>
+  <path class="edge" stroke="#5f6b76" d="M1126 942L800 942" marker-end="url(#m-grey)"/>
+  <text x="955" y="912" class="label elabel halo" text-anchor="middle" data-max="270">save</text>
+  <text x="955" y="929" class="label-code elabel halo" text-anchor="middle" data-max="270">debit-source:done</text>
+  <circle class="num" cx="1112" cy="942" r="10"/>
+  <text x="1112" y="946" class="num-text">9</text>
+  <path class="edge" stroke="#0a6e94" d="M1126 1012L1452 1012" marker-end="url(#m-accent)"/>
+  <text x="1297" y="982" class="label elabel halo" text-anchor="middle" data-max="270">2 credit-destination (pivot)</text>
+  <text x="1297" y="999" class="label-code elabel halo" text-anchor="middle" data-max="270">POST /accounts/{to}/deposits</text>
+  <circle class="num" cx="1140" cy="1012" r="10"/>
+  <text x="1140" y="1016" class="num-text">10</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M1452 1099L1126 1099" marker-end="url(#m-accent)"/>
+  <text x="1281" y="1086" class="label elabel halo" text-anchor="middle" data-max="270">credited</text>
+  <circle class="num" cx="1438" cy="1099" r="10"/>
+  <text x="1438" y="1103" class="num-text">11</text>
+  <path class="edge" stroke="#0a6e94" d="M1126 1169L800 1169" marker-end="url(#m-accent)"/>
+  <text x="955" y="1139" class="label elabel halo" text-anchor="middle" data-max="270">3 notify-participants (retryable)</text>
+  <text x="955" y="1156" class="label-code elabel halo" text-anchor="middle" data-max="270">INSERT transfer_notifications</text>
+  <circle class="num" cx="1112" cy="1169" r="10"/>
+  <text x="1112" y="1173" class="num-text">12</text>
+  <path class="edge" stroke="#5f6b76" d="M1126 1239L800 1239" marker-end="url(#m-grey)"/>
+  <text x="955" y="1209" class="label elabel halo" text-anchor="middle" data-max="270">save</text>
+  <text x="955" y="1226" class="label-code elabel halo" text-anchor="middle" data-max="270">status Completed</text>
+  <circle class="num" cx="1112" cy="1239" r="10"/>
+  <text x="1112" y="1243" class="num-text">13</text>
+  <line x1="84" y1="1263" x2="1516" y2="1263" stroke="#8b959d" stroke-width="1" stroke-dasharray="6 5"/>
+  <text x="98" y="1283" class="text halo" data-max="1404">[credit rejected]</text>
+  <path class="edge" stroke="#b42318" d="M1452 1328L1126 1328" marker-end="url(#m-fail)"/>
+  <text x="1281" y="1315" class="label elabel halo label-fail" text-anchor="middle" data-max="270">rejected</text>
+  <circle class="num-fail" cx="1438" cy="1328" r="10"/>
+  <text x="1438" y="1332" class="num-text">14</text>
+  <path class="edge" stroke="#b42318" d="M1126 1398L800 1398" marker-end="url(#m-fail)"/>
+  <text x="955" y="1368" class="label elabel halo label-fail" text-anchor="middle" data-max="270">save</text>
+  <text x="955" y="1385" class="label-code elabel halo" text-anchor="middle" data-max="270">status Compensating</text>
+  <circle class="num-fail" cx="1112" cy="1398" r="10"/>
+  <text x="1112" y="1402" class="num-text">15</text>
+  <path class="edge" stroke="#b42318" d="M1126 1468L1452 1468" marker-end="url(#m-fail)"/>
+  <text x="1297" y="1438" class="label elabel halo label-fail" text-anchor="middle" data-max="270">undo debit-source: refund</text>
+  <text x="1297" y="1455" class="label-code elabel halo" text-anchor="middle" data-max="270">POST /accounts/{from}/deposits</text>
+  <circle class="num-fail" cx="1140" cy="1468" r="10"/>
+  <text x="1140" y="1472" class="num-text">16</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M1452 1521L1126 1521" marker-end="url(#m-accent)"/>
+  <text x="1281" y="1508" class="label elabel halo" text-anchor="middle" data-max="270">refunded</text>
+  <circle class="num" cx="1438" cy="1521" r="10"/>
+  <text x="1438" y="1525" class="num-text">17</text>
+  <path class="edge" stroke="#b42318" d="M1126 1591L800 1591" marker-end="url(#m-fail)"/>
+  <text x="955" y="1561" class="label elabel halo label-fail" text-anchor="middle" data-max="270">save</text>
+  <text x="955" y="1578" class="label-code elabel halo" text-anchor="middle" data-max="270">status Compensated</text>
+  <circle class="num-fail" cx="1112" cy="1591" r="10"/>
+  <text x="1112" y="1595" class="num-text">18</text>
+  <rect class="frame-tag" x="84" y="1032" width="34.616" height="22" rx="6"/>
+  <text x="101.30799999999999" y="1047" class="text" text-anchor="middle" font-weight="600">alt</text>
+  <text x="128.61599999999999" y="1047" class="text" data-max="1373.384">[credit accepted]</text>
+  <rect class="note" x="583" y="1639" width="760" height="64" rx="10"/>
+  <text x="597" y="1661" class="text" data-max="732">A refund that exhausts its retries, or a notify that exhausts its retries, ends as NeedsAttention.</text>
+  <text x="597" y="1678" class="text" data-max="732">A failed notify never undoes a credited transfer: the credit is the point of no return.</text>
+  <rect class="box" x="40" y="1747" width="360" height="168" rx="12"/>
+  <text x="64" y="1779" class="zone-label">LEGEND</text>
+  <path class="edge" stroke="#0a6e94" d="M64 1809L112 1809" marker-end="url(#m-accent)"/>
+  <text x="128" y="1813" class="text">saga step</text>
+  <path class="edge" stroke="#5f6b76" d="M64 1837L112 1837" marker-end="url(#m-grey)"/>
+  <text x="128" y="1841" class="text">state read or write, ownership probe</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M64 1865L112 1865" marker-end="url(#m-accent)"/>
+  <text x="128" y="1869" class="text">step result</text>
+  <path class="edge" stroke="#b42318" d="M64 1893L112 1893" marker-end="url(#m-fail)"/>
+  <text x="128" y="1897" class="text">compensation path</text>
+  <text x="40" y="1947" class="src mono">Derived from: src/Services/Transfers/Lab.Transfers.Application/TransferSaga.cs, src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs, src/BuildingBlocks/Lab.Sagas/SagaOrchestrator.cs, docs/ORQUESTRACAO-VS-COREOGRAFIA.md</text>
+</svg>
