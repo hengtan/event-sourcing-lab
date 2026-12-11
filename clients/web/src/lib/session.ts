@@ -6,6 +6,7 @@ export interface Session {
   customerId: string;
   email: string;
   expiresAt: number;
+  refreshToken?: string;
 }
 
 export type SignOutReason = "signed_out" | "idle" | "expired" | "unauthorized";
@@ -23,6 +24,23 @@ interface Stored extends Session {
 
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
+const rotationListeners = new Set<() => void>();
+const endListeners = new Set<(ended: Session, reason: SignOutReason) => void>();
+
+export function subscribeSession(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function onTokenRotated(listener: () => void): () => void {
+  rotationListeners.add(listener);
+  return () => rotationListeners.delete(listener);
+}
+
+export function onSessionEnded(listener: (ended: Session, reason: SignOutReason) => void): () => void {
+  endListeners.add(listener);
+  return () => endListeners.delete(listener);
+}
 
 function isSession(value: unknown): value is Session {
   const s = value as Partial<Session> | null;
@@ -33,7 +51,8 @@ function isSession(value: unknown): value is Session {
     isSafeSubject(s.customerId) &&
     isPlainEmail(s.email) &&
     typeof s.expiresAt === "number" &&
-    Number.isFinite(s.expiresAt)
+    Number.isFinite(s.expiresAt) &&
+    (s.refreshToken === undefined || isSafeToken(s.refreshToken))
   );
 }
 
@@ -79,6 +98,7 @@ function rememberEnded(reason: SignOutReason | undefined): void {
 }
 
 let current: Session | undefined;
+let epoch = 0;
 let activityAt = Date.now();
 let ended: SignOutReason | undefined = readEnded();
 let ticker: ReturnType<typeof setInterval> | undefined;
@@ -96,16 +116,19 @@ function adopt(): void {
 }
 
 function finish(reason: SignOutReason): void {
+  const previous = current;
   current = undefined;
+  epoch++;
   ended = reason === "signed_out" ? undefined : reason;
   rememberEnded(reason);
   if (ticker) clearInterval(ticker);
   ticker = undefined;
+  if (previous) endListeners.forEach((l) => l(previous, reason));
 }
 
 export function getSession(now: number = Date.now()): Session | undefined {
   if (!current) return undefined;
-  if (current.expiresAt <= now) {
+  if (current.expiresAt <= now && !current.refreshToken) {
     finish("expired");
     queueMicrotask(notify);
     return undefined;
@@ -118,7 +141,20 @@ export function getSession(now: number = Date.now()): Session | undefined {
   return current;
 }
 
+export const peekSession = (): Session | undefined => current;
+
+export const getEpoch = (): number => epoch;
+
 export const getToken = (): string | undefined => getSession()?.token;
+
+export const getRefreshToken = (): string | undefined => getSession()?.refreshToken;
+
+export function rotateSession(next: { token: string; refreshToken: string; expiresAt: number }): void {
+  if (!current || !isSafeToken(next.token) || !isSafeToken(next.refreshToken) || !Number.isFinite(next.expiresAt)) return;
+  current = { ...current, token: next.token, refreshToken: next.refreshToken, expiresAt: next.expiresAt };
+  rotationListeners.forEach((l) => l());
+  notify();
+}
 
 export const getSignOutReason = (): SignOutReason | undefined => ended;
 
@@ -133,7 +169,8 @@ function arm(): void {
 
 export function startSession(session: Session, storage: Storage = sessionStorage): void {
   if (!isSession(session)) return;
-  current = { token: session.token, customerId: session.customerId, email: session.email, expiresAt: session.expiresAt };
+  current = { token: session.token, customerId: session.customerId, email: session.email, expiresAt: session.expiresAt, refreshToken: session.refreshToken };
+  epoch++;
   activityAt = Date.now();
   ended = undefined;
   forget(storage, KEY);
@@ -153,7 +190,7 @@ function persistForReload(): void {
   const live = getSession();
   if (!live) return;
   try {
-    const stored: Stored = { ...live, activityAt };
+    const stored: Stored = { token: live.token, customerId: live.customerId, email: live.email, expiresAt: live.expiresAt, activityAt };
     sessionStorage.setItem(KEY, JSON.stringify(stored));
   } catch {
     return;
@@ -180,13 +217,11 @@ if (typeof window !== "undefined") {
 }
 
 export function useSession(): Session | undefined {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => getSession(),
-  );
+  return useSyncExternalStore(subscribeSession, () => getSession());
+}
+
+export function useLoginEpoch(): number {
+  return useSyncExternalStore(subscribeSession, getEpoch);
 }
 
 export function useSignOutReason(): SignOutReason | undefined {

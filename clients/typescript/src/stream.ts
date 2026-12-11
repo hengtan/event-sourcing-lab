@@ -90,6 +90,10 @@ export interface StreamConfig {
   idleTimeoutMs?: number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   onUnauthorized?: () => void;
+  /** Tries to renew the session when the stream is refused with 401. True means a new token is ready and the stream connects again with it. */
+  refresh?: (rejectedToken: string) => Promise<boolean>;
+  /** Subscribes to renewed tokens. Each one makes the open connection give way to a new one that carries it and the last event id, without counting as a failure. */
+  onTokenChange?: (listener: () => void) => () => void;
 }
 
 export interface StreamHandlers {
@@ -131,12 +135,28 @@ export function openStream(config: StreamConfig, handlers: StreamHandlers): Open
 
   const run = async (): Promise<StreamEnd> => {
     if (!doFetch) return { reason: "unsupported" };
+    const live = { swap: false, attempt: new AbortController() };
+    const unsubscribe = config.onTokenChange?.(() => {
+      live.swap = true;
+      live.attempt.abort();
+    });
+    try {
+      return await connect(doFetch, live);
+    } finally {
+      unsubscribe?.();
+    }
+  };
+
+  const connect = async (doFetch: typeof fetch, live: { swap: boolean; attempt: AbortController }): Promise<StreamEnd> => {
     let lastEventId = config.lastEventId;
     let serverRetry = 0;
     let failures = 0;
-    for (;;) {
+    let refusals = 0;
+    attempts: for (;;) {
       if (control.signal.aborted) return { reason: "closed" };
       const attempt = new AbortController();
+      live.attempt = attempt;
+      live.swap = false;
       const abort = () => attempt.abort();
       control.signal.addEventListener("abort", abort, { once: true });
       let idle: ReturnType<typeof setTimeout> | undefined;
@@ -153,11 +173,16 @@ export function openStream(config: StreamConfig, handlers: StreamHandlers): Open
         const response = await doFetch(config.url, { headers, signal: attempt.signal, cache: "no-store" });
         const terminal = terminalStatus[response.status];
         if (terminal) {
+          if (terminal === "unauthorized" && token && config.refresh && refusals++ === 0) {
+            void response.body?.cancel();
+            if (await config.refresh(token)) continue;
+          }
           if (terminal === "unauthorized") config.onUnauthorized?.();
           void response.body?.cancel();
           return { reason: terminal, status: response.status };
         }
         if (!response.ok || !response.body) throw new Error(`stream answered ${response.status}`);
+        refusals = 0;
         handlers.onOpen?.();
         const parser = new SseParser();
         const decoder = new TextDecoder();
@@ -179,6 +204,7 @@ export function openStream(config: StreamConfig, handlers: StreamHandlers): Open
                 serverReason = undefined;
               }
               void reader.cancel();
+              if (serverReason === "token_expired" && token && config.refresh && refusals++ === 0 && (await config.refresh(token))) continue attempts;
               return { reason: "ended", serverReason };
             }
             handlers.onMessage({ id: item.id, event: item.event, data: item.data });
@@ -191,6 +217,7 @@ export function openStream(config: StreamConfig, handlers: StreamHandlers): Open
         control.signal.removeEventListener("abort", abort);
       }
       if (control.signal.aborted) return { reason: "closed" };
+      if (live.swap) continue;
       failures++;
       if (failures > maxFailures) return { reason: "failed" };
       const delay = Math.max(backoff[Math.min(failures - 1, backoff.length - 1)] ?? 1000, serverRetry);

@@ -204,3 +204,96 @@ describe("labStreams", () => {
     }
   });
 });
+
+const END = "event: end\ndata: {}\n\n";
+
+describe("openStream with a session that renews", () => {
+  it("reconnects with the renewed token and the last event id the moment the token changes, without counting a failure", async () => {
+    let token = "tok-1";
+    let announce: () => void = () => undefined;
+    const run2 = run([ok([balance(1), balance(2)], true), ok([balance(3), END])], {
+      token: () => token,
+      onTokenChange: (listener) => {
+        announce = listener;
+        return () => undefined;
+      },
+    });
+    await vi.waitFor(() => expect(run2.seen.map((s) => s.revision)).toEqual([1, 2]));
+
+    token = "tok-2";
+    announce();
+    const end = await run2.stream.done;
+
+    expect(run2.calls.map((c) => c.headers.Authorization)).toEqual(["Bearer tok-1", "Bearer tok-2"]);
+    expect(run2.calls[1]?.headers["Last-Event-ID"]).toBe("2");
+    expect(run2.seen.map((s) => s.revision)).toEqual([1, 2, 3]);
+    expect(run2.delays).toEqual([]);
+    expect(end.reason).toBe("ended");
+  });
+
+  it("stops listening for renewed tokens once the stream is closed", async () => {
+    const unsubscribe = vi.fn();
+    const handle = run([ok([balance(1)], true)], { onTokenChange: () => unsubscribe });
+    await vi.waitFor(() => expect(handle.seen.length).toBe(1));
+    handle.stream.close();
+    await handle.stream.done;
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("renews and connects again when the server answers 401, then carries on", async () => {
+    let token = "stale";
+    const refresh = vi.fn(async (rejected: string) => {
+      expect(rejected).toBe("stale");
+      token = "fresh";
+      return true;
+    });
+    const onUnauthorized = vi.fn();
+    const handle = run([new Response(null, { status: 401 }), ok([balance(5), END])], { token: () => token, refresh, onUnauthorized });
+
+    expect((await handle.stream.done).reason).toBe("ended");
+    expect(handle.seen.map((s) => s.revision)).toEqual([5]);
+
+    expect(handle.calls.map((c) => c.headers.Authorization)).toEqual(["Bearer stale", "Bearer fresh"]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(handle.delays).toEqual([]);
+  });
+
+  it("ends as unauthorized when the renewal fails, and asks only once when the new token is refused too", async () => {
+    const failed = vi.fn(async () => false);
+    const onUnauthorized = vi.fn();
+    const first = run([new Response(null, { status: 401 })], { refresh: failed, onUnauthorized });
+    expect((await first.stream.done).reason).toBe("unauthorized");
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+
+    const again = vi.fn(async () => true);
+    const second = run([new Response(null, { status: 401 }), new Response(null, { status: 401 })], { refresh: again, onUnauthorized });
+    expect((await second.stream.done).reason).toBe("unauthorized");
+    expect(again).toHaveBeenCalledTimes(1);
+    expect(second.calls.length).toBe(2);
+  });
+
+  it("renews and reconnects when the server ends the stream because the token expired, and resumes from the last event", async () => {
+    let token = "old";
+    const refresh = vi.fn(async () => {
+      token = "new";
+      return true;
+    });
+    const handle = run([ok([balance(1), 'event: end\ndata: {"reason":"token_expired"}\n\n']), ok([balance(2), END])], { token: () => token, refresh });
+
+    expect((await handle.stream.done).reason).toBe("ended");
+
+    expect(handle.seen.map((s) => s.revision)).toEqual([1, 2]);
+    expect(handle.calls.map((c) => c.headers.Authorization)).toEqual(["Bearer old", "Bearer new"]);
+    expect(handle.calls[1]?.headers["Last-Event-ID"]).toBe("1");
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends for good when the token expired and the renewal is not possible", async () => {
+    const handle = run([ok([balance(1), 'event: end\ndata: {"reason":"token_expired"}\n\n'])], { refresh: async () => false });
+
+    const end = await handle.stream.done;
+
+    expect(end).toEqual({ reason: "ended", serverReason: "token_expired" });
+  });
+});

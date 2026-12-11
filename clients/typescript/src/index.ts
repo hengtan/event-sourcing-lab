@@ -53,20 +53,45 @@ export interface AuthOptions {
   token?: () => string | undefined;
   /** Called whenever a service answers 401, so the app can send the person back to sign in. */
   onUnauthorized?: () => void;
+  /**
+   * Tries to renew the session after a 401. Gets the access token the rejected request carried, so a renewal that already happened is not repeated.
+   * True means a new token is ready: the request is sent once more with it, and a second 401 goes to onUnauthorized. The session routes never trigger it, and a 401 from the refresh route itself is left for the caller to read.
+   */
+  refresh?: (rejectedToken: string) => Promise<boolean>;
 }
+
+const isSessionRoute = (request: Request): boolean => new URL(request.url).pathname.startsWith("/sessions");
+
+const isRefreshRoute = (request: Request): boolean => request.method === "POST" && new URL(request.url).pathname === "/sessions/refresh";
 
 export function createLabClient(urls: Partial<ServiceUrls> = {}, auth: AuthOptions = {}) {
   const u = { ...localUrls, ...urls };
   const make = <P extends object>(baseUrl: string) => {
     const client = createClient<P>({ baseUrl });
+    const spare = new WeakMap<Request, { copy: Request; token: string }>();
     client.use({
       onRequest({ request }) {
         const token = auth.token?.();
-        if (token && !request.headers.has("Authorization")) request.headers.set("Authorization", `Bearer ${token}`);
+        if (token && !request.headers.has("Authorization")) {
+          request.headers.set("Authorization", `Bearer ${token}`);
+          if (auth.refresh && !isSessionRoute(request)) spare.set(request, { copy: request.clone(), token });
+        }
         return request;
       },
-      onResponse({ response }) {
-        if (response.status === 401) auth.onUnauthorized?.();
+      async onResponse({ request, response, options }) {
+        if (response.status !== 401 || isRefreshRoute(request)) return response;
+        const kept = spare.get(request);
+        spare.delete(request);
+        if (kept && (await auth.refresh?.(kept.token))) {
+          const fresh = auth.token?.();
+          if (fresh) {
+            kept.copy.headers.set("Authorization", `Bearer ${fresh}`);
+            const again = await options.fetch(kept.copy);
+            if (again.status === 401) auth.onUnauthorized?.();
+            return again;
+          }
+        }
+        auth.onUnauthorized?.();
         return response;
       },
     });

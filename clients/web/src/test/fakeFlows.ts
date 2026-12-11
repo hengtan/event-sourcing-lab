@@ -136,7 +136,7 @@ export function fakeIdentity(options: { totpEnabled?: boolean; validCode?: strin
       if (users.get(body.email ?? "") !== body.password) return failure("identity.invalid_credentials", 401);
       if (enabled && !body.totpCode) return failure("identity.totp_required", 401);
       if (enabled && body.totpCode !== validCode) return failure("identity.invalid_credentials", 401);
-      return found({ accessToken: "token-1", tokenType: "Bearer", expiresInSeconds: 1800, customerId: "c-1" });
+      return found({ accessToken: "token-1", tokenType: "Bearer", expiresInSeconds: 300, customerId: "c-1", tenantId: "default", refreshToken: "refresh-1", refreshExpiresInSeconds: 28800 });
     }
     if (path === "/me/totp") return found({ secret: "JBSWY3DPEHPK3PXP", otpauthUri: "otpauth://totp/Lab:ana?secret=JBSWY3DPEHPK3PXP" });
     if (body.code === validCode) {

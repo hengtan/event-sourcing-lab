@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { change, fakeStreams } from "../test/fakeStreams";
-import { endSession, startSession } from "./session";
+import { endSession, rotateSession, startSession } from "./session";
 import type { AccountChanged } from "@lab/api-client";
 import { useStream, type StreamOpener } from "./useStream";
 
@@ -95,5 +95,17 @@ describe("useStream", () => {
     await waitFor(() => expect(fake.account.opened).toBe(2));
     expect(fake.account.close).toHaveBeenCalledTimes(1);
     expect(hook.result.current).toBe("connecting");
+  });
+
+  it("keeps the same stream open when the token is only renewed, leaving the swap to the client", () => {
+    signIn("t-1");
+    const { fake, hook } = setup();
+    act(() => fake.account.open());
+
+    act(() => rotateSession({ token: "t-2", refreshToken: "r-2", expiresAt: Date.now() + 300_000 }));
+
+    expect(fake.account.opened).toBe(1);
+    expect(fake.account.close).not.toHaveBeenCalled();
+    expect(hook.result.current).toBe("live");
   });
 });
