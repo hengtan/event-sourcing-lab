@@ -60,7 +60,7 @@ async function identity() {
   const beforeConfirming = await lab.identity.POST("/sessions", { body: { email, password } });
   const unknown = await lab.identity.POST("/sessions", { body: { email: `ghost-${email}`, password } });
   expect(beforeConfirming.response.status === 401 && unknown.response.status === 401 && errorCode(beforeConfirming.error) === errorCode(unknown.error) && beforeConfirming.error?.detail === unknown.error?.detail, "an unconfirmed account is refused exactly like an unknown e-mail");
-  const wrongToken = await call("confirmEmail", () => lab.identity.POST("/customers/confirm", { body: { token: "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v" } }));
+  const wrongToken = await call("confirmEmail", () => lab.identity.POST("/customers/confirm", { body: { token: "A".repeat(43) } }));
   expect(wrongToken.response.status === 400 && errorCode(wrongToken.error) === "identity.invalid_confirmation_token", "a wrong confirmation token is a 400");
   const token = await confirmationToken(email);
   const emailConfirmed = await lab.identity.POST("/customers/confirm", { body: { token } });
