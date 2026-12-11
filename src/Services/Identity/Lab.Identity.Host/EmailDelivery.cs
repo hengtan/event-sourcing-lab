@@ -160,8 +160,7 @@ public static class EmailRegistration
         }
 
         return new EmailFlowSettings(
-            AbsoluteUrl(configuration, "Auth:EmailConfirmationUrl", EmailFlowSettings.DefaultConfirmationUrl),
-            AbsoluteUrl(configuration, "Auth:SignInUrl", EmailFlowSettings.DefaultSignInUrl),
+            AbsoluteUrl(configuration, "Auth:ConsoleUrl", EmailFlowSettings.DefaultConsoleUrl),
             TimeSpan.FromHours(hours),
             perHour,
             TimeSpan.FromHours(1));
@@ -176,6 +175,6 @@ public static class EmailRegistration
             throw new InvalidOperationException($"{key} must be an absolute http(s) URL without a query or fragment.");
         }
 
-        return value;
+        return value.EndsWith('/') ? value : value + "/";
     }
 }

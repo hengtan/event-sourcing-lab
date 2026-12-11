@@ -12,7 +12,7 @@ public sealed class RevocationTests
     private static async Task<(string Email, SessionResponse Session)> SignedUpAsync(HttpClient identity, string? tenant = null)
     {
         var email = NewEmail();
-        (await Harness.RegisterAsync(identity, email, tenant)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await Harness.RegisterConfirmedAsync(identity, email, tenant);
         return (email, await Harness.LoginAsync(identity, email));
     }
 
@@ -148,7 +148,7 @@ public sealed class RevocationTests
         using var identityFactory = Harness.IdentityFactory(revocations: new BrokenStore());
         using var identity = identityFactory.CreateClient();
         var email = NewEmail();
-        await Harness.RegisterAsync(identity, email);
+        await Harness.RegisterConfirmedAsync(identity, email);
         var session = await Harness.LoginAsync(identity, email);
 
         (await Me(identity, session.AccessToken)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
