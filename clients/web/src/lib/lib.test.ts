@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { messageFor } from "./errors";
 import { setLocale } from "./i18n";
-import { formatMoney, isAccountId, parseAmount } from "./money";
+import { formatMoney, isAccountId, moneyParts, parseAmount } from "./money";
 import { forgetAccount, knownAccounts, rememberAccount } from "./storage";
 
 describe("money", () => {
@@ -17,6 +17,24 @@ describe("money", () => {
 
   it("formats as BRL", () => {
     expect(formatMoney(1234.5).replace(/\s/g, " ")).toBe("R$ 1.234,50");
+  });
+
+  it("splits a Brazilian amount into a spaced prefix symbol, digits and cents", () => {
+    const parts = moneyParts(4551.2, "BRL");
+    expect(parts.map((p) => p.kind)).toEqual(["currency", "plain", "cents"]);
+    expect(parts[0]).toMatchObject({ side: "pre", spaced: true });
+    expect(parts.map((p) => p.text).join("").replace(/\s/g, " ")).toBe("R$ 4.551,20");
+    expect(parts[2]!.text).toBe(",20");
+  });
+
+  it("keeps the symbol of dollars and pounds as an unspaced prefix", () => {
+    setLocale("en");
+    const usd = moneyParts(4551.2, "USD");
+    expect(usd[0]).toMatchObject({ kind: "currency", text: "$", side: "pre", spaced: false });
+    expect(usd.map((p) => p.text).join("")).toBe("$4,551.20");
+    const gbp = moneyParts(-12.5, "GBP");
+    expect(gbp.map((p) => p.text).join("")).toBe("-£12.50");
+    expect(gbp.find((p) => p.kind === "currency")).toMatchObject({ text: "£", side: "pre" });
   });
 
   it("recognises account ids", () => {

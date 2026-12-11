@@ -40,7 +40,11 @@ export const fromCents = (cents: number): number => cents / 100;
 export interface MoneyPart {
   kind: "currency" | "cents" | "plain";
   text: string;
+  side?: "pre" | "post";
+  spaced?: boolean;
 }
+
+const numeric = new Set(["integer", "group", "decimal", "fraction"]);
 
 export function moneyParts(value: number, currency: string = tenantCurrency()): MoneyPart[] {
   const locale = intlLocale(currency);
@@ -51,20 +55,33 @@ export function moneyParts(value: number, currency: string = tenantCurrency()): 
     formats.set(key, format);
   }
   const parts: MoneyPart[] = [];
+  let numberSeen = false;
   for (const p of format.formatToParts(value)) {
+    if (numeric.has(p.type)) numberSeen = true;
     const kind = p.type === "currency" ? "currency" : p.type === "decimal" || p.type === "fraction" ? "cents" : "plain";
     const last = parts[parts.length - 1];
-    if (last && last.kind === kind) last.text += p.value;
-    else parts.push({ kind, text: p.value });
+    if (last && last.kind === kind && kind !== "currency") last.text += p.value;
+    else parts.push({ kind, text: p.value, side: kind === "currency" ? (numberSeen ? "post" : "pre") : undefined });
   }
-  for (let i = 1; i < parts.length; i++) {
-    const prev = parts[i - 1]!;
+  for (let i = 0; i < parts.length; i++) {
     const part = parts[i]!;
-    const space = /^\s+/.exec(part.text);
-    if (prev.kind === "currency" && part.kind === "plain" && space) {
-      prev.text += space[0];
-      part.text = part.text.slice(space[0].length);
+    if (part.kind !== "currency") continue;
+    const prev = parts[i - 1];
+    const next = parts[i + 1];
+    if (part.side === "pre" && next?.kind === "plain") {
+      const space = /^\s+/.exec(next.text);
+      if (space) {
+        part.text += space[0];
+        next.text = next.text.slice(space[0].length);
+      }
+    } else if (part.side === "post" && prev?.kind === "plain") {
+      const space = /\s+$/.exec(prev.text);
+      if (space) {
+        part.text = space[0] + part.text;
+        prev.text = prev.text.slice(0, prev.text.length - space[0].length);
+      }
     }
+    part.spaced = /^\s|\s$/.test(part.text);
   }
   return parts.filter((p) => p.text !== "");
 }

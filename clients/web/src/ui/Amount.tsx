@@ -57,7 +57,7 @@ export function Amount({ value, currency, size = "md", tick = false, signed = fa
       <span className={cn("amount-fig money", `amount-${size}`, className)} data-tone={direction} data-sign={direction === "neutral" ? undefined : direction} data-testid={testId} aria-hidden={tick ? true : undefined}>
         {sign && <span className="sg">{sign}</span>}
         {moneyParts(magnitude, currency).map((p, i) =>
-          p.kind === "currency" ? <span key={i} className="cu">{p.text}</span> : p.kind === "cents" ? <span key={i} className="ce">{p.text}</span> : p.text,
+          p.kind === "currency" ? <span key={i} className="cu" data-side={p.side} data-spaced={p.spaced ? "true" : undefined}>{p.text}</span> : p.kind === "cents" ? <span key={i} className="ce">{p.text}</span> : p.text,
         )}
       </span>
       {tick && <span className="sr" aria-live="polite">{final}</span>}
