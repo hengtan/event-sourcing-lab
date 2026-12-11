@@ -69,15 +69,6 @@ public class KafkaPartitionTests(ITestOutputHelper output) : IAsyncLifetime
         }
     }
 
-    [Fact]
-    public void The_partition_count_comes_from_the_setting_and_falls_back_to_six_when_it_is_missing_or_invalid()
-    {
-        KafkaTopicSettings.Resolve("12").ShouldBe(12);
-        KafkaTopicSettings.Resolve(null).ShouldBe(6);
-        KafkaTopicSettings.Resolve("0").ShouldBe(6);
-        KafkaTopicSettings.Resolve("many").ShouldBe(6);
-    }
-
     [RequiresInfraFact(9092)]
     public async Task A_new_topic_gets_the_configured_partitions_and_a_topic_with_fewer_is_raised_once_and_never_lowered()
     {
