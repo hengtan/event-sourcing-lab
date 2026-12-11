@@ -12,7 +12,7 @@
   },
   "confirmEmail": {
     "request": {
-      "token": "x0f7CEogEGW631t56poALZb2lKZOBxj6nkgwWU-TYMQ"
+      "token": "example-confirm-token"
     },
     "responses": {
       "204": null
@@ -30,14 +30,14 @@
         "expiresInSeconds": 300,
         "customerId": "018f3c1e-5a2b-7c3d-9e4f-0a1b2c3d4e5f",
         "tenantId": "default",
-        "refreshToken": "zIXgzbGZgpAoz0wCcF6X2jUW1DehBJJuYIK8sPN9BZw",
+        "refreshToken": "example-refresh-token-one",
         "refreshExpiresInSeconds": 28800
       }
     }
   },
   "refreshSession": {
     "request": {
-      "refreshToken": "zIXgzbGZgpAoz0wCcF6X2jUW1DehBJJuYIK8sPN9BZw"
+      "refreshToken": "example-refresh-token-one"
     },
     "responses": {
       "200": {
@@ -46,7 +46,7 @@
         "expiresInSeconds": 300,
         "customerId": "018f3c1e-5a2b-7c3d-9e4f-0a1b2c3d4e5f",
         "tenantId": "default",
-        "refreshToken": "yv_O25MleQvbouWfNE1VEhGeOSyf0wHviMWvfDtN-UU",
+        "refreshToken": "example-refresh-token-two",
         "refreshExpiresInSeconds": 28799
       }
     }
