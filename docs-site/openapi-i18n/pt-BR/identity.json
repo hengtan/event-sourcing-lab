@@ -1,0 +1,55 @@
+{
+  "info": {
+    "title": "API de Identidade",
+    "description": "Cadastro de clientes com confirmação de e-mail, login, refresh tokens rotativos, segundo fator TOTP opcional e configurações de tenant (banco). Emite os tokens de acesso Bearer que os demais serviços validam."
+  },
+  "tags": {
+    "Identity": "Contas, sessões e ativação do segundo fator dos clientes, além da lista pública de bancos e das configurações de tenant restritas à equipe."
+  },
+  "operations": {
+    "listBanks": {
+      "summary": "Lista os bancos em que o cliente pode se cadastrar",
+      "description": "Endpoint público (sem token) que devolve todos os tenants, exceto o padrão, com id, nome, moeda, fuso horário e locale. Use o id como `tenant` em `POST /customers`. Sujeito ao limite de requisições por IP (`429`)."
+    },
+    "register": {
+      "summary": "Cadastra uma conta de cliente",
+      "description": "Cria uma conta pendente e envia por e-mail um link de confirmação (válido por 24 horas por padrão). A resposta é sempre `202` com `{\"status\":\"accepted\"}`, idêntica para e-mail novo, pendente ou já cadastrado, então o endpoint não serve para descobrir quais endereços existem; o id do cliente só vem no login. Erros: `400` `identity.weak_password` (12 a 128 caracteres) ou `identity.unknown_tenant`, `422` `identity.invalid_email`, `429` ao estourar o limite por IP (5 por minuto por padrão). A conta só entra depois de confirmar o e-mail."
+    },
+    "confirmEmail": {
+      "summary": "Confirma o e-mail com o token do link",
+      "description": "Ativa a conta pendente dona do token e responde `204`. Token desconhecido, expirado, já usado ou vazio devolve sempre o mesmo `400` `identity.invalid_confirmation_token`. Limitado por IP (10 por minuto por padrão). Não exige token Bearer."
+    },
+    "resendConfirmation": {
+      "summary": "Reenvia o e-mail de confirmação",
+      "description": "Responde sempre `202` para endereço pendente (link novo), ativo (aviso de que já existe conta) e desconhecido (nada é enviado), sem revelar se o e-mail existe. `422` `identity.invalid_email` para endereço malformado. `429` com `Retry-After` quando o limite por IP (3 por minuto) ou o teto de e-mails por endereço (`identity.confirmation_rate_limited`, 5 por hora por padrão) é ultrapassado."
+    },
+    "getProfile": {
+      "summary": "Consulta o perfil do cliente autenticado",
+      "description": "Exige token Bearer e devolve id do cliente, e-mail, se o TOTP está ativo e o tenant do dono do token. `404` `identity.not_found` se a conta não existe mais, `401` para token ausente, expirado ou revogado."
+    },
+    "enrollTotp": {
+      "summary": "Inicia a ativação do TOTP e devolve o segredo",
+      "description": "Exige token Bearer. Gera um novo segredo do autenticador e uma URI `otpauth://` (6 dígitos, passo de 30 segundos) e os devolve; o segundo fator continua desligado até `POST /me/totp/confirm` ter sucesso. Chamar de novo antes de confirmar substitui o segredo pendente. `409` `identity.totp_already_enabled` quando o segundo fator já está ligado."
+    },
+    "confirmTotp": {
+      "summary": "Confirma a ativação do TOTP com um código",
+      "description": "Exige token Bearer. Confere o código de seis dígitos do aplicativo autenticador e, se válido, liga o segundo fator (`204`); a partir daí o login exige `totpCode`. `400` `identity.totp_invalid` para código errado, expirado ou já usado, `422` `identity.totp_not_started` se a ativação não foi iniciada."
+    },
+    "login": {
+      "summary": "Faz login e devolve tokens de acesso e refresh",
+      "description": "Troca e-mail, senha e, com segundo fator ligado, `totpCode` por um token de acesso Bearer (5 minutos por padrão) e um refresh token rotativo (8 horas por padrão). E-mail desconhecido, conta não confirmada e senha errada devolvem o mesmo `401` `identity.invalid_credentials`; `401` `identity.totp_required` pede o código. Após 5 tentativas erradas a conta (ou o e-mail desconhecido) responde `429` `identity.locked` por 15 minutos. Também limitado por IP (10 por minuto por padrão)."
+    },
+    "logout": {
+      "summary": "Encerra a sessão e revoga o token atual",
+      "description": "Exige token Bearer. Revoga o token de acesso usado na chamada e, se o corpo opcional trouxer o `refreshToken` do mesmo cliente, revoga a família inteira desse refresh token; sem ele, o refresh token continua válido. Responde `204`; `422` `session.not_revocable` se o token não tem id ou validade."
+    },
+    "refreshSession": {
+      "summary": "Troca um refresh token por um novo par de tokens",
+      "description": "Não exige token Bearer. Cada chamada consome o refresh token e devolve novos tokens de acesso e refresh; apresentar um token já usado é tratado como reuso e revoga a família inteira. Token desconhecido, expirado, reusado, de cliente bloqueado ou removido devolve sempre o mesmo `401` `identity.invalid_refresh_token`. Limitado por IP (30 por minuto por padrão)."
+    },
+    "getTenantSettings": {
+      "summary": "Consulta as configurações de um tenant",
+      "description": "Somente equipe: exige token Bearer com papel de operador ou administrador, token de cliente recebe `403`. Devolve nome, moeda, fuso horário, locale, `maxOperation` e `kycRequired`; informe `product` para aplicar as sobrescritas daquele produto sobre os valores do tenant. `404` `tenant.not_found` para tenant desconhecido."
+    }
+  }
+}

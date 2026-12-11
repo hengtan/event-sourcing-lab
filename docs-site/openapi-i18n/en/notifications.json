@@ -1,0 +1,15 @@
+{
+  "info": {
+    "title": "Notifications API",
+    "description": "Records a message when an order is completed or cancelled, driven by order events. The HTTP endpoint lists the messages of an order. Recipients are protected personal data and are shown as `[erased]` once the customer's data is erased."
+  },
+  "tags": {
+    "Lab.Notifications.Host": "List the notifications generated for an order."
+  },
+  "operations": {
+    "getNotifications": {
+      "summary": "List the notifications of an order",
+      "description": "Returns the messages recorded for the order, oldest first, each with kind (`order.completed` or `order.cancelled`), recipient and body. The list is empty (still `200`) when nothing was recorded, and the recipient is `[erased]` after the customer's personal data was erased. No Bearer token is declared for this endpoint."
+    }
+  }
+}

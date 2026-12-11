@@ -1,0 +1,15 @@
+{
+  "info": {
+    "title": "Payments API",
+    "description": "Charges an order after its stock is reserved and records the outcome. Charging is driven by events; the HTTP endpoint only reads the payment of an order. In this lab the gateway is a stand-in that declines any amount above a configured limit (10000 by default)."
+  },
+  "tags": {
+    "Lab.Payments.Host": "Read the payment recorded for an order."
+  },
+  "operations": {
+    "getPayment": {
+      "summary": "Get the payment of an order",
+      "description": "Returns the payment id, status (`Approved` or `Declined`), amount and the decline reason, for example `limit_exceeded` when the amount is above the gateway limit. `404` `payment.not_found` until a payment exists, which also happens when the order was cancelled for lack of stock. No Bearer token is declared for this endpoint."
+    }
+  }
+}

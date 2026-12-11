@@ -1,0 +1,112 @@
+{
+  "info": {
+    "title": "API do Ledger",
+    "description": "Razão em partidas dobradas para carteiras, depósitos a prazo, pagamentos de cartão e saques. Todo valor é um `long` em unidade menor (centavos), todo lançamento soma zero e toda escrita exige `Idempotency-Key`. Os endpoints exigem token Bearer; os exclusivos da equipe pedem o papel `operator` ou `admin`."
+  },
+  "tags": {
+    "Ledger": "Balancete que prova que todos os lançamentos do tenant somam zero.",
+    "Wallets": "Carteiras dos clientes: crédito pelo banco, saldos e extratos.",
+    "Term deposits": "Depósitos a prazo que travam o principal e pagam a recompensa à vista, financiada por um comerciante.",
+    "Card payments": "Pagamentos de cartão como estados explícitos: autorizar, capturar, liquidar, cancelar e estornar.",
+    "Payouts": "Saques para um destino externo pelo banco, com o dinheiro retido até o banco liquidar ou falhar.",
+    "Operations": "Conciliação com o banco e fila de trabalho das divergências, só para a equipe."
+  },
+  "operations": {
+    "fundWallet": {
+      "summary": "Credita a carteira de um cliente a partir do banco",
+      "description": "Posta um lançamento balanceado que credita a carteira contra a conta de compensação (clearing) do banco. Só tokens `service`, `operator` e `admin` podem chamar; token de cliente recebe 403 `ledger.forbidden`. Exige `Idempotency-Key`: a referência do lançamento vem da chave, então uma repetição não move o dinheiro duas vezes. Responde 201 com os saldos novos; valor zero ou negativo é recusado com 400."
+    },
+    "getWallet": {
+      "summary": "Consulta os saldos de uma carteira",
+      "description": "Devolve o saldo disponível, o valor retido (autorizações de cartão e saques em andamento) e o valor travado em depósitos a prazo, tudo em unidade menor e calculado a partir dos lançamentos. Uma carteira que nunca se moveu devolve zeros. Exige token Bearer. Um token de cliente alcança só o próprio cliente; tokens `service`, `operator` e `admin` alcançam qualquer cliente do tenant. Recurso de outro tenant responde 404."
+    },
+    "getWalletStatement": {
+      "summary": "Lista os lançamentos que tocam uma carteira",
+      "description": "Devolve a conta da carteira, o saldo atual e todos os lançamentos que a tocam, cada um com referência, descrição, data e linhas com sinal. O livro só cresce, então lançamentos antigos nunca mudam. Exige token Bearer. Um token de cliente alcança só o próprio cliente; tokens `service`, `operator` e `admin` alcançam qualquer cliente do tenant. Recurso de outro tenant responde 404."
+    },
+    "openDeposit": {
+      "summary": "Abre um depósito a prazo",
+      "description": "Trava o principal (`wallet -P`, `deposit +P`) e, na mesma chamada, ativa o depósito e paga a recompensa à vista, financiada pelo comerciante (`P x pontos-base / 10.000`). O prazo vai de 1 a 3650 dias e a recompensa de 0 a 5000 pontos-base. Exige `Idempotency-Key` e token Bearer. Se a carteira não cobre o principal, o depósito é cancelado, nada se move e a chamada falha com 422 `ledger.insufficient_funds`; termos inválidos dão 400 `deposit.invalid`."
+    },
+    "getDeposit": {
+      "summary": "Consulta um depósito a prazo",
+      "description": "Devolve o depósito com principal, recompensa, prazo, comerciante, status (`Opened`, `Funded`, `Active`, `Matured`, `Redeemed` ou `Cancelled`) e data de vencimento. Exige token Bearer. Um token de cliente alcança só o próprio cliente; tokens `service`, `operator` e `admin` alcançam qualquer cliente do tenant. Um depósito de outro tenant, ou que não existe, responde 404 `aggregate.not_found`."
+    },
+    "advanceDeposit": {
+      "summary": "Empurra para frente um depósito que ficou parado",
+      "description": "Leva um depósito `Opened` até onde ele pode ir sozinho: trava o principal, ativa e paga a recompensa. Um depósito que já está `Active` ou além volta sem mudança. Exige `Idempotency-Key` e token Bearer do dono ou de um papel privilegiado. Responde 422 `ledger.insufficient_funds` quando a carteira não cobre o principal e 404 quando o depósito não existe."
+    },
+    "redeemDeposit": {
+      "summary": "Resgata um depósito a prazo",
+      "description": "Devolve o principal para a carteira e leva o depósito a `Redeemed`. No vencimento ou depois, o cliente fica com a recompensa; antes dele o resgate é antecipado, e a recompensa é descontada do principal e volta ao comerciante. Exige `Idempotency-Key` e token Bearer. Só um depósito `Active` ou `Matured` pode ser resgatado; qualquer outro estado dá 409 `deposit.wrong_state`."
+    },
+    "cancelDeposit": {
+      "summary": "Cancela um depósito que ainda não está ativo",
+      "description": "Cancela um depósito em `Opened` ou `Funded`; se o principal já estava travado, ele volta para a carteira. Um depósito `Active`, `Redeemed` ou `Cancelled` não pode ser cancelado e responde 409 `deposit.wrong_state` (para um ativo, use o resgate). Exige `Idempotency-Key` e token Bearer."
+    },
+    "authorizeCardPayment": {
+      "summary": "Autoriza um pagamento de cartão e retém o valor",
+      "description": "Reserva o valor movendo-o da carteira para uma conta de retenção (`wallet -> hold`), sem gastá-lo, e cria o pagamento em `Authorized`. Exige `Idempotency-Key` e token Bearer do cliente ou de um papel privilegiado. Responde 201; 422 `ledger.insufficient_funds` quando a carteira não cobre o valor e 400 para pagamento inválido (`card.invalid`, valor zero, moeda errada)."
+    },
+    "getCardPayment": {
+      "summary": "Consulta um pagamento de cartão",
+      "description": "Devolve o pagamento com valor autorizado, valor capturado, comerciante e status (`Authorized`, `Captured`, `Settled`, `Reversed` ou `Refunded`). Exige token Bearer. Um cliente vê só os próprios pagamentos; tokens `service`, `operator` e `admin` veem qualquer um do tenant. Pagamento desconhecido, ou de outro tenant, responde 404 `aggregate.not_found`."
+    },
+    "captureCardPayment": {
+      "summary": "Captura um pagamento de cartão autorizado",
+      "description": "Move o valor capturado da retenção para o comerciante e devolve a sobra à carteira do cliente (captura parcial). O valor deve ser positivo e no máximo o autorizado, senão 422 `card.capture_too_large`. Só um pagamento `Authorized` pode ser capturado (409 `card.wrong_state`). Reservado ao banco ou à rede de cartão (`service`, `operator`, `admin`); token de cliente recebe 403. Exige `Idempotency-Key`."
+    },
+    "settleCardPayment": {
+      "summary": "Liquida um pagamento de cartão capturado",
+      "description": "Leva o saldo do comerciante de um pagamento capturado para a conta de compensação (clearing) do banco e muda o status para `Settled`. Só um pagamento `Captured` pode ser liquidado (409 `card.wrong_state`). Reservado ao banco ou à rede de cartão (`service`, `operator`, `admin`); token de cliente recebe 403. Exige `Idempotency-Key`."
+    },
+    "reverseCardPayment": {
+      "summary": "Cancela uma autorização que nunca foi capturada",
+      "description": "Libera a retenção e devolve todo o valor autorizado à carteira do cliente, levando o pagamento a `Reversed`. Só um pagamento `Authorized` pode ser cancelado (409 `card.wrong_state`); depois da captura, use o estorno (refund). O cliente pode chamar para a própria reserva, e os papéis privilegiados também. Exige `Idempotency-Key`."
+    },
+    "refundCardPayment": {
+      "summary": "Estorna um pagamento de cartão capturado",
+      "description": "Tira o valor capturado do comerciante e o credita na carteira do cliente, levando o pagamento a `Refunded`. Só um pagamento `Captured` que ainda não foi liquidado pode ser estornado (409 `card.wrong_state`). Reservado ao banco ou à rede de cartão (`service`, `operator`, `admin`); token de cliente recebe 403. Exige `Idempotency-Key`."
+    },
+    "requestPayout": {
+      "summary": "Solicita um saque para um destino externo",
+      "description": "Segura o dinheiro na hora (`wallet -> hold`) e só então envia a transferência ao banco, usando o id do saque como chave de idempotência no banco. Responde 201 com o saque no estado em que o banco respondeu (`Requested`, `Submitted`, `Settled` ou `Failed`). Se o banco está fora do ar, o saque fica `Requested` com o dinheiro retido. Exige `Idempotency-Key` e token Bearer; 422 `ledger.insufficient_funds` quando a carteira não cobre o valor e 400 `payout.invalid` para dados inválidos."
+    },
+    "getPayout": {
+      "summary": "Consulta um saque",
+      "description": "Devolve o saque com valor, destino, status (`Requested`, `Submitted`, `Settled` ou `Failed`), o `transferId` do banco e o motivo da falha quando falhou. Exige token Bearer. Um cliente vê só os próprios saques; tokens `service`, `operator` e `admin` veem qualquer um do tenant. Saque desconhecido, ou de outro tenant, responde 404."
+    },
+    "advancePayout": {
+      "summary": "Tenta de novo enviar um saque ao banco",
+      "description": "Reenvia ao banco um saque `Requested`; o banco não cria uma segunda transferência porque a referência é a mesma. Um saque em qualquer outro estado volta sem mudança. Exige `Idempotency-Key` e token Bearer do dono ou de um papel privilegiado. Se o banco ainda estiver inacessível, a chamada responde 409 `payout.bank_unavailable` e o dinheiro continua retido."
+    },
+    "getTrialBalance": {
+      "summary": "Consulta o balancete do tenant",
+      "description": "Devolve o saldo de cada conta do tenant de quem chama, a soma delas e um indicador `balanced` que é verdadeiro quando a soma é zero, o que sempre deve valer porque cada lançamento soma zero. Só para a equipe: exige token Bearer com o papel `operator` ou `admin`."
+    },
+    "runReconciliation": {
+      "summary": "Compara o razão com o extrato do banco",
+      "description": "Compara o extrato do banco com os saques que o razão mostra como liquidados, abre um item de trabalho por divergência (o mesmo problema nunca abre duas vezes) e fecha os itens cuja divergência sumiu. Só lê e abre itens, nunca move dinheiro. Só para a equipe (`operator` ou `admin`), com `Idempotency-Key`. 400 `ops.currency_invalid` se a moeda não tiver três letras; 503 `bank.unavailable` quando o banco não responde, e nada é aberto."
+    },
+    "getOpsSummary": {
+      "summary": "Conta os itens de trabalho por status",
+      "description": "Devolve os contadores da fila de trabalho do tenant: abertos, em andamento, atrasados, resolvidos e resolvidos dentro do prazo. Só para a equipe: exige token Bearer com o papel `operator` ou `admin`."
+    },
+    "listOpsItems": {
+      "summary": "Lista os itens de trabalho da fila",
+      "description": "Lista os itens de trabalho do tenant, com filtro opcional por `status` (`Open`, `InProgress` ou `Resolved`, sem diferenciar maiúsculas). Cada item traz tipo, dono, prazo, indicador de atraso, versão e histórico. Só para a equipe: exige token Bearer com o papel `operator` ou `admin`. Status desconhecido dá 400 `ops.status_invalid`."
+    },
+    "getOpsItem": {
+      "summary": "Consulta um item de trabalho com o histórico",
+      "description": "Devolve um item de trabalho com tipo, assunto, detalhe, dono, prazo, resolução e histórico completo. Só para a equipe: exige token Bearer com o papel `operator` ou `admin`. Item que não existe, ou de outro tenant, responde 404 `ops.not_found`."
+    },
+    "assignOpsItem": {
+      "summary": "Assume um item de trabalho",
+      "description": "Define o dono e leva o item a `InProgress`, registrando quem fez. Assumir de novo com o mesmo dono não muda nada. Só para a equipe (`operator` ou `admin`), com `Idempotency-Key`. Dono vazio dá 400 `ops.owner_required`, item resolvido dá 409 `ops.already_resolved` e edição concorrente dá 409 `ops.concurrent_update` (recarregue e tente de novo)."
+    },
+    "resolveOpsItem": {
+      "summary": "Fecha um item de trabalho com uma resolução",
+      "description": "Fecha o item como `Resolved` com uma resolução escrita. Ninguém fecha um item que ninguém assumiu (422 `ops.needs_owner`), e o texto da resolução é obrigatório (400 `ops.resolution_required`). Fechar de novo com o mesmo texto não muda nada; um texto diferente num item resolvido dá 409 `ops.already_resolved`. Só para a equipe (`operator` ou `admin`), com `Idempotency-Key`."
+    }
+  }
+}

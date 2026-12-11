@@ -1,0 +1,15 @@
+{
+  "info": {
+    "title": "API de Pagamentos",
+    "description": "Cobra o pedido depois que o estoque é reservado e registra o resultado. A cobrança é disparada por eventos; o endpoint HTTP apenas consulta o pagamento de um pedido. Neste laboratório o gateway é um substituto que recusa qualquer valor acima de um limite configurado (10000 por padrão)."
+  },
+  "tags": {
+    "Lab.Payments.Host": "Consultar o pagamento registrado para um pedido."
+  },
+  "operations": {
+    "getPayment": {
+      "summary": "Consulta o pagamento de um pedido",
+      "description": "Devolve o id do pagamento, o status (`Approved` ou `Declined`), o valor e o motivo da recusa, por exemplo `limit_exceeded` quando o valor passa do limite do gateway. `404` `payment.not_found` enquanto não existe pagamento, o que também acontece quando o pedido foi cancelado por falta de estoque. Este endpoint não declara token Bearer."
+    }
+  }
+}

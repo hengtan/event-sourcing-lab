@@ -1,0 +1,24 @@
+{
+  "info": {
+    "title": "API de Transferências",
+    "description": "Transferências de dinheiro orquestradas entre duas contas. Uma transferência é uma saga que debita a origem, credita o destino e notifica os dois lados, executando em segundo plano depois que a requisição retorna. Inicie uma, depois consulte seu estado ou acompanhe por um stream ao vivo. Todas as rotas exigem token Bearer do serviço de identidade e ficam restritas ao tenant de quem chama. Os valores são números decimais na moeda da conta (o contrato os tipa como `double`), e não inteiros em unidade menor."
+  },
+  "tags": {
+    "Lab.Transfers.Host": "Iniciar uma transferência e consultar seu status, seus passos e o motivo da falha.",
+    "TransfersService": "Acompanhar uma transferência ao vivo por um stream de server-sent events."
+  },
+  "operations": {
+    "startTransfer": {
+      "summary": "Iniciar uma transferência",
+      "description": "Inicia a saga de transferência e responde `202 Accepted` com a transferência e o header `Location`; o dinheiro se move depois, então leia o resultado em `GET /transfers/{id}`. Exige token Bearer e `Idempotency-Key` que precisa ser um GUID, o qual vira o id da transferência, e por isso repetir a chave devolve a mesma transferência. Erros: `transfer.invalid` (400, valor não positivo ou mesma conta), `transfer.forbidden` (403, origem de outro cliente), `account.not_found` (404) e `503` com `Retry-After` quando há transferências demais em andamento."
+    },
+    "getTransfer": {
+      "summary": "Consultar uma transferência",
+      "description": "Devolve o status da transferência (`Running`, `Compensating`, `Completed`, `Compensated` ou `NeedsAttention`), o motivo da falha, as contas, o valor e cada passo percorrido com o horário. Exige token Bearer; transferência de outro tenant, ou id desconhecido, responde `404 transfer.not_found`. A checagem é por tenant, não pelo dono da conta."
+    },
+    "streamTransfer": {
+      "summary": "Acompanhar o andamento da transferência (SSE)",
+      "description": "Abre um `text/event-stream` que envia um evento `transfer` (state, step, at, revision, failureReason) a cada mudança da saga, com a versão dela como `id` do evento. O servidor consulta a saga a cada 250 ms, aproximadamente, encerra com um evento `end` quando a transferência chega a um estado final e manda um comentário `: heartbeat` após 15 s de silêncio. Exige token Bearer, permite 5 streams abertos por cliente (`429 stream.too_many`) e aceita `Last-Event-ID`."
+    }
+  }
+}

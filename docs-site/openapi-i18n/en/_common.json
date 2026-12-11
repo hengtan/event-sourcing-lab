@@ -1,0 +1,31 @@
+{
+  "strings": {
+    "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+    "Human-readable explanation.": "Human-readable explanation.",
+    "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+    "Stable, machine-readable error code.": "Stable, machine-readable error code.",
+    "Seconds to wait before trying again.": "Seconds to wait before trying again.",
+    "Optional. Ties this call to everything it causes. The same id is returned on the response.": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+    "Any other error. The body is a problem document whose title is the stable error code to branch on.": "Any other error. The body is a problem document whose title is the stable error code to branch on.",
+    "Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited.": "Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited.",
+    "OK": "OK",
+    "Missing, expired or invalid access token.": "Missing, expired or invalid access token.",
+    "The token is valid but may not act on this resource.": "The token is valid but may not act on this resource.",
+    "Not Found": "Not Found",
+    "Bad Request": "Bad Request",
+    "Unique key of this write. Repeating it returns the first result instead of doing the work again.": "Unique key of this write. Repeating it returns the first result instead of doing the work again.",
+    "Present and \"true\" when this response is the stored result of an earlier call with the same Idempotency-Key.": "Present and \"true\" when this response is the stored result of an earlier call with the same Idempotency-Key.",
+    "Conflict": "Conflict",
+    "Unprocessable Entity": "Unprocessable Entity",
+    "Access token from POST /sessions on the identity service.": "Access token from POST /sessions on the identity service.",
+    "Too Many Requests": "Too Many Requests",
+    "Forbidden": "Forbidden",
+    "Unauthorized": "Unauthorized",
+    "No Content": "No Content",
+    "Accepted": "Accepted",
+    "Created": "Created",
+    "Service Unavailable": "Service Unavailable",
+    "Operator key. A missing or wrong key is a 401.": "Operator key. A missing or wrong key is a 401.",
+    "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated.": "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated."
+  }
+}

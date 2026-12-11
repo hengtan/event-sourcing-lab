@@ -1,0 +1,54 @@
+{
+  "register": {
+    "request": {
+      "email": "ana@example.com",
+      "password": "correct horse battery staple"
+    },
+    "responses": {
+      "202": {
+        "status": "accepted"
+      }
+    }
+  },
+  "confirmEmail": {
+    "request": {
+      "token": "x0f7CEogEGW631t56poALZb2lKZOBxj6nkgwWU-TYMQ"
+    },
+    "responses": {
+      "204": null
+    }
+  },
+  "login": {
+    "request": {
+      "email": "ana@example.com",
+      "password": "correct horse battery staple"
+    },
+    "responses": {
+      "200": {
+        "accessToken": "eyJhbGciOiJIUzI1NiJ9.example.signature",
+        "tokenType": "Bearer",
+        "expiresInSeconds": 300,
+        "customerId": "018f3c1e-5a2b-7c3d-9e4f-0a1b2c3d4e5f",
+        "tenantId": "default",
+        "refreshToken": "zIXgzbGZgpAoz0wCcF6X2jUW1DehBJJuYIK8sPN9BZw",
+        "refreshExpiresInSeconds": 28800
+      }
+    }
+  },
+  "refreshSession": {
+    "request": {
+      "refreshToken": "zIXgzbGZgpAoz0wCcF6X2jUW1DehBJJuYIK8sPN9BZw"
+    },
+    "responses": {
+      "200": {
+        "accessToken": "eyJhbGciOiJIUzI1NiJ9.example.signature",
+        "tokenType": "Bearer",
+        "expiresInSeconds": 300,
+        "customerId": "018f3c1e-5a2b-7c3d-9e4f-0a1b2c3d4e5f",
+        "tenantId": "default",
+        "refreshToken": "yv_O25MleQvbouWfNE1VEhGeOSyf0wHviMWvfDtN-UU",
+        "refreshExpiresInSeconds": 28799
+      }
+    }
+  }
+}

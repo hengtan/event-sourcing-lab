@@ -1,0 +1,15 @@
+{
+  "info": {
+    "title": "API de Notificações",
+    "description": "Registra uma mensagem quando um pedido é concluído ou cancelado, a partir dos eventos do pedido. O endpoint HTTP lista as mensagens de um pedido. Os destinatários são dados pessoais protegidos e aparecem como `[erased]` depois que os dados do cliente são apagados."
+  },
+  "tags": {
+    "Lab.Notifications.Host": "Listar as notificações geradas para um pedido."
+  },
+  "operations": {
+    "getNotifications": {
+      "summary": "Lista as notificações de um pedido",
+      "description": "Devolve as mensagens registradas para o pedido, da mais antiga para a mais recente, cada uma com tipo (`order.completed` ou `order.cancelled`), destinatário e texto. A lista vem vazia (ainda com `200`) quando nada foi registrado, e o destinatário é `[erased]` depois que os dados pessoais do cliente foram apagados. Este endpoint não declara token Bearer."
+    }
+  }
+}

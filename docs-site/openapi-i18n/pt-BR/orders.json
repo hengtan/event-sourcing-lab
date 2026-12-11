@@ -1,0 +1,23 @@
+{
+  "info": {
+    "title": "API de Pedidos",
+    "description": "Porta de entrada da saga de checkout. O pedido é aceito na hora (`202`) e depois percorre reserva de estoque, pagamento e nota fiscal por eventos, terminando como Completed ou Cancelled. Os endpoints exigem token Bearer do serviço de identidade."
+  },
+  "tags": {
+    "Lab.Orders.Host": "Criar e consultar pedidos do checkout e apagar os dados pessoais guardados de um cliente."
+  },
+  "operations": {
+    "placeOrder": {
+      "summary": "Cria um pedido de checkout",
+      "description": "Exige token Bearer cujo subject seja o `customerId` do corpo (token de serviço pode agir por qualquer cliente), senão `403` `order.forbidden`. O cabeçalho `Idempotency-Key` é obrigatório e precisa ser um GUID: ele vira o id do pedido, então repetir a chamada devolve o mesmo pedido em vez de criar outro. Responde `202` com status `Pending`; estoque, pagamento e nota rodam de forma assíncrona, então consulte `GET /orders/{id}`. `400` para chave ausente ou que não é GUID, e para `order.empty`, `order.invalid_line`, `order.customer_email_required` e `order.invalid_customer_email`; `503` `service_saturated` quando a capacidade de escrita se esgota."
+    },
+    "getOrder": {
+      "summary": "Consulta um pedido e o status atual",
+      "description": "Exige token Bearer. Devolve o id do pedido, o status (`Pending`, `Paid`, `Completed` ou `Cancelled`), o motivo do cancelamento quando houver (por exemplo `out_of_stock:<sku>` ou `payment_declined:<motivo>`) e o total. `404` `order.not_found` para id desconhecido e `403` `order.forbidden` quando o pedido é de outro cliente."
+    },
+    "erasePersonalData": {
+      "summary": "Apaga os dados pessoais guardados de um cliente",
+      "description": "Exige token Bearer cujo subject seja o `customerId` da rota (token de serviço também é aceito), senão `403` `order.forbidden`. Pede ao protetor de dados pessoais que apague o que guarda desse cliente e responde `204`; depois disso as notificações mostram o destinatário como `[erased]`."
+    }
+  }
+}

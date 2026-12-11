@@ -1,0 +1,31 @@
+{
+  "strings": {
+    "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.": "Documento de problema RFC 9457. O campo title traz o código de erro estável, por exemplo account.insufficient_funds.",
+    "Human-readable explanation.": "Explicação legível por pessoas.",
+    "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.": "Só em 429 e 503: segundos de espera, o mesmo valor do cabeçalho Retry-After.",
+    "Stable, machine-readable error code.": "Código de erro estável, legível por máquina.",
+    "Seconds to wait before trying again.": "Segundos de espera antes de tentar de novo.",
+    "Optional. Ties this call to everything it causes. The same id is returned on the response.": "Opcional. Liga esta chamada a tudo o que ela causa. O mesmo id volta na resposta.",
+    "Any other error. The body is a problem document whose title is the stable error code to branch on.": "Qualquer outro erro. O corpo é um documento de problema cujo title é o código de erro estável para decidir o tratamento.",
+    "Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited.": "Chamadas demais deste chamador. Espere o tempo indicado em Retry-After e tente de novo. O title é rate_limited.",
+    "OK": "OK",
+    "Missing, expired or invalid access token.": "Token de acesso ausente, expirado ou inválido.",
+    "The token is valid but may not act on this resource.": "O token é válido, mas não pode agir sobre este recurso.",
+    "Not Found": "Não encontrado",
+    "Bad Request": "Requisição inválida",
+    "Unique key of this write. Repeating it returns the first result instead of doing the work again.": "Chave única desta escrita. Repeti-la devolve o primeiro resultado em vez de refazer o trabalho.",
+    "Present and \"true\" when this response is the stored result of an earlier call with the same Idempotency-Key.": "Presente e \"true\" quando esta resposta é o resultado guardado de uma chamada anterior com a mesma Idempotency-Key.",
+    "Conflict": "Conflito",
+    "Unprocessable Entity": "Entidade não processável",
+    "Access token from POST /sessions on the identity service.": "Token de acesso obtido em POST /sessions no serviço de identidade.",
+    "Too Many Requests": "Requisições demais",
+    "Forbidden": "Proibido",
+    "Unauthorized": "Não autorizado",
+    "No Content": "Sem conteúdo",
+    "Accepted": "Aceito",
+    "Created": "Criado",
+    "Service Unavailable": "Serviço indisponível",
+    "Operator key. A missing or wrong key is a 401.": "Chave de operador. Uma chave ausente ou errada resulta em 401.",
+    "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated.": "O serviço está no limite de escrita ou uma dependência está saturada. Nada foi feito, então a mesma Idempotency-Key pode ser repetida depois do tempo indicado em Retry-After. O title é service_saturated."
+  }
+}

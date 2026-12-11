@@ -1,0 +1,72 @@
+{
+  "info": {
+    "title": "API de Contas",
+    "description": "Contas bancárias com event sourcing: abra uma conta, movimente dinheiro (depósitos, saques, compras no cartão e transferências de saída) e leia o resultado como saldo, extrato, diário de partidas dobradas ou stream ao vivo. Os valores são números decimais na moeda da conta (o contrato os tipa como `double`), e não inteiros em unidade menor. As rotas de cliente exigem um token Bearer do serviço de identidade e ficam restritas ao tenant de quem chama e, para clientes, às contas que eles possuem; as duas rotas de administração usam a chave de operador `X-Admin-Key`."
+  },
+  "tags": {
+    "Accounts": "Abrir contas, lançar movimentações e consultar saldo, extrato, diário e o stream ao vivo.",
+    "Admin": "Rotas exclusivas de operador, protegidas pelo header X-Admin-Key: conciliação e reconstrução de projeção."
+  },
+  "operations": {
+    "listAccounts": {
+      "summary": "Listar minhas contas",
+      "description": "Devolve as contas do cliente autenticado (o subject do token), limitadas ao tenant de quem chama. Exige token Bearer. A leitura vem de uma projeção, então uma conta recém-aberta pode demorar um instante para aparecer; um token sem subject válido recebe uma lista vazia."
+    },
+    "openAccount": {
+      "summary": "Abrir uma conta",
+      "description": "Abre uma conta para `holderId` na `currency` de 3 letras informada e responde `201` com a nova conta e o header `Location`. Exige token Bearer e `Idempotency-Key` (até 128 caracteres); o cliente só pode abrir conta para si mesmo (`account.forbidden`) e, com a autenticação ligada, a moeda precisa ser a do tenant (`account.currency_not_allowed`, 422). Outros erros: `account.invalid_currency` (400) e `tenant.unknown` (403)."
+    },
+    "getAccount": {
+      "summary": "Consultar uma conta (leitura rápida)",
+      "description": "Devolve id, titular, moeda, saldo, versão e tenant a partir do read model, passando por um cache quente de vida curta, portanto com consistência eventual. Use `/accounts/{id}/ledger` quando precisar do valor atual. Exige token Bearer; conta de outro cliente responde `403 account.forbidden` e conta de outro tenant `404 aggregate.not_found`."
+    },
+    "getBalanceAt": {
+      "summary": "Consultar o saldo em um momento passado",
+      "description": "Viagem no tempo: reaplica só os eventos cujo `occurredAt` é anterior ou igual ao parâmetro `at` (data e hora ISO 8601) e devolve o saldo resultante e quantos eventos foram aplicados. Antes do primeiro evento o saldo é `0` e `eventsApplied` é `0`. Lê direto do event store; `404 aggregate.not_found` se a conta não existir. Exige token Bearer."
+    },
+    "authorizeCardPurchase": {
+      "summary": "Autorizar uma compra no cartão",
+      "description": "Debita a conta por uma compra no cartão em `merchant` e responde com a conta atualizada, lida do event store. Exige token Bearer e `Idempotency-Key`; estabelecimento vazio é `card.merchant_required` (400), valor não positivo é `account.invalid_amount` (400) e saldo insuficiente é `account.insufficient_funds` (422). Repetir a `reference` não faz nada e ainda devolve `200`."
+    },
+    "deposit": {
+      "summary": "Depositar dinheiro",
+      "description": "Credita a conta e responde com a conta atualizada, lida do event store, então quem chama enxerga a própria escrita. Exige token Bearer e `Idempotency-Key`: repetir a chave devolve o primeiro resultado com `Idempotency-Replayed: true`. `counterpartyAccountId` só pode ser enviado por serviços da plataforma (`deposit.counterparty_forbidden`, 403); valor não positivo é `account.invalid_amount` (400)."
+    },
+    "getJournal": {
+      "summary": "Consultar o diário de partidas dobradas",
+      "description": "Devolve uma entrada por evento da conta, cada uma com lançamentos de débito e crédito balanceados contra o plano de contas, mais a contraparte e o id de correlação quando existem. A leitura vem de uma projeção, com consistência eventual. Exige token Bearer; `404 aggregate.not_found` se a conta não existir."
+    },
+    "getLedger": {
+      "summary": "Consultar a conta (leitura forte)",
+      "description": "Devolve o mesmo corpo de `GET /accounts/{id}`, mas carrega a conta do event store, sem passar por cache nem projeções, e por isso reflete toda escrita aceita. Exige token Bearer; `404 aggregate.not_found` se a conta não existir. Compare o `version` entre leituras para detectar defasagem."
+    },
+    "getSpending": {
+      "summary": "Consultar o gasto do mês",
+      "description": "Devolve o total debitado em um mês civil (`yyyy-MM`, UTC), somando saques, transferências de saída e compras no cartão, a partir de uma projeção. Mês sem débitos devolve `0`, e mês inválido é `spending.invalid_month` (400). Exige token Bearer."
+    },
+    "getStatement": {
+      "summary": "Consultar o extrato da conta",
+      "description": "Devolve o saldo atual e uma linha por movimentação, em ordem, com valores sinalizados (depósitos positivos; saques, transferências de saída e compras no cartão negativos), referência, estabelecimento, contraparte e id de correlação. A leitura vem de uma projeção, com consistência eventual. Exige token Bearer; `404 aggregate.not_found` se a conta não existir."
+    },
+    "streamAccount": {
+      "summary": "Acompanhar mudanças de saldo (SSE)",
+      "description": "Abre um `text/event-stream` que envia um evento `balance` (saldo, moeda, revisão, occurredAt) com a revisão como `id` do evento, começando pelo estado atual, a menos que `Last-Event-ID` mostre que o cliente já está em dia. Um comentário `: heartbeat` chega após 15 s de silêncio; o stream termina com um evento `end` (`token_expired`, `revoked` ou `completed`). Exige token Bearer e permite 5 streams abertos por cliente (`429 stream.too_many`)."
+    },
+    "transferOut": {
+      "summary": "Transferir dinheiro para fora (interno)",
+      "description": "Debita a conta e registra uma transferência para `destinationAccountId`; não credita o destino, o que cabe ao serviço de transferências. Exige token Bearer e não usa `Idempotency-Key`: a idempotência vem do campo obrigatório `reference`, e repeti-lo não faz nada e devolve `200`. Erros: `account.same_account` e `account.insufficient_funds` (422), `account.invalid_amount` (400)."
+    },
+    "withdraw": {
+      "summary": "Sacar dinheiro",
+      "description": "Debita a conta e responde com a conta atualizada, lida do event store. Exige token Bearer e `Idempotency-Key`: repetir a chave devolve o primeiro resultado com `Idempotency-Replayed: true`. Saldo insuficiente é `account.insufficient_funds` (422) e valor não positivo é `account.invalid_amount` (400)."
+    },
+    "rebuildProjection": {
+      "summary": "Reconstruir uma projeção",
+      "description": "Rota de operador: apaga a projeção indicada e a reprocessa a partir do event store, respondendo `202` ao terminar. Exige o header `X-Admin-Key` (chave ausente ou errada é `401`) e dispensa token Bearer; `404` se nenhuma chave de admin estiver configurada ou se o nome for desconhecido (`projection.not_found`). A reconstrução não invalida o cache quente de leitura."
+    },
+    "reconcile": {
+      "summary": "Conciliar o diário",
+      "description": "Rota de operador: confere se o diário de partidas dobradas fecha e se o saldo do read model de cada conta bate com o diário, devolvendo o balancete, os totais e as divergências. Exige o header `X-Admin-Key` (chave ausente ou errada é `401`) e dispensa token Bearer; `404` quando não há chave de admin configurada. Pode ser chamada à vontade, só lê."
+    }
+  }
+}

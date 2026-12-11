@@ -1,0 +1,23 @@
+{
+  "info": {
+    "title": "BFF API",
+    "description": "Same-origin backend for the web console. It keeps the access and refresh tokens on the server and gives the browser only an HttpOnly session cookie. Unsafe requests need the `X-Lab-Csrf: 1` header and an allowed `Origin`. The `/api/{service}/{path}` reverse proxy is not part of this contract."
+  },
+  "tags": {
+    "Bff": "Cookie-based browser session: sign in, read the current session and sign out."
+  },
+  "operations": {
+    "bffLogin": {
+      "summary": "Sign in and start a cookie session",
+      "description": "Validates e-mail and password (optional `totpCode`) against the identity service, stores the tokens on the server and sets an HttpOnly, SameSite=Strict session cookie; the body carries only the profile (customer id, tenant, e-mail, roles, expiry), never a token. Needs `X-Lab-Csrf: 1` and an allowed `Origin` or `Referer`, otherwise `403` `csrf.rejected`. `400` `bff.invalid_request` for an empty e-mail or password; identity refusals such as `401` `identity.invalid_credentials` or `429` `identity.locked` are relayed as they are; `503` when identity or the session store is unavailable."
+    },
+    "bffGetSession": {
+      "summary": "Read the current session profile",
+      "description": "Identified by the session cookie, no Bearer header. Returns the profile and renews the access token behind the scenes when it is about to expire. `401` `session.required` without a cookie, `401` `session.expired` when the session is gone (idle or absolute timeout, or the refresh token was rejected), which also clears the cookie. `503` `bff.session_store_unavailable` or `bff.identity_unavailable` when renewal cannot be done. The response is `Cache-Control: no-store`."
+    },
+    "bffLogout": {
+      "summary": "End the session and clear the cookie",
+      "description": "Revokes the tokens at the identity service when the session is still valid, deletes the server-side session and clears the cookie. Always `204`, even without a session, so it is safe to repeat. Needs `X-Lab-Csrf: 1` and an allowed `Origin`, otherwise `403` `csrf.rejected`; `503` if the session store is unreachable."
+    }
+  }
+}

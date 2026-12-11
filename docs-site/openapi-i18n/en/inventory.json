@@ -1,0 +1,19 @@
+{
+  "info": {
+    "title": "Inventory API",
+    "description": "Stock levels per SKU. Stock is reserved and released by checkout events (all or nothing per order); the HTTP endpoints only read a level or set it directly. The contract declares no Bearer requirement."
+  },
+  "tags": {
+    "Lab.Inventory.Host": "Read and set the available quantity of a SKU."
+  },
+  "operations": {
+    "getStock": {
+      "summary": "Get the available stock of a SKU",
+      "description": "Returns the SKU and the quantity currently available, after reservations. `404` `stock.not_found` when the SKU was never set. No Bearer token is declared for this endpoint."
+    },
+    "setStock": {
+      "summary": "Set the available stock of a SKU",
+      "description": "Creates the SKU or overwrites its available quantity with the given absolute value (not a delta), so repeating the same call leaves the same result. `400` `stock.negative` when `available` is below zero. Does not use `Idempotency-Key` and declares no Bearer requirement."
+    }
+  }
+}
