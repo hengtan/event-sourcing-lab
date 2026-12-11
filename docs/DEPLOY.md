@@ -43,10 +43,23 @@ Não sobem: Kafka, Debezium, os seis serviços de checkout (pedidos, estoque, pa
 
 ## E-mail e cadastro na demo
 
-A entrega real de e-mail não foi provada, e a confirmação de conta exige abrir o link recebido. Por isso o cadastro aberto está **fechado** na demo: o `edge` responde 403 (`demo.registration_closed`) a qualquer rota `/api/identity/customers*`. A entrada é por usuários pré-cadastrados, criados pelo fluxo real (cadastro, leitura do token na caixa do Mailpit, confirmação, login) por `scripts/seed-demo.py`:
+A entrega real de e-mail não foi provada, e a confirmação de conta exige abrir o link recebido. Por isso o cadastro aberto está **fechado** na demo: o `edge` responde 403 (`demo.registration_closed`) a qualquer rota `/api/identity/customers*`. A entrada é por usuários pré-cadastrados, criados pelo fluxo real (cadastro, leitura do token na caixa do Mailpit, confirmação, login) por `scripts/seed-demo.py`. A senha é o valor de `DEMO_PASSWORD` do servidor; quem publica a demo a divulga junto do endereço.
 
-- `ana@uk.demo.test` (GBP), `bruno@us.demo.test` (USD), `carla@br.demo.test` (BRL)
-- senha: o valor de `DEMO_PASSWORD` do servidor. Quem publica a demo a divulga junto do endereço.
+| Usuário | Tenant e moeda | O que tem |
+|---|---|---|
+| `ana@uk.demo.test` | uk, GBP | conta corrente e poupança |
+| `diego@uk.demo.test` | uk, GBP | conta corrente e poupança (o outro usuário do mesmo tenant, para transferências entre pessoas) |
+| `bruno@us.demo.test` | us, USD | conta corrente e poupança |
+| `carla@br.demo.test` | br, BRL | conta corrente e poupança |
+| `smoke@uk.demo.test` | uk, GBP | duas contas vazias, usadas só por `smoke-public`, que deposita e transfere nelas; não use para olhar a demo |
+
+Cada um dos quatro primeiros recebe 15 movimentos com valores e nomes de comerciantes da sua moeda (salário, supermercado, contas de luz, água, telefone e internet como compras no cartão, saques em caixa, estorno, assinaturas, aportes na poupança), mais as transferências abaixo. A "poupança" é só a segunda conta do cliente: o modelo não tem nome nem tipo de conta, e o console mostra as duas como conta corrente. O histórico não é retroativo: os eventos ganham a data do deploy, porque o event store grava a hora real.
+
+Transferências semeadas pelo saga: corrente para poupança de cada um (concluídas), ana para diego e diego para ana (concluídas, mesmo tenant), uma da poupança da ana maior que o saldo (termina em `Compensated` com "Insufficient funds", sem tirar dinheiro), e bruno para ana e ana para bruno entre tenants. O app não deixa cruzar tenant: o débito acontece, a conta destino "não foi encontrada" e o saga compensa devolvendo o valor. É a demonstração de transferência falha com compensação. Não há transferência deixada em andamento: o saga conclui em milissegundos e não há como segurá-la no meio sem mexer no armazenamento, então isso não foi feito.
+
+Saldos logo após o seed (correntes e poupanças): ana 1733,17 e 1350,00 GBP; diego 1833,17 e 1350,00 GBP; bruno 2706,82 e 2000,00 USD; carla 3852,10 e 3100,00 BRL. Os saldos mudam conforme as pessoas usam a demo, até o próximo `reset-vps.sh`.
+
+O seed é idempotente: se todos os usuários já têm contas, não faz nada; se encontra um usuário só com uma conta (seed interrompido), recusa e pede `reset-vps.sh`. Uma conta avulsa não pode ser apagada pelo fluxo real (o log de eventos só cresce), então a limpeza de lixo é o reset.
 
 O Mailpit fica só na rede interna, sem porta e sem rota pública. A interface dele não é exposta, nem atrás de senha.
 
