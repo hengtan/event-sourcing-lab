@@ -227,28 +227,34 @@ public sealed class LoginIndistinguishabilityTests
     [Fact]
     public async Task An_unknown_email_costs_about_as_much_as_a_wrong_password()
     {
+        const int samples = 7;
         using var factory = Harness.IdentityFactory();
         using var client = factory.CreateClient();
-        var known = NewEmail();
-        await Harness.RegisterAsync(client, known);
-        await Harness.LoginRawAsync(client, NewEmail());
-
-        async Task<double> Median(Func<string> email, string password)
+        var known = new List<string>();
+        for (var i = 0; i < samples; i++)
         {
-            var samples = new List<double>();
-            for (var i = 0; i < 5; i++)
-            {
-                var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                await Harness.LoginRawAsync(client, email(), password);
-                samples.Add(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-            }
-
-            samples.Sort();
-            return samples[2];
+            var email = NewEmail();
+            await Harness.RegisterAsync(client, email);
+            known.Add(email);
         }
 
-        var unknown = await Median(NewEmail, Harness.Password);
-        var wrong = await Median(() => known, "x");
+        await Harness.LoginRawAsync(client, NewEmail());
+
+        async Task<double> Fastest(Func<int, string> email, string password)
+        {
+            var timings = new List<double>();
+            for (var i = 0; i < samples; i++)
+            {
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                await Harness.LoginRawAsync(client, email(i), password);
+                timings.Add(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            }
+
+            return timings.Min();
+        }
+
+        var unknown = await Fastest(_ => NewEmail(), Harness.Password);
+        var wrong = await Fastest(i => known[i], "x");
 
         (unknown / wrong).ShouldBeInRange(0.4, 2.5);
     }
