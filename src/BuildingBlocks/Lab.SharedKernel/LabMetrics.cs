@@ -31,6 +31,12 @@ public static class LabMetrics
 
     private static readonly Counter<long> RefreshAttempts = Meter.CreateCounter<long>("lab.identity.refresh", description: "Refresh token exchanges, by outcome (rotated, rejected, reused, denied). reused means a spent token came back and its whole family was revoked.");
 
+    private static readonly Counter<long> BffSessions = Meter.CreateCounter<long>("lab.bff.sessions", description: "BFF sessions, by event (created, ended) and reason. Active sessions are created minus ended.");
+    private static readonly Counter<long> BffRefreshes = Meter.CreateCounter<long>("lab.bff.refresh", description: "Silent renewals inside the BFF, by outcome (renewed, joined, rejected, unavailable).");
+    private static readonly Counter<long> BffCsrfRejections = Meter.CreateCounter<long>("lab.bff.csrf_rejections", description: "Unsafe requests refused by the BFF, by reason (header, origin).");
+    private static readonly Histogram<double> BffUpstreamDuration = Meter.CreateHistogram<double>("lab.bff.upstream.duration", unit: "s", description: "Time from forwarding a request to the first byte of the answer, by service and status class.");
+    private static readonly Counter<long> BffUpstreamFailures = Meter.CreateCounter<long>("lab.bff.upstream.failures", description: "Proxied calls that never got an answer, by service and reason (timeout, unreachable).");
+
     private static readonly Counter<long> HotCacheReads = Meter.CreateCounter<long>("lab.cache.reads", description: "Hot read cache lookups, by outcome (hit, miss, error, bypassed).");
 
     private static readonly Lock LagGate = new();
@@ -74,6 +80,17 @@ public static class LabMetrics
     }
 
     public static void RefreshAttempt(string outcome) => RefreshAttempts.Add(1, new TagList { { "outcome", outcome } });
+
+    public static void BffSession(string evt, string reason) => BffSessions.Add(1, new TagList { { "event", evt }, { "reason", reason } });
+
+    public static void BffRefresh(string outcome) => BffRefreshes.Add(1, new TagList { { "outcome", outcome } });
+
+    public static void BffCsrfRejected(string reason) => BffCsrfRejections.Add(1, new TagList { { "reason", reason } });
+
+    public static void BffUpstream(string service, int status, long startedAt) =>
+        BffUpstreamDuration.Record(Stopwatch.GetElapsedTime(startedAt).TotalSeconds, new TagList { { "service", service }, { "status", $"{status / 100}xx" } });
+
+    public static void BffUpstreamFailed(string service, string reason) => BffUpstreamFailures.Add(1, new TagList { { "service", service }, { "reason", reason } });
 
     public static void HotCacheRead(string outcome) => HotCacheReads.Add(1, new TagList { { "outcome", outcome } });
 

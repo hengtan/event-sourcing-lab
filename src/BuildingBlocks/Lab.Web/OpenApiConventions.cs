@@ -9,6 +9,9 @@ namespace Lab.Web;
 /// <summary>Marks a write that needs the Idempotency-Key header, so the published contract says so and a generated client sends it.</summary>
 public sealed record IdempotencyKeyRequired;
 
+/// <summary>Marks a route whose unsafe methods (POST, PUT, PATCH, DELETE) are writes for the shared limiter and the write capacity bulkhead, without advertising an Idempotency-Key in the contract.</summary>
+public sealed record WritesOnUnsafeMethods;
+
 /// <summary>Marks an operation guarded by the X-Admin-Key header, so the contract tells a client to send it and that a wrong key is a 401.</summary>
 public sealed record AdminKeyRequired;
 

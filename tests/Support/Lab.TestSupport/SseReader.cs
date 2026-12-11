@@ -23,7 +23,7 @@ public sealed class SseReader : IDisposable
 
     public HttpResponseMessage Response => _response;
 
-    public static async Task<SseReader> OpenAsync(HttpClient client, string url, string? token = null, string? lastEventId = null, CancellationToken ct = default)
+    public static async Task<SseReader> OpenAsync(HttpClient client, string url, string? token = null, string? lastEventId = null, Action<HttpRequestMessage>? configure = null, CancellationToken ct = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
@@ -37,6 +37,7 @@ public sealed class SseReader : IDisposable
             request.Headers.TryAddWithoutValidation("Last-Event-ID", lastEventId);
         }
 
+        configure?.Invoke(request);
         var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (response.StatusCode != HttpStatusCode.OK)
         {
