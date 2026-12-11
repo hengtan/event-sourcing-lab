@@ -4,27 +4,45 @@
 .spark-line { stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .spark-dot { fill: var(--accent); }
 
-.chart { position: relative; width: 100%; height: 260px; cursor: crosshair; user-select: none; touch-action: pan-y; border-radius: var(--r-ctl); }
-.chart svg { position: absolute; inset: 0; display: block; overflow: visible; }
-.chart-stop { stop-color: var(--accent); stop-opacity: 0.22; }
-.chart-stop-end { stop-opacity: 0; }
+.chart { position: relative; width: 100%; margin-top: var(--sp-3); cursor: crosshair; user-select: none; touch-action: pan-y; border-radius: var(--r-ctl); }
+.chart > svg { position: absolute; inset: 0; display: block; overflow: visible; }
+.chart-stop { stop-color: var(--accent); stop-opacity: 0.24; }
+.chart-stop-end { stop-opacity: 0.02; }
 .chart-grid { stroke: var(--line); stroke-width: 1; }
+.chart-zero { stroke: var(--line-2); stroke-width: 1; }
 .chart-base { stroke: var(--line-2); stroke-width: 1; }
-.chart-tick { fill: var(--t3); font-family: var(--sans); font-size: 13px; font-weight: 450; }
-.chart-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; animation: chart-draw 0.9s var(--ease) both; }
-.chart-future .chart-line { opacity: 0.35; stroke-dasharray: none; animation: none; }
-.chart-area { animation: chart-fade 0.9s var(--ease) both; }
-.chart-cross { stroke: var(--accent); stroke-width: 1; }
-.chart-dot { fill: var(--bg); stroke: var(--accent); stroke-width: 2; }
+.chart-tick { fill: var(--t3); font-family: var(--sans); font-size: 12px; font-weight: 450; font-variant-numeric: tabular-nums; }
+.chart-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chart-future .chart-line { opacity: 0.35; }
+.chart-area { animation: chart-fade 0.5s var(--ease) both; }
+.chart-mark { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; }
+.chart-cross { stroke: var(--accent-line); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart-dot { fill: var(--bg); stroke: var(--accent); stroke-width: 2.5; }
 .chart-halo { fill: var(--accent-soft); }
 .chart-end { fill: var(--accent); }
 .bar-in { fill: var(--in); }
 .bar-out { fill: var(--out); }
-.chart-tip { position: absolute; top: 8px; z-index: 3; width: 224px; padding: 16px; display: flex; flex-direction: column; border-radius: var(--r-fld); background: var(--raised); box-shadow: var(--sh-tip), var(--hi); pointer-events: none; }
+.chart-legend { position: absolute; display: flex; align-items: center; gap: var(--sp-3); pointer-events: none; }
+.chart-key { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); line-height: 20px; color: var(--t2); }
+.key-in { color: var(--in); }
+.key-out { color: var(--out); }
+.chart-tip { position: absolute; top: 8px; z-index: 3; width: 232px; padding: 14px 16px; display: flex; flex-direction: column; border-radius: var(--r-fld); background: var(--raised); box-shadow: var(--sh-tip), var(--hi); pointer-events: none; }
 .chart-tip-date { font-size: var(--fs-sm); line-height: 20px; color: var(--t3); }
-.chart-tip-move { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); line-height: 20px; color: var(--t2); }
-@keyframes chart-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes chart-fade { from { opacity: 0; } to { opacity: 1; } }
+.chart-tip-move { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: var(--fs-sm); line-height: 20px; color: var(--t2); }
+.chart-empty { display: flex; flex-direction: column; gap: 4px; margin-top: var(--sp-3); padding: var(--sp-5) var(--sp-4); border-radius: var(--r-fld); background: var(--sunk); font-size: var(--fs-sm); color: var(--t2); }
+.chart-empty strong { font-size: var(--fs-body); color: var(--t1); font-weight: 600; }
+.chart-note { font-size: var(--fs-sm); line-height: 20px; color: var(--t3); }
+
+.sum { margin: var(--sp-4) 0 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+.sum-item { grid-column: span 3; }
+.sum-item.sum-wide { grid-column: span 4; }
+.sum-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sum-item dt { font-size: var(--fs-sm); line-height: 20px; color: var(--t3); }
+.sum-item dd { margin: 0; display: flex; flex-direction: column; min-width: 0; }
+.sum-note { font-size: var(--fs-sm); line-height: 20px; color: var(--t3); }
+.sum-count { font-size: var(--fs-body); line-height: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) {
-  .chart { height: 260px; }
+  .sum-item, .sum-item.sum-wide { grid-column: span 6; }
+  .sum-item.sum-wide:nth-child(3) { grid-column: 1 / -1; }
 }
+@keyframes chart-fade { from { opacity: 0; } to { opacity: 1; } }
