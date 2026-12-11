@@ -21,6 +21,18 @@ jobs:
         run: make slo-test
       - name: Kubernetes manifests render
         run: kubectl kustomize deploy/k8s > /dev/null
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+      - name: Docs portal builds in both languages, links, images and parity hold
+        working-directory: docs-site
+        run: |
+          npm ci
+          npm run build
+          npm run test:static
+          npm run test:links
       - run: dotnet build EventSourcingLab.sln --nologo -warnaserror
       - name: Tests (the ones that need real infrastructure skip themselves)
         run: dotnet test EventSourcingLab.sln --no-build --nologo
@@ -103,6 +115,30 @@ jobs:
         run: npm run e2e
       - name: Browser end to end with one minute access tokens (silent renewal, reuse, logout)
         run: make web-e2e-refresh
+      - name: Docs portal, contract against the real services (Schemathesis)
+        working-directory: docs-site
+        run: |
+          npm ci
+          npm run build
+          set -a; . ../.env; set +a
+          npm run test:contract
+          node --test tests/contract/correlation.test.mjs
+      - name: Docs portal, OpenAPI examples and guide snippets run against the stack
+        working-directory: docs-site
+        run: |
+          set -a; . ../.env; set +a
+          npm run test:examples
+          npm run test:snippets
+      - name: Docs portal, Try it against a service
+        working-directory: docs-site
+        run: npx playwright test tests/e2e/tryit.spec.mjs --output=/tmp/pw-docs-tryit
+      - name: Docs portal image under its own security policy, language switch and accessibility
+        working-directory: docs-site
+        run: |
+          docker build -f Dockerfile -t lab-docs .. 
+          docker run -d --name lab-docs -p 4181:8080 lab-docs
+          PORT=4181 npx playwright test tests/e2e/navigation.spec.mjs --output=/tmp/pw-docs-nav
+          PORT=4181 npx playwright test tests/e2e/a11y.spec.mjs --output=/tmp/pw-docs-a11y
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -111,6 +147,8 @@ jobs:
             clients/web/test-results
             clients/web/playwright-report
             /tmp/pw-refresh
+            /tmp/pw-docs-*
+            /tmp/docs-contract
           if-no-files-found: ignore
       - if: failure()
         run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
