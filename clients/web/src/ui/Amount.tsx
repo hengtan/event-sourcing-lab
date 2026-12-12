@@ -55,7 +55,7 @@ function Figure({ magnitude, currency }: { magnitude: number; currency?: string 
 export function Money({ value, currency, signed = false }: { value: number; currency?: string; signed?: boolean }) {
   const sign = signed && value !== 0 ? (value < 0 ? "−" : "+") : "";
   return (
-    <span className="amount-fig money amount-inline">
+    <span className="money-fig money amount-inline">
       {sign && <span className="sg">{sign}</span>}
       <Figure magnitude={signed ? Math.abs(value) : value} currency={currency} />
     </span>
