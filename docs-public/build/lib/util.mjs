@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -35,16 +36,29 @@ const unquote = (v) => {
   return /^".*"$/.test(t) || /^'.*'$/.test(t) ? t.slice(1, -1) : t;
 };
 
-export function walkFiles(path, out = []) {
-  const stat = statSync(path);
-  if (stat.isFile()) return [path];
+const JUNK = new Set([".DS_Store", "Thumbs.db"]);
+
+function gitFiles(path) {
+  try {
+    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", relative(REPO, path) || "."], { cwd: REPO, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const files = out.split("\0").filter(Boolean).map((f) => join(REPO, f)).filter((f) => existsSync(f)).sort();
+    return files.length ? files : null;
+  } catch { return null; }
+}
+
+function walkManual(path, out) {
   for (const name of readdirSync(path).sort()) {
-    if (["bin", "obj", "node_modules", ".git", "dist", "build", "test-results"].includes(name)) continue;
+    if (JUNK.has(name) || ["bin", "obj", "node_modules", ".git", "dist", "build", "test-results"].includes(name)) continue;
     const child = join(path, name);
-    if (statSync(child).isDirectory()) walkFiles(child, out);
+    if (statSync(child).isDirectory()) walkManual(child, out);
     else out.push(child);
   }
   return out;
+}
+
+export function walkFiles(path) {
+  if (statSync(path).isFile()) return [path];
+  return gitFiles(path) ?? walkManual(path, []);
 }
 
 export function hashSource(rel) {

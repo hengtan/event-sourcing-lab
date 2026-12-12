@@ -196,7 +196,7 @@
         "docs/en/ARCHITECTURE.md": "da6c339266a6d7693675bd8d33f36e174df8bfae1c78b09621d50431d5b36feb",
         "docs/en/MULTITENANCY.md": "c066e2b0dcc3240dbff2712129c746abf974112d4e318614daa5cf883907c8b3",
         "docs/LIMITES-E-DEGRADACAO.md": "fb0f6ab74bd0b71ec04e4b8ace698aaca232a22f225c961634e15ec9d6195add",
-        "src/Services/Accounts": "277f1e465434072e97c7487e2b54f8e1a864259fa9d7dc34c55152a5b40d9f88"
+        "src/Services/Accounts": "777aa493674b52ec88abbf7877cd49348955af002edc8dc872f8b3cf12527639"
       }
     },
     "areas/transfers": {
@@ -220,7 +220,7 @@
         "docs/en/MULTITENANCY.md": "c066e2b0dcc3240dbff2712129c746abf974112d4e318614daa5cf883907c8b3",
         "docs/en/SAGA-CHECKOUT.md": "9d235f65a010e230580c8c31bc133ef14db6b4c2b06adbad40d8cee7eb8895c3",
         "docs/MENSAGERIA.md": "e22ccda86c8279b5dccefb1a229a52b7d28d2e55dcbdc00f0abad82c565ad62b",
-        "src/Services/Checkout": "3eaa520f73b967edb9bf46198788c4ca1f8939c60f456cadf5ac664b8694d956"
+        "src/Services/Checkout": "b79d4ecf67fafc8ead456290937ac32a2097c886b82c8b048dff8837c4d4c944"
       }
     },
     "areas/identity": {
@@ -232,7 +232,7 @@
         "docs/AUTENTICACAO.md": "52ccb5460acc23b2863b07e38d3811ef6558e7fd041885d411ff851ce7b0d161",
         "docs/en/MULTITENANCY.md": "c066e2b0dcc3240dbff2712129c746abf974112d4e318614daa5cf883907c8b3",
         "docs/LIMITES-E-DEGRADACAO.md": "fb0f6ab74bd0b71ec04e4b8ace698aaca232a22f225c961634e15ec9d6195add",
-        "src/Services/Identity": "eed0f0be56423435b07e85eb0bd733734cecabfd3450bb0ede0a08cb721bc747"
+        "src/Services/Identity": "84dc2fd4ddfe2e409031e5aeea27b961685295a830515b337504a7c3b7861365"
       }
     },
     "areas/ledger": {
@@ -277,7 +277,7 @@
       "sources": {
         "docs/BFF.md": "7c2881421d930d3afc3b8ead2df4ecfb999913ee8eb8966f5dbe53a3ee5ba1c9",
         "docs/LIMITES-E-DEGRADACAO.md": "fb0f6ab74bd0b71ec04e4b8ace698aaca232a22f225c961634e15ec9d6195add",
-        "src/Services/Bff": "19abadfa402d1b01a3e05c4acd80e403da51cb047d49788ba0c87122d48f7ec5"
+        "src/Services/Bff": "e6c456b56b8fc356a37a7c51d03f7193b2c3af76bbad5ff73a441a68cec8b612"
       }
     }
   }
