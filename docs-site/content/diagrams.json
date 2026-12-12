@@ -130,5 +130,49 @@
       "pt-BR": "Para cada pergunta provável, o documento para ler, o que mostrar e o teste para rodar.",
       "en": "For each likely question, the doc to read, what to show and the test to run."
     }
+  },
+  "tenant-and-bank-port": {
+    "icon": "bank",
+    "title": {
+      "pt-BR": "Um tenant em cada requisição, uma porta para o banco",
+      "en": "One tenant on every request, one port to the bank"
+    },
+    "text": {
+      "pt-BR": "O tenant viaja do token até a conta do razão, e o dinheiro sai pela porta IBankingProvider, com o FakeBank como adaptador simulado.",
+      "en": "The tenant travels from the token to the ledger account, and money leaves through the IBankingProvider port, with FakeBank as the simulated adapter."
+    }
+  },
+  "reliability-guardrails": {
+    "icon": "rate-limiter",
+    "title": {
+      "pt-BR": "Repetir é seguro, a sobrecarga é visível, a falha tem orçamento",
+      "en": "Retries are safe, overload is loud, failure has a budget"
+    },
+    "text": {
+      "pt-BR": "Seis barreiras: escrita idempotente, limite de taxa com 429, teto de escritas com 503, alertas de queima de SLO, queda do Redis para o modelo de leitura e teto de transferências em andamento.",
+      "en": "Six guardrails: idempotent writes, a rate limit answering 429, a write cap answering 503, SLO burn alerts, Redis falling back to the read model, and a cap on transfers in flight."
+    }
+  },
+  "browser-cookie-session": {
+    "icon": "cookie",
+    "title": {
+      "pt-BR": "O navegador nunca guarda um token",
+      "en": "The browser never holds a token"
+    },
+    "text": {
+      "pt-BR": "O console fala com um servidor na própria origem. Os tokens ficam lá, e a página só tem um cookie opaco, com prova de CSRF em toda requisição que altera estado.",
+      "en": "The console talks to a server on its own origin. Tokens stay there and the page only has an opaque cookie, with CSRF proof on every unsafe request."
+    }
+  },
+  "agent-guardrails": {
+    "icon": "agent",
+    "title": {
+      "pt-BR": "Engenharia assistida por IA com regras que quebram o build",
+      "en": "AI-assisted engineering with rules that fail the build"
+    },
+    "text": {
+      "pt-BR": "As regras do AGENTS.md, testes de arquitetura, varredura de segredos, um servidor MCP somente leitura com tokens de escopo e uma auditoria encadeada por hash.",
+      "en": "The AGENTS.md rules, architecture tests, a secret scan, a read-only MCP server with scoped tokens and a hash-chained audit log."
+    }
   }
 }

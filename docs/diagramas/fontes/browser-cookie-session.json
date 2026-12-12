@@ -1,0 +1,83 @@
+{
+  "type": "flow",
+  "title": "The browser never holds a token",
+  "subtitle": "The console talks to a server on its own origin. Tokens stay there. The page only has an opaque cookie.",
+  "description": "Six steps: sign in at the BFF, tokens kept encrypted on the server, a hardened cookie, CSRF proof on every unsafe request, single-flight silent refresh, and failing closed when the session store is down. The limit: the BFF stops token theft, not actions done by script while the page is open.",
+  "width": 1600,
+  "columns": 3,
+  "steps": [
+    {
+      "icon": "browser",
+      "title": "Sign in at the BFF",
+      "detail": "POST /bff/session carries e-mail, password and the TOTP code. The BFF calls Identity and answers with the profile only. No token in the body.",
+      "tone": "accent"
+    },
+    {
+      "icon": "cipher",
+      "title": "Tokens stay on the server",
+      "arrow": "main",
+      "detail": "The session lives in Redis, encrypted with AES-256-GCM, under a random 256-bit id. A new id is issued at login and at privilege change.",
+      "tone": "ok"
+    },
+    {
+      "icon": "cookie",
+      "title": "The cookie can do very little",
+      "arrow": "main",
+      "detail": "HttpOnly, Secure, SameSite=Strict, bound to the host with the __Host- prefix and no Domain. Script on the page cannot read it.",
+      "tone": "ok"
+    },
+    {
+      "icon": "shield",
+      "title": "Writes need proof of origin",
+      "arrow": "main",
+      "detail": "Every unsafe request needs the X-Lab-Csrf header and an allowed Origin, or it gets 403. CORS is off, so there is no preflight to pass.",
+      "tone": "accent"
+    },
+    {
+      "icon": "refresh-token",
+      "title": "Refresh is silent and single-flight",
+      "arrow": "main",
+      "detail": "A token near expiry is renewed before the call. A lock in Redis stops two replicas from using one refresh token, which Identity treats as theft.",
+      "tone": "accent"
+    },
+    {
+      "icon": "proxy",
+      "title": "Failure closes the door",
+      "arrow": "main",
+      "detail": "If the session store is down the answer is 503. There is no fallback to memory and no call passes without a session.",
+      "tone": "ok"
+    }
+  ],
+  "callout": {
+    "tone": "warn",
+    "title": "The honest limit",
+    "lines": [
+      "The BFF keeps a script from stealing the token. It does not stop actions a script performs while the page is open, so a cross-site scripting hole would still matter. The content security policy is the second layer."
+    ]
+  },
+  "sources": [
+    "docs/BFF.md",
+    "docs/SEGURANCA-WEB.md",
+    "src/Services/Bff/Lab.Bff.Host",
+    "docs/diagramas/fontes/auth-session.json"
+  ],
+  "pt": {
+    "The browser never holds a token": "O navegador nunca guarda um token",
+    "The console talks to a server on its own origin. Tokens stay there. The page only has an opaque cookie.": "O console fala com um servidor da própria origem. Os tokens ficam lá. A página só tem um cookie opaco.",
+    "Six steps: sign in at the BFF, tokens kept encrypted on the server, a hardened cookie, CSRF proof on every unsafe request, single-flight silent refresh, and failing closed when the session store is down. The limit: the BFF stops token theft, not actions done by script while the page is open.": "Seis passos: entrar pelo BFF, tokens cifrados no servidor, um cookie endurecido, prova de CSRF em toda requisição não segura, renovação silenciosa com uma só tentativa por vez e falha fechada quando o armazém de sessões cai. O limite: o BFF impede o roubo do token, não as ações feitas por script com a página aberta.",
+    "Sign in at the BFF": "Entrar pelo BFF",
+    "POST /bff/session carries e-mail, password and the TOTP code. The BFF calls Identity and answers with the profile only. No token in the body.": "POST /bff/session leva e-mail, senha e o código TOTP. O BFF chama o Identity e responde só com o perfil. Nenhum token no corpo.",
+    "Tokens stay on the server": "Os tokens ficam no servidor",
+    "The session lives in Redis, encrypted with AES-256-GCM, under a random 256-bit id. A new id is issued at login and at privilege change.": "A sessão fica no Redis, cifrada com AES-256-GCM, sob um id aleatório de 256 bits. Um id novo é emitido no login e na mudança de privilégio.",
+    "The cookie can do very little": "O cookie pode muito pouco",
+    "HttpOnly, Secure, SameSite=Strict, bound to the host with the __Host- prefix and no Domain. Script on the page cannot read it.": "HttpOnly, Secure, SameSite=Strict, preso ao host com o prefixo __Host- e sem Domain. Um script da página não consegue lê-lo.",
+    "Writes need proof of origin": "Escritas exigem prova de origem",
+    "Every unsafe request needs the X-Lab-Csrf header and an allowed Origin, or it gets 403. CORS is off, so there is no preflight to pass.": "Toda requisição não segura precisa do cabeçalho X-Lab-Csrf e de uma Origin permitida, senão recebe 403. O CORS está desligado, então não há preflight para passar.",
+    "Refresh is silent and single-flight": "A renovação é silenciosa e de uma por vez",
+    "A token near expiry is renewed before the call. A lock in Redis stops two replicas from using one refresh token, which Identity treats as theft.": "Um token perto de vencer é renovado antes da chamada. Uma trava no Redis impede que duas réplicas usem o mesmo refresh token, o que o Identity trata como roubo.",
+    "Failure closes the door": "A falha fecha a porta",
+    "If the session store is down the answer is 503. There is no fallback to memory and no call passes without a session.": "Se o armazém de sessões cai, a resposta é 503. Não há queda para a memória e nenhuma chamada passa sem sessão.",
+    "The honest limit": "O limite, sem enfeite",
+    "The BFF keeps a script from stealing the token. It does not stop actions a script performs while the page is open, so a cross-site scripting hole would still matter. The content security policy is the second layer.": "O BFF impede que um script roube o token. Ele não impede as ações que um script faz com a página aberta, então uma falha de cross-site scripting ainda importaria. A política de segurança de conteúdo é a segunda camada."
+  }
+}

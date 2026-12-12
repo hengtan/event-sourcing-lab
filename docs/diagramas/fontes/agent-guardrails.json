@@ -1,0 +1,78 @@
+{
+  "type": "flow",
+  "title": "AI-assisted engineering with rules that fail the build",
+  "subtitle": "How an agent is allowed to change the code, and what an agent may read from the running system.",
+  "description": "Five guardrails: the rules in AGENTS.md, architecture tests that break the build, a secret scan in the pre-commit hook and in CI, a read-only MCP server with scoped short-lived tokens, and a hash-chained audit log. A note lists what is not proven.",
+  "width": 1600,
+  "columns": 3,
+  "steps": [
+    {
+      "icon": "agent",
+      "title": "Rules an agent must read",
+      "tag": "AGENTS.md",
+      "detail": "Money is a long in minor units. Every journal sums to zero. Every write is idempotent. Every record carries the tenant. No secrets. Stop and ask before deleting data.",
+      "tone": "accent"
+    },
+    {
+      "icon": "container",
+      "title": "Rules that break the build",
+      "arrow": "main",
+      "detail": "Architecture tests pin the layers: if one fails, the design is wrong, not the test. Warnings are errors, and nobody may suppress one to pass.",
+      "tone": "ok"
+    },
+    {
+      "icon": "key",
+      "title": "A secret cannot land",
+      "arrow": "main",
+      "detail": "A scan with 14 patterns runs in the pre-commit hook and again as the first step of CI.",
+      "tone": "ok"
+    },
+    {
+      "icon": "shield",
+      "title": "Agents get read-only tools",
+      "arrow": "fail",
+      "detail": "An MCP server with four get_ tools. The token is scoped to one tenant, has its own audience and lasts 60 minutes at most. The ledger reader refuses any method but GET.",
+      "tone": "accent"
+    },
+    {
+      "icon": "logs",
+      "title": "Every call is audited",
+      "arrow": "main",
+      "detail": "Each request leaves an entry chained by hash to the one before. Edit, remove or reorder and the check fails. Results are not stored, only their size.",
+      "tone": "ok"
+    }
+  ],
+  "callout": {
+    "tone": "warn",
+    "title": "Not proven",
+    "lines": [
+      "Only the rules that have a command are enforced. The review rules are text. How closely a real agent follows them was not measured.",
+      "The MCP protocol is a hand-written subset and was not tried with a third-party client. Someone who rewrites the whole audit file and recomputes every hash would not be caught."
+    ]
+  },
+  "sources": [
+    "AGENTS.md",
+    "docs/AGENTES.md",
+    "docs/REVIEW-RULES.md",
+    "scripts/secret-scan.sh"
+  ],
+  "pt": {
+    "AI-assisted engineering with rules that fail the build": "Engenharia assistida por IA com regras que derrubam o build",
+    "How an agent is allowed to change the code, and what an agent may read from the running system.": "Como um agente pode alterar o código, e o que um agente pode ler do sistema em execução.",
+    "Five guardrails: the rules in AGENTS.md, architecture tests that break the build, a secret scan in the pre-commit hook and in CI, a read-only MCP server with scoped short-lived tokens, and a hash-chained audit log. A note lists what is not proven.": "Cinco proteções: as regras do AGENTS.md, testes de arquitetura que quebram o build, uma varredura de segredos no gancho de pré-commit e no CI, um servidor MCP somente leitura com tokens de escopo restrito e curta duração, e um registro de auditoria encadeado por hash. Uma nota lista o que não está provado.",
+    "Rules an agent must read": "Regras que um agente precisa ler",
+    "AGENTS.md": "AGENTS.md",
+    "Money is a long in minor units. Every journal sums to zero. Every write is idempotent. Every record carries the tenant. No secrets. Stop and ask before deleting data.": "Dinheiro é um long em unidade menor. Todo lançamento soma zero. Toda escrita é idempotente. Todo registro carrega o tenant. Nenhum segredo. Parar e perguntar antes de apagar dados.",
+    "Rules that break the build": "Regras que derrubam o build",
+    "Architecture tests pin the layers: if one fails, the design is wrong, not the test. Warnings are errors, and nobody may suppress one to pass.": "Testes de arquitetura travam as camadas: se um falha, o desenho está errado, não o teste. Aviso é erro, e ninguém pode suprimir um para passar.",
+    "A secret cannot land": "Um segredo não entra",
+    "A scan with 14 patterns runs in the pre-commit hook and again as the first step of CI.": "Uma varredura com 14 padrões roda no gancho de pré-commit e de novo no primeiro passo do CI.",
+    "Agents get read-only tools": "Agentes recebem ferramentas somente leitura",
+    "An MCP server with four get_ tools. The token is scoped to one tenant, has its own audience and lasts 60 minutes at most. The ledger reader refuses any method but GET.": "Um servidor MCP com quatro ferramentas get_. O token é restrito a um tenant, tem audiência própria e dura no máximo 60 minutos. O leitor do razão recusa qualquer método que não seja GET.",
+    "Every call is audited": "Toda chamada é auditada",
+    "Each request leaves an entry chained by hash to the one before. Edit, remove or reorder and the check fails. Results are not stored, only their size.": "Cada requisição deixa uma entrada encadeada por hash à anterior. Alterar, remover ou trocar a ordem quebra a verificação. Os resultados não são gravados, só o tamanho.",
+    "Not proven": "Não provado",
+    "Only the rules that have a command are enforced. The review rules are text. How closely a real agent follows them was not measured.": "Só as regras que têm um comando são impostas. As regras de revisão são texto. O quanto um agente real as segue não foi medido.",
+    "The MCP protocol is a hand-written subset and was not tried with a third-party client. Someone who rewrites the whole audit file and recomputes every hash would not be caught.": "O protocolo MCP é um subconjunto escrito à mão e não foi testado com um cliente de terceiros. Quem reescrever o arquivo de auditoria inteiro e recalcular todos os hashes não seria detectado."
+  }
+}

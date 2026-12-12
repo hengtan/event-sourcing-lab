@@ -1,0 +1,90 @@
+{
+  "type": "flow",
+  "title": "Retries are safe, overload is loud, failure has a budget",
+  "subtitle": "What keeps money correct when a client repeats a call, a dependency slows down or a cache disappears.",
+  "description": "Six guardrails: idempotent writes, a per-caller rate limit answering 429, a write capacity cap answering 503, SLO burn-rate alerts, read fallback from Redis to the read model, and an admission cap on in-flight transfers. A note records that the load figures come from one local run and are not a capacity claim.",
+  "width": 1600,
+  "columns": 3,
+  "steps": [
+    {
+      "icon": "key",
+      "title": "Every money write is idempotent",
+      "tag": "SAFE TO REPEAT",
+      "detail": "A write carries an Idempotency-Key. Repeating it returns the first result. The ledger refuses a reused reference with different lines.",
+      "tone": "ok"
+    },
+    {
+      "icon": "rate-limiter",
+      "title": "Over the limit, 429",
+      "arrow": "main",
+      "detail": "A sliding window per caller: 600 a minute overall and 120 for writes by default. Service tokens are never limited, so a saga cannot starve itself.",
+      "tone": "accent"
+    },
+    {
+      "icon": "circuit-breaker",
+      "title": "No free write slot, 503",
+      "arrow": "main",
+      "detail": "At most 128 writes run at once. After one second without a slot the answer is 503 with Retry-After. Nothing was done, so the same key can be sent again.",
+      "tone": "accent"
+    },
+    {
+      "icon": "saga",
+      "title": "Transfers have an admission cap",
+      "tag": "BACKPRESSURE",
+      "arrow": "main",
+      "detail": "Above 5000 sagas in flight, or 2000 for one tenant, a new transfer gets 503. A key already accepted is never refused.",
+      "tone": "accent"
+    },
+    {
+      "icon": "traces",
+      "title": "Failure is spent from a budget",
+      "arrow": "main",
+      "detail": "Burn-rate alerts on two windows each: 99.5 percent availability and 95 percent of calls under 500 ms. A burst that is over does not page.",
+      "tone": "ok"
+    },
+    {
+      "icon": "redis",
+      "title": "A lost cache is not an error",
+      "arrow": "main",
+      "detail": "Reads fall back from Redis to the read model in MongoDB. The session store is the opposite: it fails closed with a 503.",
+      "tone": "ok"
+    }
+  ],
+  "callout": {
+    "tone": "warn",
+    "title": "What the numbers do and do not say",
+    "lines": [
+      "Measured once, on one laptop with the load generator on the same machine: transfers end to end went from about 34 to about 130 a second after the executor ran in parallel. That is a before and after, not a capacity claim.",
+      "The 503 for write slots never fired in the load run. It is proven by a test with a stuck dependency. The SLO targets are the lab's own, and no alert pages a person."
+    ]
+  },
+  "sources": [
+    "docs/LIMITES-E-DEGRADACAO.md",
+    "docs/SLO.md",
+    "docs/CARGA.md",
+    "src/BuildingBlocks/Lab.Web/RateLimiting.cs",
+    "src/BuildingBlocks/Lab.Web/WriteCapacity.cs"
+  ],
+  "pt": {
+    "Retries are safe, overload is loud, failure has a budget": "Repetir é seguro, sobrecarga é visível, falha tem orçamento",
+    "What keeps money correct when a client repeats a call, a dependency slows down or a cache disappears.": "O que mantém o dinheiro correto quando um cliente repete uma chamada, uma dependência fica lenta ou um cache some.",
+    "Six guardrails: idempotent writes, a per-caller rate limit answering 429, a write capacity cap answering 503, SLO burn-rate alerts, read fallback from Redis to the read model, and an admission cap on in-flight transfers. A note records that the load figures come from one local run and are not a capacity claim.": "Seis proteções: escritas idempotentes, limite de taxa por chamador que responde 429, teto de escritas simultâneas que responde 503, alertas de queima de SLO, leitura que cai do Redis para o read model e teto de admissão das transferências em andamento. Uma nota registra que os números de carga vêm de uma única execução local e não afirmam capacidade.",
+    "Every money write is idempotent": "Toda escrita de dinheiro é idempotente",
+    "SAFE TO REPEAT": "SEGURO REPETIR",
+    "A write carries an Idempotency-Key. Repeating it returns the first result. The ledger refuses a reused reference with different lines.": "Toda escrita leva uma Idempotency-Key. Repetir devolve o primeiro resultado. O razão recusa uma referência reutilizada com linhas diferentes.",
+    "Over the limit, 429": "Passou do limite, 429",
+    "A sliding window per caller: 600 a minute overall and 120 for writes by default. Service tokens are never limited, so a saga cannot starve itself.": "Janela deslizante por chamador: por padrão 600 por minuto no total e 120 para escritas. Tokens de serviço nunca são limitados, então uma saga não passa fome sozinha.",
+    "No free write slot, 503": "Sem vaga de escrita, 503",
+    "At most 128 writes run at once. After one second without a slot the answer is 503 with Retry-After. Nothing was done, so the same key can be sent again.": "No máximo 128 escritas rodam ao mesmo tempo. Depois de um segundo sem vaga a resposta é 503 com Retry-After. Nada foi feito, então a mesma chave pode ser reenviada.",
+    "Transfers have an admission cap": "Transferências têm teto de admissão",
+    "BACKPRESSURE": "CONTRAPRESSÃO",
+    "Above 5000 sagas in flight, or 2000 for one tenant, a new transfer gets 503. A key already accepted is never refused.": "Acima de 5000 sagas em andamento, ou 2000 de um tenant, uma transferência nova recebe 503. Uma chave já aceita nunca é recusada.",
+    "Failure is spent from a budget": "A falha sai de um orçamento",
+    "Burn-rate alerts on two windows each: 99.5 percent availability and 95 percent of calls under 500 ms. A burst that is over does not page.": "Alertas de taxa de queima em duas janelas cada: 99,5 por cento de disponibilidade e 95 por cento das chamadas abaixo de 500 ms. Uma rajada que já passou não aciona ninguém.",
+    "A lost cache is not an error": "Perder o cache não é um erro",
+    "Reads fall back from Redis to the read model in MongoDB. The session store is the opposite: it fails closed with a 503.": "A leitura cai do Redis para o read model no MongoDB. O armazém de sessões é o contrário: falha fechado, com 503.",
+    "What the numbers do and do not say": "O que os números dizem e o que não dizem",
+    "Measured once, on one laptop with the load generator on the same machine: transfers end to end went from about 34 to about 130 a second after the executor ran in parallel. That is a before and after, not a capacity claim.": "Medido uma vez, em um notebook com o gerador de carga na mesma máquina: as transferências de ponta a ponta foram de cerca de 34 para cerca de 130 por segundo depois que o executor passou a rodar em paralelo. É um antes e depois, não uma afirmação de capacidade.",
+    "The 503 for write slots never fired in the load run. It is proven by a test with a stuck dependency. The SLO targets are the lab's own, and no alert pages a person.": "O 503 de vagas de escrita nunca disparou na carga. Ele está provado por um teste com uma dependência travada. As metas de SLO são do próprio laboratório, e nenhum alerta chama uma pessoa."
+  }
+}

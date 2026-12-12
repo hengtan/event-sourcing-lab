@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1600" height="1140" viewBox="0 0 1600 1140" role="img" aria-labelledby="title-reliability-guardrails desc-reliability-guardrails">
+  <title id="title-reliability-guardrails">Retries are safe, overload is loud, failure has a budget</title>
+  <desc id="desc-reliability-guardrails">Six guardrails: idempotent writes, a per-caller rate limit answering 429, a write capacity cap answering 503, SLO burn-rate alerts, read fallback from Redis to the read model, and an admission cap on in-flight transfers. A note records that the load figures come from one local run and are not a capacity claim.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-circuit-breaker" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="4.5" cy="15" r="1.75" />
+      <circle cx="19.5" cy="15" r="1.75" />
+      <path d="M6.25 15h3M14.75 15h3"/>
+      <path d="M9.25 15L15 8.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="7.5" cy="12" r="3.5" />
+      <path d="M11 12h10.5"/>
+      <path d="M17.5 12v3M20.5 12v2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-rate-limiter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 16a8 8 0 0 1 16 0"/>
+      <path d="M3.5 19.5h17"/>
+      <path d="M12 16l4-5" stroke="#0a6e94"/>
+      <path d="M7 11l1 1M12 8v1.5M17 11l-1 1" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-redis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5l8 3.5-8 3.5-8-3.5z" stroke="#0a6e94"/>
+      <path d="M4 11l8 3.5 8-3.5"/>
+      <path d="M4 15l8 3.5 8-3.5"/>
+    </symbol>
+    <symbol id="i-saga" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="5" cy="8" r="2.25" />
+      <circle cx="12" cy="8" r="2.25" />
+      <circle cx="19" cy="8" r="2.25" />
+      <path d="M7.25 8h2.5M14.25 8h2.5"/>
+      <path d="M19 10.5V15a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-2.75M3.25 13.5L5 11.75l1.75 1.75" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-traces" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 17l5-8 5 5 6-8"/>
+      <circle cx="4" cy="17" r="1.5" />
+      <circle cx="9" cy="9" r="1.5" />
+      <circle cx="14" cy="14" r="1.5" />
+      <circle cx="20" cy="6" r="1.9" fill="#0a6e94" stroke="none"/>
+    </symbol>
+  </defs>
+  <rect width="1600" height="1140" fill="#ffffff"/>
+  <path class="edge" stroke="#0a6e94" d="M504 292L564 292" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M1034 292L1094 292" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M1329 450L1329 510" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M1094 668L1034 668" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M564 668L504 668" marker-end="url(#m-accent)"/>
+  <text x="40" y="68" class="title-big" data-max="1520">Retries are safe, overload is loud, failure has a budget</text>
+  <text x="40" y="100" class="subtitle-big" data-max="1520">What keeps money correct when a client repeats a call, a dependency slows down or a cache disappears.</text>
+  <rect class="card-ok" x="40" y="140" width="458" height="304" rx="16"/>
+  <circle class="f-badge-ok" cx="84" cy="188" r="20"/>
+  <text x="84" y="196" class="f-num">1</text>
+  <use href="#i-key" x="124" y="164" width="48" height="48" class="icon"/>
+  <text x="474" y="193" class="f-tag f-tag-ok" text-anchor="end" data-max="302">SAFE TO REPEAT</text>
+  <text x="64" y="256" class="f-title" data-max="410">Every money write is</text>
+  <text x="64" y="287" class="f-title" data-max="410">idempotent</text>
+  <text x="64" y="324" class="f-detail" data-max="410">A write carries an Idempotency-Key.</text>
+  <text x="64" y="351" class="f-detail" data-max="410">Repeating it returns the first result. The</text>
+  <text x="64" y="378" class="f-detail" data-max="410">ledger refuses a reused reference with</text>
+  <text x="64" y="405" class="f-detail" data-max="410">different lines.</text>
+  <rect class="card-accent" x="570" y="140" width="458" height="304" rx="16"/>
+  <circle class="f-badge-accent" cx="614" cy="188" r="20"/>
+  <text x="614" y="196" class="f-num">2</text>
+  <use href="#i-rate-limiter" x="654" y="164" width="48" height="48" class="icon"/>
+  <text x="594" y="256" class="f-title" data-max="410">Over the limit, 429</text>
+  <text x="594" y="293" class="f-detail" data-max="410">A sliding window per caller: 600 a minute</text>
+  <text x="594" y="320" class="f-detail" data-max="410">overall and 120 for writes by default.</text>
+  <text x="594" y="347" class="f-detail" data-max="410">Service tokens are never limited, so a saga</text>
+  <text x="594" y="374" class="f-detail" data-max="410">cannot starve itself.</text>
+  <rect class="card-accent" x="1100" y="140" width="458" height="304" rx="16"/>
+  <circle class="f-badge-accent" cx="1144" cy="188" r="20"/>
+  <text x="1144" y="196" class="f-num">3</text>
+  <use href="#i-circuit-breaker" x="1184" y="164" width="48" height="48" class="icon"/>
+  <text x="1124" y="256" class="f-title" data-max="410">No free write slot, 503</text>
+  <text x="1124" y="293" class="f-detail" data-max="410">At most 128 writes run at once. After one</text>
+  <text x="1124" y="320" class="f-detail" data-max="410">second without a slot the answer is 503 with</text>
+  <text x="1124" y="347" class="f-detail" data-max="410">Retry-After. Nothing was done, so the same</text>
+  <text x="1124" y="374" class="f-detail" data-max="410">key can be sent again.</text>
+  <rect class="card-accent" x="1100" y="516" width="458" height="304" rx="16"/>
+  <circle class="f-badge-accent" cx="1144" cy="564" r="20"/>
+  <text x="1144" y="572" class="f-num">4</text>
+  <use href="#i-saga" x="1184" y="540" width="48" height="48" class="icon"/>
+  <text x="1534" y="569" class="f-tag f-tag-accent" text-anchor="end" data-max="302">BACKPRESSURE</text>
+  <text x="1124" y="632" class="f-title" data-max="410">Transfers have an admission</text>
+  <text x="1124" y="663" class="f-title" data-max="410">cap</text>
+  <text x="1124" y="700" class="f-detail" data-max="410">Above 5000 sagas in flight, or 2000 for one</text>
+  <text x="1124" y="727" class="f-detail" data-max="410">tenant, a new transfer gets 503. A key</text>
+  <text x="1124" y="754" class="f-detail" data-max="410">already accepted is never refused.</text>
+  <rect class="card-ok" x="570" y="516" width="458" height="304" rx="16"/>
+  <circle class="f-badge-ok" cx="614" cy="564" r="20"/>
+  <text x="614" y="572" class="f-num">5</text>
+  <use href="#i-traces" x="654" y="540" width="48" height="48" class="icon"/>
+  <text x="594" y="632" class="f-title" data-max="410">Failure is spent from a budget</text>
+  <text x="594" y="669" class="f-detail" data-max="410">Burn-rate alerts on two windows each: 99.5</text>
+  <text x="594" y="696" class="f-detail" data-max="410">percent availability and 95 percent of calls</text>
+  <text x="594" y="723" class="f-detail" data-max="410">under 500 ms. A burst that is over does not</text>
+  <text x="594" y="750" class="f-detail" data-max="410">page.</text>
+  <rect class="card-ok" x="40" y="516" width="458" height="304" rx="16"/>
+  <circle class="f-badge-ok" cx="84" cy="564" r="20"/>
+  <text x="84" y="572" class="f-num">6</text>
+  <use href="#i-redis" x="124" y="540" width="48" height="48" class="icon"/>
+  <text x="64" y="632" class="f-title" data-max="410">A lost cache is not an error</text>
+  <text x="64" y="669" class="f-detail" data-max="410">Reads fall back from Redis to the read model</text>
+  <text x="64" y="696" class="f-detail" data-max="410">in MongoDB. The session store is the</text>
+  <text x="64" y="723" class="f-detail" data-max="410">opposite: it fails closed with a 503.</text>
+  <rect class="note" x="40" y="868" width="1520" height="192" rx="16"/>
+  <rect class="f-badge-warn" x="40" y="880" width="6" height="168" rx="3"/>
+  <text x="72" y="908" class="f-call-title" data-max="1456">What the numbers do and do not say</text>
+  <text x="72" y="940" class="f-call" data-max="1456">Measured once, on one laptop with the load generator on the same machine: transfers end to end went from about 34 to about 130 a second after the executor</text>
+  <text x="72" y="968" class="f-call" data-max="1456">ran in parallel. That is a before and after, not a capacity claim.</text>
+  <text x="72" y="996" class="f-call" data-max="1456">The 503 for write slots never fired in the load run. It is proven by a test with a stuck dependency. The SLO targets are the lab's own, and no alert pages a</text>
+  <text x="72" y="1024" class="f-call" data-max="1456">person.</text>
+  <text x="40" y="1100" class="src mono">Derived from: docs/LIMITES-E-DEGRADACAO.md, docs/SLO.md, docs/CARGA.md, src/BuildingBlocks/Lab.Web/RateLimiting.cs, src/BuildingBlocks/Lab.Web/WriteCapacity.cs</text>
+</svg>

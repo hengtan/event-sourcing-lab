@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="1600" height="1156" viewBox="0 0 1600 1156" role="img" aria-labelledby="title-agent-guardrails.pt desc-agent-guardrails.pt">
+  <title id="title-agent-guardrails.pt">Engenharia assistida por IA com regras que derrubam o build</title>
+  <desc id="desc-agent-guardrails.pt">Cinco proteções: as regras do AGENTS.md, testes de arquitetura que quebram o build, uma varredura de segredos no gancho de pré-commit e no CI, um servidor MCP somente leitura com tokens de escopo restrito e curta duração, e um registro de auditoria encadeado por hash. Uma nota lista o que não está provado.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-agent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="5" y="8" width="14" height="11" rx="3.5" />
+      <path d="M12 8V5.5"/>
+      <circle cx="12" cy="4.25" r="1.25" stroke="#0a6e94"/>
+      <circle cx="9.5" cy="13" r="1.1" fill="#0a6e94" stroke="none"/>
+      <circle cx="14.5" cy="13" r="1.1" fill="#0a6e94" stroke="none"/>
+      <path d="M9.5 16.5h5M3 12v3M21 12v3" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-container" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="7" width="18" height="11" rx="2.5" />
+      <path d="M7.5 7v11M12 7v11M16.5 7v11" stroke="#0a6e94"/>
+      <path d="M5 4.5h14"/>
+    </symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="7.5" cy="12" r="3.5" />
+      <path d="M11 12h10.5"/>
+      <path d="M17.5 12v3M20.5 12v2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-logs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 3.5h9l4 4v13H6z"/>
+      <path d="M15 3.5v4h4" opacity="0.5"/>
+      <path d="M9 12.5h6" stroke="#0a6e94"/>
+      <path d="M9 16h4"/>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l7.5 3v5.5c0 4.5-3 7.8-7.5 9.5-4.5-1.7-7.5-5-7.5-9.5V6z"/>
+      <path d="M8.75 12l2.25 2.25L15.25 10" stroke="#0a6e94"/>
+    </symbol>
+  </defs>
+  <rect width="1600" height="1156" fill="#ffffff"/>
+  <path class="edge" stroke="#0a6e94" d="M504 304L564 304" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M1034 304L1094 304" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#b42318" d="M1329 474L1329 534" marker-end="url(#m-fail)"/>
+  <path class="edge" stroke="#0a6e94" d="M1094 704L1034 704" marker-end="url(#m-accent)"/>
+  <text x="40" y="68" class="title-big" data-max="1520">Engenharia assistida por IA com regras que derrubam o build</text>
+  <text x="40" y="100" class="subtitle-big" data-max="1520">Como um agente pode alterar o código, e o que um agente pode ler do sistema em execução.</text>
+  <rect class="card-accent" x="40" y="140" width="458" height="328" rx="16"/>
+  <circle class="f-badge-accent" cx="84" cy="188" r="20"/>
+  <text x="84" y="196" class="f-num">1</text>
+  <use href="#i-agent" x="124" y="164" width="48" height="48" class="icon"/>
+  <text x="474" y="193" class="f-tag f-tag-accent" text-anchor="end" data-max="302">AGENTS.md</text>
+  <text x="64" y="256" class="f-title" data-max="410">Regras que um agente precisa</text>
+  <text x="64" y="287" class="f-title" data-max="410">ler</text>
+  <text x="64" y="324" class="f-detail" data-max="410">Dinheiro é um long em unidade menor. Todo</text>
+  <text x="64" y="351" class="f-detail" data-max="410">lançamento soma zero. Toda escrita é</text>
+  <text x="64" y="378" class="f-detail" data-max="410">idempotente. Todo registro carrega o tenant.</text>
+  <text x="64" y="405" class="f-detail" data-max="410">Nenhum segredo. Parar e perguntar antes</text>
+  <text x="64" y="432" class="f-detail" data-max="410">de apagar dados.</text>
+  <rect class="card-ok" x="570" y="140" width="458" height="328" rx="16"/>
+  <circle class="f-badge-ok" cx="614" cy="188" r="20"/>
+  <text x="614" y="196" class="f-num">2</text>
+  <use href="#i-container" x="654" y="164" width="48" height="48" class="icon"/>
+  <text x="594" y="256" class="f-title" data-max="410">Regras que derrubam o build</text>
+  <text x="594" y="293" class="f-detail" data-max="410">Testes de arquitetura travam as camadas:</text>
+  <text x="594" y="320" class="f-detail" data-max="410">se um falha, o desenho está errado, não o</text>
+  <text x="594" y="347" class="f-detail" data-max="410">teste. Aviso é erro, e ninguém pode suprimir</text>
+  <text x="594" y="374" class="f-detail" data-max="410">um para passar.</text>
+  <rect class="card-ok" x="1100" y="140" width="458" height="328" rx="16"/>
+  <circle class="f-badge-ok" cx="1144" cy="188" r="20"/>
+  <text x="1144" y="196" class="f-num">3</text>
+  <use href="#i-key" x="1184" y="164" width="48" height="48" class="icon"/>
+  <text x="1124" y="256" class="f-title" data-max="410">Um segredo não entra</text>
+  <text x="1124" y="293" class="f-detail" data-max="410">Uma varredura com 14 padrões roda no</text>
+  <text x="1124" y="320" class="f-detail" data-max="410">gancho de pré-commit e de novo no</text>
+  <text x="1124" y="347" class="f-detail" data-max="410">primeiro passo do CI.</text>
+  <rect class="card-accent" x="1100" y="540" width="458" height="328" rx="16"/>
+  <circle class="f-badge-accent" cx="1144" cy="588" r="20"/>
+  <text x="1144" y="596" class="f-num">4</text>
+  <use href="#i-shield" x="1184" y="564" width="48" height="48" class="icon"/>
+  <text x="1124" y="656" class="f-title" data-max="410">Agentes recebem ferramentas</text>
+  <text x="1124" y="687" class="f-title" data-max="410">somente leitura</text>
+  <text x="1124" y="724" class="f-detail" data-max="410">Um servidor MCP com quatro ferramentas</text>
+  <text x="1124" y="751" class="f-detail" data-max="410">get_. O token é restrito a um tenant, tem</text>
+  <text x="1124" y="778" class="f-detail" data-max="410">audiência própria e dura no máximo 60</text>
+  <text x="1124" y="805" class="f-detail" data-max="410">minutos. O leitor do razão recusa qualquer</text>
+  <text x="1124" y="832" class="f-detail" data-max="410">método que não seja GET.</text>
+  <rect class="card-ok" x="570" y="540" width="458" height="328" rx="16"/>
+  <circle class="f-badge-ok" cx="614" cy="588" r="20"/>
+  <text x="614" y="596" class="f-num">5</text>
+  <use href="#i-logs" x="654" y="564" width="48" height="48" class="icon"/>
+  <text x="594" y="656" class="f-title" data-max="410">Toda chamada é auditada</text>
+  <text x="594" y="693" class="f-detail" data-max="410">Cada requisição deixa uma entrada</text>
+  <text x="594" y="720" class="f-detail" data-max="410">encadeada por hash à anterior. Alterar,</text>
+  <text x="594" y="747" class="f-detail" data-max="410">remover ou trocar a ordem quebra a</text>
+  <text x="594" y="774" class="f-detail" data-max="410">verificação. Os resultados não são</text>
+  <text x="594" y="801" class="f-detail" data-max="410">gravados, só o tamanho.</text>
+  <rect class="note" x="40" y="916" width="1520" height="160" rx="16"/>
+  <rect class="f-badge-warn" x="40" y="928" width="6" height="136" rx="3"/>
+  <text x="72" y="956" class="f-call-title" data-max="1456">Não provado</text>
+  <text x="72" y="988" class="f-call" data-max="1456">Só as regras que têm um comando são impostas. As regras de revisão são texto. O quanto um agente real as segue não foi medido.</text>
+  <text x="72" y="1016" class="f-call" data-max="1456">O protocolo MCP é um subconjunto escrito à mão e não foi testado com um cliente de terceiros. Quem reescrever o arquivo de auditoria inteiro e recalcular</text>
+  <text x="72" y="1044" class="f-call" data-max="1456">todos os hashes não seria detectado.</text>
+  <text x="40" y="1116" class="src mono">Derivado de: AGENTS.md, docs/AGENTES.md, docs/REVIEW-RULES.md, scripts/secret-scan.sh</text>
+</svg>
