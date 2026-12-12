@@ -88,6 +88,8 @@
       "JSON deserialization error",
       "Missing Content-Type header"
     ],
-    "intermittent": []
+    "intermittent": [
+      "Missing header not rejected"
+    ]
   }
 }

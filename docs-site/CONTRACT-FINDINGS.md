@@ -26,7 +26,7 @@ The overlay authors found, reading the handlers, statuses that the contracts do 
 
 ## 5. Other classes
 
-- `Missing header not rejected` (accounts, orders): a missing `Idempotency-Key` is answered 401 or 403 before the header is checked, because authentication runs first. This is arguably correct and the check is strict.
+- `Missing header not rejected` (accounts, orders always; transfers only on some runs, it showed in CI and not locally): a missing `Idempotency-Key` is answered 401 or 403 before the header is checked, because authentication runs first. This is arguably correct and the check is strict.
 - `Unsupported methods` (bff): `PUT /bff/session` is reported by Schemathesis as not handled the way an unsupported method should be (see tests/contract output).
 
 ## Documentation and code that disagree
