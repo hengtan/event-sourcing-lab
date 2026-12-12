@@ -225,38 +225,58 @@ public sealed class LoginIndistinguishabilityTests
     }
 
     [Fact]
-    public async Task An_unknown_email_costs_about_as_much_as_a_wrong_password()
+    public async Task An_unknown_email_and_a_pending_account_cost_about_as_much_as_a_wrong_password()
     {
-        const int samples = 7;
+        const int warmUp = 6;
+        const int rounds = 25;
         using var factory = Harness.IdentityFactory();
         using var client = factory.CreateClient();
         var known = new List<string>();
-        for (var i = 0; i < samples; i++)
+        var pending = new List<string>();
+        for (var i = 0; i < warmUp + rounds; i++)
         {
-            var email = NewEmail();
-            await Harness.RegisterConfirmedAsync(client, email);
-            known.Add(email);
+            var confirmed = NewEmail();
+            await Harness.RegisterConfirmedAsync(client, confirmed);
+            known.Add(confirmed);
+            var unconfirmed = NewEmail();
+            (await Harness.RegisterAsync(client, unconfirmed)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+            pending.Add(unconfirmed);
         }
 
-        await Harness.LoginRawAsync(client, NewEmail());
-
-        async Task<double> Fastest(Func<int, string> email, string password)
+        var attempts = new Func<int, Task>[]
         {
-            var timings = new List<double>();
-            for (var i = 0; i < samples; i++)
+            i => Harness.LoginRawAsync(client, NewEmail()),
+            i => Harness.LoginRawAsync(client, known[i], "x"),
+            i => Harness.LoginRawAsync(client, pending[i], "x"),
+        };
+        var series = new List<double>[] { [], [], [] };
+
+        for (var i = 0; i < warmUp + rounds; i++)
+        {
+            for (var k = 0; k < attempts.Length; k++)
             {
+                var which = (k + i) % attempts.Length;
                 var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                await Harness.LoginRawAsync(client, email(i), password);
-                timings.Add(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                await attempts[which](i);
+                if (i >= warmUp)
+                {
+                    series[which].Add(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                }
             }
-
-            return timings.Min();
         }
 
-        var unknown = await Fastest(_ => NewEmail(), Harness.Password);
-        var wrong = await Fastest(i => known[i], "x");
+        static double Median(List<double> values)
+        {
+            var ordered = values.Order().ToList();
+            return ordered[ordered.Count / 2];
+        }
 
-        (unknown / wrong).ShouldBeInRange(0.4, 2.5);
+        var unknown = Median(series[0]);
+        var wrong = Median(series[1]);
+        var unconfirmedPath = Median(series[2]);
+
+        (unknown / wrong).ShouldBeInRange(0.7, 1.4);
+        (unconfirmedPath / wrong).ShouldBeInRange(0.7, 1.4);
     }
 
     [Fact]

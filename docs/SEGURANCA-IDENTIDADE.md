@@ -74,7 +74,7 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 3. **O contador de e-mails desconhecidos é em memória e por processo**, com teto de 50 mil entradas. Com mais de uma réplica do Identity, cada uma conta separado. Sob inundação acima do teto, e-mails novos deixam de ser rastreados (o limite por IP continua valendo).
 4. **O limitador também é por processo.** Com N réplicas o limite efetivo é N vezes maior, a menos que o balanceador use afinidade por IP.
 5. **Atrás de NAT corporativo** muitos usuários dividem um IP. Ajuste os limites por variável de ambiente.
-6. **O teste de tempo é estatístico** (mediana de 5 amostras, razão entre 0,4 e 2,5): pega regressão grosseira, não prova ausência de canal de tempo.
+6. **O teste de tempo é estatístico** (mediana de 25 rodadas intercaladas, razão entre 0,7 e 1,4, ver "Investigação do teste de tempo do login" abaixo): pega regressão grosseira, não prova ausência de canal de tempo. Com Mongo real o ramo de senha errada ainda faz uma escrita a mais (`ReplaceOne` do contador de falhas) que o ramo de e-mail desconhecido não faz; a diferença é de milissegundos contra um hash de cerca de 90 ms e não foi medida aqui, porque o teste usa o armazenamento em memória.
 7. No `docker-compose` local, todo cliente chega ao contêiner com o IP do gateway da rede Docker, então todos dividem o mesmo orçamento. Para e2e pesado, suba os limites por variável de ambiente.
 
 ## 3. Validação de e-mail
@@ -205,3 +205,12 @@ Testes de unidade (`EmailConfirmationTests`, `SendBudgetTests`) e de integraçã
 3. ~~Confirmação por e-mail no cadastro~~ Feito (seção 5). Ficam o pré-sequestro por cadastro repetido, a limpeza de contas pendentes, um provedor SMTP real com SPF e DKIM e a recuperação de senha.
 4. Bloqueio por (conta, IP) ou CAPTCHA contra negação de acesso de conta.
 5. Limitador distribuído se o Identity passar a ter mais de uma réplica.
+## Investigação do teste de tempo do login
+
+O teste `An_unknown_email_costs_about_as_much_as_a_wrong_password` falhou duas vezes no CI (uma delas com razão 2,85) e passou nas repetições. Foi investigado se era vazamento real.
+
+- **O código é simétrico.** E-mail desconhecido, conta pendente e senha errada de conta ativa fazem cada um exatamente uma verificação PBKDF2 com 600 mil iterações. O `DummyHash` é gerado por `Passwords.Hash`, com os mesmos parâmetros dos hashes reais, então a verificação não sai cedo. Não há criação de registro de bloqueio por e-mail novo além de uma entrada em memória no `UnknownLoginTracker`.
+- **Medido, 60 pares intercalados, máquina de 8 núcleos.** Medianas de desconhecido contra senha errada: ociosa 92,3 contra 91,9 ms, 92,2 contra 91,6 e 94,8 contra 94,2 (razão 1,00 a 1,01); com 8 laços de CPU 108,4 contra 107,1 (1,01); com 16 laços 300,7 contra 287,6 e 296,0 contra 291,6 (1,05 e 1,02). O mínimo das duas séries é igual (razão 0,99 a 1,03) em todos os cenários. Não existe diferença sistemática.
+- **Causa provável da falha: o teste (inferida, não reproduzida no CI).** Ele media um bloco de 7 chamadas de desconhecido e depois um bloco de 7 de senha errada, cada bloco com cerca de 0,6 s. Em runner compartilhado, com outros projetos de teste rodando em paralelo, uma contenção de CPU que dura mais que um bloco infla todas as 7 amostras do mesmo bloco e o mínimo não escapa. O ruído caía em um lado só.
+- **Correção do teste.** Aquecimento de 6 rodadas descartadas, 25 rodadas medidas, as três séries (desconhecido, senha errada, pendente) intercaladas com rotação de ordem a cada rodada, mediana de cada série e razão entre 0,7 e 1,4. A faixa foi escolhida pelos dados: razões observadas ficaram entre 0,99 e 1,05, e a omissão do hash do ramo desconhecido leva a razão a cerca de 0,01, muito fora da faixa. O teste cobre também o ramo pendente.
+
