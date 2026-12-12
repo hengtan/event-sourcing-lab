@@ -82,12 +82,13 @@
     },
     "tour/1-what-this-is": {
       "pages": {
-        "en": "ff291583f65de023",
-        "pt": "1a6bab7e056d4f2a"
+        "en": "8a9adfe1d4990aff",
+        "pt": "fdf65f99cb8cc383"
       },
       "sources": {
         "docs-site/content/manifest.json": "0e65fecf3a15b5edb0eaa122714d88877e2aa1c02f063736b73e6077e350af21",
         "docs/ARQUITETURA.md": "55381fdf3fedb6d251f3fe1f30e9f9f099dc787506fc31f2ee859977080cb288",
+        "docs/DEPLOY.md": "e5dba391c46f2ef63263dc13452fd904534deae0107e442ef7129027a2116dd0",
         "docs/imagens/live-console-light.png": "49e99e126902937559d7379a9fa7977811478038725ab0b2f3e31eda814010b0",
         "README.md": "ad801779c79c6fab76987cf0a296a62bb6a53a437c08f32609b8cf09121cb05f"
       }

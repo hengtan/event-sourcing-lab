@@ -28,6 +28,7 @@ test("Try it works against the live demo: unsigned 401, sign in, read, write, si
   expect(unsigned.status(), "an unsigned call is refused").toBe(401);
   await expect(page.locator("#scalar").getByText(/401/).first()).toBeVisible();
 
+  await page.reload();
   await page.locator("[data-authorize]").click();
   const form = page.locator("[data-signin]");
   await form.locator("input[name=email]").fill(EMAIL);
@@ -38,7 +39,7 @@ test("Try it works against the live demo: unsigned 401, sign in, read, write, si
   const storage = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]));
   expect(storage).not.toContain(PASSWORD);
 
-  await page.goto("/docs/en/reference/?s=accounts#tag/accounts/GET/accounts");
+  await page.reload();
   await expect(page.locator("[data-in]")).toContainText(EMAIL);
   const accounts = await sendFromScalar(page, "tag/accounts/GET/accounts", "/api/accounts/accounts");
   expect(accounts.status(), "list accounts through the reference").toBe(200);
@@ -69,6 +70,7 @@ test("Try it works against the live demo: unsigned 401, sign in, read, write, si
   expect(write.list).toBe(200);
   expect([200, 201]).toContain(write.deposit);
 
+  await page.reload();
   await page.locator("[data-signout]").click();
   await expect(page.locator("[data-out]")).toBeVisible();
   const after = await page.evaluate(() => fetch("/api/accounts/accounts").then((r) => r.status));
