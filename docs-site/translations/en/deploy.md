@@ -11,6 +11,7 @@ A Docker Compose stack in `/srv/lab` (project `lab`), with what is in `deploy/vp
 
 | Service | Role | Memory cap |
 |---|---|---|
+| `docs` (Caddy) | documentation portal (`docs-site`, Docusaurus and Scalar), image built on the server | 48 MB |
 | `edge` (Caddy) | serves the static console and forwards `/bff/*` and `/api/*` to the BFF | 64 MB |
 | `bff` | cookie-based session, proxy to the services | 256 MB |
 | `identity` | sign-up, login, TOTP | 256 MB |
@@ -25,6 +26,17 @@ A Docker Compose stack in `/srv/lab` (project `lab`), with what is in `deploy/vp
 The caps add up to about 2.8 GB. The consumption measured right after the deploy and the smoke run was about 1 GB.
 
 What does not come up: Kafka, Debezium, the six checkout services (orders, inventory, payments, invoices, notifications, antifraud), Ledger, FakeBank, AgentTools, and observability. The orders screen, inventory, and privacy depend on checkout, so the public console is built with `VITE_LAB_COMMERCE=off`, which removes those items from the menu. The operations screen (Ledger) only appears for staff and is not available. These services remain in the repository and in the local stack.
+
+## Documentation portal under /docs
+
+The bilingual portal (`docs-site`, pt-BR and en, API reference in Scalar, diagram gallery) comes up as the static `docs` container, built from `docs-site/Dockerfile` with `DOCS_URL=https://lab.mocktstudio.com`, and `edge` exposes it under `/docs`. What matters:
+
+- The portal ships its own hashed CSP (generated at build time, `csp.txt`). In `edge`, only the `/docs*` branch passes that CSP through; the console keeps its own, applied on the other branches. The remaining security headers come from `edge`, and the `/docs` branch strips the duplicates the portal sends.
+- The two do not get in each other's way: the console files live under `/assets/*`, the portal files under `/docs/assets/*`; the console's cache and compression rules exclude `/docs`. An unknown path under `/docs` answers the portal's 404, never the console's `index.html`.
+- Scalar's "Try it" requests go to `/api/<service>/...` on the same origin, through the BFF and the browser session.
+- If the `edge` Caddyfile changes, the deploy restarts only `lab-edge` (the file is bind-mounted and the container does not re-read it by itself).
+- Checked by `scripts/smoke-public.sh` (portal at 200, its own CSP with a hash, the console CSP intact, language switch, a guide in pt and en, the gallery, a diagram image, the Scalar page and the merged OpenAPI) and by Playwright in `docs-site` (`navigation.spec.mjs` and `tests/e2e-public/lab.spec.mjs`, one file at a time, with `docs-site/playwright.public.config.mjs`).
+- `LAB_SKIP_WEB=1 scripts/deploy-vps.sh` skips building and shipping the console.
 
 ## Network and exposure
 
