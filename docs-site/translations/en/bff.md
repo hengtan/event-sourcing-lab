@@ -1,5 +1,18 @@
 # BFF: the browser never sees a token
 
+> **Map of the authentication and security documents** (read in this order)
+>
+> | Document | Answers | In one line |
+> |---|---|---|
+> | [AUTENTICACAO.md](AUTENTICACAO.md) | What the Identity service offers | Endpoints, password, lockout, TOTP, token, refresh token |
+> | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | How the back end resists attacks | Logout, revocation, rate limit, rotating refresh, e-mail confirmation |
+> | [BFF.md](BFF.md) | Where the browser keeps the token | Nowhere: HttpOnly cookie, tokens on the server |
+> | [SEGURANCA-WEB.md](SEGURANCA-WEB.md) | What the front-end audit found | SPA findings, CSRF, CSP, what is proven and what is not |
+> | [MULTITENANCY.md](MULTITENANCY.md) | Who can see what across banks | Tenant in the token, roles, Keycloak |
+>
+> English summary: [en/AUTH-AND-SECURITY.md](en/AUTH-AND-SECURITY.md).
+
+
 The web console talks to a same-origin server, the BFF (`src/Services/Bff`, port 5094). The browser session is an `HttpOnly` cookie holding an opaque id. The access token and the refresh token stay on the server, encrypted, and the BFF forwards them to the services. No JavaScript on the page, not even an XSS payload, can read these tokens, because they never reach it.
 
 ## Architecture

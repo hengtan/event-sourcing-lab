@@ -1,5 +1,18 @@
 # Authentication and authorization
 
+> **Map of the authentication and security documents** (read in this order)
+>
+> | Document | Answers | In one line |
+> |---|---|---|
+> | [AUTENTICACAO.md](AUTENTICACAO.md) | What the Identity service offers | Endpoints, password, lockout, TOTP, token, refresh token |
+> | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | How the back end resists attacks | Logout, revocation, rate limit, rotating refresh, e-mail confirmation |
+> | [BFF.md](BFF.md) | Where the browser keeps the token | Nowhere: HttpOnly cookie, tokens on the server |
+> | [SEGURANCA-WEB.md](SEGURANCA-WEB.md) | What the front-end audit found | SPA findings, CSRF, CSP, what is proven and what is not |
+> | [MULTITENANCY.md](MULTITENANCY.md) | Who can see what across banks | Tenant in the token, roles, Keycloak |
+>
+> English summary: [en/AUTH-AND-SECURITY.md](en/AUTH-AND-SECURITY.md).
+
+
 ## What exists
 
 - **Identity service** (port 5088): `POST /customers` registers a pending account and sends the confirmation email (it responds with the same 202 for a new, pending or already existing email; the id comes with the login), `POST /customers/confirm` activates the account with the token from the email, `POST /customers/confirmation` resends the email (same 202 for any address), `POST /sessions` logs in and returns a 5-minute access token plus an 8-hour refresh token, `POST /sessions/refresh` exchanges the refresh token for a new pair, `DELETE /sessions/current` ends the session (revokes the access token and, if the body carries the refresh token, its family), `GET /me` shows the profile, `POST /me/totp` and `POST /me/totp/confirm` enable the second factor.

@@ -1,11 +1,134 @@
 {
-  "system-overview": { "icon": "service", "title": { "pt-BR": "Visão geral do sistema", "en": "System overview" }, "text": { "pt-BR": "Clientes chegam aos serviços pelo BFF; cada serviço guarda os próprios dados no EventStoreDB, MongoDB, Postgres ou Redis e troca eventos pelo Kafka.", "en": "Clients reach the services through the BFF; each service owns its data in EventStoreDB, MongoDB, Postgres or Redis and exchanges events over Kafka." } },
-  "account-write-path": { "icon": "event-store", "title": { "pt-BR": "Escrita de uma conta", "en": "Account write path" }, "text": { "pt-BR": "Um depósito atravessa o handler idempotente, o executor do agregado e o EventStoreDB, com o caminho de conflito otimista.", "en": "A deposit goes through the idempotent handler, the aggregate executor and EventStoreDB, including the optimistic concurrency path." } },
-  "account-read-path": { "icon": "projection", "title": { "pt-BR": "Leitura, projeções e notificações", "en": "Read path, projections and notifications" }, "text": { "pt-BR": "Como os eventos viram modelo de leitura no MongoDB, cache quente, aviso de mudança para o SSE e evento de integração no Kafka.", "en": "How events become a MongoDB read model, a hot cache entry, a change notice for SSE and a Kafka integration event." } },
-  "transfer-saga": { "icon": "saga", "title": { "pt-BR": "Saga de transferência", "en": "Transfer saga" }, "text": { "pt-BR": "Débito, crédito e aviso orquestrados, e o caminho de compensação que devolve o dinheiro à origem quando o crédito falha.", "en": "Orchestrated debit, credit and notify steps, and the compensation path that refunds the source when the credit fails." } },
-  "checkout-outbox": { "icon": "outbox", "title": { "pt-BR": "Outbox e inbox no checkout", "en": "Outbox and inbox in the checkout" }, "text": { "pt-BR": "O pedido e a linha do outbox saem na mesma transação do Postgres, o relay publica no Kafka e o Inventory processa uma vez pelo inbox.", "en": "The order and the outbox row share one Postgres transaction, a relay publishes to Kafka and Inventory processes once through its inbox." } },
-  "auth-session": { "icon": "refresh-token", "title": { "pt-BR": "Login, sessão e renovação de token", "en": "Sign in, session and token renewal" }, "text": { "pt-BR": "Login pelo BFF, chamada com token Bearer, renovação silenciosa e detecção de reuso do refresh token.", "en": "Login through the BFF, a Bearer call, silent renewal and refresh token reuse detection." } },
-  "email-confirmation": { "icon": "email", "title": { "pt-BR": "Confirmação de e-mail", "en": "E-mail confirmation" }, "text": { "pt-BR": "Cadastro, e-mail com token de uso único, confirmação e os casos de reenvio e login pendente.", "en": "Sign-up, the mail with a single-use token, the confirm call and the resend and pending login cases." } },
-  "realtime-sse": { "icon": "sse", "title": { "pt-BR": "Tempo real com SSE", "en": "Real time with SSE" }, "text": { "pt-BR": "Abertura do stream pelo BFF, eventos de saldo após a projeção, heartbeat, motivos de encerramento e reconexão com Last-Event-ID.", "en": "Opening the stream through the BFF, balance events after a projection update, heartbeat, end reasons and reconnection with Last-Event-ID." } },
-  "deployment": { "icon": "container", "title": { "pt-BR": "Topologia de implantação", "en": "Deployment topology" }, "text": { "pt-BR": "O laboratório público no ar, o compose local, os manifestos do k3s e o Azure ainda não verificado.", "en": "The live public lab, the local compose stack, the k3s manifests and the unverified Azure template." } }
+  "system-overview": {
+    "icon": "service",
+    "title": {
+      "pt-BR": "Visão geral do sistema",
+      "en": "System overview"
+    },
+    "text": {
+      "pt-BR": "Clientes chegam aos serviços pelo BFF; cada serviço guarda os próprios dados no EventStoreDB, MongoDB, Postgres ou Redis e troca eventos pelo Kafka.",
+      "en": "Clients reach the services through the BFF; each service owns its data in EventStoreDB, MongoDB, Postgres or Redis and exchanges events over Kafka."
+    }
+  },
+  "account-write-path": {
+    "icon": "event-store",
+    "title": {
+      "pt-BR": "Escrita de uma conta",
+      "en": "Account write path"
+    },
+    "text": {
+      "pt-BR": "Um depósito atravessa o handler idempotente, o executor do agregado e o EventStoreDB, com o caminho de conflito otimista.",
+      "en": "A deposit goes through the idempotent handler, the aggregate executor and EventStoreDB, including the optimistic concurrency path."
+    }
+  },
+  "account-read-path": {
+    "icon": "projection",
+    "title": {
+      "pt-BR": "Leitura, projeções e notificações",
+      "en": "Read path, projections and notifications"
+    },
+    "text": {
+      "pt-BR": "Como os eventos viram modelo de leitura no MongoDB, cache quente, aviso de mudança para o SSE e evento de integração no Kafka.",
+      "en": "How events become a MongoDB read model, a hot cache entry, a change notice for SSE and a Kafka integration event."
+    }
+  },
+  "transfer-saga": {
+    "icon": "saga",
+    "title": {
+      "pt-BR": "Saga de transferência",
+      "en": "Transfer saga"
+    },
+    "text": {
+      "pt-BR": "Débito, crédito e aviso orquestrados, e o caminho de compensação que devolve o dinheiro à origem quando o crédito falha.",
+      "en": "Orchestrated debit, credit and notify steps, and the compensation path that refunds the source when the credit fails."
+    }
+  },
+  "checkout-outbox": {
+    "icon": "outbox",
+    "title": {
+      "pt-BR": "Outbox e inbox no checkout",
+      "en": "Outbox and inbox in the checkout"
+    },
+    "text": {
+      "pt-BR": "O pedido e a linha do outbox saem na mesma transação do Postgres, o relay publica no Kafka e o Inventory processa uma vez pelo inbox.",
+      "en": "The order and the outbox row share one Postgres transaction, a relay publishes to Kafka and Inventory processes once through its inbox."
+    }
+  },
+  "auth-session": {
+    "icon": "refresh-token",
+    "title": {
+      "pt-BR": "Login, sessão e renovação de token",
+      "en": "Sign in, session and token renewal"
+    },
+    "text": {
+      "pt-BR": "Login pelo BFF, chamada com token Bearer, renovação silenciosa e detecção de reuso do refresh token.",
+      "en": "Login through the BFF, a Bearer call, silent renewal and refresh token reuse detection."
+    }
+  },
+  "email-confirmation": {
+    "icon": "email",
+    "title": {
+      "pt-BR": "Confirmação de e-mail",
+      "en": "E-mail confirmation"
+    },
+    "text": {
+      "pt-BR": "Cadastro, e-mail com token de uso único, confirmação e os casos de reenvio e login pendente.",
+      "en": "Sign-up, the mail with a single-use token, the confirm call and the resend and pending login cases."
+    }
+  },
+  "realtime-sse": {
+    "icon": "sse",
+    "title": {
+      "pt-BR": "Tempo real com SSE",
+      "en": "Real time with SSE"
+    },
+    "text": {
+      "pt-BR": "Abertura do stream pelo BFF, eventos de saldo após a projeção, heartbeat, motivos de encerramento e reconexão com Last-Event-ID.",
+      "en": "Opening the stream through the BFF, balance events after a projection update, heartbeat, end reasons and reconnection with Last-Event-ID."
+    }
+  },
+  "deployment": {
+    "icon": "container",
+    "title": {
+      "pt-BR": "Topologia de implantação",
+      "en": "Deployment topology"
+    },
+    "text": {
+      "pt-BR": "O laboratório público no ar, o compose local, os manifestos do k3s e o Azure ainda não verificado.",
+      "en": "The live public lab, the local compose stack, the k3s manifests and the unverified Azure template."
+    }
+  },
+  "a-deposit-step-by-step": {
+    "icon": "ledger",
+    "title": {
+      "pt-BR": "Um depósito, passo a passo",
+      "en": "A deposit, step by step"
+    },
+    "text": {
+      "pt-BR": "Os seis passos de um depósito, do pedido com chave de idempotência até a tela atualizada.",
+      "en": "The six steps of a deposit, from the request with an idempotency key to the updated screen."
+    }
+  },
+  "a-transfer-and-what-happens-when-it-fails": {
+    "icon": "compensation",
+    "title": {
+      "pt-BR": "Uma transferência e o que acontece quando falha",
+      "en": "A transfer and what happens when it fails"
+    },
+    "text": {
+      "pt-BR": "Quando o crédito falha, a saga devolve o débito com um evento novo, e depois do pivot os passos só repetem.",
+      "en": "When the credit fails, the saga refunds the debit with a new event, and after the pivot steps only retry."
+    }
+  },
+  "interview-question-map": {
+    "icon": "user",
+    "title": {
+      "pt-BR": "Mapa das perguntas de entrevista",
+      "en": "Interview question map"
+    },
+    "text": {
+      "pt-BR": "Para cada pergunta provável, o documento para ler, o que mostrar e o teste para rodar.",
+      "en": "For each likely question, the doc to read, what to show and the test to run."
+    }
+  }
 }

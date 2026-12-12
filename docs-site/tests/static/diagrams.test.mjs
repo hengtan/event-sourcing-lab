@@ -5,14 +5,14 @@ import test from "node:test";
 import { REPO, SITE, locales, manifest, readJson } from "../../scripts/lib.mjs";
 
 const stems = (dir, ext) => readdirSync(join(REPO, dir)).filter((f) => f.endsWith(ext)).map((f) => f.slice(0, -ext.length)).sort();
-const svgs = stems("docs/diagramas", ".svg");
+const svgs = stems("docs/diagramas", ".svg").filter((n) => !n.endsWith(".pt"));
 const dirOf = { "pt-BR": join(SITE, ".generated/docs"), en: join(SITE, "i18n/en/docusaurus-plugin-content-docs/current") };
 
 test("every diagram a guide embeds exists as PNG and as SVG", () => {
   const seen = new Set();
   for (const file of readdirSync(join(REPO, "docs")).filter((f) => f.endsWith(".md"))) {
     const text = readFileSync(join(REPO, "docs", file), "utf8");
-    for (const [, name, ext] of text.matchAll(/imagens\/diagramas\/([\w-]+)\.(png|svg)/g)) {
+    for (const [, name, ext] of text.matchAll(/imagens\/diagramas\/([\w-]+?)(?:\.pt)?\.(png|svg)/g)) {
       seen.add(name);
       assert.ok(existsSync(join(REPO, "docs/imagens/diagramas", `${name}.png`)), `${file} embeds ${name}.png which does not exist`);
       assert.ok(existsSync(join(REPO, "docs/diagramas", `${name}.svg`)), `${file} embeds ${name} but there is no SVG source`);
@@ -32,7 +32,7 @@ test("the gallery lists every diagram in docs/diagramas in both languages, with 
     for (const name of svgs.filter((n) => n !== "icons")) {
       assert.ok(meta[name]?.title?.[locale] && meta[name]?.text?.[locale], `${locale}: no description for ${name}`);
       assert.ok(page.includes(`{#${name}}`), `${locale} gallery does not list ${name}`);
-      assert.ok(page.includes(`img/diagramas/${name}.svg`), `${locale} gallery does not show the SVG of ${name}`);
+      assert.ok(page.includes(`img/diagramas/${locale === "pt-BR" ? `${name}.pt` : name}.svg`), `${locale} gallery does not show the SVG of ${name}`);
     }
     assert.ok(page.includes("{#icons}") && page.includes("<IconGrid />"), `${locale} gallery lacks the icon catalog`);
     assert.ok(existsSync(join(dirOf[locale], "img/diagramas/icons.svg")));
@@ -40,8 +40,10 @@ test("the gallery lists every diagram in docs/diagramas in both languages, with 
   assert.deepEqual(Object.keys(meta).filter((n) => !svgs.includes(n)), [], "content/diagrams.json names a diagram that no longer exists");
 });
 
-test("the Portuguese gallery says that the labels are in English only", () => {
-  assert.match(readFileSync(join(dirOf["pt-BR"], "diagrams.mdx"), "utf8"), /apenas em inglês/);
+test("the Portuguese gallery shows the Portuguese version of each diagram", () => {
+  const page = readFileSync(join(dirOf["pt-BR"], "diagrams.mdx"), "utf8");
+  assert.match(page, /img\/diagramas\/system-overview\.pt\.svg/);
+  assert.doesNotMatch(page, /apenas em inglês/);
 });
 
 test("every icon of tools/docs-visual is in the catalog and ships with the site", () => {
