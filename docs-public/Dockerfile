@@ -4,7 +4,7 @@ COPY docs-public/package.json docs-public/package-lock.json docs-public/
 RUN cd docs-public && npm ci --no-audit --no-fund
 COPY docs-public docs-public
 COPY docs-site/scripts docs-site/scripts
-COPY docs-site/content/manifest.json docs-site/content/manifest.json
+COPY docs-site/content docs-site/content
 COPY docs-site/openapi-i18n docs-site/openapi-i18n
 COPY docs-site/openapi-examples docs-site/openapi-examples
 COPY contracts contracts
