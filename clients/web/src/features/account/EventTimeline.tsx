@@ -2,8 +2,8 @@ import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronUp, EyeOff } from "luc
 import { useState } from "react";
 import { useEngineeringShown } from "../../lib/claims";
 import { t } from "../../lib/i18n";
-import { formatMoney, localeFor } from "../../lib/money";
-import { Amount, EmptyState, Notice, Segmented } from "../../ui";
+import { localeFor } from "../../lib/money";
+import { Amount, EmptyState, Labeled, Money, Notice, Segmented } from "../../ui";
 import { describeLine } from "./describe";
 import type { Line } from "./model";
 import { groupByDay, passes, totals, withBalance, type Filter } from "./statement";
@@ -36,8 +36,6 @@ function Glyph({ tone, line }: { tone: string; line: Line }) {
 
 export function EventTimeline({ lines, applied, currency, filter: controlled, onFilterChange, toolbar = true, onOpen, openIndex }: Props) {
   const engineering = useEngineeringShown();
-  const money = (amount: number): string => formatMoney(amount, currency);
-  const signed = (amount: number): string => `${amount < 0 ? "−" : "+"}${money(Math.abs(amount))}`;
   const [inner, setInner] = useState<Filter>("all");
   const [showFuture, setShowFuture] = useState(false);
   const filter = controlled ?? inner;
@@ -58,11 +56,11 @@ export function EventTimeline({ lines, applied, currency, filter: controlled, on
           <dl className="tx-summary" aria-label={t("statement.summary")}>
             <div className="tx-sum" data-tone="in">
               <dt>{t("statement.in")}</dt>
-              <dd className="num">{signed(sum.inflow)}</dd>
+              <dd className="num"><Money value={sum.inflow} currency={currency} signed /></dd>
             </div>
             <div className="tx-sum" data-tone="out">
               <dt>{t("statement.out")}</dt>
-              <dd className="num">{sum.outflow === 0 ? money(0) : signed(sum.outflow)}</dd>
+              <dd className="num"><Money value={sum.outflow} currency={currency} signed={sum.outflow !== 0} /></dd>
             </div>
           </dl>
         </div>
@@ -84,7 +82,7 @@ export function EventTimeline({ lines, applied, currency, filter: controlled, on
           <li key={day.key} className="day">
             <div className="day-head">
               <h3>{day.label}</h3>
-              <span className="day-balance num">{t("statement.dayBalance", { amount: money(day.balance) })}</span>
+              <span className="day-balance num"><Labeled template={(slot) => t("statement.dayBalance", { amount: slot })}><Money value={day.balance} currency={currency} /></Labeled></span>
             </div>
             <ol className="rows">
               {day.entries.map(({ line, index, balance }) => {
@@ -100,7 +98,7 @@ export function EventTimeline({ lines, applied, currency, filter: controlled, on
                     </span>
                     <span className="figures">
                       <span className="amount">{line.amount === 0 ? "" : <Amount value={line.amount} currency={currency} size="md" signed />}</span>
-                      <span className="balance num">{t("statement.balance", { amount: money(balance) })}</span>
+                      <span className="balance num"><Labeled template={(slot) => t("statement.balance", { amount: slot })}><Money value={balance} currency={currency} /></Labeled></span>
                     </span>
                   </>
                 );

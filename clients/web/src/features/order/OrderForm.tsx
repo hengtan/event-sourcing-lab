@@ -2,9 +2,9 @@ import { useCallback, useState, type FormEvent } from "react";
 import { explain } from "../../lib/errors";
 import type { OrdersApi } from "../../lib/lab";
 import { t } from "../../lib/i18n";
-import { currencySymbol, formatMoney, parseAmount } from "../../lib/money";
+import { currencySymbol, parseAmount } from "../../lib/money";
 import { customerId } from "../../lib/storage";
-import { Amount, Button, Card, CardBody, CardHeader, Description, Input, MoneyInput, Notice, PageGrid, PageHeader } from "../../ui";
+import { Amount, Button, Money, Card, CardBody, CardHeader, Description, Input, MoneyInput, Notice, PageGrid, PageHeader } from "../../ui";
 import { PackagePlus } from "lucide-react";
 import { useStart } from "../../lib/useStart";
 
@@ -68,7 +68,7 @@ export function OrderForm({ api, onStarted }: Props) {
           items={[
             { term: t("order.sku"), value: sku.trim() || "-" },
             { term: t("order.quantity"), value: Number.isInteger(count) && count > 0 ? count : "-" },
-            { term: t("order.price"), value: priceCents === undefined ? "-" : formatMoney(priceCents) },
+            { term: t("order.price"), value: priceCents === undefined ? "-" : <Money value={priceCents} /> },
           ]}
         />
         <div className="order-total">
