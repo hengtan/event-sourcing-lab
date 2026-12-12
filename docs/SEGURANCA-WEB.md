@@ -73,6 +73,18 @@ Outros limites:
 - O BFF não usa CORS (`Cors:Disabled`): o console e o BFF têm a mesma origem. Os serviços internos não precisam de `Cors:Origins` quando só o BFF os chama. Em HTTPS ligue `BFF_SECURE_COOKIES=true`, para o cookie virar `__Host-lab_session` com `Secure`.
 - CI: use `npm ci` (respeita o lockfile e falha se divergir), `npm audit --omit=dev` e `gitleaks`.
 
+## Relógio do seed da demo pública
+
+A demo pública tem histórico de cerca de 60 dias, e para isso o serviço Accounts aceita, num modo de seed, a hora do evento vinda do chamador. Isso é uma capacidade perigosa (escolher a hora de um lançamento financeiro), então ela é cercada:
+
+- `Seed:ClockEnabled` é falso por padrão, e falso significa que o cabeçalho `X-Seed-Clock` nem é lido.
+- Em Production, ligá-lo exige `Seed:DemoMode=true` explícito; sem isso o host não sobe (testes `SeedClockTests`).
+- O cabeçalho é recusado com 400 `seed_clock.rejected` se vier com `X-Forwarded-For`, de endereço fora de loopback e das faixas privadas, no futuro ou antes do último lançamento da mesma conta (a ordem dos eventos continua coerente com o tempo).
+- O BFF só repassa cabeçalhos de uma lista fixa (`X-Seed-Clock` está coberto por teste) e o proxy da borda o remove, então um navegador não chega a ele. O serviço também não é publicado fora da rede interna.
+- O deploy liga o modo só durante o seed e o desliga depois, e o `smoke-public` prova pela URL pública que o cabeçalho enviado de fora não muda a hora do evento.
+
+Limite honesto: durante o seed, quem alcançar o Accounts pela rede interna com um token válido poderia escolher horas. Nada além do container de seed alcança o serviço nessa janela, e a janela é de poucos minutos. O histórico resultante é sintético e a documentação da demo diz isso.
+
 ## Onde o time de UI precisa agir
 
 1. `App.tsx` deve usar `useSignOutReason()` de `lib/session` para mostrar o aviso certo (`idle`, `expired`, `unauthorized`). Hoje usa `wasSignedIn`, que some após recarga.

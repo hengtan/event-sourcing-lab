@@ -55,10 +55,38 @@ The bilingual portal (`docs-site`, pt-BR and en, API reference in Scalar, diagra
 
 ## Email and sign-up in the demo
 
-Real email delivery has not been proven, and account confirmation requires opening the link received. For that reason open sign-up is **closed** in the demo: `edge` answers 403 (`demo.registration_closed`) to any `/api/identity/customers*` route. Access is through pre-registered users, created by the real flow (sign-up, reading the token from the Mailpit inbox, confirmation, login) by `scripts/seed-demo.py`:
+Real email delivery has not been proven, and account confirmation requires opening the link received. For that reason open sign-up is **closed** in the demo: `edge` answers 403 (`demo.registration_closed`) to any `/api/identity/customers*` route. Entry is through pre-registered users, created through the real flow (sign-up, reading the token from the Mailpit inbox, confirmation, login) by `scripts/seed-demo.py`. The password is the value of `DEMO_PASSWORD` on the server; whoever publishes the demo shares it along with the address.
 
-- `ana@uk.demo.test` (GBP), `bruno@us.demo.test` (USD), `carla@br.demo.test` (BRL)
-- password: the value of `DEMO_PASSWORD` on the server. Whoever publishes the demo shares it along with the address.
+| User | Tenant and currency | What it has |
+|---|---|---|
+| `ana@uk.demo.test` | uk, GBP | checking and savings account |
+| `diego@uk.demo.test` | uk, GBP | checking and savings account (the other user of the same tenant, for transfers between people) |
+| `bruno@us.demo.test` | us, USD | checking and savings account |
+| `carla@br.demo.test` | br, BRL | checking and savings account |
+| `smoke@uk.demo.test` | uk, GBP | two empty accounts, used only by `smoke-public`, which deposits and transfers on them; do not use it to look at the demo |
+
+Each of the first four gets two accounts and about 60 days of history, from 60 days ago to one hour before the deploy: a salary every 30 days, rent, electricity, water, phone and internet bills, monthly subscriptions, groceries several times a week, coffee, transport, two large purchases, a refund, occasional cash withdrawals, a monthly transfer from checking to savings and interest on savings. Amounts and merchants belong to each currency (GBP, USD, BRL), and the generator prevents a negative balance. Between 65 and 80 entries on checking and 6 on savings. The "savings" account is just the customer's second account: the model has no account name or type, and the console shows both as a checking account.
+
+Transfers between a person's own accounts and between ana and diego (same tenant) enter the history as a debit at the source and a credit at the destination, with the simulated date. At the end the saga runs in real time: checking to savings for each user and ana with diego (completed), one from ana's savings for more than the balance (ends in `Compensated` with "Insufficient funds", without taking money), and bruno to ana and ana to bruno across tenants. The app does not let a transfer cross tenants: the debit happens, the destination account "was not found" and the saga compensates by returning the amount, which is the demonstration of a failed transfer with compensation. No transfer is left in progress: the saga finishes in milliseconds and there is no way to hold it midway without touching the storage, so that was not done.
+
+### The history is synthetic, and how it was written
+
+Account events store the time at which the service wrote them, so a plain seed produces everything at the same instant and a balance chart becomes a vertical spike. The events were not edited or dated afterwards: the Accounts service accepts, during the seed and only then, an internal `X-Seed-Clock` header with the simulated time, and writes the event with that time from the start. The header applies per request, in non-decreasing order per account, never in the future.
+
+The mechanism is fenced (details in `docs/SEGURANCA-WEB.md`):
+
+- Off by default (`Seed:ClockEnabled=false`). When off, the header is ignored.
+- In Production it also requires `Seed:DemoMode=true`, otherwise the service does not start.
+- It is on only during the seed: the deploy recreates `accounts-api` with the clock on and on the internal network, seeds, and recreates the service with the clock off. Afterwards it checks, with a test deposit, that the header is now ignored.
+- The service refuses the header when it comes from a proxy (`X-Forwarded-For`), from an address outside the internal networks, from the future or going back in time on the same account.
+- The BFF only forwards headers from a fixed list and `edge` removes `X-Seed-Clock`; `scripts/smoke-public.sh` sends the header from outside and checks that the event gets the real time.
+- The credits between accounts in the history use a service token generated inside the seed container with the signing key, which never leaves the server.
+
+Event time, statement, balance at a date (`balance-at`, the time travel) and the chart read the same event dates. Checked through the public URL for the eight accounts: the balance equals the sum of the statement lines, `balance-at` in the middle of the period equals the sum of the lines up to that instant and the lines are in time order. Account ids change on every reseed (`reset-vps.sh` wipes the volumes), so links and notes with old ids stop working. The saga transfers and the compensations carry the real deploy date, and Transfers does not know the seed clock.
+
+Balances right after the seed (checking and savings): ana 2,821.16 and 856.72 GBP; diego 2,911.56 and 856.38 GBP; bruno 4,273.64 and 1,283.69 USD; carla 6,173.62 and 1,974.92 BRL. Balances change as people use the demo, until the next `reset-vps.sh`.
+
+The seed is idempotent: if every user already has accounts it does nothing; if it finds a user with only one account (an interrupted seed) it refuses and asks for `reset-vps.sh`. A stray account cannot be deleted through the real flow (the event log only grows), so cleaning up junk is the reset. Every write of the history needs a unique reference (the service treats a repeated reference as a duplicate), so the seed puts the date in the reference.
 
 Mailpit stays on the internal network only, with no port and no public route. Its interface is not exposed, not even behind a password.
 

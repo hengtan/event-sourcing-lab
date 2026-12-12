@@ -65,13 +65,28 @@ A entrega real de e-mail não foi provada, e a confirmação de conta exige abri
 | `carla@br.demo.test` | br, BRL | conta corrente e poupança |
 | `smoke@uk.demo.test` | uk, GBP | duas contas vazias, usadas só por `smoke-public`, que deposita e transfere nelas; não use para olhar a demo |
 
-Cada um dos quatro primeiros recebe 15 movimentos com valores e nomes de comerciantes da sua moeda (salário, supermercado, contas de luz, água, telefone e internet como compras no cartão, saques em caixa, estorno, assinaturas, aportes na poupança), mais as transferências abaixo. A "poupança" é só a segunda conta do cliente: o modelo não tem nome nem tipo de conta, e o console mostra as duas como conta corrente. O histórico não é retroativo: os eventos ganham a data do deploy, porque o event store grava a hora real.
+Cada um dos quatro primeiros recebe duas contas e cerca de 60 dias de histórico, de 60 dias atrás até uma hora antes do deploy: salário a cada 30 dias, aluguel, contas de luz, água, telefone e internet, assinaturas mensais, mercado várias vezes por semana, cafés, transporte, dois gastos grandes, um estorno, saques ocasionais, aporte mensal da corrente para a poupança e rendimento na poupança. Valores e comerciantes são da moeda de cada um (GBP, USD, BRL), e o gerador impede saldo negativo. Entre 65 e 80 lançamentos na corrente e 6 na poupança. A "poupança" é só a segunda conta do cliente: o modelo não tem nome nem tipo de conta, e o console mostra as duas como conta corrente.
 
-Transferências semeadas pelo saga: corrente para poupança de cada um (concluídas), ana para diego e diego para ana (concluídas, mesmo tenant), uma da poupança da ana maior que o saldo (termina em `Compensated` com "Insufficient funds", sem tirar dinheiro), e bruno para ana e ana para bruno entre tenants. O app não deixa cruzar tenant: o débito acontece, a conta destino "não foi encontrada" e o saga compensa devolvendo o valor. É a demonstração de transferência falha com compensação. Não há transferência deixada em andamento: o saga conclui em milissegundos e não há como segurá-la no meio sem mexer no armazenamento, então isso não foi feito.
+Transferências entre as próprias contas e entre ana e diego (mesmo tenant) entram no histórico como débito na origem e crédito no destino, com a data simulada. No fim, o saga roda em tempo real: corrente para poupança de cada um e ana com diego (concluídas), uma da poupança da ana maior que o saldo (termina em `Compensated` com "Insufficient funds", sem tirar dinheiro), e bruno para ana e ana para bruno entre tenants. O app não deixa cruzar tenant: o débito acontece, a conta destino "não foi encontrada" e o saga compensa devolvendo o valor, a demonstração de transferência falha com compensação. Não há transferência deixada em andamento: o saga conclui em milissegundos e não há como segurá-la no meio sem mexer no armazenamento, então isso não foi feito.
 
-Saldos logo após o seed (correntes e poupanças): ana 1733,17 e 1350,00 GBP; diego 1833,17 e 1350,00 GBP; bruno 2706,82 e 2000,00 USD; carla 3852,10 e 3100,00 BRL. Os saldos mudam conforme as pessoas usam a demo, até o próximo `reset-vps.sh`.
+### O histórico é sintético, e como ele foi gravado
 
-O seed é idempotente: se todos os usuários já têm contas, não faz nada; se encontra um usuário só com uma conta (seed interrompido), recusa e pede `reset-vps.sh`. Uma conta avulsa não pode ser apagada pelo fluxo real (o log de eventos só cresce), então a limpeza de lixo é o reset.
+Os eventos de conta guardam a hora em que o serviço os gravou, então um seed comum produz tudo no mesmo instante e um gráfico de saldo vira um pico vertical. Os eventos não foram editados nem datados depois: o serviço Accounts aceita, durante o seed e só nele, um cabeçalho interno `X-Seed-Clock` com a hora simulada, e grava o evento com essa hora desde o início. O cabeçalho vale por pedido, em ordem não decrescente por conta, nunca no futuro.
+
+O mecanismo está cercado (detalhes em `docs/SEGURANCA-WEB.md`):
+
+- Desligado por padrão (`Seed:ClockEnabled=false`). Desligado, o cabeçalho é ignorado.
+- Em Production exige também `Seed:DemoMode=true`, senão o serviço não sobe.
+- Só liga durante o seed: o deploy recria `accounts-api` com o relógio ligado e na rede interna, semeia e recria o serviço com o relógio desligado. Depois confere, por um depósito de teste, que o cabeçalho passou a ser ignorado.
+- O serviço recusa o cabeçalho vindo de um proxy (`X-Forwarded-For`), de um endereço fora das redes internas, no futuro ou que volte no tempo na mesma conta.
+- O BFF só repassa cabeçalhos de uma lista fixa e o `edge` remove `X-Seed-Clock`; `scripts/smoke-public.sh` manda o cabeçalho de fora e confere que o evento sai com a hora real.
+- Os créditos entre contas do histórico usam um token de serviço gerado dentro do container do seed com a chave de assinatura, que não sai do servidor.
+
+Hora do evento, extrato, saldo em uma data (`balance-at`, a viagem no tempo) e o gráfico leem as mesmas datas dos eventos. Conferido pela URL pública para as oito contas: o saldo é igual à soma das linhas do extrato, o `balance-at` no meio do período é igual à soma das linhas até aquele instante e as linhas estão em ordem de tempo. Os ids das contas mudam a cada reseed (o `reset-vps.sh` apaga os volumes), então links e anotações com ids antigos deixam de valer. As transferências do saga e as compensações têm a data real do deploy, e o Transfers não conhece o relógio do seed.
+
+Saldos logo após o seed (corrente e poupança): ana 2821,16 e 856,72 GBP; diego 2911,56 e 856,38 GBP; bruno 4273,64 e 1283,69 USD; carla 6173,62 e 1974,92 BRL. Os saldos mudam conforme as pessoas usam a demo, até o próximo `reset-vps.sh`.
+
+O seed é idempotente: se todos os usuários já têm contas, não faz nada; se encontra um usuário só com uma conta (seed interrompido), recusa e pede `reset-vps.sh`. Uma conta avulsa não pode ser apagada pelo fluxo real (o log de eventos só cresce), então a limpeza de lixo é o reset. Cada gravação do histórico precisa de referência única (o serviço trata referência repetida como duplicata), então o seed põe a data na referência.
 
 O Mailpit fica só na rede interna, sem porta e sem rota pública. A interface dele não é exposta, nem atrás de senha.
 
