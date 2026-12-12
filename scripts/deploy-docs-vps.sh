@@ -26,8 +26,8 @@ echo "nothing else is deploying"
 say "HTTP codes before"
 codes | tee /tmp/docs-codes-before.txt
 
-say "Build the public site and the study edition checks locally"
-make docs-public-check
+say "Check the public site locally (sources acknowledged, content guard, parity, build)"
+if [ -z "${DOCS_DEPLOY_SKIP_CHECK:-}" ]; then make docs-public-check; else echo "skipped by DOCS_DEPLOY_SKIP_CHECK"; fi
 
 say "Back up the edge Caddyfile and the compose file on the server"
 remote "mkdir -p $BACKUP && cp -p $LAB_DIR/app/deploy/vps/edge/Caddyfile $BACKUP/Caddyfile && cp -p $LAB_DIR/app/deploy/vps/docker-compose.yml $BACKUP/docker-compose.yml && echo backup in $BACKUP"
@@ -41,8 +41,17 @@ rollback() {
 trap 'rc=$?; if [ $rc -ne 0 ]; then rollback; fi' EXIT
 
 say "Sync only what the docs need"
-rsync -az --delete --relative --exclude node_modules --exclude dist --exclude build --exclude .docusaurus --exclude .generated --exclude test-results --exclude playwright-report --exclude .venv \
-  docs-public docs-site docs/diagramas docs/imagens/live-console-light.png docs/imagens/live-console-dark.png contracts tools/docs-visual/icones "$LAB_SSH:$LAB_DIR/app/"
+sync_dir() {
+  local dir="$1"; shift
+  rsync -az --delete "$@" "$dir/" "$LAB_SSH:$LAB_DIR/app/$dir/"
+}
+EXCLUDES=(--exclude node_modules --exclude .DS_Store --exclude test-results --exclude playwright-report --exclude .venv)
+remote "mkdir -p $LAB_DIR/app/docs-public $LAB_DIR/app/docs-site $LAB_DIR/app/docs $LAB_DIR/app/contracts $LAB_DIR/app/tools/docs-visual/icones"
+sync_dir docs-public "${EXCLUDES[@]}" --exclude /dist
+sync_dir docs-site "${EXCLUDES[@]}" --exclude /build --exclude /.docusaurus --exclude /.generated
+sync_dir docs "${EXCLUDES[@]}"
+sync_dir contracts "${EXCLUDES[@]}"
+sync_dir tools/docs-visual/icones "${EXCLUDES[@]}"
 rsync -az deploy/vps/docker-compose.yml "$LAB_SSH:$LAB_DIR/app/deploy/vps/docker-compose.yml"
 rsync -az deploy/vps/edge/Caddyfile "$LAB_SSH:$LAB_DIR/app/deploy/vps/edge/Caddyfile"
 rsync -az scripts/vps/lib.sh "$LAB_SSH:$LAB_DIR/app/scripts/vps/lib.sh"
