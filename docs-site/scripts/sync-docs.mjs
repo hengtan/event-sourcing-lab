@@ -47,7 +47,7 @@ function frontMatter(id, locale, extra = {}) {
 
 
 const diagramMeta = readJson(join(SITE, "content/diagrams.json"));
-const diagramSources = readdirSync(join(docsDir, "diagramas")).filter((f) => f.endsWith(".svg") && f !== "icons.svg").map((f) => f.replace(/\.svg$/, ""));
+const diagramSources = readdirSync(join(docsDir, "diagramas")).filter((f) => f.endsWith(".svg") && !f.endsWith(".pt.svg") && f !== "icons.svg" && f !== "icons.pt.svg").map((f) => f.replace(/\.svg$/, ""));
 const order = Object.keys(diagramMeta);
 diagramSources.sort((a, b) => order.indexOf(a) - order.indexOf(b));
 const unknown = diagramSources.filter((n) => !diagramMeta[n]);
@@ -60,7 +60,6 @@ const galleryText = {
   "pt-BR": {
     title: "Diagramas",
     intro: "Os diagramas do projeto, gerados a partir de descrições em JSON com os ícones e as cores do console web. Clique na imagem para abrir o SVG em tela cheia e dar zoom sem perder nitidez.",
-    note: "Os rótulos dentro dos diagramas estão apenas em inglês por enquanto. As descrições abaixo estão em português.",
     icons: "Catálogo de ícones",
     iconsText: "Os ícones usados nos diagramas e neste portal.",
     all: "Todos os ícones",
@@ -85,7 +84,8 @@ function galleryPage(locale) {
   if (t.note) parts.push(`:::note\n${t.note}\n:::`, "");
   for (const name of diagramSources) {
     const d = diagramMeta[name];
-    parts.push(`## ${d.title[locale]} {#${name}}`, "", d.text[locale], "", `[![${d.title[locale]}](img/diagramas/${name}.svg)](img/diagramas/${name}.svg)`, "", `[${t.open}](img/diagramas/${name}.svg), [${t.png}](img/diagramas/${name}.png)`, "");
+    const file = locale === "pt-BR" ? `${name}.pt` : name;
+    parts.push(`## ${d.title[locale]} {#${name}}`, "", d.text[locale], "", `[![${d.title[locale]}](img/diagramas/${file}.svg)](img/diagramas/${file}.svg)`, "", `[${t.open}](img/diagramas/${file}.svg), [${t.png}](img/diagramas/${file}.png)`, "");
   }
   parts.push(`## ${t.icons} {#icons}`, "", t.iconsText, "", `import IconGrid from "@site/src/components/IconGrid.js";`, "", "<IconGrid />", "", `[${t.open}](img/diagramas/icons.svg), [${t.png}](img/diagramas/icons.png)`, "");
   return parts.join("\n");
@@ -100,7 +100,7 @@ writeFileSync(join(SITE, "src/generated/icons.json"), JSON.stringify(iconNames))
 
 for (const dir of Object.values(out)) {
   mkdirSync(join(dir, "img/diagramas"), { recursive: true });
-  for (const name of [...diagramSources, "icons"]) {
+  for (const name of [...diagramSources, ...diagramSources.map((n) => `${n}.pt`), "icons", "icons.pt"]) {
     copyFileSync(join(docsDir, "diagramas", `${name}.svg`), join(dir, "img/diagramas", `${name}.svg`));
     if (existsSync(join(docsDir, "imagens/diagramas", `${name}.png`))) copyFileSync(join(docsDir, "imagens/diagramas", `${name}.png`), join(dir, "img/diagramas", `${name}.png`));
     else {

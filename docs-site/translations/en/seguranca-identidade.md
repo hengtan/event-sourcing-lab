@@ -1,5 +1,18 @@
 # Identity security: logout, refresh token, rate limiting and email
 
+> **Map of the authentication and security documents** (read in this order)
+>
+> | Document | Answers | In one line |
+> |---|---|---|
+> | [AUTENTICACAO.md](AUTENTICACAO.md) | What the Identity service offers | Endpoints, password, lockout, TOTP, token, refresh token |
+> | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | How the back end resists attacks | Logout, revocation, rate limit, rotating refresh, e-mail confirmation |
+> | [BFF.md](BFF.md) | Where the browser keeps the token | Nowhere: HttpOnly cookie, tokens on the server |
+> | [SEGURANCA-WEB.md](SEGURANCA-WEB.md) | What the front-end audit found | SPA findings, CSRF, CSP, what is proven and what is not |
+> | [MULTITENANCY.md](MULTITENANCY.md) | Who can see what across banks | Tenant in the token, roles, Keycloak |
+>
+> English summary: [en/AUTH-AND-SECURITY.md](en/AUTH-AND-SECURITY.md).
+
+
 This closes three back-end findings from the web audit (items 8, 9 and 10 of `docs/SEGURANCA-WEB.md`). Nothing here promises "unbreakable": the text states what is guaranteed, what was proven by tests and what remains open. Section 4 adds the rotating refresh token and section 5 adds email confirmation, which closes enumeration through sign-up.
 
 ## Threat model
@@ -197,6 +210,15 @@ Unit tests (`EmailConfirmationTests`, `SendBudgetTests`) and integration tests t
 9. **Whoever controls the inbox controls the account.** There is no second channel; the link is the only proof of ownership.
 10. **The `localhost` link is not proven over HTTPS.** In production `Auth:ConsoleUrl` must be `https`; validation only requires http or https.
 11. **There is no password recovery** (the same token mechanism would serve, it was not built).
+
+## Investigation of the login timing test
+
+The test `An_unknown_email_costs_about_as_much_as_a_wrong_password` failed twice in CI (once with a ratio of 2.85) and passed on repeat. We investigated whether it was a real leak.
+
+- **The code is symmetric.** An unknown email, a pending account and a wrong password on an active account each do exactly one PBKDF2 verification with 600 thousand iterations. The `DummyHash` is produced by `Passwords.Hash` with the same parameters as the real hashes, so the verification does not exit early. No lockout record is created for a new email beyond one in-memory entry in `UnknownLoginTracker`.
+- **Measured, 60 interleaved pairs, 8 core machine.** Medians of unknown against wrong password: idle 92.3 against 91.9 ms, 92.2 against 91.6 and 94.8 against 94.2 (ratio 1.00 to 1.01); with 8 CPU loops 108.4 against 107.1 (1.01); with 16 loops 300.7 against 287.6 and 296.0 against 291.6 (1.05 and 1.02). The minimum of the two series is equal (ratio 0.99 to 1.03) in every scenario. There is no systematic difference.
+- **Probable cause of the failure: the test (inferred, not reproduced in CI).** It timed a block of 7 unknown calls and then a block of 7 wrong password calls, each block about 0.6 s. On a shared runner, with other test projects running in parallel, CPU contention that lasts longer than one block inflates all 7 samples of the same block and the minimum does not escape. The noise fell on one side only.
+- **Test fix.** A warm-up of 6 discarded rounds, 25 measured rounds, the three series (unknown, wrong password, pending) interleaved with the order rotated every round, the median of each series and a ratio between 0.7 and 1.4. The band was chosen from the data: observed ratios were between 0.99 and 1.05, and omitting the hash in the unknown branch drives the ratio to about 0.01, far outside the band. The test also covers the pending branch.
 
 ## Summary of what still needs an owner decision
 
