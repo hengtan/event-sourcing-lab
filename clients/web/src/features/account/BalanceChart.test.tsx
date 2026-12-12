@@ -54,6 +54,50 @@ describe("BalanceChart", () => {
   });
 });
 
+const burst = [
+  { kind: "account-opened", amount: 0, at: new Date(2026, 11, 10, 11, 0, 0).toISOString() },
+  ...[500, 700, 1000, 2000, -800, -300, 150].map((amount, i) => ({ kind: amount > 0 ? "deposit" : "withdrawal", amount, at: new Date(2026, 11, 10, 11, 0, i + 1).toISOString() })),
+  { kind: "deposit", amount: 40, at: new Date(2026, 11, 10, 14, 30).toISOString() },
+];
+
+describe("BalanceChart clusters and alignment", () => {
+  const positions = (container: HTMLElement) => ({
+    marks: [...container.querySelectorAll(".chart-cluster circle")].map((c) => Number(c.getAttribute("cx"))),
+    bars: [...container.querySelectorAll(".bar-in, .bar-out")].map((r) => Number(r.getAttribute("x")) + Number(r.getAttribute("width")) / 2),
+  });
+
+  it("draws one marker for movements that land within the same few pixels, with a count", () => {
+    const { container } = render(<BalanceChart history={buildHistory(burst, 7, now)} currency="USD" selected={undefined} onSelect={() => {}} label="Chart" />);
+    expect(container.querySelectorAll(".chart-cluster")).toHaveLength(2);
+    expect(container.querySelector(".chart-count")).toHaveTextContent("7");
+    const { marks } = positions(container);
+    for (let i = 1; i < marks.length; i++) expect(marks[i]! - marks[i - 1]!).toBeGreaterThan(15);
+  });
+
+  it("puts the money in and out bars at exactly the x of the marker and the step of the same movements", () => {
+    const { container } = render(<BalanceChart history={buildHistory(burst, 7, now)} currency="USD" selected={undefined} onSelect={() => {}} label="Chart" />);
+    const { marks, bars } = positions(container);
+    expect(bars.length).toBeGreaterThan(0);
+    const unique = [...new Set(bars)];
+    for (const b of unique) expect(marks.some((m) => Math.abs(m - b) < 0.001)).toBe(true);
+    const path = container.querySelector(".chart-line")!.getAttribute("d")!;
+    const stepXs = [...path.matchAll(/[ML](-?[\d.]+),/g)].map((n) => Number(n[1]));
+    for (const m of marks) expect(stepXs.some((sx) => Math.abs(sx - m) < 0.001)).toBe(true);
+  });
+
+  it("lists the movements of a cluster in the tooltip and counts them in the slider text", () => {
+    render(<BalanceChart history={buildHistory(burst, 7, now)} currency="USD" selected={1} onSelect={() => {}} label="Chart" />);
+    const slider = screen.getByRole("slider");
+    expect(slider).toHaveAttribute("aria-valuemax", "1");
+    expect(slider).toHaveAttribute("aria-valuenow", "0");
+    expect(slider.getAttribute("aria-valuetext")).toContain("7");
+    fireEvent.focus(slider);
+    const tip = slider.querySelector(".chart-tip")!;
+    expect(tip.querySelectorAll("li")).toHaveLength(6);
+    expect(tip.textContent).toContain("2");
+  });
+});
+
 describe("ChartSummary", () => {
   it("lists the real figures of the period", () => {
     render(<ChartSummary summary={buildHistory(lines, 30, now).summary} currency="BRL" />);

@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { t } from "../../lib/i18n";
 import type { HistorySummary } from "../../lib/history";
 import { fromCents } from "../../lib/money";
@@ -37,5 +38,14 @@ export function ChartSummary({ summary, currency }: Props) {
       <Item label={t("chart.sumCount")}><span className="num sum-count">{summary.count}</span></Item>
       <Item label={t("chart.sumAverage")}><Amount value={fromCents(summary.averageCents)} currency={currency} size="md" /></Item>
     </dl>
+  );
+}
+
+export function ChartLegend() {
+  return (
+    <div className="chart-legend" aria-hidden="true">
+      <span className="chart-key"><ArrowUp size={14} className="key-in" />{t("statement.in")}</span>
+      <span className="chart-key"><ArrowDown size={14} className="key-out" />{t("statement.out")}</span>
+    </div>
   );
 }

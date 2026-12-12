@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHistory, movementAtPosition } from "./history";
+import { buildHistory, clusterMovements } from "./history";
 
 const now = new Date(2026, 11, 10, 15, 0, 0);
 const at = (day: number, hour = 12, month = 11): string => new Date(2026, month, day, hour, 0).toISOString();
@@ -66,15 +66,6 @@ describe("buildHistory", () => {
     expect(s.netCents).toBe(30951);
   });
 
-  it("groups flows by day and sums them to the summary", () => {
-    const h = buildHistory([{ kind: "deposit", amount: 10, at: at(9, 9) }, { kind: "withdrawal", amount: -4, at: at(9, 18) }, { kind: "deposit", amount: 5, at: at(10, 9) }], 7, now);
-    const nine = h.flows.find((f) => f.day === new Date(2026, 11, 9).getTime())!;
-    expect(nine).toMatchObject({ inCents: 1000, outCents: 400, count: 2 });
-    expect(h.flows.reduce((n, f) => n + f.inCents, 0)).toBe(h.summary.inCents);
-    expect(h.flows.reduce((n, f) => n + f.outCents, 0)).toBe(h.summary.outCents);
-    expect(h.flows.every((f) => f.from >= h.start && f.to <= h.end)).toBe(true);
-  });
-
   it("supports a negative running balance and huge amounts", () => {
     const h = buildHistory([{ kind: "deposit", amount: 10, at: at(8) }, { kind: "withdrawal", amount: -25, at: at(9) }, { kind: "deposit", amount: 1234567890.12, at: at(10, 9) }], 30, now);
     expect(h.movements.map((m) => m.balanceCents)).toEqual([1000, -1500, 123456789012 - 1500]);
@@ -87,11 +78,37 @@ describe("buildHistory", () => {
   });
 });
 
-describe("movementAtPosition", () => {
-  it("finds the last movement at or before a line position", () => {
-    const h = buildHistory([{ kind: "account-opened", amount: 0, at: at(5) }, { kind: "deposit", amount: 10, at: at(6) }, { kind: "deposit", amount: 10, at: at(9) }], 30, now);
-    expect(movementAtPosition(h, 0)).toBe(-1);
-    expect(movementAtPosition(h, 1)).toBe(0);
-    expect(movementAtPosition(h, 99)).toBe(1);
+describe("clusterMovements", () => {
+  const at2 = (second: number): string => new Date(2026, 11, 10, 11, 0, second).toISOString();
+  const hist = buildHistory(
+    [
+      { kind: "deposit", amount: 100, at: at2(1) },
+      { kind: "deposit", amount: 50, at: at2(2) },
+      { kind: "withdrawal", amount: -30, at: at2(3) },
+      { kind: "deposit", amount: 10, at: new Date(2026, 11, 10, 14, 0).toISOString() },
+    ],
+    7,
+    now,
+  );
+  const xOf = (time: number): number => ((time - hist.start) / (hist.end - hist.start)) * 600;
+
+  it("folds movements that land within the same few pixels into one net step", () => {
+    const clusters = clusterMovements(hist.movements, hist.openingCents, xOf, 16);
+    expect(clusters).toHaveLength(2);
+    expect(clusters[0]).toMatchObject({ inCents: 15000, outCents: 3000, balanceCents: 12000, openingCents: 0 });
+    expect(clusters[0]!.movements).toHaveLength(3);
+    expect(clusters[1]).toMatchObject({ openingCents: 12000, balanceCents: 13000 });
+  });
+
+  it("keeps every movement apart when the gap is zero and no two clusters share an x within the gap", () => {
+    const clusters = clusterMovements(hist.movements, hist.openingCents, xOf, 16);
+    for (let i = 1; i < clusters.length; i++) expect(clusters[i]!.x - clusters[i - 1]!.x).toBeGreaterThan(16);
+    expect(clusterMovements(hist.movements, 0, xOf, -1)).toHaveLength(4);
+  });
+
+  it("places a cluster at the x of its last movement, the same x for the same timestamp", () => {
+    const clusters = clusterMovements(hist.movements, 0, xOf, 16);
+    expect(clusters[0]!.x).toBe(xOf(hist.movements[2]!.time));
+    expect(clusters[0]!.time).toBe(hist.movements[2]!.time);
   });
 });
