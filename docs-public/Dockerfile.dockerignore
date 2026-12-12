@@ -1,0 +1,14 @@
+**/node_modules
+**/.git
+docs-public/dist
+docs-public/test-results
+docs-public/playwright-report
+.env
+infra/data
+clients
+src
+tests/Unit
+tests/Integration
+docs-site/node_modules
+docs-site/build
+docs-site/.docusaurus

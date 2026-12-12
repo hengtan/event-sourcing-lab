@@ -1,0 +1,87 @@
+---
+title: Decisions
+lead: Nine trade-offs that shape the system, each with the context, the choice and what it costs.
+sources:
+  - docs/en/ARCHITECTURE.md
+  - docs/DUAL-WRITE.md
+  - docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md
+  - docs/BANCO-SIMULADO.md
+  - docs/SLO.md
+  - docs/BFF.md
+  - docs/AGENTES.md
+  - docs/en/MULTITENANCY.md
+  - docs/LIMITES-E-DEGRADACAO.md
+---
+Each decision is short on purpose. The linked pages hold the detail and the tests that check it.
+
+## Event sourcing for accounts {#event-sourcing}
+
+**Context.** An account balance is money. We need to know why it changed, not only what it is now.
+
+**Decision.** Store every change as an event in an EventStoreDB stream. The balance is a fold over the events. Reads come from separate MongoDB projections.
+
+**Cost.** Projections lag behind the stream, so reconciliation counts a lagging account as lagging, never as a divergence. Event schemas must evolve with tolerant readers and upcasting.
+
+## One central coordinator for transfers {#orchestration}
+
+**Context.** A transfer touches two accounts and must be put right when the second step fails.
+
+**Decision.** An orchestrated saga keeps its state in Postgres, with compensation for the debit. Checkout, which has more services and a payment pivot, is built by choreography so the two styles can be compared.
+
+**Cost.** The coordinator knows the steps and the protocol of the other side. Choreography is harder to debug, because one order spans six databases and six topics.
+
+## Outbox instead of a dual write {#outbox}
+
+**Context.** Writing to the database and publishing to Kafka are two writes. A crash between them loses or invents an event.
+
+**Decision.** Write the row and an outbox row in one Postgres transaction. A relay publishes at least once. The consumer deduplicates through its inbox, keyed by message id.
+
+**Cost.** Delivery is at least once, so every consumer must be idempotent, and the relay adds a little latency.
+
+## Idempotency at every edge {#idempotency}
+
+**Context.** Networks time out, and clients retry money operations.
+
+**Decision.** An `Idempotency-Key` header at the edge, a `reference` inside the aggregate, and an event id in the consumer. A repeated call returns the first result.
+
+**Cost.** Keys must be stored and expire. The Ledger keeps its keys in memory, so a restart loses the replay marker, while the reference still protects the money.
+
+## A port for the bank {#bank-port}
+
+**Context.** There is no real bank to test against, and a bank can time out, answer twice or report out of order.
+
+**Decision.** Money leaves through `IBankingProvider`. The adapter talks to FakeBank, which can fail on purpose. Our reference is the provider's idempotency key.
+
+**Cost.** The simulator invents settlement times and file formats. Choosing the adapter per tenant is not built.
+
+## Tenant data answers 404 {#tenant-404}
+
+**Context.** Several partner banks share one platform.
+
+**Decision.** The tenant comes from the token and is carried to every command, event, read model row and ledger account. Another tenant's data answers 404, identical to data that does not exist.
+
+**Cost.** Isolation is at the application and read model level. There is no stream per tenant, so it is not physical isolation.
+
+## SLO burn alerts, not error counts {#slo}
+
+**Context.** Paging on every failed request wakes people for noise.
+
+**Decision.** A 99.5% availability target and 95% under 500 ms over 30 days. Alerts compare a long and a short window by burn rate, and slower alerts are suppressed when a faster one fires.
+
+**Cost.** The thresholds come from published practice and were tested with synthetic series, not tuned on real traffic.
+
+## A gateway so the browser holds no token {#bff}
+
+**Context.** A token in browser storage can be read by any script on the page.
+
+**Decision.** A BFF on the console's origin keeps tokens encrypted on the server. The browser has an opaque `HttpOnly` cookie, and unsafe requests need a custom header and an allowed origin.
+
+**Cost.** One more hop, and a session store that must be available: if it is down the BFF fails closed. It does not stop a script that runs while the page is open.
+
+## Read-only tools for agents {#agent-tools}
+
+**Context.** An AI agent can help operate the platform, and it must not be able to move money.
+
+**Decision.** An MCP server with four `get_` tools, scoped tokens of at most 60 minutes, the tenant taken from the token, and a hash-chained audit log.
+
+**Cost.** The chain detects edits but does not prevent them. Tokens cannot be revoked before they expire, and there is no rate limit on agents.
