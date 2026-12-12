@@ -1,9 +1,9 @@
 import { animate } from "motion";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatMoney, moneyParts, toCents } from "../lib/money";
 import { cn } from "./cn";
 
-type Size = "display" | "xl" | "lg" | "md" | "sm";
+type Size = "display" | "xl" | "lg" | "md" | "sm" | "inline";
 export type AmountTone = "neutral" | "in" | "out";
 
 interface Props {
@@ -46,6 +46,35 @@ function useTicked(value: number, enabled: boolean): number {
   return tick ?? value;
 }
 
+function Figure({ magnitude, currency }: { magnitude: number; currency?: string }) {
+  return moneyParts(magnitude, currency).map((p, i) =>
+    p.kind === "currency" ? <span key={i} className="cu" data-side={p.side} data-spaced={p.spaced ? "true" : undefined}>{p.text}</span> : p.kind === "cents" ? <span key={i} className="ce">{p.text}</span> : p.text,
+  );
+}
+
+export function Money({ value, currency, signed = false }: { value: number; currency?: string; signed?: boolean }) {
+  const sign = signed && value !== 0 ? (value < 0 ? "−" : "+") : "";
+  return (
+    <span className="amount-fig money amount-inline">
+      {sign && <span className="sg">{sign}</span>}
+      <Figure magnitude={signed ? Math.abs(value) : value} currency={currency} />
+    </span>
+  );
+}
+
+const SLOT = "\u0001";
+
+export function Labeled({ template, children }: { template: (slot: string) => string; children: ReactNode }) {
+  const [before = "", after = ""] = template(SLOT).split(SLOT);
+  return (
+    <>
+      {before}
+      {children}
+      {after}
+    </>
+  );
+}
+
 export function Amount({ value, currency, size = "md", tick = false, signed = false, tone, testId, className }: Props) {
   const shown = useTicked(value, tick);
   const direction: AmountTone = tone ?? (signed ? (value < 0 ? "out" : value > 0 ? "in" : "neutral") : "neutral");
@@ -56,9 +85,7 @@ export function Amount({ value, currency, size = "md", tick = false, signed = fa
     <>
       <span className={cn("amount-fig money", `amount-${size}`, className)} data-tone={direction} data-sign={direction === "neutral" ? undefined : direction} data-testid={testId} aria-hidden={tick ? true : undefined}>
         {sign && <span className="sg">{sign}</span>}
-        {moneyParts(magnitude, currency).map((p, i) =>
-          p.kind === "currency" ? <span key={i} className="cu" data-side={p.side} data-spaced={p.spaced ? "true" : undefined}>{p.text}</span> : p.kind === "cents" ? <span key={i} className="ce">{p.text}</span> : p.text,
-        )}
+        <Figure magnitude={magnitude} currency={currency} />
       </span>
       {tick && <span className="sr" aria-live="polite">{final}</span>}
     </>

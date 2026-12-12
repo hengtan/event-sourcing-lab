@@ -2,9 +2,9 @@ import { Check, ChevronDown, ChevronUp, Fingerprint, ExternalLink } from "lucide
 import { useState } from "react";
 import { useDetailsShown } from "../../lib/claims";
 import { t } from "../../lib/i18n";
-import { formatMoney, localeFor } from "../../lib/money";
+import { localeFor } from "../../lib/money";
 import { jaegerUrl, traceUrl } from "../../lib/lab";
-import { Amount, Badge, Description, Sheet, Skeleton } from "../../ui";
+import { Amount, Badge, Description, Money, Sheet, Skeleton } from "../../ui";
 import { describeLine } from "./describe";
 import { postingTotals, type JournalView } from "./journal";
 import type { Line } from "./model";
@@ -81,12 +81,12 @@ export function LineDrawer({ open, onOpenChange, line, balance, currency, accoun
                       <div key={`${p.ledger}-${i}`} className="lg">
                         <span className={p.debit > 0 ? "side-t lg-d" : "side-t lg-c"}>{p.debit > 0 ? t("drawer.debit") : t("drawer.credit")}</span>
                         <span className="lg-name">{p.ledgerName}{p.accountId ? ` ${maskOf(p.accountId)}` : ""}</span>
-                        <span className="num">{formatMoney(p.debit > 0 ? p.debit : p.credit, currency)}</span>
+                        <span className="num"><Money value={p.debit > 0 ? p.debit : p.credit} currency={currency} /></span>
                       </div>
                     ))}
                     <div className="lg-sum">
                       <span>{t("drawer.debitsMinusCredits")}</span>
-                      <b>{balanced === 0 && <Check size={14} aria-hidden="true" />}{formatMoney((balanced ?? 0) / 100, currency)}</b>
+                      <b>{balanced === 0 && <Check size={14} aria-hidden="true" />}<Money value={(balanced ?? 0) / 100} currency={currency} /></b>
                     </div>
                   </>
                 ) : journalLoading ? (

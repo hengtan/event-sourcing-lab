@@ -1,4 +1,4 @@
-export { Amount, splitCents, type AmountTone } from "./Amount";
+export { Amount, Labeled, Money, splitCents, type AmountTone } from "./Amount";
 export { Badge, type Tone } from "./Badge";
 export { Button, IconButton } from "./Button";
 export { Card, CardBody, CardFooter, CardHeader } from "./Card";
