@@ -224,6 +224,18 @@ services:
       redis: {condition: service_healthy}
       identity: {condition: service_started}
 
+  docs:
+    build:
+      context: ../..
+      dockerfile: docs-site/Dockerfile
+      args:
+        DOCS_URL: https://lab.mocktstudio.com
+    image: lab/docs:local
+    restart: unless-stopped
+    networks: [internal]
+    mem_limit: 48m
+    cpus: 0.25
+
   edge:
     image: caddy:2-alpine
     container_name: lab-edge
@@ -234,7 +246,7 @@ services:
     volumes:
       - ./edge/Caddyfile:/etc/caddy/Caddyfile:ro
       - /srv/lab/web:/srv/lab-web:ro
-    depends_on: [bff]
+    depends_on: [bff, docs]
 
 networks:
   internal:

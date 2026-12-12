@@ -70,6 +70,47 @@ class Session:
         return response.status, data, dict((k.lower(), v) for k, v in response.getheaders())
 
 
+def plain_get(path):
+    conn = connect()
+    conn.request("GET", path, headers={"Accept": "*/*"})
+    response = conn.getresponse()
+    raw = response.read()
+    headers = dict((k.lower(), v) for k, v in response.getheaders())
+    conn.close()
+    return response.status, headers, raw
+
+
+def docs_checks():
+    import re
+
+    status, console, _ = plain_get("/")
+    status, headers, html = plain_get("/docs/")
+    text = html.decode("utf-8", "replace")
+    check(status == 200 and "Event Sourcing Lab" in text, "the docs portal loads at /docs/ over TLS")
+    csp = headers.get("content-security-policy", "")
+    check("'sha256-" in csp.split("script-src")[1].split(";")[0], "the docs keep their own hashed CSP")
+    check(csp != console.get("content-security-policy") and "script-src 'self';" in console.get("content-security-policy", ""), "the console CSP is unchanged and different from the docs CSP")
+    check(headers.get("x-content-type-options") == "nosniff" and "," not in headers.get("x-content-type-options", ""), "docs security headers are not duplicated")
+    check(console.get("content-security-policy", "").count("default-src") == 1, "the console sends one CSP")
+    status, _, en = plain_get("/docs/en/")
+    check(status == 200 and b"event-sourced financial system" in en, "the English docs load (language switch URL)")
+    status, _, bff = plain_get("/docs/en/bff")
+    check(status == 200 and b"never sees a token" in bff, "an English guide loads")
+    status, _, pt = plain_get("/docs/bff")
+    check(status == 200 and "nunca vê um token" in pt.decode("utf-8", "replace"), "the Portuguese guide loads")
+    status, _, gallery = plain_get("/docs/diagrams")
+    image = re.search(r'/docs/assets/files/[A-Za-z0-9_.-]+\.svg', gallery.decode("utf-8", "replace"))
+    check(status == 200 and image is not None, "the diagram gallery loads and lists diagrams")
+    status, headers, body = plain_get(image.group(0))
+    check(status == 200 and "svg" in headers.get("content-type", "") and body.lstrip().startswith(b"<"), "a diagram image loads")
+    status, _, api = plain_get("/docs/api")
+    check(status == 200 and b"scalar" in api.lower(), "the Scalar API reference page loads")
+    status, headers, spec = plain_get("/docs/openapi/en/accounts.json")
+    check(status == 200 and json.loads(spec).get("openapi"), "the merged OpenAPI document for Scalar loads")
+    status, _, _ = plain_get("/docs/does-not-exist")
+    check(status == 404, "an unknown docs path is a 404, not the console")
+
+
 def main():
     if not PASSWORD:
         sys.exit("set DEMO_PASSWORD")
@@ -97,6 +138,8 @@ def main():
         pr = plain.getresponse()
         pr.read()
         check(pr.status in (301, 302, 307, 308) and pr.getheader("Location", "").startswith("https://"), "plain HTTP redirects to HTTPS")
+
+    docs_checks()
 
     s = Session()
     status, data, _ = s.request("GET", "/api/identity/dev/outbox?to=a@b.c")

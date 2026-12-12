@@ -12,12 +12,14 @@ if [ "$available" -lt "$LAB_MIN_AVAILABLE_MB" ] && [ -z "$(remote "docker ps -q 
 fi
 remote "docker network inspect web >/dev/null && mkdir -p $LAB_DIR/web $LAB_DIR/app"
 
-say "Build the console (commerce screens off, the checkout services are not deployed)"
-( cd clients/web && { [ -d node_modules ] || npm ci --silent; } && VITE_LAB_COMMERCE=off npm run build --silent )
+if [ -z "${LAB_SKIP_WEB:-}" ]; then
+  say "Build the console (commerce screens off, the checkout services are not deployed)"
+  ( cd clients/web && { [ -d node_modules ] || npm ci --silent; } && VITE_LAB_COMMERCE=off npm run build --silent )
+fi
 
 say "Sync the sources and the console"
-rsync -az --delete --exclude .git --exclude node_modules --exclude bin --exclude obj --exclude dist --exclude .env --exclude infra/data --exclude test-results --exclude .idea --exclude .k8s ./ "$LAB_SSH:$LAB_DIR/app/"
-rsync -az --delete clients/web/dist/ "$LAB_SSH:$LAB_DIR/web/"
+rsync -az --delete --exclude .git --exclude node_modules --exclude bin --exclude obj --exclude dist --exclude .env --exclude infra/data --exclude test-results --exclude docs-site/build --exclude .docusaurus --exclude .idea --exclude .k8s ./ "$LAB_SSH:$LAB_DIR/app/"
+if [ -z "${LAB_SKIP_WEB:-}" ]; then rsync -az --delete clients/web/dist/ "$LAB_SSH:$LAB_DIR/web/"; fi
 
 say "Secrets and settings (generated once on the server, never in git)"
 remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
@@ -37,6 +39,15 @@ remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice
 
 say "Start the stack"
 compose "up -d --remove-orphans"
+remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
+set -euo pipefail
+now=$(sha256sum "$LAB_DIR/app/deploy/vps/edge/Caddyfile" | cut -d' ' -f1)
+if [ "$now" != "$(cat "$LAB_DIR/.edge-hash" 2>/dev/null || true)" ]; then
+  docker restart lab-edge >/dev/null
+  echo "$now" > "$LAB_DIR/.edge-hash"
+  echo "edge restarted for a new Caddyfile"
+fi
+REMOTE
 wait_healthy
 
 say "Seed the demo customers (first deploy or after a reset)"

@@ -6,14 +6,15 @@
 	}
 }
 
+(console_csp) {
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY='; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; worker-src 'none'; manifest-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+}
+
 :80 {
 	root * /srv/lab-web
-	@compressible not path /api/* /bff/*
-	encode @compressible zstd gzip
 
 	header {
 		Strict-Transport-Security "max-age=63072000; includeSubDomains"
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY='; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; worker-src 'none'; manifest-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
@@ -24,32 +25,49 @@
 		-Server
 	}
 
-	@signup path /api/identity/customers /api/identity/customers/*
-	handle @signup {
-		header Content-Type "application/problem+json"
-		respond `{"type":"about:blank","title":"Registration is closed in the public demo","status":403,"code":"demo.registration_closed","detail":"Use one of the demo users listed in the demo notice."}` 403
-	}
-
-	@bff path /bff/* /api/*
-	handle @bff {
-		reverse_proxy bff:8080 {
-			flush_interval -1
-			header_up X-Forwarded-For {client_ip}
-			transport http {
-				response_header_timeout 0
-				dial_timeout 5s
-			}
+	handle /docs* {
+		reverse_proxy docs:8080 {
+			header_down -X-Content-Type-Options
+			header_down -X-Frame-Options
+			header_down -Referrer-Policy
+			header_down -Permissions-Policy
+			header_down -Server
 		}
 	}
 
-	@assets path /assets/*
-	header @assets Cache-Control "public, max-age=31536000, immutable"
-
-	@pages not path /assets/* /api/* /bff/*
-	header @pages Cache-Control "no-store"
-
 	handle {
-		try_files {path} /index.html
-		file_server
+		import console_csp
+
+		@compressible not path /api/* /bff/*
+		encode @compressible zstd gzip
+
+		@signup path /api/identity/customers /api/identity/customers/*
+		handle @signup {
+			header Content-Type "application/problem+json"
+			respond `{"type":"about:blank","title":"Registration is closed in the public demo","status":403,"code":"demo.registration_closed","detail":"Use one of the demo users listed in the demo notice."}` 403
+		}
+
+		@bff path /bff/* /api/*
+		handle @bff {
+			reverse_proxy bff:8080 {
+				flush_interval -1
+				header_up X-Forwarded-For {client_ip}
+				transport http {
+					response_header_timeout 0
+					dial_timeout 5s
+				}
+			}
+		}
+
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+
+		@pages not path /assets/* /api/* /bff/*
+		header @pages Cache-Control "no-store"
+
+		handle {
+			try_files {path} /index.html
+			file_server
+		}
 	}
 }
