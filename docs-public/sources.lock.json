@@ -114,7 +114,7 @@
         "docs/diagramas/fontes/checkout-outbox.json": "1be41bf10402813f666865d0c4042e366e569ca1fa775534cc6ed76c498b367a",
         "docs/DUAL-WRITE.md": "239b2373026a0cc9f93591bc0dd25aec39616249f3bcd2e4054ad8af7765bd41",
         "docs/en/ARCHITECTURE.md": "da6c339266a6d7693675bd8d33f36e174df8bfae1c78b09621d50431d5b36feb",
-        "docs/MENSAGERIA.md": "e22ccda86c8279b5dccefb1a229a52b7d28d2e55dcbdc00f0abad82c565ad62b"
+        "docs/MENSAGERIA.md": "6dfd10d51c616c1796ed7d605e3046b14866a12d5bf4adb91a8c3831d2a55f99"
       }
     },
     "tour/4-a-transfer-that-fails": {
@@ -220,7 +220,7 @@
       "sources": {
         "docs/en/MULTITENANCY.md": "c066e2b0dcc3240dbff2712129c746abf974112d4e318614daa5cf883907c8b3",
         "docs/en/SAGA-CHECKOUT.md": "9d235f65a010e230580c8c31bc133ef14db6b4c2b06adbad40d8cee7eb8895c3",
-        "docs/MENSAGERIA.md": "e22ccda86c8279b5dccefb1a229a52b7d28d2e55dcbdc00f0abad82c565ad62b",
+        "docs/MENSAGERIA.md": "6dfd10d51c616c1796ed7d605e3046b14866a12d5bf4adb91a8c3831d2a55f99",
         "src/Services/Checkout": "b79d4ecf67fafc8ead456290937ac32a2097c886b82c8b048dff8837c4d4c944"
       }
     },
