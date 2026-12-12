@@ -16,7 +16,7 @@
 .chart-future .chart-line { opacity: 0.35; }
 .chart-area { animation: chart-fade 0.5s var(--ease) both; }
 .chart-mark { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; }
-.chart-cluster .chart-mark[r="7"] { stroke-width: 2; }
+.chart-cluster .chart-mark[r="7"], .chart-cluster rect.chart-mark { stroke-width: 2; }
 .chart-cross { stroke: var(--accent-line); stroke-width: 1; stroke-dasharray: 3 3; }
 .chart-dot { fill: var(--bg); stroke: var(--accent); stroke-width: 2.5; }
 .chart-halo { fill: var(--accent-soft); }

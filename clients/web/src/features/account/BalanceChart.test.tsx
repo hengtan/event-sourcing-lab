@@ -98,6 +98,26 @@ describe("BalanceChart clusters and alignment", () => {
   });
 });
 
+describe("BalanceChart scales", () => {
+  it("shows 99+ in a wider pill when a hundred or more movements fold into one", () => {
+    const crowd = [{ kind: "account-opened", amount: 0, at: new Date(2026, 11, 10, 11, 0, 0).toISOString() }, ...Array.from({ length: 120 }, (_, i) => ({ kind: "deposit", amount: 10, at: new Date(2026, 11, 10, 11, 0, 1 + Math.floor(i / 60), i % 60).toISOString() }))];
+    const { container } = render(<BalanceChart history={buildHistory(crowd, 7, now)} currency="USD" selected={undefined} onSelect={() => {}} label="Chart" />);
+    expect(container.querySelector(".chart-count")).toHaveTextContent("99+");
+    expect(container.querySelector("rect.chart-mark")).not.toBeNull();
+  });
+
+  it("zooms the value axis when a large balance barely moves, instead of a flat line at the top", () => {
+    const calm = [
+      { kind: "deposit", amount: 5900, at: at(2) },
+      { kind: "card-purchase", amount: -60, at: at(6) },
+      { kind: "card-purchase", amount: -120, at: at(8) },
+    ];
+    const { container } = render(<BalanceChart history={buildHistory(calm, 7, now)} currency="USD" selected={undefined} onSelect={() => {}} label="Chart" />);
+    const ticks = [...container.querySelectorAll("svg .chart-tick")].map((n) => n.textContent ?? "");
+    expect(ticks.some((t) => t.includes("0") && /^\$0$/.test(t))).toBe(false);
+  });
+});
+
 describe("ChartSummary", () => {
   it("lists the real figures of the period", () => {
     render(<ChartSummary summary={buildHistory(lines, 30, now).summary} currency="BRL" />);

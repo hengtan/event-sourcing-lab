@@ -80,17 +80,20 @@ export function BalanceChart({ history, currency, selected, onSelect, label, mer
 
   const balances = [openingCents, ...movements.map((m) => m.balanceCents)];
   const [rawLo = 0, rawHi = 0] = extent(balances);
-  const lo = Math.min(rawLo, 0);
-  const hi = Math.max(rawHi, 0);
-  const pad = (hi - lo || 1000) * 0.08;
-  const y = scaleLinear().domain([lo < 0 ? lo - pad : 0, hi + pad]).range([PLOT_TOP + PLOT_H, PLOT_TOP]).nice(4);
+  const spread = rawHi - rawLo;
+  const tight = rawLo > 0 && spread < rawHi * 0.4;
+  const lo = tight ? rawLo : Math.min(rawLo, 0);
+  const hi = tight ? rawHi : Math.max(rawHi, 0);
+  const pad = tight ? Math.max(spread, rawHi * 0.02) * 0.2 : (hi - lo || 1000) * 0.08;
+  const floor = tight ? Math.max(0, lo - pad) : lo < 0 ? lo - pad : 0;
+  const y = scaleLinear().domain([floor, hi + pad]).range([PLOT_TOP + PLOT_H, PLOT_TOP]).nice(4);
   const yTicks = y.ticks(4);
   const labels = yTicks.map((v) => compact.format(fromCents(v)));
   const padLeft = Math.min(104, Math.max(44, Math.max(...labels.map((l) => l.length)) * 7.4 + 14));
   const padRight = 22;
   const plotW = Math.max(1, width - padLeft - padRight);
   const x = scaleLinear().domain([start, end]).range([padLeft, padLeft + plotW]);
-  const baseY = y(Math.max(y.domain()[0] ?? 0, Math.min(0, hi)));
+  const baseY = tight ? PLOT_TOP + PLOT_H : y(Math.max(y.domain()[0] ?? 0, Math.min(0, hi)));
 
   const clusters = clusterMovements(movements, openingCents, x, GAP);
   const last = clusters.length - 1;
@@ -220,7 +223,7 @@ export function BalanceChart({ history, currency, selected, onSelect, label, mer
         </defs>
         {yTicks.map((v, i) => (
           <g key={v}>
-            <line className={v === 0 && lo < 0 ? "chart-zero" : "chart-grid"} x1={padLeft} x2={padLeft + plotW} y1={y(v)} y2={y(v)} />
+            <line className={v === 0 && lo < 0 && !tight ? "chart-zero" : "chart-grid"} x1={padLeft} x2={padLeft + plotW} y1={y(v)} y2={y(v)} />
             <text className="chart-tick" x={padLeft - 10} y={y(v) + 4} textAnchor="end">{labels[i]}</text>
           </g>
         ))}
@@ -240,7 +243,11 @@ export function BalanceChart({ history, currency, selected, onSelect, label, mer
             const n = c.movements.length;
             return (
               <g key={c.movements[0]!.index} className="chart-cluster" opacity={beyond(c) ? 0.4 : 1}>
-                <circle className="chart-mark" cx={c.x} cy={y(c.balanceCents)} r={n > 1 ? 7 : 3} />
+                {n > 99 ? (
+                  <rect className="chart-mark" x={c.x - 14} y={y(c.balanceCents) - 7} width={28} height={14} rx={7} />
+                ) : (
+                  <circle className="chart-mark" cx={c.x} cy={y(c.balanceCents)} r={n > 1 ? 7 : 3} />
+                )}
                 {n > 1 && <text className="chart-count" x={c.x} y={y(c.balanceCents) + 3.5} textAnchor="middle">{n > 99 ? "99+" : n}</text>}
               </g>
             );
