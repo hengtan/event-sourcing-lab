@@ -56,6 +56,7 @@ export function mergeSpec(service, locale) {
   const links = readJson(join(SITE, "content/diagram-links.json"))[service] ?? {};
   const base = (process.env.DOCS_BASE_URL ?? "/docs/").replace(/\/?$/, "/");
   const see = (tag) => {
+    if (process.env.DOCS_OPENAPI_DIAGRAM_LINKS === "off") return "";
     const ids = links[tag] ?? [];
     if (!ids.length) return "";
     const items = ids.map((id) => `[${diagrams[id].title[locale]}](${base}${locale === "en" ? "en/" : ""}diagrams#${id})`);

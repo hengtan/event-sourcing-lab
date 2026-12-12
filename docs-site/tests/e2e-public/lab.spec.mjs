@@ -11,13 +11,32 @@ function watch(page) {
   return violations;
 }
 
-test("the diagram gallery shows real images under the docs CSP", async ({ page }) => {
+test("the public docs show real diagrams under their own CSP", async ({ page }) => {
   const violations = watch(page);
-  await page.goto("/docs/diagrams");
-  const image = page.locator("main img").first();
+  await page.goto("/docs/en/architecture/");
+  const image = page.locator("main img:visible").first();
   await expect(image).toBeVisible();
   expect(await image.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0);
   expect(violations).toEqual([]);
+});
+
+test("the study edition is behind a login and does not leak without it", async ({ request }) => {
+  for (const path of ["/estudo/", "/estudo/en/", "/estudo/assets/js/main.js"]) {
+    const res = await request.get(path);
+    expect(res.status(), path).toBe(401);
+    expect(res.headers()["www-authenticate"] ?? "").toMatch(/basic/i);
+  }
+});
+
+test("the study edition opens with the credentials from the server environment", async ({ browser }) => {
+  const user = process.env.STUDY_BASIC_AUTH_USER ?? "";
+  const pass = process.env.STUDY_BASIC_AUTH_PASSWORD ?? "";
+  test.skip(!user || !pass, "set STUDY_BASIC_AUTH_USER and STUDY_BASIC_AUTH_PASSWORD");
+  const context = await browser.newContext({ httpCredentials: { username: user, password: pass } });
+  const page = await context.newPage();
+  await page.goto("/estudo/");
+  await expect(page.getByText("Study edition (private)").first()).toBeVisible();
+  await context.close();
 });
 
 test("the console and the docs live side by side on one origin", async ({ page }) => {
@@ -30,7 +49,7 @@ test("the console and the docs live side by side on one origin", async ({ page }
   await page.getByRole("button", { name: /^sign in$/i }).click();
   await expect(page.getByRole("button", { name: /^Menu for / })).toBeVisible();
   await page.goto("/docs/en/");
-  await expect(page.getByRole("heading", { level: 1, name: "Event Sourcing Lab" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("money platform");
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Menu for / })).toBeVisible();
   expect(violations).toEqual([]);

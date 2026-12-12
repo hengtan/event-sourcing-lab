@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. scripts/vps/lib.sh
+
+HOSTS=(mocktstudio.com grana.mocktstudio.com lab.mocktstudio.com)
+WAIT_MINUTES="${LAB_WAIT_MINUTES:-20}"
+STAMP="$(date +%Y%m%d%H%M%S)"
+BACKUP="$LAB_DIR/backups/docs-$STAMP"
+
+codes() {
+  for h in "${HOSTS[@]}"; do printf '%s %s\n' "$h" "$(curl -s -o /dev/null -m 15 -w '%{http_code}' "https://$h/" || echo 000)"; done
+}
+
+busy() { remote "pgrep -af 'deploy-vps|docker build|dotnet publish|docker compose.* build' | grep -v pgrep || true"; }
+
+say "Is anything else deploying?"
+waited=0
+while [ -n "$(busy)" ]; do
+  if [ "$waited" -ge "$WAIT_MINUTES" ]; then echo "still busy after $WAIT_MINUTES minutes, not deploying:" >&2; busy >&2; exit 1; fi
+  echo "busy, waiting a minute:"; busy | cut -c1-160
+  sleep 60; waited=$((waited + 1))
+done
+echo "nothing else is deploying"
+
+say "HTTP codes before"
+codes | tee /tmp/docs-codes-before.txt
+
+say "Build the public site and the study edition checks locally"
+make docs-public-check
+
+say "Back up the edge Caddyfile and the compose file on the server"
+remote "mkdir -p $BACKUP && cp -p $LAB_DIR/app/deploy/vps/edge/Caddyfile $BACKUP/Caddyfile && cp -p $LAB_DIR/app/deploy/vps/docker-compose.yml $BACKUP/docker-compose.yml && echo backup in $BACKUP"
+
+rollback() {
+  echo "rolling back the edge and the docs containers" >&2
+  remote "cp -p $BACKUP/Caddyfile $LAB_DIR/app/deploy/vps/edge/Caddyfile && cp -p $BACKUP/docker-compose.yml $LAB_DIR/app/deploy/vps/docker-compose.yml" || true
+  remote "cd $LAB_DIR/app/deploy/vps && docker compose --env-file $LAB_DIR/.env -p lab up -d --no-deps --remove-orphans edge docs && docker restart lab-edge" || true
+  codes >&2 || true
+}
+trap 'rc=$?; if [ $rc -ne 0 ]; then rollback; fi' EXIT
+
+say "Sync only what the docs need"
+rsync -az --delete --relative --exclude node_modules --exclude dist --exclude build --exclude .docusaurus --exclude .generated --exclude test-results --exclude playwright-report --exclude .venv \
+  docs-public docs-site docs/diagramas docs/imagens/live-console-light.png docs/imagens/live-console-dark.png contracts tools/docs-visual/icones "$LAB_SSH:$LAB_DIR/app/"
+rsync -az deploy/vps/docker-compose.yml "$LAB_SSH:$LAB_DIR/app/deploy/vps/docker-compose.yml"
+rsync -az deploy/vps/edge/Caddyfile "$LAB_SSH:$LAB_DIR/app/deploy/vps/edge/Caddyfile"
+rsync -az scripts/vps/lib.sh "$LAB_SSH:$LAB_DIR/app/scripts/vps/lib.sh"
+
+say "Study credentials (created once, only in $LAB_DIR/.env, never printed)"
+ensure_study_auth
+
+say "Validate the new edge Caddyfile before anything restarts"
+if ! out=$(remote "set -a; . $LAB_DIR/.env; set +a; docker run --rm -e STUDY_BASIC_AUTH_USER -e STUDY_BASIC_AUTH_HASH -v $LAB_DIR/app/deploy/vps/edge/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile" 2>&1); then
+  echo "$out" | tail -8 >&2; echo "the new edge Caddyfile is invalid, nothing was restarted" >&2; exit 1
+fi
+echo "edge Caddyfile is valid"
+
+say "Build only the two docs images, lowest priority"
+remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab build docs study"
+
+say "Start only docs, study and the edge"
+compose "up -d --no-deps docs study"
+compose "up -d --no-deps edge"
+remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
+set -euo pipefail
+now=$(sha256sum "$LAB_DIR/app/deploy/vps/edge/Caddyfile" | cut -d' ' -f1)
+if [ "$now" != "$(cat "$LAB_DIR/.edge-hash" 2>/dev/null || true)" ]; then
+  docker restart lab-edge >/dev/null
+  echo "$now" > "$LAB_DIR/.edge-hash"
+  echo "edge restarted for a new Caddyfile (the file is bind-mounted, a reload would read the old inode)"
+fi
+REMOTE
+wait_healthy
+
+say "HTTP codes after"
+codes | tee /tmp/docs-codes-after.txt
+if ! diff -u /tmp/docs-codes-before.txt /tmp/docs-codes-after.txt; then echo "an HTTP code changed, rolling back" >&2; exit 1; fi
+
+say "Checks from outside"
+base="https://$LAB_HOST"
+check() { local want="$1" got; shift; got="$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$@")"; printf '%s %s (want %s)\n' "$got" "${*: -1}" "$want"; [ "$got" = "$want" ]; }
+check 200 "$base/docs/en/"
+check 200 "$base/docs/pt/"
+check 200 "$base/docs/en/reference/"
+check 401 "$base/estudo/"
+check 401 "$base/estudo/api"
+check 200 "$base/"
+trap - EXIT
+echo "docs deployed. Backup of the previous edge files: $BACKUP"

@@ -1,4 +1,4 @@
-.PHONY: seed-check docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
+.PHONY: seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -92,6 +92,18 @@ seed:
 
 seed-check:
 	python3 scripts/verify-seed-timeline.py
+
+docs-public:
+	cd docs-public && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && node build/build.mjs
+
+docs-public-check:
+	cd docs-public && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && node build/sources.mjs check && node --test tests/*.test.mjs
+
+docs-public-ack:
+	cd docs-public && node build/sources.mjs ack
+
+docs-study:
+	cd docs-site && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npm start
 
 docs-visual:
 	node tools/docs-visual/build.mjs all

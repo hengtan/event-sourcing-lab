@@ -229,10 +229,22 @@ services:
   docs:
     build:
       context: ../..
+      dockerfile: docs-public/Dockerfile
+    image: lab/docs:local
+    restart: unless-stopped
+    networks: [internal]
+    mem_limit: 48m
+    cpus: 0.25
+
+  study:
+    build:
+      context: ../..
       dockerfile: docs-site/Dockerfile
       args:
+        DOCS_BASE_URL: /estudo/
+        DOCS_DIR: estudo
         DOCS_URL: https://lab.mocktstudio.com
-    image: lab/docs:local
+    image: lab/study:local
     restart: unless-stopped
     networks: [internal]
     mem_limit: 48m
@@ -245,10 +257,13 @@ services:
     networks: [internal, web]
     mem_limit: 64m
     cpus: 0.5
+    environment:
+      STUDY_BASIC_AUTH_USER: ${STUDY_BASIC_AUTH_USER:?set STUDY_BASIC_AUTH_USER in /srv/lab/.env}
+      STUDY_BASIC_AUTH_HASH: ${STUDY_BASIC_AUTH_HASH:?set STUDY_BASIC_AUTH_HASH in /srv/lab/.env}
     volumes:
       - ./edge/Caddyfile:/etc/caddy/Caddyfile:ro
       - /srv/lab/web:/srv/lab-web:ro
-    depends_on: [bff, docs]
+    depends_on: [bff, docs, study]
 
 networks:
   internal:

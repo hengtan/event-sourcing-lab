@@ -12,8 +12,10 @@ ENV DOCS_BASE_URL=${DOCS_BASE_URL} DOCS_URL=${DOCS_URL}
 RUN cd docs-site && npm run build
 
 FROM caddy:2-alpine
+ARG DOCS_DIR=docs
+ENV DOCS_DIR=${DOCS_DIR}
 COPY docs-site/deploy/Caddyfile /etc/caddy/Caddyfile
-COPY --from=build /app/docs-site/build /srv/docs
-RUN CSP="$(cat /srv/docs/csp.txt)" && sed -i "s|__CSP__|$CSP|" /etc/caddy/Caddyfile && caddy validate --config /etc/caddy/Caddyfile
+COPY --from=build /app/docs-site/build /srv/${DOCS_DIR}
+RUN CSP="$(cat /srv/${DOCS_DIR}/csp.txt)" && sed -i "s|__CSP__|$CSP|; s|/docs|/${DOCS_DIR}|g" /etc/caddy/Caddyfile && caddy validate --config /etc/caddy/Caddyfile
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=3s CMD wget -q -O /dev/null http://127.0.0.1:8080/docs/ || exit 1
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -q -O /dev/null http://127.0.0.1:8080/${DOCS_DIR}/ || exit 1

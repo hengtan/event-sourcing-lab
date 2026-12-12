@@ -45,6 +45,7 @@ export default {
   ],
   themeConfig: {
     colorMode: { defaultMode: "light", respectPrefersColorScheme: true },
+    announcementBar: { id: "study-edition", content: "Study edition (private). Edição de estudo (privada).", isCloseable: false },
     navbar: {
       title: "Event Sourcing Lab",
       logo: { alt: "Event Sourcing Lab", src: "img/logo.svg" },

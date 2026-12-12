@@ -168,3 +168,6 @@ html[data-theme="dark"] { --in: #4ade9a; --out: #ff8f85; --warn: #f2a93b; }
 .markdown img { border-radius: var(--r-fld); }
 .markdown a > img { box-shadow: inset 0 0 0 1px var(--line); background: #fff; }
 .markdown a.lab-card, .markdown a.lab-card * { text-decoration: none; }
+
+.theme-announcement-bar { --docusaurus-announcement-bar-height: 36px; background: var(--sunk); color: var(--t1); box-shadow: inset 0 -1px 0 var(--line); font-size: 13px; font-weight: 500; }
+[class*="announcementBarContent"] { color: var(--t1); }

@@ -21,6 +21,10 @@ Cada linha tem duas imagens: `nome.png` em inglês e `nome.pt.png` em português
 | Um depósito, passo a passo (fluxo para iniciantes) | este arquivo | `a-deposit-step-by-step.png`, `a-deposit-step-by-step.pt.png` |
 | Uma transferência e o que acontece quando ela falha (fluxo para iniciantes) | este arquivo | `a-transfer-and-what-happens-when-it-fails.png`, `a-transfer-and-what-happens-when-it-fails.pt.png` |
 | Mapa das perguntas de entrevista | este arquivo | `interview-question-map.png`, `interview-question-map.pt.png` |
+| Locatários e a porta do banco (BankingPort) | tour do site público, passo 5 | `tenant-and-bank-port.png`, `tenant-and-bank-port.pt.png` |
+| Confiabilidade: idempotência, SLO e degradação | tour do site público, passo 6 | `reliability-guardrails.png`, `reliability-guardrails.pt.png` |
+| Navegador sem tokens (BFF, cookie opaco, CSRF) | tour do site público, passo 7 | `browser-cookie-session.png`, `browser-cookie-session.pt.png` |
+| Engenharia assistida por IA (AGENTS.md e MCP auditado) | tour do site público, passo 8 | `agent-guardrails.png`, `agent-guardrails.pt.png` |
 
 ## Fluxos para quem está começando
 
@@ -49,6 +53,26 @@ English: ![Interview question map](imagens/diagramas/interview-question-map.png)
 ![Catálogo de ícones do projeto](imagens/diagramas/icons.pt.png)
 
 English: ![Icon set of the project](imagens/diagramas/icons.png)
+
+## Duas edições da documentação
+
+O repositório publica duas edições, e as duas precisam ficar em dia.
+
+| Edição | Pasta | Onde abre | Para quê |
+|---|---|---|---|
+| Pública | `docs-public/` | `/docs/` (e GitHub Pages) | tour curto em inglês e português, decisões, referência da API; é o que um visitante vê |
+| De estudo | `docs-site/` (Docusaurus, `docs/` como fonte) | `/estudo/`, atrás de login | material denso, em português com espelho em inglês |
+
+Regra de trabalho: toda mudança de comportamento ou de arquitetura atualiza a edição de estudo (o guia em `docs/` em português e o espelho em `docs-site/translations/en`, conferidos por `cd docs-site && npm run test:static`) **e** a página pública cujas fontes mudaram.
+
+Como a edição pública não se desatualiza em silêncio:
+
+- Cada página pública declara `sources:` no cabeçalho (arquivos ou pastas do repositório) e os hashes ficam em `docs-public/sources.lock.json`.
+- `make docs-public-check` (e o CI) falha se uma fonte mudou e a página não foi revisada de novo, dizendo qual página e qual fonte.
+- Depois de revisar ou editar a página (nos dois idiomas, `docs-public/content/en` e `docs-public/content/pt`), `make docs-public-ack` grava os hashes novos.
+- Os testes de `docs-public/tests` barram termos de uso interno (empresas, vagas, preparação de entrevista), travessão, segredos e a senha da demo, e exigem a mesma lista de páginas, ids e fontes em inglês e português.
+- Comandos: `make docs-public` (constrói em `docs-public/dist`), `make docs-public-check`, `make docs-public-ack` e `make docs-study` (edição de estudo local).
+- A dica de credenciais da demo vem desligada. Para ligar uma linha de dica no build: `DOCS_PUBLIC_DEMO_HINT="texto" make docs-public`. Não coloque senha de verdade em arquivo versionado.
 
 ## Regenerar
 

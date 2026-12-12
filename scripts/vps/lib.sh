@@ -61,8 +61,27 @@ fi
 REMOTE
 }
 
+ensure_study_auth() {
+  remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
+set -euo pipefail
+env_file="$LAB_DIR/.env"
+touch "$env_file"; chmod 600 "$env_file"
+if ! grep -q '^STUDY_BASIC_AUTH_HASH=' "$env_file"; then
+  pw="$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 28)"
+  hash="$(PW="$pw" docker run --rm -e PW caddy:2-alpine sh -c 'caddy hash-password --plaintext "$PW"')"
+  grep -q '^STUDY_BASIC_AUTH_USER=' "$env_file" || printf '%s=%s\n' STUDY_BASIC_AUTH_USER study >> "$env_file"
+  sed -i '/^STUDY_BASIC_AUTH_PASSWORD=/d' "$env_file"
+  printf 'STUDY_BASIC_AUTH_PASSWORD=%s\n' "$pw" >> "$env_file"
+  printf "STUDY_BASIC_AUTH_HASH='%s'\n" "$hash" >> "$env_file"
+  echo "study credentials created (variables STUDY_BASIC_AUTH_USER, STUDY_BASIC_AUTH_PASSWORD, STUDY_BASIC_AUTH_HASH in $env_file)"
+else
+  echo "study credentials already present"
+fi
+REMOTE
+}
+
 edge_health() {
-  remote "docker exec lab-edge sh -c 'for s in bff identity accounts-api transfers; do wget -qO- -T 3 http://\$s:8080/health >/dev/null || exit 1; done; wget -qO /dev/null -T 3 http://docs:8080/docs/ || exit 1'"
+  remote "docker exec lab-edge sh -c 'for s in bff identity accounts-api transfers; do wget -qO- -T 3 http://\$s:8080/health >/dev/null || exit 1; done; wget -qO /dev/null -T 3 http://docs:8080/docs/en/ || exit 1; wget -qO /dev/null -T 3 http://study:8080/estudo/ || exit 1'"
 }
 
 wait_healthy() {

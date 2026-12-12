@@ -27,6 +27,21 @@
 		-Server
 	}
 
+	handle /estudo* {
+		basic_auth {
+			{$STUDY_BASIC_AUTH_USER} {$STUDY_BASIC_AUTH_HASH}
+		}
+		header X-Robots-Tag "noindex, nofollow"
+		reverse_proxy study:8080 {
+			header_down -X-Content-Type-Options
+			header_down -X-Frame-Options
+			header_down -Referrer-Policy
+			header_down -Permissions-Policy
+			header_down -Server
+			header_down Cache-Control "private, no-store"
+		}
+	}
+
 	handle /docs* {
 		reverse_proxy docs:8080 {
 			header_down -X-Content-Type-Options

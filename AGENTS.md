@@ -41,6 +41,12 @@ dotnet test EventSourcingLab.sln --nologo
 - Contratos em `contracts/openapi/` e tipos em `clients/typescript/src/generated/` são gerados: rode `make openapi` e `make client`, nunca edite à mão.
 - Arquivos de teste ficam em `tests/`, nunca em `src/`.
 
+## Documentação: duas edições
+
+- Toda mudança de comportamento ou de arquitetura atualiza os docs de estudo (`docs/` em pt-BR e o espelho em inglês) **e** a página pública cujas fontes mudaram (`docs-public/content/en` e `pt`, um arquivo por idioma, mesmos ids e mesmas fontes).
+- Cada página pública declara `sources:` com arquivos do repositório. O CI falha quando uma fonte muda e a página não foi reconhecida de novo. Leia a página nos dois idiomas, edite se preciso, depois rode `make docs-public-ack`.
+- `make docs-public` gera o site público, `make docs-public-check` roda a checagem de fontes e os testes, `make docs-study` abre a edição de estudo (Docusaurus). A edição pública não cita empresa, vaga, preparo de entrevista, credencial nem número sem fonte.
+
 ## Commits
 
 - Mensagem no imperativo, em inglês, dizendo o que mudou e por quê.

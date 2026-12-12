@@ -11,7 +11,8 @@ Uma stack Docker Compose em `/srv/lab` (projeto `lab`), com o que está em `depl
 
 | Serviço | Papel | Teto de memória |
 |---|---|---|
-| `docs` (Caddy) | portal de documentação (`docs-site`, Docusaurus e Scalar), imagem construída no servidor | 48 MB |
+| `docs` (Caddy) | site público de documentação (`docs-public`, HTML estático, inglês e português, referência da API em Scalar), imagem construída no servidor | 48 MB |
+| `study` (Caddy) | edição de estudo (`docs-site`, Docusaurus), atrás de login em `/estudo/` | 48 MB |
 | `edge` (Caddy) | serve o console estático e repassa `/bff/*` e `/api/*` ao BFF | 64 MB |
 | `bff` | sessão por cookie, proxy para os serviços | 256 MB |
 | `identity` | cadastro, login, TOTP | 256 MB |
@@ -27,15 +28,23 @@ Os tetos somam cerca de 2,8 GB. O consumo medido logo depois do deploy e do smok
 
 Não sobem: Kafka, Debezium, os seis serviços de checkout (pedidos, estoque, pagamentos, notas, notificações, antifraude), Ledger, FakeBank, AgentTools e observabilidade. A tela de pedidos, o estoque e a privacidade dependem do checkout, então o console público é compilado com `VITE_LAB_COMMERCE=off`, que tira esses itens do menu. A tela de operações (Ledger) só aparece para a equipe e não está disponível. Esses serviços continuam no repositório e na stack local.
 
-## Portal de documentação em /docs
+## Duas edições da documentação
 
-O portal bilíngue (`docs-site`, pt-BR e en, referência da API em Scalar, galeria de diagramas) sobe como o container estático `docs`, construído por `docs-site/Dockerfile` com `DOCS_URL=https://lab.mocktstudio.com`, e o `edge` o expõe em `/docs`. Pontos que importam:
+O repositório mantém duas edições, cada uma com seu papel:
 
-- O portal traz a própria CSP com hashes (gerada no build, `csp.txt`). No `edge`, só o ramo `/docs*` repassa essa CSP; o console continua com a dele, aplicada nos outros ramos. Os demais cabeçalhos de segurança vêm do `edge` e o ramo `/docs` remove os duplicados que o portal manda.
-- Os dois não se atrapalham: os arquivos do console ficam em `/assets/*`, os do portal em `/docs/assets/*`; as regras de cache e de compressão do console excluem `/docs`. Um caminho desconhecido sob `/docs` responde 404 do portal, nunca o `index.html` do console.
-- Os pedidos "Try it" do Scalar vão para `/api/<serviço>/...` na mesma origem, pelo BFF e pela sessão do navegador.
-- Se o Caddyfile do `edge` mudar, o deploy reinicia só o `lab-edge` (o arquivo é montado por bind e o container não o relê sozinho).
-- Verificado por `scripts/smoke-public.sh` (portal em 200, CSP própria com hash, CSP do console intacta, troca de idioma, guia em pt e en, galeria, uma imagem de diagrama, página do Scalar e o OpenAPI mesclado) e pelo Playwright em `docs-site` (`navigation.spec.mjs` e `tests/e2e-public/lab.spec.mjs`, um arquivo por vez, com `docs-site/playwright.public.config.mjs`).
+- **Pública, em `/docs/`** (`docs-public`): site enxuto e estático, inglês primeiro e português a um clique (`/docs/en/` e `/docs/pt/`), com um tour de 9 passos, as decisões, a arquitetura e a referência da API (Scalar, com "Try it" na própria sessão do visitante). Construída por `docs-public/Dockerfile` e servida pelo container `docs`. É o que o GitHub Pages publica.
+- **De estudo, em `/estudo/`** (`docs-site`, Docusaurus): o material denso, com guias, preparação e anotações. Sobe como o container `study`, construído por `docs-site/Dockerfile` com `DOCS_BASE_URL=/estudo/` e `DOCS_DIR=estudo`, e **só abre com login** (HTTP basic auth no `edge`). Nunca vai para o GitHub Pages e a edição pública nunca aponta para ela.
+
+Pontos que importam:
+
+- A senha da edição de estudo é gerada uma vez pelo `scripts/deploy-vps.sh` (ou `scripts/deploy-docs-vps.sh`) e fica **só** em `/srv/lab/.env`, nas variáveis `STUDY_BASIC_AUTH_USER`, `STUDY_BASIC_AUTH_PASSWORD` e `STUDY_BASIC_AUTH_HASH` (o hash bcrypt que o Caddy usa, entre aspas simples por causa dos `$`). Para ler: `ssh darktube 'grep ^STUDY_BASIC_AUTH_ /srv/lab/.env'`. O compose falha se o hash faltar (`${VAR:?}`), então o `/estudo/` nunca sobe aberto por engano.
+- Cada edição traz a própria CSP (gerada no build, `csp.txt`). No `edge`, os ramos `/docs*` e `/estudo*` repassam a CSP da respectiva imagem; o console continua com a dele nos outros ramos. Os demais cabeçalhos de segurança vêm do `edge`, que remove os duplicados. O ramo `/estudo*` ainda manda `X-Robots-Tag: noindex` e `Cache-Control: private, no-store`.
+- Os três não se atrapalham: os arquivos do console ficam em `/assets/*`, os do site público em `/docs/assets/*` e os da edição de estudo em `/estudo/assets/*`; as regras de cache e de compressão do console excluem `/docs` e `/estudo`. Um caminho desconhecido sob `/docs` responde 404 do site público, nunca o `index.html` do console.
+- Os pedidos "Try it" do Scalar vão para `/api/<serviço>/...` na mesma origem, pelo BFF, com o cabeçalho `X-Lab-Csrf: 1` e a sessão que o visitante abre no painel de login do site. Nenhuma credencial vem preenchida e nenhuma é guardada.
+- Se o Caddyfile do `edge` mudar, o deploy recarrega só o `lab-edge` (o arquivo é montado por bind e o container não o relê sozinho).
+- `scripts/deploy-docs-vps.sh` publica **só** as duas edições: espera outro deploy terminar, registra os códigos HTTP de `mocktstudio.com`, `grana.mocktstudio.com` e `lab.mocktstudio.com` antes e depois (precisam ser iguais), guarda cópia do Caddyfile e do compose no servidor, valida o Caddyfile antes de recarregar e desfaz tudo se algo falhar. Não recompila os serviços .NET.
+- Verificado por `scripts/smoke-public.sh` (site público em 200 em inglês e português, CSP estrita, CSP do console intacta, passo do tour, decisões, referência, OpenAPI mesclado, imagem de diagrama, `/estudo/` em 401 sem credenciais e nenhum link do site público para ela) e pelo Playwright em `docs-site` (`tests/e2e-public/lab.spec.mjs`, um arquivo por vez, com `docs-site/playwright.public.config.mjs`); o site público tem os próprios testes em `docs-public/tests` (guarda de conteúdo, paridade EN e PT, build determinístico, links, orçamento de bytes, axe nos dois temas, teclado).
+- Manter as duas em dia: qualquer mudança de comportamento ou de arquitetura atualiza a edição de estudo (`docs/` em português e o espelho em inglês) **e** a página pública cujas fontes mudaram (`make docs-public-check` aponta qual; `make docs-public-ack` registra a revisão). Detalhes em `docs/DOCUMENTACAO-VISUAL.md`.
 - `LAB_SKIP_WEB=1 scripts/deploy-vps.sh` pula a compilação e o envio do console.
 
 ## Rede e exposição

@@ -11,7 +11,8 @@ A Docker Compose stack in `/srv/lab` (project `lab`), with what is in `deploy/vp
 
 | Service | Role | Memory cap |
 |---|---|---|
-| `docs` (Caddy) | documentation portal (`docs-site`, Docusaurus and Scalar), image built on the server | 48 MB |
+| `docs` (Caddy) | public documentation site (`docs-public`, static HTML, English and Portuguese, API reference in Scalar), image built on the server | 48 MB |
+| `study` (Caddy) | study edition (`docs-site`, Docusaurus), behind a login at `/estudo/` | 48 MB |
 | `edge` (Caddy) | serves the static console and forwards `/bff/*` and `/api/*` to the BFF | 64 MB |
 | `bff` | cookie-based session, proxy to the services | 256 MB |
 | `identity` | sign-up, login, TOTP | 256 MB |
@@ -27,16 +28,24 @@ The caps add up to about 2.8 GB. The consumption measured right after the deploy
 
 What does not come up: Kafka, Debezium, the six checkout services (orders, inventory, payments, invoices, notifications, antifraud), Ledger, FakeBank, AgentTools, and observability. The orders screen, inventory, and privacy depend on checkout, so the public console is built with `VITE_LAB_COMMERCE=off`, which removes those items from the menu. The operations screen (Ledger) only appears for staff and is not available. These services remain in the repository and in the local stack.
 
-## Documentation portal under /docs
+## Two documentation editions
 
-The bilingual portal (`docs-site`, pt-BR and en, API reference in Scalar, diagram gallery) comes up as the static `docs` container, built from `docs-site/Dockerfile` with `DOCS_URL=https://lab.mocktstudio.com`, and `edge` exposes it under `/docs`. What matters:
+The repository keeps two editions, each with its own job:
 
-- The portal ships its own hashed CSP (generated at build time, `csp.txt`). In `edge`, only the `/docs*` branch passes that CSP through; the console keeps its own, applied on the other branches. The remaining security headers come from `edge`, and the `/docs` branch strips the duplicates the portal sends.
-- The two do not get in each other's way: the console files live under `/assets/*`, the portal files under `/docs/assets/*`; the console's cache and compression rules exclude `/docs`. An unknown path under `/docs` answers the portal's 404, never the console's `index.html`.
-- Scalar's "Try it" requests go to `/api/<service>/...` on the same origin, through the BFF and the browser session.
-- If the `edge` Caddyfile changes, the deploy restarts only `lab-edge` (the file is bind-mounted and the container does not re-read it by itself).
-- Checked by `scripts/smoke-public.sh` (portal at 200, its own CSP with a hash, the console CSP intact, language switch, a guide in pt and en, the gallery, a diagram image, the Scalar page and the merged OpenAPI) and by Playwright in `docs-site` (`navigation.spec.mjs` and `tests/e2e-public/lab.spec.mjs`, one file at a time, with `docs-site/playwright.public.config.mjs`).
-- `LAB_SKIP_WEB=1 scripts/deploy-vps.sh` skips building and shipping the console.
+- **Public, at `/docs/`** (`docs-public`): a small static site, English first with Portuguese one click away (`/docs/en/` and `/docs/pt/`), with a 9-step tour, the decisions, the architecture and the API reference (Scalar, with "Try it" running on the visitor's own session). Built by `docs-public/Dockerfile` and served by the `docs` container. This is what GitHub Pages publishes.
+- **Study, at `/estudo/`** (`docs-site`, Docusaurus): the dense material, with guides, preparation and notes. It comes up as the `study` container, built by `docs-site/Dockerfile` with `DOCS_BASE_URL=/estudo/` and `DOCS_DIR=estudo`, and **opens only with a login** (HTTP basic auth in `edge`). It never goes to GitHub Pages and the public edition never points to it.
+
+What matters:
+
+- The study password is generated once by `scripts/deploy-vps.sh` (or `scripts/deploy-docs-vps.sh`) and lives **only** in `/srv/lab/.env`, in the variables `STUDY_BASIC_AUTH_USER`, `STUDY_BASIC_AUTH_PASSWORD` and `STUDY_BASIC_AUTH_HASH` (the bcrypt hash Caddy uses, in single quotes because of the `$` signs). To read it: `ssh darktube 'grep ^STUDY_BASIC_AUTH_ /srv/lab/.env'`. Compose fails when the hash is missing (`${VAR:?}`), so `/estudo/` can never come up open by mistake.
+- Each edition ships its own CSP (generated at build time, `csp.txt`). In `edge`, the `/docs*` and `/estudo*` branches pass through the CSP of their own image; the console keeps its own on the other branches. The remaining security headers come from `edge`, which strips the duplicates. The `/estudo*` branch also sends `X-Robots-Tag: noindex` and `Cache-Control: private, no-store`.
+- The three do not get in each other's way: the console files live under `/assets/*`, the public site files under `/docs/assets/*` and the study files under `/estudo/assets/*`; the console's cache and compression rules exclude `/docs` and `/estudo`. An unknown path under `/docs` answers the public site's 404, never the console's `index.html`.
+- Scalar's "Try it" requests go to `/api/<service>/...` on the same origin, through the BFF, with the `X-Lab-Csrf: 1` header and the session the visitor opens in the site's sign-in panel. No credential comes pre-filled and none is stored.
+- If the `edge` Caddyfile changes, the deploy reloads only `lab-edge` (the file is bind-mounted and the container does not re-read it by itself).
+- `scripts/deploy-docs-vps.sh` publishes **only** the two editions: it waits for any other deploy to finish, records the HTTP codes of `mocktstudio.com`, `grana.mocktstudio.com` and `lab.mocktstudio.com` before and after (they must match), keeps a copy of the Caddyfile and the compose file on the server, validates the Caddyfile before reloading and rolls everything back if something fails. It does not rebuild the .NET services.
+- Verified by `scripts/smoke-public.sh` (public site 200 in English and Portuguese, strict CSP, console CSP intact, a tour step, decisions, reference, merged OpenAPI, a diagram image, `/estudo/` answering 401 without credentials and no link from the public site to it) and by Playwright in `docs-site` (`tests/e2e-public/lab.spec.mjs`, one file at a time, with `docs-site/playwright.public.config.mjs`); the public site has its own tests in `docs-public/tests` (content guard, EN and PT parity, deterministic build, links, byte budget, axe in both themes, keyboard).
+- Keeping both current: any behavior or architecture change updates the study edition (`docs/` in Portuguese and the English mirror) **and** the public page whose sources changed (`make docs-public-check` names which; `make docs-public-ack` records the review). Details in `docs/DOCUMENTACAO-VISUAL.md`.
+- `LAB_SKIP_WEB=1 scripts/deploy-vps.sh` skips building and sending the console.
 
 ## Network and exposure
 

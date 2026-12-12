@@ -3,12 +3,7 @@ name: docs
 on:
   push:
     branches: [main]
-    paths:
-      - "docs/**"
-      - "docs-site/**"
-      - "contracts/**"
-      - "tools/docs-visual/icones/**"
-      - ".github/workflows/docs.yml"
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -17,15 +12,16 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: docs-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  study:
+    name: Study edition builds and its static checks pass
     runs-on: ubuntu-latest
     env:
-      DOCS_BASE_URL: /event-sourcing-lab/
-      DOCS_URL: https://hengtan.github.io
+      DOCS_BASE_URL: /estudo/
+      DOCS_URL: https://lab.mocktstudio.com
       DOCS_API_SERVERS: local
     steps:
       - uses: actions/checkout@v4
@@ -40,13 +36,58 @@ jobs:
           npm run build
           npm run test:static
           npm run test:links
+
+  public:
+    name: Public site, sources acknowledged, tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            docs-public/package-lock.json
+            docs-site/package-lock.json
+      - name: Install the study toolchain (the API reference is merged by its scripts)
+        working-directory: docs-site
+        run: npm ci --no-audit --no-fund
+      - working-directory: docs-public
+        run: npm ci --no-audit --no-fund
+      - name: Every changed source was reviewed (fails with the page and the source)
+        working-directory: docs-public
+        run: node build/sources.mjs check
+      - name: Content guard, EN and PT parity, determinism, links, budgets
+        working-directory: docs-public
+        run: node --test tests/*.test.mjs
+      - name: Browser checks, accessibility in both themes, keyboard navigation, sign-in panel against a mock gateway
+        working-directory: docs-public
+        run: |
+          node build/build.mjs
+          npx playwright install --with-deps chrome
+          npx playwright test --output=/tmp/pw-docs-public
+      - name: Build the site that GitHub Pages publishes (project path, no live Try it)
+        working-directory: docs-public
+        env:
+          DOCS_PUBLIC_BASE: /event-sourcing-lab/
+          DOCS_PUBLIC_TRYIT: "off"
+          DOCS_API_SERVERS: local
+        run: node build/build.mjs
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-public-report
+          path: |
+            /tmp/pw-docs-public
+            docs-public/playwright-report
+          if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: docs-site/build
+          path: docs-public/dist
 
   deploy:
-    needs: build
-    if: vars.PAGES_ENABLED == 'true'
+    needs: [study, public]
+    if: github.ref == 'refs/heads/main' && vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

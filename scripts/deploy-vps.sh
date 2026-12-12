@@ -33,6 +33,7 @@ ensure ADMIN_API_KEY "$(openssl rand -hex 24)"
 ensure POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 ensure DEMO_PASSWORD "lab-$(openssl rand -hex 6)"
 REMOTE
+ensure_study_auth
 
 say "Build the images (one at a time, lowest priority, so the other apps are not starved)"
 remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab build"
