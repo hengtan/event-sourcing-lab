@@ -1,10 +1,9 @@
 import { extent } from "d3-array";
 import { scaleLinear, scaleTime } from "d3-scale";
 import { area, curveStepAfter, line } from "d3-shape";
-import { ArrowDown, ArrowUp } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { t } from "../../lib/i18n";
-import { movementAtPosition, type History, type Movement } from "../../lib/history";
+import { clusterMovements, type Cluster, type History, type Movement } from "../../lib/history";
 import { formatMoney, fromCents, localeFor } from "../../lib/money";
 import { Amount } from "../../ui";
 import { dateTime } from "./BalanceHero";
@@ -22,12 +21,14 @@ interface Props {
 const PLOT_TOP = 16;
 const PLOT_H = 176;
 const AXIS_Y = PLOT_TOP + PLOT_H + 24;
-const LEGEND_TOP = AXIS_Y + 18;
-const STRIP_TOP = LEGEND_TOP + 34;
-const STRIP_H = 60;
+const STRIP_TOP = AXIS_Y + 22;
+const STRIP_H = 64;
 const HEIGHT = STRIP_TOP + STRIP_H + 4;
 const TIP_W = 232;
-const TIP_H = 86;
+const TIP_H = 90;
+const ROW_H = 22;
+const MAX_ROWS = 5;
+const GAP = 15;
 const DAY = 86_400_000;
 
 function useWidth(): [React.RefObject<HTMLDivElement | null>, number] {
@@ -65,11 +66,10 @@ export function BalanceChart({ history, currency, selected, onSelect, label, mer
   const [hover, setHover] = useState<number>();
   const [focused, setFocused] = useState(false);
   const { movements, start, end, openingCents } = history;
-  const last = movements.length - 1;
 
   const compact = useMemo(() => new Intl.NumberFormat(localeFor(currency), { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 }), [currency]);
 
-  if (last < 0) {
+  if (movements.length === 0) {
     return (
       <div className="chart-empty" data-testid="balance-chart-empty">
         <strong>{t("chart.emptyTitle")}</strong>
@@ -87,10 +87,13 @@ export function BalanceChart({ history, currency, selected, onSelect, label, mer
   const yTicks = y.ticks(4);
   const labels = yTicks.map((v) => compact.format(fromCents(v)));
   const padLeft = Math.min(104, Math.max(44, Math.max(...labels.map((l) => l.length)) * 7.4 + 14));
-  const padRight = 14;
+  const padRight = 22;
   const plotW = Math.max(1, width - padLeft - padRight);
   const x = scaleLinear().domain([start, end]).range([padLeft, padLeft + plotW]);
   const baseY = y(Math.max(y.domain()[0] ?? 0, Math.min(0, hi)));
+
+  const clusters = clusterMovements(movements, openingCents, x, GAP);
+  const last = clusters.length - 1;
 
   const days = (end - start) / DAY;
   const wanted = Math.max(2, Math.min(8, Math.floor(plotW / 84)));
@@ -104,29 +107,33 @@ export function BalanceChart({ history, currency, selected, onSelect, label, mer
   }
   const tickText = (ms: number): string => (days >= 2 ? shortDay(ms) : clock(ms));
 
-  const path: [number, number][] = [[x(start), y(openingCents)], ...movements.map((m) => [x(m.time), y(m.balanceCents)] as [number, number]), [x(end), y(movements[last]!.balanceCents)]];
+  const path: [number, number][] = [[x(start), y(openingCents)], ...clusters.map((c) => [c.x, y(c.balanceCents)] as [number, number]), [x(end), y(clusters[last]!.balanceCents)]];
   const stroke = line<[number, number]>().curve(curveStepAfter)(path) ?? "";
   const fill = area<[number, number]>().curve(curveStepAfter).x((p) => p[0]).y0(baseY).y1((p) => p[1])(path) ?? "";
 
-  const dense = movements.length * 14 > plotW;
-  const dayOf = (ms: number): number => new Date(new Date(ms).getFullYear(), new Date(ms).getMonth(), new Date(ms).getDate()).getTime();
-  const marked = dense ? movements.filter((m, i) => movements[i + 1] === undefined || dayOf(movements[i + 1]!.time) !== dayOf(m.time)) : movements;
-
-  const maxFlow = Math.max(1, ...history.flows.map((f) => Math.max(f.inCents, f.outCents)));
-  const dayPx = (plotW * DAY) / Math.max(DAY, end - start);
-  const barW = Math.max(3, Math.min(16, dayPx * 0.56));
+  const maxFlow = Math.max(1, ...clusters.map((c) => Math.max(c.inCents, c.outCents)));
+  const closest = clusters.reduce((n, c, i) => (i === 0 ? n : Math.min(n, c.x - clusters[i - 1]!.x)), plotW);
+  const barW = Math.max(3, Math.min(10, closest * 0.5));
   const mid = STRIP_TOP + STRIP_H / 2;
   const half = STRIP_H / 2 - 3;
 
-  const position = selected === undefined ? last : Math.max(0, movementAtPosition(history, selected));
-  const live = selected === undefined || position >= last;
+  const lastLine = movements[movements.length - 1]!.index;
+  const clusterOf = (line: number): number => {
+    let found = 0;
+    clusters.forEach((c, i) => {
+      if (c.movements[0]!.index <= line) found = i;
+    });
+    return found;
+  };
+  const position = selected === undefined ? last : clusterOf(selected);
+  const live = selected === undefined || selected >= lastLine || position >= last;
   const nearest = (clientX: number): number => {
     const box = ref.current?.getBoundingClientRect();
     const px = clientX - (box?.left ?? 0);
     let best = 0;
     let gap = Infinity;
-    movements.forEach((m, i) => {
-      const d = Math.abs(x(m.time) - px);
+    clusters.forEach((c, i) => {
+      const d = Math.abs(c.x - px);
       if (d < gap) {
         gap = d;
         best = i;
@@ -135,7 +142,10 @@ export function BalanceChart({ history, currency, selected, onSelect, label, mer
     return best;
   };
   const active = hover ?? (focused || !live ? position : undefined);
-  const commit = (index: number) => onSelect(index >= last ? undefined : movements[Math.max(0, index)]!.index);
+  const commit = (index: number) => {
+    const target = clusters[Math.max(0, index)]!;
+    onSelect(index >= last ? undefined : target.movements[target.movements.length - 1]!.index);
+  };
 
   const onKey = (event: KeyboardEvent) => {
     const step = event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : event.key === "PageDown" ? -5 : event.key === "PageUp" ? 5 : 0;
@@ -152,22 +162,30 @@ export function BalanceChart({ history, currency, selected, onSelect, label, mer
   };
 
   const describe = (m: Movement): string => merchants?.get(m.index) ?? labelFor(kindOf(m));
+  const signedText = (cents: number): string => `${cents < 0 ? "−" : "+"}${formatMoney(Math.abs(fromCents(cents)), currency)}`;
   const valueText = (i: number): string => {
-    const m = movements[i];
-    if (!m) return "";
-    const signed = `${m.cents < 0 ? "−" : "+"}${formatMoney(Math.abs(fromCents(m.cents)), currency)}`;
-    return t("chart.valueMove", { date: dateTime(m.at, currency), amount: formatMoney(fromCents(m.balanceCents), currency), move: `${describe(m)} ${signed}` });
+    const c = clusters[i];
+    if (!c) return "";
+    const date = dateTime(new Date(c.time).toISOString(), currency);
+    const amount = formatMoney(fromCents(c.balanceCents), currency);
+    if (c.movements.length > 1) return t("chart.valueCluster", { date, amount, count: c.movements.length });
+    const m = c.movements[0]!;
+    return t("chart.valueMove", { date, amount, move: `${describe(m)} ${signedText(m.cents)}` });
   };
 
-  const shown = active === undefined ? undefined : movements[active];
-  const tipX = shown ? x(shown.time) : 0;
+  const shown = active === undefined ? undefined : clusters[active];
+  const many = shown !== undefined && shown.movements.length > 1;
+  const rows = shown ? Math.min(MAX_ROWS, shown.movements.length) : 0;
+  const tipH = TIP_H + (many ? 28 + rows * ROW_H + (shown.movements.length > MAX_ROWS ? ROW_H : 0) : 0);
+  const tipX = shown ? shown.x : 0;
   const tipLeft = tipX + 16 + TIP_W > width ? tipX - 16 - TIP_W : tipX + 16;
-  const tipTop = shown && y(shown.balanceCents) < PLOT_TOP + PLOT_H / 2 ? PLOT_TOP + PLOT_H - TIP_H - 4 : 8;
-  const split = x(movements[position]!.time);
+  const tipTop = shown && y(shown.balanceCents) < PLOT_TOP + PLOT_H / 2 ? Math.max(4, PLOT_TOP + PLOT_H - tipH - 4) : 8;
+  const split = clusters[position]!.x;
   const gradientId = `${uid}-fill`;
   const pastId = `${uid}-past`;
   const futureId = `${uid}-future`;
-  const endY = y(movements[last]!.balanceCents);
+  const endY = y(clusters[last]!.balanceCents);
+  const beyond = (c: Cluster): boolean => !live && c.x > split;
 
   return (
     <div
@@ -218,32 +236,37 @@ export function BalanceChart({ history, currency, selected, onSelect, label, mer
           )}
         </g>
         <g>
-          {marked.map((m) => (
-            <circle key={m.index} className="chart-mark" cx={x(m.time)} cy={y(m.balanceCents)} r={3} opacity={!live && m.index > (movements[position]?.index ?? 0) ? 0.4 : 1} />
-          ))}
+          {clusters.map((c) => {
+            const n = c.movements.length;
+            return (
+              <g key={c.movements[0]!.index} className="chart-cluster" opacity={beyond(c) ? 0.4 : 1}>
+                <circle className="chart-mark" cx={c.x} cy={y(c.balanceCents)} r={n > 1 ? 7 : 3} />
+                {n > 1 && <text className="chart-count" x={c.x} y={y(c.balanceCents) + 3.5} textAnchor="middle">{n > 99 ? "99+" : n}</text>}
+              </g>
+            );
+          })}
         </g>
         {xTicks.map((d) => (
           <text key={d.getTime()} className="chart-tick" x={x(d.getTime())} y={AXIS_Y} textAnchor="middle">{tickText(d.getTime())}</text>
         ))}
         <line className="chart-base" x1={padLeft} x2={padLeft + plotW} y1={mid} y2={mid} />
-        <g className={live ? undefined : "chart-future-bars"}>
-          {history.flows.map((f) => {
-            const cx = x((f.from + f.to) / 2);
-            const upH = f.inCents > 0 ? Math.max(3, (f.inCents / maxFlow) * half) : 0;
-            const downH = f.outCents > 0 ? Math.max(3, (f.outCents / maxFlow) * half) : 0;
+        <g>
+          {clusters.map((c) => {
+            const upH = c.inCents > 0 ? Math.max(3, (c.inCents / maxFlow) * half) : 0;
+            const downH = c.outCents > 0 ? Math.max(3, (c.outCents / maxFlow) * half) : 0;
             return (
-              <g key={f.day} opacity={!live && f.from > (movements[position]?.time ?? 0) ? 0.4 : 1}>
-                {upH > 0 && <rect className="bar-in" x={cx - barW / 2} y={mid - upH - 1} width={barW} height={upH} rx={2} />}
-                {downH > 0 && <rect className="bar-out" x={cx - barW / 2} y={mid + 1} width={barW} height={downH} rx={2} />}
+              <g key={c.movements[0]!.index} opacity={beyond(c) ? 0.4 : 1}>
+                {upH > 0 && <rect className="bar-in" x={c.x - barW / 2} y={mid - upH - 1} width={barW} height={upH} rx={2} />}
+                {downH > 0 && <rect className="bar-out" x={c.x - barW / 2} y={mid + 1} width={barW} height={downH} rx={2} />}
               </g>
             );
           })}
         </g>
         {shown && (
           <g>
-            <line className="chart-cross" x1={x(shown.time)} x2={x(shown.time)} y1={PLOT_TOP - 4} y2={STRIP_TOP + STRIP_H} />
-            <circle className="chart-halo" cx={x(shown.time)} cy={y(shown.balanceCents)} r={9} />
-            <circle className="chart-dot" cx={x(shown.time)} cy={y(shown.balanceCents)} r={5} />
+            <line className="chart-cross" x1={shown.x} x2={shown.x} y1={PLOT_TOP - 4} y2={STRIP_TOP + STRIP_H} />
+            <circle className="chart-halo" cx={shown.x} cy={y(shown.balanceCents)} r={11} />
+            <circle className="chart-dot" cx={shown.x} cy={y(shown.balanceCents)} r={many ? 7 : 5} />
           </g>
         )}
         {active === undefined && (
@@ -253,18 +276,26 @@ export function BalanceChart({ history, currency, selected, onSelect, label, mer
           </g>
         )}
       </svg>
-      <div className="chart-legend" aria-hidden="true" style={{ left: padLeft, top: LEGEND_TOP }}>
-        <span className="chart-key"><ArrowUp size={14} className="key-in" />{t("statement.in")}</span>
-        <span className="chart-key"><ArrowDown size={14} className="key-out" />{t("statement.out")}</span>
-      </div>
       {shown && active !== undefined && (
         <div className="chart-tip" aria-hidden="true" style={{ left: Math.max(0, tipLeft), top: tipTop }}>
-          <span className="chart-tip-date">{dateTime(shown.at, currency)}</span>
+          <span className="chart-tip-date">{many ? `${t("chart.clusterTitle", { count: shown.movements.length })}, ${dateTime(new Date(shown.time).toISOString(), currency)}` : dateTime(new Date(shown.time).toISOString(), currency)}</span>
           <Amount value={fromCents(shown.balanceCents)} currency={currency} size="lg" />
-          <span className="chart-tip-move">
-            <Amount value={fromCents(shown.cents)} currency={currency} size="sm" signed />
-            <span>{describe(shown)}</span>
-          </span>
+          {many ? (
+            <ul className="chart-tip-list">
+              {shown.movements.slice(0, MAX_ROWS).map((m) => (
+                <li key={m.index} className="chart-tip-move">
+                  <span className="chart-tip-what">{describe(m)}</span>
+                  <Amount value={fromCents(m.cents)} currency={currency} size="sm" signed />
+                </li>
+              ))}
+              {shown.movements.length > MAX_ROWS && <li className="chart-tip-more">{t("chart.clusterMore", { count: shown.movements.length - MAX_ROWS })}</li>}
+            </ul>
+          ) : (
+            <span className="chart-tip-move">
+              <Amount value={fromCents(shown.movements[0]!.cents)} currency={currency} size="sm" signed />
+              <span>{describe(shown.movements[0]!)}</span>
+            </span>
+          )}
         </div>
       )}
     </div>

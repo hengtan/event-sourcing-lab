@@ -11,15 +11,6 @@ export interface Movement {
   reference: string | null;
 }
 
-export interface DayFlow {
-  day: number;
-  from: number;
-  to: number;
-  inCents: number;
-  outCents: number;
-  count: number;
-}
-
 export interface HistorySummary {
   startCents: number;
   endCents: number;
@@ -39,7 +30,6 @@ export interface History {
   end: number;
   openingCents: number;
   movements: Movement[];
-  flows: DayFlow[];
   historyStart?: number;
   summary: HistorySummary;
 }
@@ -75,10 +65,6 @@ export function buildHistory(lines: readonly SeriesLine[], days: number, now: Da
     movements.push({ index: e.index, kind: e.line.kind, cents, at: e.line.at, time: e.time, balanceCents: running, reference: e.line.reference ?? null });
   }
 
-  const flows: DayFlow[] = [];
-  for (let day = startOfDay(new Date(start)); day <= end; day = startOfDay(new Date(day), 1)) {
-    flows.push({ day, from: Math.max(day, start), to: Math.min(startOfDay(new Date(day), 1), end), inCents: 0, outCents: 0, count: 0 });
-  }
   let inCents = 0;
   let outCents = 0;
   let largestIn = 0;
@@ -86,22 +72,18 @@ export function buildHistory(lines: readonly SeriesLine[], days: number, now: Da
   let largestInAt: number | undefined;
   let largestOutAt: number | undefined;
   for (const m of movements) {
-    const flow = flows.find((f) => m.time >= f.day && m.time < startOfDay(new Date(f.day), 1)) ?? flows[flows.length - 1];
-    if (flow) flow.count++;
     if (m.cents > 0) {
       inCents += m.cents;
       if (m.cents > largestIn) {
         largestIn = m.cents;
         largestInAt = m.time;
       }
-      if (flow) flow.inCents += m.cents;
     } else {
       outCents += -m.cents;
       if (-m.cents > largestOut) {
         largestOut = -m.cents;
         largestOutAt = m.time;
       }
-      if (flow) flow.outCents += -m.cents;
     }
   }
 
@@ -112,7 +94,6 @@ export function buildHistory(lines: readonly SeriesLine[], days: number, now: Da
     end,
     openingCents: opening,
     movements,
-    flows,
     historyStart: clipped ? firstTime : undefined,
     summary: {
       startCents: opening,
@@ -130,10 +111,35 @@ export function buildHistory(lines: readonly SeriesLine[], days: number, now: Da
   };
 }
 
-export function movementAtPosition(history: History, position: number): number {
-  let found = -1;
-  history.movements.forEach((m, i) => {
-    if (m.index <= position) found = i;
-  });
-  return found;
+export interface Cluster {
+  movements: Movement[];
+  x: number;
+  time: number;
+  balanceCents: number;
+  openingCents: number;
+  inCents: number;
+  outCents: number;
+}
+
+export function clusterMovements(movements: readonly Movement[], openingCents: number, xOf: (time: number) => number, gap: number): Cluster[] {
+  const clusters: Cluster[] = [];
+  let anchor = -Infinity;
+  let before = openingCents;
+  for (const m of movements) {
+    const x = xOf(m.time);
+    let current = clusters[clusters.length - 1];
+    if (!current || x - anchor > gap) {
+      current = { movements: [], x, time: m.time, balanceCents: m.balanceCents, openingCents: before, inCents: 0, outCents: 0 };
+      clusters.push(current);
+      anchor = x;
+    }
+    current.movements.push(m);
+    current.time = m.time;
+    current.x = x;
+    current.balanceCents = m.balanceCents;
+    if (m.cents > 0) current.inCents += m.cents;
+    else current.outCents += -m.cents;
+    before = m.balanceCents;
+  }
+  return clusters;
 }

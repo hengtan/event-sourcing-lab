@@ -8,7 +8,7 @@ import { RANGES, type Range } from "../../lib/series";
 import { Amount, Badge, Button, Card, CardBody, CardHeader, Description, ErrorState, Notice, PageHeader, Section, Segmented, Skeleton, StatStrip, Tabs } from "../../ui";
 import { BalanceChart } from "./BalanceChart";
 import { BalanceHero } from "./BalanceHero";
-import { ChartSummary } from "./ChartSummary";
+import { ChartLegend, ChartSummary } from "./ChartSummary";
 import { CommandForm } from "./CommandForm";
 import { EventTimeline, filterOptions } from "./EventTimeline";
 import { LineDrawer } from "./LineDrawer";
@@ -30,6 +30,12 @@ interface Shown {
   balance: number;
   eventsApplied: number;
   at: string;
+}
+
+function ago(time: number, now: number): string {
+  const hours = Math.round((now - time) / 3_600_000);
+  const format = new Intl.RelativeTimeFormat(localeFor(), { numeric: "auto" });
+  return hours < 48 ? format.format(-hours, "hour") : format.format(-Math.round(hours / 24), "day");
 }
 
 export function AccountScreen({ api, id, wait, streams }: Props) {
@@ -87,6 +93,12 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
 
   const selectLine = (index: number | undefined) => setPosition(index === undefined || index >= last ? undefined : index);
 
+  const lastTime = history.movements[history.movements.length - 1]?.time;
+  const notes = [
+    history.historyStart !== undefined && history.summary.count > 0 ? t("chart.historyStarts", { date: new Date(history.historyStart).toLocaleDateString(localeFor(snapshot?.currency), { day: "numeric", month: "long" }) }) : undefined,
+    lastTime !== undefined && history.end - lastTime > 3_600_000 ? t("chart.lastMovement", { when: ago(lastTime, history.end) }) : undefined,
+  ].filter((n): n is string => n !== undefined);
+
   const title = snapshot || error ? t("account.title") : t("common.loading");
   const opened = lines[0]?.at;
   const moved = lines.some((l) => l.amount !== 0);
@@ -143,8 +155,9 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
         <Section title={t("chart.title")}>
           <div className="chart-bar">
             <Segmented label={t("chart.range")} options={RANGES.map((r) => ({ value: String(r) as `${Range}`, label: t("chart.days", { count: r }) }))} value={String(range) as `${Range}`} onChange={(v) => setRange(Number(v) as Range)} />
-            {history.historyStart !== undefined && history.summary.count > 0 && <span className="chart-note">{t("chart.historyStarts", { date: new Date(history.historyStart).toLocaleDateString(localeFor(snapshot.currency), { day: "numeric", month: "long" }) })}</span>}
+            {history.summary.count > 0 && <ChartLegend />}
           </div>
+          {notes.length > 0 && <p className="chart-notes">{notes.join(" · ")}</p>}
           <BalanceChart history={history} currency={snapshot.currency} selected={travelling ? at : undefined} onSelect={selectLine} label={t("chart.label")} merchants={merchants} />
           {history.summary.count > 0 && <ChartSummary summary={history.summary} currency={snapshot.currency} />}
           <TimeTravelSlider lines={lines} position={at} onChange={(p) => setPosition(p >= last ? undefined : p)} />
