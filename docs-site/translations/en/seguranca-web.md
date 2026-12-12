@@ -73,6 +73,18 @@ Other limits:
 - The BFF does not use CORS (`Cors:Disabled`): the console and the BFF share the same origin. Internal services do not need `Cors:Origins` when only the BFF calls them. Over HTTPS, enable `BFF_SECURE_COOKIES=true`, so the cookie becomes `__Host-lab_session` with `Secure`.
 - CI: use `npm ci` (respects the lockfile and fails if it diverges), `npm audit --omit=dev` and `gitleaks`.
 
+## Seed clock of the public demo
+
+The public demo has about 60 days of history, and for that the Accounts service accepts, in a seed mode, the event time from the caller. This is a dangerous capability (choosing the time of a financial entry), so it is fenced:
+
+- `Seed:ClockEnabled` is false by default, and false means the `X-Seed-Clock` header is not even read.
+- In Production, turning it on requires an explicit `Seed:DemoMode=true`; without it the host does not start (`SeedClockTests`).
+- The header is refused with 400 `seed_clock.rejected` if it comes with `X-Forwarded-For`, from an address outside loopback and the private ranges, from the future or before the last entry of the same account (event order stays consistent with time).
+- The BFF only forwards headers from a fixed list (`X-Seed-Clock` is covered by a test) and the edge proxy removes it, so a browser cannot reach it. The service is also not published outside the internal network.
+- The deploy turns the mode on only during the seed and turns it off afterwards, and `smoke-public` proves through the public URL that a header sent from outside does not change the event time.
+
+Honest limit: during the seed, anyone who reaches Accounts over the internal network with a valid token could choose times. Nothing but the seed container reaches the service in that window, and the window is a few minutes. The resulting history is synthetic and the demo documentation says so.
+
 ## Where the UI team needs to act
 
 1. `App.tsx` should use `useSignOutReason()` from `lib/session` to show the right notice (`idle`, `expired`, `unauthorized`). Today it uses `wasSignedIn`, which disappears after a reload.
