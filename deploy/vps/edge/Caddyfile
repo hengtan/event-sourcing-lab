@@ -13,6 +13,8 @@
 :80 {
 	root * /srv/lab-web
 
+	request_header -X-Seed-Clock
+
 	header {
 		Strict-Transport-Security "max-age=63072000; includeSubDomains"
 		X-Content-Type-Options "nosniff"

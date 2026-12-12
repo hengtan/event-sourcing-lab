@@ -208,7 +208,7 @@ def main():
     check(events and events[0][1] == 200 and "text/event-stream" in events[0][2], "SSE stream opens through both proxies")
     time.sleep(1.0)
     sent_at = time.time()
-    status, dep, _ = s.request("POST", f"/api/accounts/accounts/{src}/deposits", {"amount": 5}, key=True)
+    status, dep, _ = s.request("POST", f"/api/accounts/accounts/{src}/deposits", {"amount": 5}, key=True, headers={"X-Seed-Clock": "2020-01-01T00:00:00Z"})
     check(status in (200, 201), "deposit completes")
     seen = None
     for _ in range(60):
@@ -219,6 +219,14 @@ def main():
     check(seen is not None, "the balance event arrives on the stream")
     delay = seen[1] - sent_at
     check(delay < 3.0, f"the event arrived unbuffered ({delay:.2f}s after the deposit)")
+    for _ in range(40):
+        status, statement, _ = s.request("GET", f"/api/accounts/accounts/{src}/statement")
+        if any(line["kind"] == "deposit" and line["amount"] == 5 for line in statement["lines"]):
+            break
+        time.sleep(0.5)
+    latest = max(line["at"] for line in statement["lines"] if line["kind"] == "deposit" and line["amount"] == 5)
+    age = time.time() - __import__("datetime").datetime.fromisoformat(__import__("re").sub(r"(\.\d{6})\d+", r"\1", latest).replace("Z", "+00:00")).timestamp()
+    check(abs(age) < 120, f"the seed clock header sent from outside is ignored (latest event is {age:.0f}s old)")
     status, after, _ = s.request("GET", f"/api/accounts/accounts/{src}/ledger")
     check(after.get("balance") == (base or 0) + 5, "the balance moved by exactly the deposit")
 

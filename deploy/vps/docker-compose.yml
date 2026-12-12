@@ -108,13 +108,15 @@ services:
       Redis__ConnectionString: redis:6379
       Cache__HotRead__TtlSeconds: "5"
       Cors__Disabled: "true"
-      RateLimit__Global__Permit: "300"
+      RateLimit__Global__Permit: ${ACCOUNTS_GLOBAL_PERMIT:-300}
       RateLimit__Global__WindowSeconds: "60"
-      RateLimit__Write__Permit: "60"
+      RateLimit__Write__Permit: ${ACCOUNTS_WRITE_PERMIT:-60}
       RateLimit__Write__WindowSeconds: "60"
       Capacity__WriteConcurrency: "32"
       Capacity__QueueWaitMs: "1000"
       Streams__MaxPerCustomer: "3"
+      Seed__ClockEnabled: ${LAB_SEED_CLOCK:-false}
+      Seed__DemoMode: ${LAB_SEED_CLOCK:-false}
     depends_on:
       eventstore: {condition: service_healthy}
       mongo: {condition: service_healthy}
@@ -138,12 +140,12 @@ services:
       Auth__RequireHttpsMetadata: "false"
       Auth__SessionMinutes: "5"
       Auth__RefreshHours: "8"
-      RateLimit__Global__Permit: "120"
+      RateLimit__Global__Permit: ${IDENTITY_GLOBAL_PERMIT:-120}
       RateLimit__Global__WindowSeconds: "60"
-      RateLimit__Login__Permit: "6"
-      RateLimit__Register__Permit: "2"
+      RateLimit__Login__Permit: ${IDENTITY_LOGIN_PERMIT:-6}
+      RateLimit__Register__Permit: ${IDENTITY_REGISTER_PERMIT:-2}
       RateLimit__Refresh__Permit: "20"
-      RateLimit__Confirm__Permit: "5"
+      RateLimit__Confirm__Permit: ${IDENTITY_CONFIRM_PERMIT:-5}
       RateLimit__Resend__Permit: "2"
       Email__Provider: smtp
       Email__From: no-reply@lab.mocktstudio.com
