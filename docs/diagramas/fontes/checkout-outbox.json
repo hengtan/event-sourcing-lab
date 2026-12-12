@@ -6,36 +6,215 @@
   "width": 1760,
   "participantWidth": 224,
   "participants": [
-    { "id": "client", "icon": "browser", "title": "Client", "detail": "through the BFF" },
-    { "id": "orders", "icon": "service", "title": "Orders", "detail": "API and outbox relay" },
-    { "id": "odb", "icon": "postgres", "title": "Orders database", "detail": "orders, outbox" },
-    { "id": "kafka", "icon": "kafka-topic", "title": "Kafka", "detail": "events by key" },
-    { "id": "inv", "icon": "service", "title": "Inventory", "detail": "consumer" },
-    { "id": "idb", "icon": "postgres", "title": "Inventory database", "detail": "inbox, stock, outbox" }
+    {
+      "id": "client",
+      "icon": "browser",
+      "title": "Client",
+      "detail": "through the BFF"
+    },
+    {
+      "id": "orders",
+      "icon": "service",
+      "title": "Orders",
+      "detail": "API and outbox relay"
+    },
+    {
+      "id": "odb",
+      "icon": "postgres",
+      "title": "Orders database",
+      "detail": "orders, outbox"
+    },
+    {
+      "id": "kafka",
+      "icon": "kafka-topic",
+      "title": "Kafka",
+      "detail": "events by key"
+    },
+    {
+      "id": "inv",
+      "icon": "service",
+      "title": "Inventory",
+      "detail": "consumer"
+    },
+    {
+      "id": "idb",
+      "icon": "postgres",
+      "title": "Inventory database",
+      "detail": "inbox, stock, outbox"
+    }
   ],
   "steps": [
-    { "divider": "Write: the row and the event commit together" },
-    { "from": "client", "to": "orders", "kind": "main", "label": "create an order", "code": "POST /orders" },
-    { "from": "orders", "to": "odb", "kind": "main", "label": "one transaction", "code": "INSERT order, INSERT outbox" },
-    { "from": "orders", "to": "client", "kind": "response", "label": "202 Accepted, Pending" },
-    { "divider": "Relay: delivery is at least once" },
-    { "from": "orders", "to": "odb", "kind": "call", "label": "FetchPending every 250 ms", "code": "batch of 100" },
-    { "from": "orders", "to": "kafka", "kind": "async", "label": "publish order.created", "code": "id, key, trace headers" },
-    { "from": "orders", "to": "odb", "kind": "call", "label": "MarkPublished" },
-    { "note": { "over": ["orders", "odb"], "lines": ["A crash between publish and mark sends the message again.", "infra/debezium holds a CDC connector as an alternative to this relay."], "w": 560 } },
-    { "divider": "Consume: the inbox makes the handler idempotent" },
-    { "from": "kafka", "to": "inv", "kind": "async", "label": "order.created", "code": "message id" },
-    { "group": { "type": "alt", "span": ["inv", "idb"], "branches": [
-      { "label": "first delivery", "steps": [
-        { "from": "inv", "to": "idb", "kind": "main", "label": "one transaction", "code": "inbox, stock, outbox rows" }
-      ] },
-      { "label": "message id already in the inbox", "steps": [
-        { "from": "inv", "to": "inv", "kind": "call", "label": "skipped, no effect" }
-      ] }
-    ] } },
-    { "from": "inv", "to": "kafka", "kind": "async", "label": "stock.reserved", "code": "through its own relay" },
-    { "from": "inv", "to": "kafka", "kind": "fail", "label": "3 failed attempts: dead letter", "code": "<topic>.dlq" }
+    {
+      "divider": "Write: the row and the event commit together"
+    },
+    {
+      "from": "client",
+      "to": "orders",
+      "kind": "main",
+      "label": "create an order",
+      "code": "POST /orders"
+    },
+    {
+      "from": "orders",
+      "to": "odb",
+      "kind": "main",
+      "label": "one transaction",
+      "code": "INSERT order, INSERT outbox"
+    },
+    {
+      "from": "orders",
+      "to": "client",
+      "kind": "response",
+      "label": "202 Accepted, Pending"
+    },
+    {
+      "divider": "Relay: delivery is at least once"
+    },
+    {
+      "from": "orders",
+      "to": "odb",
+      "kind": "call",
+      "label": "FetchPending every 250 ms",
+      "code": "batch of 100"
+    },
+    {
+      "from": "orders",
+      "to": "kafka",
+      "kind": "async",
+      "label": "publish order.created",
+      "code": "id, key, trace headers"
+    },
+    {
+      "from": "orders",
+      "to": "odb",
+      "kind": "call",
+      "label": "MarkPublished"
+    },
+    {
+      "note": {
+        "over": [
+          "orders",
+          "odb"
+        ],
+        "lines": [
+          "A crash between publish and mark sends the message again.",
+          "infra/debezium holds a CDC connector as an alternative to this relay."
+        ],
+        "w": 560
+      }
+    },
+    {
+      "divider": "Consume: the inbox makes the handler idempotent"
+    },
+    {
+      "from": "kafka",
+      "to": "inv",
+      "kind": "async",
+      "label": "order.created",
+      "code": "message id"
+    },
+    {
+      "group": {
+        "type": "alt",
+        "span": [
+          "inv",
+          "idb"
+        ],
+        "branches": [
+          {
+            "label": "first delivery",
+            "steps": [
+              {
+                "from": "inv",
+                "to": "idb",
+                "kind": "main",
+                "label": "one transaction",
+                "code": "inbox, stock, outbox rows"
+              }
+            ]
+          },
+          {
+            "label": "message id already in the inbox",
+            "steps": [
+              {
+                "from": "inv",
+                "to": "inv",
+                "kind": "call",
+                "label": "skipped, no effect"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "from": "inv",
+      "to": "kafka",
+      "kind": "async",
+      "label": "stock.reserved",
+      "code": "through its own relay"
+    },
+    {
+      "from": "inv",
+      "to": "kafka",
+      "kind": "fail",
+      "label": "3 failed attempts: dead letter",
+      "code": "<topic>.dlq"
+    }
   ],
-  "legend": { "main": "transactional write", "call": "relay read and update", "response": "response", "async": "event on the broker", "fail": "handler gave up" },
-  "sources": ["docs/DUAL-WRITE.md", "docs/SAGA-CHECKOUT.md", "src/BuildingBlocks/Lab.Messaging/OutboxRelayService.cs", "src/BuildingBlocks/Lab.Messaging/Outbox.cs", "src/BuildingBlocks/Lab.Postgres/PostgresInbox.cs", "src/BuildingBlocks/Lab.Choreography/ChoreographyService.cs"]
+  "legend": {
+    "main": "transactional write",
+    "call": "relay read and update",
+    "response": "response",
+    "async": "event on the broker",
+    "fail": "handler gave up"
+  },
+  "sources": [
+    "docs/DUAL-WRITE.md",
+    "docs/SAGA-CHECKOUT.md",
+    "src/BuildingBlocks/Lab.Messaging/OutboxRelayService.cs",
+    "src/BuildingBlocks/Lab.Messaging/Outbox.cs",
+    "src/BuildingBlocks/Lab.Postgres/PostgresInbox.cs",
+    "src/BuildingBlocks/Lab.Choreography/ChoreographyService.cs"
+  ],
+  "pt": {
+    "Outbox and inbox: events without a dual write": "Outbox e inbox: eventos sem escrita dupla",
+    "Checkout choreography. A service writes its row and its event in one transaction, and consumers deduplicate by message id.": "Coreografia do checkout. O serviço grava a linha e o evento numa só transação, e os consumidores deduplicam pelo id da mensagem.",
+    "Orders writes an order and an outbox row in one Postgres transaction, a relay publishes it to Kafka at least once, and Inventory processes it once through its inbox.": "O Orders grava um pedido e uma linha de outbox numa única transação do Postgres, um relay publica no Kafka ao menos uma vez e o Inventory processa uma única vez pela sua inbox.",
+    "Client": "Cliente",
+    "through the BFF": "pelo BFF",
+    "API and outbox relay": "API e relay da outbox",
+    "Orders database": "Banco do Orders",
+    "orders, outbox": "pedidos, outbox",
+    "events by key": "eventos por chave",
+    "consumer": "consumidor",
+    "Inventory database": "Banco do Inventory",
+    "inbox, stock, outbox": "inbox, estoque, outbox",
+    "Write: the row and the event commit together": "Escrita: a linha e o evento são confirmados juntos",
+    "create an order": "cria um pedido",
+    "one transaction": "uma transação",
+    "202 Accepted, Pending": "202 Accepted, Pending",
+    "Relay: delivery is at least once": "Relay: a entrega é ao menos uma vez",
+    "FetchPending every 250 ms": "FetchPending a cada 250 ms",
+    "publish order.created": "publica order.created",
+    "A crash between publish and mark sends the message again.": "Uma queda entre publicar e marcar reenvia a mensagem.",
+    "infra/debezium holds a CDC connector as an alternative to this relay.": "infra/debezium traz um conector CDC como alternativa a este relay.",
+    "Consume: the inbox makes the handler idempotent": "Consumo: a inbox torna o handler idempotente",
+    "order.created": "order.created",
+    "first delivery": "primeira entrega",
+    "message id already in the inbox": "id da mensagem já está na inbox",
+    "skipped, no effect": "ignorada, sem efeito",
+    "stock.reserved": "stock.reserved",
+    "3 failed attempts: dead letter": "3 tentativas falhas: dead letter",
+    "transactional write": "escrita transacional",
+    "relay read and update": "leitura e atualização do relay",
+    "response": "resposta",
+    "event on the broker": "evento no broker",
+    "handler gave up": "o handler desistiu",
+    "batch of 100": "lote de 100",
+    "id, key, trace headers": "id, chave, cabeçalhos de trace",
+    "message id": "id da mensagem",
+    "inbox, stock, outbox rows": "linhas de inbox, estoque e outbox",
+    "through its own relay": "pelo seu próprio relay"
+  }
 }

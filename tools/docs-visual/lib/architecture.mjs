@@ -1,4 +1,4 @@
-import { color, edgePath, esc, footer, header, legendBlock, loadIcons, nodeBox, textEl, textWidth, up8, wrapSvg } from "./draw.mjs";
+import { color, edgePath, esc, footer, header, legendBlock, loadIcons, nodeBox, textEl, textWidth, ui, up8, wrapSvg } from "./draw.mjs";
 
 const anchor = (g, side, at = 0.5) => {
   if (side === "top") return [g.x + g.w * at, g.y];
@@ -99,12 +99,12 @@ export function renderArchitecture(d) {
   }
 
   const planned = (d.nodes ?? []).some((n) => n.planned);
-  const extras = planned ? [{ cls: "box-planned", text: "planned, not deployed yet" }] : [];
+  const extras = planned ? [{ cls: "box-planned", text: ui[d.lang ?? "en"].planned }] : [];
   const legendAt = d.legendAt ?? [40, maxY + 32];
-  const legend = legendBlock(legendAt[0], legendAt[1], kindsUsed, d.legend ?? {}, extras);
+  const legend = legendBlock(legendAt[0], legendAt[1], kindsUsed, d.legend ?? {}, extras, d.lang);
   const bottom = Math.max(legendAt[1] + legend.h, maxY);
   const srcY = bottom + 32;
-  const src = footer(srcY, d.sources);
+  const src = footer(srcY, d.sources, d.lang);
   const height = srcY + 16 * Math.max(src.length, 1) + 24;
   const width = d.width ?? 1600;
 

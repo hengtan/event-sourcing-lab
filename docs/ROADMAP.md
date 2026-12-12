@@ -2,9 +2,11 @@
 
 # Cronograma
 
+> **Histórico (fases 0 a 11, estudo inicial).** Este é o plano original de 8 semanas e não descreve mais o estado atual. O roteiro vigente, com as fases 12 a 22, é o [ROADMAP-PRODUTO.md](ROADMAP-PRODUTO.md). Últimas verificações: Kubernetes local (k3s com Pod Security restrita e políticas de rede) e CI executado no GitHub existem hoje, ver [ENTREGA.md](ENTREGA.md). Itens abaixo que dizem o contrário descrevem a decisão daquela época.
+
 Proposta de 8 fases, uma por semana, a partir de 9 de dezembro de 2026. O ritmo assume estudo em tempo parcial, e as datas se ajustam à sua semana. Cada fase termina com algo que se prova em teste ou em demonstração.
 
-Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com o seu banco, falando por **eventos** (coreografia). A orquestração entra depois, como comparação. Sem load balance, sem cluster, sem Kubernetes por enquanto: um nó de cada coisa. Só backend. O front em React vem depois e consome os contratos OpenAPI.
+Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com o seu banco, falando por **eventos** (coreografia). A orquestração entra depois, como comparação. Naquela época: sem load balance, sem cluster, sem Kubernetes, um nó de cada coisa (hoje há k3s local, ver ENTREGA.md). Só backend. O front em React vem depois e consome os contratos OpenAPI.
 
 | Fase | Janela | Tema | Prova |
 |------|--------|------|-------|
@@ -26,7 +28,7 @@ Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com
 - [x] `make up`: EventStoreDB em `localhost:2113` e Mongo com replica set ativo
 - [x] Adapter do EventStoreDB validado contra o servidor real (3 testes)
 - [x] API em container (`make up-services`) persistindo no EventStoreDB, sobrevive a restart
-- [x] CI: build e teste em `.github/workflows/ci.yml` (validado como YAML, ainda nao executado no GitHub)
+- [x] CI: build e teste em `.github/workflows/ci.yml` (na época só validado como YAML; hoje roda a cada push no GitHub Actions, inclusive um job de integração com infraestrutura real)
 
 ## Fase 1. Event sourcing no Accounts
 - [x] Agregado `Account` com eventos AccountOpened, MoneyDeposited, MoneyWithdrawn, MoneyTransferred, CardPurchaseAuthorized

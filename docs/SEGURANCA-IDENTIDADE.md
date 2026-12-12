@@ -1,5 +1,18 @@
 # Segurança do Identity: logout, refresh token, limite de taxa e e-mail
 
+> **Mapa dos documentos de autenticação e segurança** (leia nesta ordem)
+>
+> | Documento | Responde a | Em uma linha |
+> |---|---|---|
+> | [AUTENTICACAO.md](AUTENTICACAO.md) | O que o serviço Identity oferece | Endpoints, senha, bloqueio, TOTP, token, refresh token |
+> | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | Como o back-end resiste a ataques | Logout, revogação, limite de taxa, refresh rotativo, confirmação de e-mail |
+> | [BFF.md](BFF.md) | Onde o navegador guarda o token | Em lugar nenhum: cookie HttpOnly, tokens no servidor |
+> | [SEGURANCA-WEB.md](SEGURANCA-WEB.md) | O que a auditoria do front achou | Achados do SPA, CSRF, CSP, o que foi provado e o que não |
+> | [MULTITENANCY.md](MULTITENANCY.md) | Quem pode ver o quê entre bancos | Tenant no token, papéis, Keycloak |
+>
+> English summary: [en/AUTH-AND-SECURITY.md](en/AUTH-AND-SECURITY.md).
+
+
 Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGURANCA-WEB.md`). Nada aqui promete "inviolável": o texto diz o que é garantido, o que foi provado por teste e o que continua aberto. A seção 4 acrescenta o refresh token rotativo e a seção 5 a confirmação de e-mail, que fecha a enumeração pelo cadastro.
 
 ## Modelo de ameaça
@@ -79,7 +92,7 @@ Fecha três achados de back-end da auditoria web (itens 8, 9 e 10 de `docs/SEGUR
 
 ## 3. Validação de e-mail
 
-![Confirmação de e-mail](imagens/diagramas/email-confirmation.png)
+![Confirmação de e-mail](imagens/diagramas/email-confirmation.pt.png)
 
 *Figura: cadastro, token de uso único e confirmação.*
 
@@ -198,13 +211,6 @@ Testes de unidade (`EmailConfirmationTests`, `SendBudgetTests`) e de integraçã
 10. **O link em `localhost` não é provado em HTTPS.** Em produção `Auth:ConsoleUrl` precisa ser `https`; a validação só exige http ou https.
 11. **Não há recuperação de senha** (o mesmo mecanismo de token serviria, não foi feito).
 
-## Resumo do que ainda precisa de decisão do dono
-
-1. ~~Ligar a lista compartilhada nos serviços sem Mongo~~ Feito no Compose (Transfers, Ledger e checkout). Fica a decisão de usar outro armazenamento (Redis) se o Mongo não for aceitável como dependência desses serviços.
-2. ~~Reduzir `AUTH_SESSION_MINUTES` e introduzir refresh token~~ Feito (seção 4): 5 minutos de token de acesso e refresh token rotativo de 8 horas. Fica a janela de tolerância para resposta perdida, o alerta de reuso e o BFF com cookie `HttpOnly`.
-3. ~~Confirmação por e-mail no cadastro~~ Feito (seção 5). Ficam o pré-sequestro por cadastro repetido, a limpeza de contas pendentes, um provedor SMTP real com SPF e DKIM e a recuperação de senha.
-4. Bloqueio por (conta, IP) ou CAPTCHA contra negação de acesso de conta.
-5. Limitador distribuído se o Identity passar a ter mais de uma réplica.
 ## Investigação do teste de tempo do login
 
 O teste `An_unknown_email_costs_about_as_much_as_a_wrong_password` falhou duas vezes no CI (uma delas com razão 2,85) e passou nas repetições. Foi investigado se era vazamento real.
@@ -214,3 +220,10 @@ O teste `An_unknown_email_costs_about_as_much_as_a_wrong_password` falhou duas v
 - **Causa provável da falha: o teste (inferida, não reproduzida no CI).** Ele media um bloco de 7 chamadas de desconhecido e depois um bloco de 7 de senha errada, cada bloco com cerca de 0,6 s. Em runner compartilhado, com outros projetos de teste rodando em paralelo, uma contenção de CPU que dura mais que um bloco infla todas as 7 amostras do mesmo bloco e o mínimo não escapa. O ruído caía em um lado só.
 - **Correção do teste.** Aquecimento de 6 rodadas descartadas, 25 rodadas medidas, as três séries (desconhecido, senha errada, pendente) intercaladas com rotação de ordem a cada rodada, mediana de cada série e razão entre 0,7 e 1,4. A faixa foi escolhida pelos dados: razões observadas ficaram entre 0,99 e 1,05, e a omissão do hash do ramo desconhecido leva a razão a cerca de 0,01, muito fora da faixa. O teste cobre também o ramo pendente.
 
+## Resumo do que ainda precisa de decisão do dono
+
+1. ~~Ligar a lista compartilhada nos serviços sem Mongo~~ Feito no Compose (Transfers, Ledger e checkout). Fica a decisão de usar outro armazenamento (Redis) se o Mongo não for aceitável como dependência desses serviços.
+2. ~~Reduzir `AUTH_SESSION_MINUTES` e introduzir refresh token~~ Feito (seção 4): 5 minutos de token de acesso e refresh token rotativo de 8 horas. Fica a janela de tolerância para resposta perdida, o alerta de reuso e o BFF com cookie `HttpOnly`.
+3. ~~Confirmação por e-mail no cadastro~~ Feito (seção 5). Ficam o pré-sequestro por cadastro repetido, a limpeza de contas pendentes, um provedor SMTP real com SPF e DKIM e a recuperação de senha.
+4. Bloqueio por (conta, IP) ou CAPTCHA contra negação de acesso de conta.
+5. Limitador distribuído se o Identity passar a ter mais de uma réplica.

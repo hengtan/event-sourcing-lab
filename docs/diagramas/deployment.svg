@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1344" viewBox="0 0 1600 1344" role="img" aria-labelledby="title-deployment desc-deployment">
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1600" height="1344" viewBox="0 0 1600 1344" role="img" aria-labelledby="title-deployment desc-deployment">
   <title id="title-deployment">Deployment topology</title>
   <desc id="desc-deployment">The live public lab at lab.mocktstudio.com: the shared proxy, the lab edge, the BFF and the internal-only services and stores, plus the local compose stack, the k3s manifests and the unverified Azure template.</desc>
   <style>
@@ -32,6 +32,32 @@
     .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
     .icon { color: #0e1317; }
     .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
     .src { font-size: 11px; fill: #5f6b76; }
   </style>
   <defs id="markers">
@@ -116,8 +142,8 @@
     </symbol>
   </defs>
   <rect width="1600" height="1344" fill="#ffffff"/>
-  <text x="40" y="64" class="title">Deployment topology</text>
-  <text x="40" y="92" class="subtitle">The public lab runs a reduced stack on one VPS, and only the edge reaches the internet. Compose, k3s and Azure are other targets.</text>
+  <text x="40" y="64" class="title" data-max="1520">Deployment topology</text>
+  <text x="40" y="92" class="subtitle" data-max="1520">The public lab runs a reduced stack on one VPS, and only the edge reaches the internet. Compose, k3s and Azure are other targets.</text>
   <rect class="zone" x="40" y="120" width="1520" height="744" rx="16"/>
   <text x="64" y="148" class="zone-label">PUBLIC VPS: lab.mocktstudio.com, live</text>
   <rect class="zone-inner" x="64" y="344" width="1472" height="496" rx="16"/>
@@ -235,8 +261,8 @@
   <rect class="box" x="40" y="1160" width="360" height="112" rx="12"/>
   <text x="64" y="1192" class="zone-label">LEGEND</text>
   <path class="edge" stroke="#0a6e94" d="M64 1222L112 1222" marker-end="url(#m-accent)"/>
-  <text x="128" y="1226" class="text">public request path</text>
+  <text x="128" y="1226" class="text" data-max="256">public request path</text>
   <path class="edge" stroke="#5f6b76" d="M64 1250L112 1250" marker-end="url(#m-grey)"/>
-  <text x="128" y="1254" class="text">call inside lab_internal</text>
+  <text x="128" y="1254" class="text" data-max="256">call inside lab_internal</text>
   <text x="40" y="1304" class="src mono">Derived from: deploy/vps/docker-compose.yml, deploy/vps/edge/Caddyfile, docs/DEPLOY.md, infra/docker-compose.yml, deploy/k8s, deploy/azure/main.bicep</text>
 </svg>

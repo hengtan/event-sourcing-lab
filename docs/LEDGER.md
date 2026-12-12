@@ -1,5 +1,9 @@
 # Razão, depósito a prazo e cartão (Fase 14)
 
+> **Qual razão é este?** Este é o razão que **vale**: o serviço `Lab.Ledger` em Postgres, a fonte da verdade do dinheiro. O [RAZAO.md](RAZAO.md) descreve o razão derivado anterior (projeção `accounts-journal` no Mongo). Em dúvida, vale este documento. Inglês: [en/LEDGER.md](en/LEDGER.md).
+>
+> Última verificação contra o código: 11 de dezembro de 2026 (auditoria em [JOB-FIT-EN.md](JOB-FIT-EN.md)). Os testes de Postgres são pulados sem infraestrutura.
+
 O serviço `Lab.Ledger` guarda o dinheiro. O saldo de uma pessoa nunca é um campo que alguém atualiza: é a soma dos lançamentos que tocam a conta dela.
 
 ## Modelo

@@ -22,7 +22,7 @@ Auditoria somente de leitura feita em 11 de dezembro de 2026. Nada foi refatorad
 
 ## 3. Arquivos mortos ou fora de lugar
 
-- **`scripts/load/load.mjs.bak`** está versionado ao lado de `load.mjs`. É cópia de segurança, não deve estar no git.
+- `scripts/load/load.mjs.bak` foi removido do git (cópia de segurança sem referência).
 - **`docs/prototype/index.html`** é um protótipo estático, sem referência no README nem em outro documento. Não verifiquei se ainda reflete o console: não verificado.
 - **`assets/prompts/IMAGENS.md`** são prompts de imagem em uma pasta de recursos, sem relação com o código.
 - **Pastas de build locais** `clients/web/dist`, `clients/web/test-results`, `docs-site/build`: não estão versionadas (conferido com `git ls-files`), então só poluem a árvore local. O `.gitignore` as cobre.

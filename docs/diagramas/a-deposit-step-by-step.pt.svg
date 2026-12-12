@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="1400" height="1100" viewBox="0 0 1400 1100" role="img" aria-labelledby="title-a-deposit-step-by-step.pt desc-a-deposit-step-by-step.pt">
+  <title id="title-a-deposit-step-by-step.pt">Um depósito, passo a passo</title>
+  <desc id="desc-a-deposit-step-by-step.pt">Seis passos de um depósito em conta: o cliente envia com uma chave de idempotência, a conta confere as regras, o evento é guardado, um lançamento balanceado é feito, o modelo de leitura é atualizado e a tela mostra o novo saldo.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-aggregate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9" stroke-dasharray="3 3.4" opacity="0.5"/>
+      <circle cx="12" cy="9.25" r="2" fill="#0a6e94" stroke="none"/>
+      <path d="M12 11.25v1.5M12 12.75l-3 2.25M12 12.75l3 2.25"/>
+      <circle cx="8.5" cy="16" r="1.5" />
+      <circle cx="15.5" cy="16" r="1.5" />
+    </symbol>
+    <symbol id="i-browser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="18" height="15" rx="3" />
+      <path d="M3 9h18"/>
+      <circle cx="6.5" cy="6.75" r="0.9" fill="#0a6e94" stroke="none"/>
+      <path d="M7 13h5M7 16h9" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-event-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="3.5" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="10" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="16.5" width="12" height="4" rx="1.5" stroke="#0a6e94"/>
+      <path d="M18 18.5h3.5M20 16.75l1.75 1.75L20 20.25" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-ledger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 6v14"/>
+      <path d="M12 6C10.5 4.8 7.5 4.5 4 5v13.5c3.5-.5 6.5-.2 8 1 1.5-1.2 4.5-1.5 8-1V5c-3.5-.5-6.5-.2-8 1z"/>
+      <path d="M6.5 9h3M6.5 12.5h3" stroke="#0a6e94"/>
+      <path d="M14.5 9h3M14.5 12.5h3" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-projection" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7h4M3 12h4M3 17h4" opacity="0.5"/>
+      <path d="M8.5 12h3M10 10l2 2-2 2" stroke="#0a6e94"/>
+      <rect x="13" y="5" width="8" height="14" rx="2" />
+      <path d="M13 14.5h8M17 9.5v9.5"/>
+      <path d="M13 9.5h8" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-sse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="5" cy="12" r="1.9" fill="#0a6e94" stroke="none"/>
+      <path d="M9 8.5a5 5 0 0 1 0 7" stroke="#0a6e94"/>
+      <path d="M12.5 5.5a9 9 0 0 1 0 13"/>
+      <path d="M16 3.5a13 13 0 0 1 0 17" opacity="0.5"/>
+    </symbol>
+  </defs>
+  <rect width="1400" height="1100" fill="#ffffff"/>
+  <path class="edge" stroke="#0a6e94" d="M438 292L498 292" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M902 292L962 292" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M1164 450L1164 510" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M962 668L902 668" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M498 668L438 668" marker-end="url(#m-accent)"/>
+  <text x="40" y="68" class="title-big" data-max="1320">Um depósito, passo a passo</text>
+  <text x="40" y="100" class="subtitle-big" data-max="1320">O que acontece entre o clique em Depositar e o novo saldo na tela. Seis passos, em ordem.</text>
+  <rect class="card-accent" x="40" y="140" width="392" height="304" rx="16"/>
+  <circle class="f-badge-accent" cx="84" cy="188" r="20"/>
+  <text x="84" y="196" class="f-num">1</text>
+  <use href="#i-browser" x="124" y="164" width="48" height="48" class="icon"/>
+  <text x="64" y="256" class="f-title" data-max="344">O cliente envia o depósito</text>
+  <text x="64" y="293" class="f-detail" data-max="344">POST com uma Idempotency-Key.</text>
+  <text x="64" y="320" class="f-detail" data-max="344">Enviar duas vezes tem o efeito de</text>
+  <text x="64" y="347" class="f-detail" data-max="344">enviar uma só.</text>
+  <rect class="card-accent" x="504" y="140" width="392" height="304" rx="16"/>
+  <circle class="f-badge-accent" cx="548" cy="188" r="20"/>
+  <text x="548" y="196" class="f-num">2</text>
+  <use href="#i-aggregate" x="588" y="164" width="48" height="48" class="icon"/>
+  <text x="528" y="256" class="f-title" data-max="344">A conta confere as regras</text>
+  <text x="528" y="293" class="f-detail" data-max="344">O valor é maior que zero? A conta é</text>
+  <text x="528" y="320" class="f-detail" data-max="344">de quem chamou? Se uma regra</text>
+  <text x="528" y="347" class="f-detail" data-max="344">falha, nada é salvo.</text>
+  <rect class="card-ok" x="968" y="140" width="392" height="304" rx="16"/>
+  <circle class="f-badge-ok" cx="1012" cy="188" r="20"/>
+  <text x="1012" y="196" class="f-num">3</text>
+  <use href="#i-event-store" x="1052" y="164" width="48" height="48" class="icon"/>
+  <text x="992" y="256" class="f-title" data-max="344">O evento é guardado</text>
+  <text x="992" y="293" class="f-detail" data-max="344">O MoneyDeposited é gravado no</text>
+  <text x="992" y="320" class="f-detail" data-max="344">stream da conta. Eventos só são</text>
+  <text x="992" y="347" class="f-detail" data-max="344">adicionados, nunca editados nem</text>
+  <text x="992" y="374" class="f-detail" data-max="344">apagados.</text>
+  <rect class="card-accent" x="968" y="516" width="392" height="304" rx="16"/>
+  <circle class="f-badge-accent" cx="1012" cy="564" r="20"/>
+  <text x="1012" y="572" class="f-num">4</text>
+  <use href="#i-ledger" x="1052" y="540" width="48" height="48" class="icon"/>
+  <text x="992" y="632" class="f-title" data-max="344">Um lançamento balanceado</text>
+  <text x="992" y="663" class="f-title" data-max="344">é feito</text>
+  <text x="992" y="700" class="f-detail" data-max="344">Uma projeção transforma o evento</text>
+  <text x="992" y="727" class="f-detail" data-max="344">em lançamento: débito no Caixa,</text>
+  <text x="992" y="754" class="f-detail" data-max="344">crédito no cliente, o mesmo valor. Os</text>
+  <text x="992" y="781" class="f-detail" data-max="344">dois lados sempre batem.</text>
+  <rect class="card-accent" x="504" y="516" width="392" height="304" rx="16"/>
+  <circle class="f-badge-accent" cx="548" cy="564" r="20"/>
+  <text x="548" y="572" class="f-num">5</text>
+  <use href="#i-projection" x="588" y="540" width="48" height="48" class="icon"/>
+  <text x="528" y="632" class="f-title" data-max="344">O modelo de leitura é</text>
+  <text x="528" y="663" class="f-title" data-max="344">atualizado</text>
+  <text x="528" y="700" class="f-detail" data-max="344">O MongoDB e o cache quente</text>
+  <text x="528" y="727" class="f-detail" data-max="344">recebem o novo saldo. São cópias</text>
+  <text x="528" y="754" class="f-detail" data-max="344">que podem ser refeitas a partir dos</text>
+  <text x="528" y="781" class="f-detail" data-max="344">eventos.</text>
+  <rect class="card-ok" x="40" y="516" width="392" height="304" rx="16"/>
+  <circle class="f-badge-ok" cx="84" cy="564" r="20"/>
+  <text x="84" y="572" class="f-num">6</text>
+  <use href="#i-sse" x="124" y="540" width="48" height="48" class="icon"/>
+  <text x="64" y="632" class="f-title" data-max="344">A tela atualiza</text>
+  <text x="64" y="669" class="f-detail" data-max="344">O console recebe o novo saldo por</text>
+  <text x="64" y="696" class="f-detail" data-max="344">um stream ao vivo, sem recarregar</text>
+  <text x="64" y="723" class="f-detail" data-max="344">a página.</text>
+  <rect class="note" x="40" y="868" width="1320" height="136" rx="16"/>
+  <rect class="f-badge-accent" x="40" y="880" width="6" height="112" rx="3"/>
+  <text x="72" y="908" class="f-call-title" data-max="1256">Por que nesta ordem?</text>
+  <text x="72" y="940" class="f-call" data-max="1256">O evento guardado é a verdade. O lançamento, o modelo de leitura e a tela vêm todos dele, então tudo o que é derivado pode ser</text>
+  <text x="72" y="968" class="f-call" data-max="1256">descartado e refeito.</text>
+  <text x="40" y="1044" class="src mono">Derivado de: src/Services/Accounts/Lab.Accounts.Api/AccountEndpoints.cs, src/Services/Accounts/Lab.Accounts.Domain/Account.cs, src/Services/Accounts/Lab.Accounts.Application/Journal.cs,</text>
+  <text x="40" y="1060" class="src mono">docs/diagramas/fontes/account-write-path.json, docs/diagramas/fontes/account-read-path.json</text>
+</svg>

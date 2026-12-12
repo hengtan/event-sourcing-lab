@@ -4,7 +4,24 @@
 
 A multi-tenant, event-sourced money platform built to study and demonstrate **event sourcing, CQRS, sagas, the outbox, a double-entry ledger, reconciliation and agent-safe tooling** on .NET 9. Everything external (core bank, card network, service bus, KYC) is simulated behind ports, and this README says exactly where that stops being true.
 
-Portuguese version: [README.pt-BR.md](README.pt-BR.md). The deeper docs are written in Portuguese, and the interview material is in English.
+Portuguese version: [README.pt-BR.md](README.pt-BR.md). English technical docs for the interview are in [docs/en/](docs/en/), and a PT/EN glossary is in [docs/en/GLOSSARY.md](docs/en/GLOSSARY.md). Most deep docs in `docs/` are written in Portuguese.
+
+## What it is, in three lines
+
+1. Customers hold accounts. Every change to an account is stored as an **event** (event sourcing), and the balance is a sum of events, never an edited column.
+2. Money lives in a **double-entry ledger** in Postgres: every journal sums to zero, tables refuse UPDATE and DELETE, and a reconciliation job compares our books with the bank.
+3. Everything external (core bank, card network, service bus, KYC) is **simulated behind ports**, and the matrix below says exactly where the simulation stops being true.
+
+## Where to start
+
+| You have | Read, in this order |
+|---|---|
+| **5 minutes** | The proof matrix below, then the overview diagram, then [Job fit audit](docs/JOB-FIT-EN.md) (what exists and what does not) |
+| **30 minutes** | [Architecture](docs/en/ARCHITECTURE.md), [Ledger](docs/en/LEDGER.md), [Saga of a transfer](docs/en/SAGA-CHECKOUT.md), [Multi-tenancy](docs/en/MULTITENANCY.md), then run `make demo-product` ([Demo](docs/en/DEMO.md)) |
+| **A deep dive** | [Ten-minute demo](docs/DEMO-EN.md), [Interview walkthrough](docs/en/WALKTHROUGH.md), then the Portuguese docs by theme in the index below, and the tests named in each doc |
+| **Beginner terms** | [Glossary PT/EN](docs/en/GLOSSARY.md) and the three beginner flowcharts: [a deposit step by step](docs/imagens/diagramas/a-deposit-step-by-step.png), [a transfer and what happens when it fails](docs/imagens/diagramas/a-transfer-and-what-happens-when-it-fails.png), [which doc answers which question](docs/imagens/diagramas/interview-question-map.png) |
+
+![A deposit, step by step](docs/imagens/diagramas/a-deposit-step-by-step.png)
 
 ## What is proven, simulated and not proven
 
@@ -70,9 +87,9 @@ make web              # the console at http://localhost:5173
 make test
 ```
 
-Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned to it.
+Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned to it. The public demo is at https://lab.mocktstudio.com (see [Demo](docs/en/DEMO.md), part C).
 
-## Services
+## Services and ports
 
 | Service | Port | Role |
 |---|---|---|
@@ -92,45 +109,81 @@ Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned 
 
 *Figure: the public lab at lab.mocktstudio.com runs a reduced stack behind Caddy, with only the edge exposed. Compose, k3s and Azure are other targets, and Azure is unverified.*
 
-## Sign-up and e-mail confirmation
+## Documentation index
 
-`POST /customers` creates a pending account and mails a confirmation link; the answer is the same 202 for a new, a pending and an existing address, and the owner of an existing address gets an "you already have an account" notice instead. The token is 256 bits, only its SHA-256 is stored, it is single use and expires after `AUTH_EMAIL_CONFIRMATION_HOURS` (24 by default). Login refuses a pending account with the same answer as an unknown e-mail, so sign-up no longer tells anyone which addresses exist. Locally the mail goes to Mailpit (`make up-bff`, then open http://localhost:8025); `make seed`, `make smoke`, the demo and the browser tests read the token from it. Providers are `smtp` (configured by environment, no secret in code or logs) and an in-memory `fake` that refuses to start in production. Guarantees and what is not proved are in [Identity security](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail).
+Language: EN means an English document exists, PT means the original is Portuguese (an English version in `docs/en/` is linked where there is one).
 
-![E-mail confirmation sequence](docs/imagens/diagramas/email-confirmation.png)
+### Architecture
 
-*Figure: sign-up, single-use token and confirm call.*
+| Document | What it covers |
+|---|---|
+| [Architecture](docs/en/ARCHITECTURE.md) ([PT](docs/ARQUITETURA.md)) | The big picture: writes, reads, projections, sagas and the outbox |
+| [Concepts](docs/CONCEITOS.md) (PT) | The ideas behind event sourcing, CQRS and sagas, in plain steps |
+| [Orchestration vs choreography](docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md) ([PT](docs/ORQUESTRACAO-VS-COREOGRAFIA.md)) | Two ways to run a saga, compared with evidence |
+| [Hardening](docs/HARDENING.md) (PT) | Event versioning, personal-data shredding, dead letter, correlation id |
+| [Code organization findings](docs/ORGANIZACAO-DO-CODIGO.md) (PT) | A read-only audit of how the repository is laid out |
 
-## Realtime
+### Money and ledger
 
-The console gets pushes over Server-Sent Events: `GET /accounts/{id}/stream` (balance and revision on every read model change) and `GET /transfers/{id}/stream` (saga transitions until a terminal state). Same bearer auth, tenant check and revocation list as the plain reads, 5 open streams per customer, a heartbeat every 15 s, `Last-Event-ID` resume, and the stream closes when the token expires. The browser opens them with `fetch` through the BFF, with the session cookie, because `EventSource` cannot send an `Authorization` header and the page holds no token, and falls back to the old polling when a stream fails. The notifier is in-process by default and has a Redis Pub/Sub adapter for several instances (proved at notifier level, not with two real API replicas). Details and limits in [Realtime](docs/TEMPO-REAL.md).
+| Document | What it covers |
+|---|---|
+| [Ledger](docs/en/LEDGER.md) ([PT](docs/LEDGER.md)) | The Postgres double-entry ledger, the source of truth for money, deposits and cards |
+| [Razao (older derived journal)](docs/RAZAO.md) (PT) | The earlier projection of account events, kept for reference. Not the source of truth |
+| [Saga of a transfer and checkout](docs/en/SAGA-CHECKOUT.md) ([PT](docs/SAGA-CHECKOUT.md)) | Compensation, the pivot and the six-service checkout |
+| [Simulated bank](docs/BANCO-SIMULADO.md) (PT), [Card network](docs/CARTOES-REDE.md) (PT), [Providers](docs/en/PROVIDERS.md) ([PT](docs/PROVEDORES.md)) | The ports and what simulates them |
 
-![Server-Sent Events sequence with Last-Event-ID](docs/imagens/diagramas/realtime-sse.png)
+### Messaging
 
-*Figure: stream, heartbeat and resume.*
+| Document | What it covers |
+|---|---|
+| [Dual write and outbox](docs/en/DUAL-WRITE.md) ([PT](docs/DUAL-WRITE.md)) | Why two writes are dangerous and how the outbox fixes it |
+| [Messaging](docs/MENSAGERIA.md) (PT), [Kafka lag](docs/LAG-KAFKA.md) (PT) | Brokers, inbox, dead letter, consumer lag |
 
-## Documentation
+### Security and auth
 
-| Document | Language | What it covers |
-|---|---|---|
-| [Interview guide](docs/INTERVIEW-EN.md) | EN | The job spec mapped to evidence, and what not to claim |
-| [Ten-minute demo](docs/DEMO-EN.md) | EN | Script, failure drills and recovery |
-| [Role fit](docs/VAGA-FINTECH.md) | PT | Requirement by requirement, with what is missing |
-| [Product roadmap](docs/ROADMAP-PRODUTO.md) | PT | Phases 12 to 22 |
-| [Ledger](docs/LEDGER.md), [Razao](docs/RAZAO.md) | PT | Journals, accounts, state machines |
-| [Simulated bank](docs/BANCO-SIMULADO.md), [Card network](docs/CARTOES-REDE.md), [Providers](docs/PROVEDORES.md) | PT | The ports and what simulates them |
-| [Multi-tenancy](docs/MULTITENANCY.md), [Authentication](docs/AUTENTICACAO.md) | PT | Tenant isolation, roles, Keycloak |
-| [Messaging](docs/MENSAGERIA.md), [Dual write](docs/DUAL-WRITE.md) | PT | Outbox, inbox, brokers |
-| [Agents](docs/AGENTES.md), [Review rules](docs/REVIEW-RULES.md) | PT | AGENTS.md, secret scan, MCP, audit |
-| [Delivery](docs/ENTREGA.md), [SLOs](docs/SLO.md), [Observability](docs/OBSERVABILIDADE.md) | PT | Images, k3s, Alertmanager, burn rates, traces |
-| [Concepts](docs/CONCEITOS.md), [Architecture](docs/ARQUITETURA.md) | PT | The ideas from the two source videos |
-| [Visual documentation](docs/DOCUMENTACAO-VISUAL.md) | PT | The diagrams, the icon set and how to regenerate them |
-| [Front contract](docs/FRONT-CONTRACT.md), [Front design](docs/FRONT-DESIGN.md) | PT | OpenAPI, typed client, screens |
-| [BFF](docs/BFF.md), [Web security](docs/SEGURANCA-WEB.md) | PT | Cookie session with no token in the browser, CSRF, silent refresh, what is proven and what is not |
-| [Realtime](docs/TEMPO-REAL.md) | PT | SSE streams, auth, fallback, and what is not proven |
-| [Hot read cache and Redis](docs/CACHE-QUENTE.md) | PT | Port with in-memory and Redis adapters, consistency rule, fail-open, measured latency |
-| [Rate limits and graceful degradation](docs/LIMITES-E-DEGRADACAO.md) | PT | One limiter for every service, 429 and 503 contract, write capacity cap, what degrades and how |
-| [Load test](docs/CARGA.md) | PT | Reproducible script, local single-node numbers with their caveats, where it saturated |
-| [Kafka consumer lag](docs/LAG-KAFKA.md) | PT | Lag gauge, alert rule, dashboard panel, limits |
+| Document | What it covers |
+|---|---|
+| [Auth and security summary](docs/en/AUTH-AND-SECURITY.md) | English map and summary of the four documents below |
+| [Authentication](docs/AUTENTICACAO.md), [Identity security](docs/SEGURANCA-IDENTIDADE.md) (includes sign-up and e-mail confirmation), [BFF](docs/BFF.md), [Web security](docs/SEGURANCA-WEB.md) (PT) | Tokens, sessions, cookie-only browser, CSRF, refresh, what is not proven |
+| [Multi-tenancy](docs/en/MULTITENANCY.md) ([PT](docs/MULTITENANCY.md)) | Tenant from the token, roles, Keycloak, the limits |
+| [Agents](docs/AGENTES.md), [Review rules](docs/REVIEW-RULES.md), [AGENTS.md](AGENTS.md) | Agent tooling, MCP, audit, rules for AI-written code |
+
+### Realtime and read path
+
+| Document | What it covers |
+|---|---|
+| [Realtime](docs/en/REALTIME.md) ([PT](docs/TEMPO-REAL.md)) | Server-Sent Events streams, resume, fallback, limits (the long section that used to live here) |
+| [Hot read cache](docs/CACHE-QUENTE.md) (PT) | Redis and in-memory cache, consistency rule |
+
+### Operations and delivery
+
+| Document | What it covers |
+|---|---|
+| [Delivery](docs/ENTREGA.md), [Deploy of the public lab](docs/DEPLOY.md), [Operations](docs/OPERACOES.md) (PT) | Images, k3s, the public VPS, runbooks |
+| [SLOs](docs/SLO.md), [Observability](docs/OBSERVABILIDADE.md) (PT) | Burn-rate alerts, traces, metrics |
+| [Load test](docs/CARGA.md), [Limits and degradation](docs/LIMITES-E-DEGRADACAO.md) (PT) | One local run with caveats, 429 and 503 contract |
+| [Roadmap](docs/ROADMAP.md) (history), [Product roadmap](docs/ROADMAP-PRODUTO.md) (PT) | Phases 0 to 11 and 12 to 22 |
+
+### Product and demo
+
+| Document | What it covers |
+|---|---|
+| [Demo](docs/en/DEMO.md), [Ten-minute demo](docs/DEMO-EN.md) ([PT](docs/DEMO.md)) | Scripts, failure drills, the public lab |
+| [Front contract](docs/FRONT-CONTRACT.md), [Front design](docs/FRONT-DESIGN.md), [Design](docs/DESIGN.md), [Design references](docs/DESIGN-REFERENCES.md) (PT) | OpenAPI, typed client, screens |
+| [Visual documentation](docs/DOCUMENTACAO-VISUAL.md) (PT) | The 13 diagrams in two languages and how to regenerate them |
+
+### Interview
+
+| Document | What it covers |
+|---|---|
+| [Interview walkthrough](docs/en/WALKTHROUGH.md) ([PT script](docs/ENTREVISTA-ROTEIRO.md)) | A 12 to 15 minute show-and-tell, the 12 hardest questions, claims to avoid |
+| [Job fit audit](docs/JOB-FIT-EN.md) ([PT](docs/VAGA-FINTECH.md)) | The role, requirement by requirement, verified against code |
+| [Interview guide](docs/INTERVIEW-EN.md) ([PT Q&A](docs/ENTREVISTA.md)) | The job spec mapped to evidence, and what not to claim |
+| [Glossary PT/EN](docs/en/GLOSSARY.md) | Every term, with a plain explanation in both languages |
+
+Sign-up with e-mail confirmation is described in [Identity security](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail) and [AUTH-AND-SECURITY](docs/en/AUTH-AND-SECURITY.md); the realtime streams in [Realtime](docs/en/REALTIME.md). Their diagrams: [e-mail confirmation](docs/imagens/diagramas/email-confirmation.png), [Server-Sent Events](docs/imagens/diagramas/realtime-sse.png), [deployment](docs/imagens/diagramas/deployment.png).
+
+All diagrams exist in English and Portuguese (`.pt.png`). Last audit of the claims on this page: 11 December 2026 ([JOB-FIT-EN.md](docs/JOB-FIT-EN.md)).
 
 ## Layout
 

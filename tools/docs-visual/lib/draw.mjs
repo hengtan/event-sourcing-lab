@@ -11,11 +11,40 @@ export const color = {
 };
 
 export const kinds = {
-  main: { stroke: color.accent, dash: "", marker: "accent", legend: "request or main path, in order" },
-  response: { stroke: color.accent, dash: "7 5", marker: "accent", legend: "response" },
-  call: { stroke: color.text3, dash: "", marker: "grey", legend: "call to another component" },
-  async: { stroke: color.text3, dash: "1 5", marker: "grey", legend: "asynchronous, event or background work" },
-  fail: { stroke: color.fail, dash: "", marker: "fail", legend: "failure or compensation" },
+  main: { stroke: color.accent, dash: "", marker: "accent" },
+  response: { stroke: color.accent, dash: "7 5", marker: "accent" },
+  call: { stroke: color.text3, dash: "", marker: "grey" },
+  async: { stroke: color.text3, dash: "1 5", marker: "grey" },
+  fail: { stroke: color.fail, dash: "", marker: "fail" },
+};
+
+export const ui = {
+  en: {
+    locale: "en",
+    legend: "LEGEND",
+    derived: "Derived from:",
+    planned: "planned, not deployed yet",
+    kinds: {
+      main: "request or main path, in order",
+      response: "response",
+      call: "call to another component",
+      async: "asynchronous, event or background work",
+      fail: "failure or compensation",
+    },
+  },
+  pt: {
+    locale: "pt-BR",
+    legend: "LEGENDA",
+    derived: "Derivado de:",
+    planned: "planejado, ainda não implantado",
+    kinds: {
+      main: "requisição ou caminho principal, em ordem",
+      response: "resposta",
+      call: "chamada a outro componente",
+      async: "assíncrono, evento ou trabalho em segundo plano",
+      fail: "falha ou compensação",
+    },
+  },
 };
 
 export const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -87,6 +116,32 @@ export const css = `
     .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
     .icon { color: ${color.ink}; }
     .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: ${color.text2}; }
+    .card { fill: ${color.bg}; stroke: ${color.line}; stroke-width: 1.5; }
+    .card-accent { fill: ${color.bg}; stroke: ${color.accent}; stroke-width: 2.5; }
+    .card-ok { fill: ${color.bg}; stroke: ${color.ok}; stroke-width: 2.5; }
+    .card-fail { fill: ${color.bg}; stroke: ${color.fail}; stroke-width: 2.5; }
+    .card-warn { fill: ${color.bg}; stroke: ${color.warn}; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: ${color.text2}; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: ${color.accent}; }
+    .f-tag-ok { fill: ${color.ok}; }
+    .f-tag-fail { fill: ${color.fail}; }
+    .f-tag-warn { fill: ${color.warn}; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: ${color.accent}; }
+    .f-badge-ok { fill: ${color.ok}; }
+    .f-badge-fail { fill: ${color.fail}; }
+    .f-badge-warn { fill: ${color.warn}; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: ${color.text2}; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: ${color.text2}; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: ${color.accent}; }
+    .m-note { font-size: 15px; fill: ${color.text2}; }
+    .m-note-warn { font-size: 15px; fill: ${color.warn}; }
     .src { font-size: 11px; fill: ${color.text3}; }`;
 
 export function markers() {
@@ -128,38 +183,38 @@ export function textEl(x, y, str, cls, anchor, extra = "") {
 }
 
 export function header(d) {
-  const out = [textEl(40, 64, d.title, "title"), textEl(40, 92, d.subtitle, "subtitle")];
+  const out = [textEl(40, 64, d.title, "title", undefined, ` data-max="${(d.width ?? 1600) - 80}"`), textEl(40, 92, d.subtitle, "subtitle", undefined, ` data-max="${(d.width ?? 1600) - 80}"`)];
   return out;
 }
 
-export function legendBlock(x, y, usedKinds, overrides = {}, extras = []) {
-  const items = [...usedKinds].map((k) => ({ kind: k, text: overrides[k] ?? kinds[k].legend }));
+export function legendBlock(x, y, usedKinds, overrides = {}, extras = [], lang = "en") {
+  const items = [...usedKinds].map((k) => ({ kind: k, text: overrides[k] ?? ui[lang].kinds[k] }));
   const rows = items.length + extras.length;
-  const w = 360;
+  const w = Math.max(360, Math.ceil(88 + Math.max(0, ...items.concat(extras).map((it) => textWidth(it.text, 12.5))) + 24));
   const h = 56 + rows * 28;
-  const out = [`<rect class="box" x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/>`, textEl(x + 24, y + 32, "LEGEND", "zone-label")];
+  const out = [`<rect class="box" x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/>`, textEl(x + 24, y + 32, ui[lang].legend, "zone-label")];
   items.forEach((it, i) => {
     const cy = y + 62 + i * 28;
     const k = kinds[it.kind];
     out.push(edgePath([[x + 24, cy], [x + 72, cy]], it.kind));
-    out.push(textEl(x + 88, cy + 4, it.text, "text"));
+    out.push(textEl(x + 88, cy + 4, it.text, "text", undefined, ` data-max="${w - 88 - 16}"`));
   });
   extras.forEach((ex, i) => {
     const cy = y + 62 + (items.length + i) * 28;
     out.push(`<rect class="${ex.cls}" x="${x + 24}" y="${cy - 8}" width="48" height="16" rx="5"/>`);
-    out.push(textEl(x + 88, cy + 4, ex.text, "text"));
+    out.push(textEl(x + 88, cy + 4, ex.text, "text", undefined, ` data-max="${w - 88 - 16}"`));
   });
   return { svg: out, w, h };
 }
 
-export function footer(y, sources) {
+export function footer(y, sources, lang = "en", maxW = 1480) {
   if (!sources?.length) return [];
-  const text = `Derived from: ${sources.join(", ")}`;
+  const text = `${ui[lang].derived} ${sources.join(", ")}`;
   const out = [];
   let line = "";
   let ly = y;
   for (const part of text.split(" ")) {
-    if (textWidth(`${line} ${part}`, 11) > 1480) {
+    if (textWidth(`${line} ${part}`, 11, 400, true) > maxW) {
       out.push(textEl(40, ly, line, "src mono"));
       line = part;
       ly += 16;
@@ -172,7 +227,7 @@ export function footer(y, sources) {
 export function wrapSvg(d, width, height, bodyParts, usedIcons, icons) {
   const ids = `id="t-${d.id}" `;
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="title-${d.id} desc-${d.id}">
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="${ui[d.lang ?? "en"].locale}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="title-${d.id} desc-${d.id}">
   <title id="title-${d.id}">${esc(d.title)}</title>
   <desc id="desc-${d.id}">${esc(d.description)}</desc>
   <style>${css}
@@ -220,3 +275,20 @@ export function nodeBox(n, cls = "box") {
   if (n.tag) out.push(`<text x="${n.x + w - 12}" y="${n.y + 20}" class="tag" text-anchor="end">${esc(n.tag)}</text>`);
   return { svg: out, h };
 }
+
+export function wrapText(text, size, weight, maxW, mono = false) {
+  const words = String(text).split(" ");
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && textWidth(next, size, weight, mono) > maxW) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+export const toneColor = { accent: color.accent, ok: color.ok, fail: color.fail, warn: color.warn };

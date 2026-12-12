@@ -1,0 +1,70 @@
+{
+  "type": "flow",
+  "title": "A transfer, and what happens when it fails",
+  "subtitle": "Moving 100 from account A to account B takes two main steps. If the second one fails, a new event undoes the first. History is never edited.",
+  "description": "A transfer saga that fails: account A is debited, the credit to account B is rejected, the saga appends a new refund event on account A and ends as Compensated. After the credit succeeds nothing is undone, later steps only retry.",
+  "width": 1240,
+  "columns": 2,
+  "steps": [
+    {
+      "icon": "aggregate",
+      "title": "Step 1: debit account A",
+      "tag": "CAN BE UNDONE",
+      "detail": "100 leaves account A. The saga saves its state in Postgres after the step.",
+      "tone": "ok"
+    },
+    {
+      "icon": "transfer",
+      "title": "Step 2: credit account B fails",
+      "tag": "THE PIVOT",
+      "arrow": "main",
+      "detail": "The credit is rejected, for example because the destination account is closed. Account B never receives anything.",
+      "tone": "fail"
+    },
+    {
+      "icon": "compensation",
+      "title": "Compensation: refund account A",
+      "arrow": "fail",
+      "detail": "The saga appends a NEW event on account A that gives the 100 back. The debit event stays in the history.",
+      "tone": "fail"
+    },
+    {
+      "icon": "shield",
+      "title": "Nothing is lost",
+      "arrow": "main",
+      "detail": "Account A has its old balance, the transfer ends as Compensated, and the history shows every event.",
+      "tone": "ok"
+    }
+  ],
+  "callout": {
+    "tone": "warn",
+    "title": "And after the pivot?",
+    "lines": [
+      "If the credit to account B works, nothing is undone. The steps after it, such as notifying both people, only retry until they succeed.",
+      "If the retries run out, the saga ends as NeedsAttention and a person looks at it. A failed notice never takes credited money back."
+    ]
+  },
+  "sources": [
+    "src/Services/Transfers/Lab.Transfers.Application/TransferSaga.cs",
+    "src/BuildingBlocks/Lab.Sagas/SagaOrchestrator.cs",
+    "docs/diagramas/fontes/transfer-saga.json"
+  ],
+  "pt": {
+    "A transfer, and what happens when it fails": "Uma transferência, e o que acontece quando ela falha",
+    "Moving 100 from account A to account B takes two main steps. If the second one fails, a new event undoes the first. History is never edited.": "Mover 100 da conta A para a conta B tem dois passos principais. Se o segundo falha, um evento novo desfaz o primeiro. O histórico nunca é editado.",
+    "A transfer saga that fails: account A is debited, the credit to account B is rejected, the saga appends a new refund event on account A and ends as Compensated. After the credit succeeds nothing is undone, later steps only retry.": "Uma saga de transferência que falha: a conta A é debitada, o crédito na conta B é recusado, a saga grava um novo evento de estorno na conta A e termina como Compensated. Depois que o crédito dá certo nada é desfeito, os passos seguintes só tentam de novo.",
+    "Step 1: debit account A": "Passo 1: debita a conta A",
+    "CAN BE UNDONE": "PODE SER DESFEITO",
+    "100 leaves account A. The saga saves its state in Postgres after the step.": "100 saem da conta A. A saga salva o seu estado no Postgres depois do passo.",
+    "Step 2: credit account B fails": "Passo 2: o crédito na conta B falha",
+    "THE PIVOT": "O PIVÔ",
+    "The credit is rejected, for example because the destination account is closed. Account B never receives anything.": "O crédito é recusado, por exemplo porque a conta de destino está fechada. A conta B não recebe nada.",
+    "Compensation: refund account A": "Compensação: estorna a conta A",
+    "The saga appends a NEW event on account A that gives the 100 back. The debit event stays in the history.": "A saga grava um evento NOVO na conta A que devolve os 100. O evento do débito continua no histórico.",
+    "Nothing is lost": "Nada se perde",
+    "Account A has its old balance, the transfer ends as Compensated, and the history shows every event.": "A conta A volta ao saldo de antes, a transferência termina como Compensated, e o histórico mostra todos os eventos.",
+    "And after the pivot?": "E depois do pivô?",
+    "If the credit to account B works, nothing is undone. The steps after it, such as notifying both people, only retry until they succeed.": "Se o crédito na conta B dá certo, nada é desfeito. Os passos seguintes, como avisar as duas pessoas, só tentam de novo até conseguir.",
+    "If the retries run out, the saga ends as NeedsAttention and a person looks at it. A failed notice never takes credited money back.": "Se as tentativas acabam, a saga termina como NeedsAttention e uma pessoa olha o caso. Um aviso que falha nunca tira de volta o dinheiro já creditado."
+  }
+}

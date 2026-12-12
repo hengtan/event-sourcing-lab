@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="1600" height="1344" viewBox="0 0 1600 1344" role="img" aria-labelledby="title-deployment.pt desc-deployment.pt">
+  <title id="title-deployment.pt">Topologia de implantação</title>
+  <desc id="desc-deployment.pt">O lab público no ar em lab.mocktstudio.com: o proxy compartilhado, a borda do lab, o BFF e os serviços e armazéns só internos, mais a pilha local do compose, os manifestos do k3s e o modelo do Azure que nunca foi verificado.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-aggregate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9" stroke-dasharray="3 3.4" opacity="0.5"/>
+      <circle cx="12" cy="9.25" r="2" fill="#0a6e94" stroke="none"/>
+      <path d="M12 11.25v1.5M12 12.75l-3 2.25M12 12.75l3 2.25"/>
+      <circle cx="8.5" cy="16" r="1.5" />
+      <circle cx="15.5" cy="16" r="1.5" />
+    </symbol>
+    <symbol id="i-bff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 20V10a7 7 0 0 1 14 0v10"/>
+      <path d="M3 20h18"/>
+      <path d="M8 14.5h8M13.5 12l2.5 2.5-2.5 2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-browser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="18" height="15" rx="3" />
+      <path d="M3 9h18"/>
+      <circle cx="6.5" cy="6.75" r="0.9" fill="#0a6e94" stroke="none"/>
+      <path d="M7 13h5M7 16h9" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-container" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="7" width="18" height="11" rx="2.5" />
+      <path d="M7.5 7v11M12 7v11M16.5 7v11" stroke="#0a6e94"/>
+      <path d="M5 4.5h14"/>
+    </symbol>
+    <symbol id="i-email" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="5.5" width="18" height="13" rx="3" />
+      <path d="M3.5 7.5l8.5 6 8.5-6" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-event-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="3.5" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="10" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="16.5" width="12" height="4" rx="1.5" stroke="#0a6e94"/>
+      <path d="M18 18.5h3.5M20 16.75l1.75 1.75L20 20.25" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="7.5" cy="12" r="3.5" />
+      <path d="M11 12h10.5"/>
+      <path d="M17.5 12v3M20.5 12v2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-kubernetes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12.00 2.75L19.23 6.23L21.02 14.06L16.01 20.33L7.99 20.33L2.98 14.06L4.77 6.23Z"/>
+      <path d="M12.00 8.75L12.00 6.00M14.54 9.97L16.69 8.26M15.17 12.72L17.85 13.34M13.41 14.93L14.60 17.41M10.59 14.93L9.40 17.41M8.83 12.72L6.15 13.34M9.46 9.97L7.31 8.26"/>
+      <circle cx="12" cy="12" r="3" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-mongodb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 3.5h8l4 4v13H6z"/>
+      <path d="M14 3.5v4h4" opacity="0.5"/>
+      <path d="M9.5 12.5h5M9.5 16h5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-postgres" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+      <path d="M3.5 14.5h17M10 9.5v10"/>
+      <path d="M3.5 9.5h17" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-proxy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="4" width="6" height="16" rx="2" />
+      <path d="M2.5 12h4.5M5 9.5L7.5 12 5 14.5" stroke="#0a6e94"/>
+      <path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-redis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5l8 3.5-8 3.5-8-3.5z" stroke="#0a6e94"/>
+      <path d="M4 11l8 3.5 8-3.5"/>
+      <path d="M4 15l8 3.5 8-3.5"/>
+    </symbol>
+    <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="6.5" rx="2.5" />
+      <rect x="3" y="13.5" width="18" height="6.5" rx="2.5" />
+      <circle cx="7" cy="7.25" r="1" fill="#0a6e94" stroke="none"/>
+      <circle cx="7" cy="16.75" r="1" fill="#0a6e94" stroke="none"/>
+      <path d="M11 7.25h6M11 16.75h6" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-transfer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8h14M15 5l3 3-3 3"/>
+      <path d="M20 16H6M9 13l-3 3 3 3" stroke="#0a6e94"/>
+    </symbol>
+  </defs>
+  <rect width="1600" height="1344" fill="#ffffff"/>
+  <text x="40" y="64" class="title" data-max="1520">Topologia de implantação</text>
+  <text x="40" y="92" class="subtitle" data-max="1520">O lab público roda uma pilha reduzida numa VPS, e só a borda chega à internet. Compose, k3s e Azure são outros destinos.</text>
+  <rect class="zone" x="40" y="120" width="1520" height="744" rx="16"/>
+  <text x="64" y="148" class="zone-label">VPS PÚBLICA: lab.mocktstudio.com, no ar</text>
+  <rect class="zone-inner" x="64" y="344" width="1472" height="496" rx="16"/>
+  <text x="1512" y="372" class="zone-label" text-anchor="end">lab_internal: rede interna 10.77.77.0/24, sem rota de saída, sem portas no host</text>
+  <rect class="zone" x="40" y="904" width="1520" height="216" rx="16"/>
+  <text x="64" y="932" class="zone-label">LOCAL E OUTROS DESTINOS</text>
+  <rect class="box" data-id="visitor" x="88" y="168" width="240" height="88" rx="12"/>
+  <use href="#i-browser" x="104" y="196" width="32" height="32" class="icon"/>
+  <text x="152" y="207.5" class="node-title" data-max="164">Navegador visitante</text>
+  <text x="152" y="227.5" class="node-detail" data-max="164">só HTTPS</text>
+  <rect class="box" data-id="proxy" x="424" y="168" width="288" height="88" rx="12"/>
+  <use href="#i-proxy" x="440" y="196" width="32" height="32" class="icon"/>
+  <text x="488" y="198" class="node-title" data-max="212">proxy-caddy</text>
+  <text x="488" y="218" class="node-code" data-max="212">TLS, Let's Encrypt</text>
+  <text x="488" y="237" class="node-detail" data-max="212">proxy comum, portas 80 e 443</text>
+  <rect class="box" data-id="edge" x="808" y="168" width="288" height="88" rx="12"/>
+  <use href="#i-proxy" x="824" y="196" width="32" height="32" class="icon"/>
+  <text x="872" y="198" class="node-title" data-max="212">lab-edge</text>
+  <text x="872" y="218" class="node-code" data-max="212">caddy:2-alpine</text>
+  <text x="872" y="237" class="node-detail" data-max="212">console e proxy do BFF</text>
+  <rect class="box" data-id="bff" x="88" y="392" width="288" height="416" rx="12"/>
+  <use href="#i-bff" x="104" y="584" width="32" height="32" class="icon"/>
+  <text x="152" y="576.5" class="node-title" data-max="212">BFF</text>
+  <text x="152" y="596.5" class="node-code" data-max="212">bff:8080</text>
+  <text x="152" y="615.5" class="node-detail" data-max="212">sessão por cookie,</text>
+  <text x="152" y="634.5" class="node-detail" data-max="212">proxy para os serviços</text>
+  <rect class="box" data-id="identity" x="456" y="452" width="288" height="88" rx="12"/>
+  <use href="#i-key" x="472" y="480" width="32" height="32" class="icon"/>
+  <text x="520" y="482" class="node-title" data-max="212">Identity</text>
+  <text x="520" y="502" class="node-code" data-max="212">identity:8080</text>
+  <text x="520" y="521" class="node-detail" data-max="212">sessões, tokens, e-mail</text>
+  <rect class="box" data-id="accounts" x="456" y="556" width="288" height="88" rx="12"/>
+  <use href="#i-aggregate" x="472" y="584" width="32" height="32" class="icon"/>
+  <text x="520" y="586" class="node-title" data-max="212">Accounts</text>
+  <text x="520" y="606" class="node-code" data-max="212">accounts-api:8080</text>
+  <text x="520" y="625" class="node-detail" data-max="212">event sourcing, SSE</text>
+  <rect class="box" data-id="transfers" x="456" y="660" width="288" height="88" rx="12"/>
+  <use href="#i-transfer" x="472" y="688" width="32" height="32" class="icon"/>
+  <text x="520" y="690" class="node-title" data-max="212">Transfers</text>
+  <text x="520" y="710" class="node-code" data-max="212">transfers:8080</text>
+  <text x="520" y="729" class="node-detail" data-max="212">executor de sagas</text>
+  <rect class="box" data-id="mongo" x="856" y="452" width="288" height="88" rx="12"/>
+  <use href="#i-mongodb" x="872" y="480" width="32" height="32" class="icon"/>
+  <text x="920" y="482" class="node-title" data-max="212">MongoDB</text>
+  <text x="920" y="502" class="node-code" data-max="212">replica set rs0</text>
+  <text x="920" y="521" class="node-detail" data-max="212">modelos de leitura, identidade</text>
+  <rect class="box" data-id="es" x="856" y="556" width="288" height="88" rx="12"/>
+  <use href="#i-event-store" x="872" y="584" width="32" height="32" class="icon"/>
+  <text x="920" y="586" class="node-title" data-max="212">EventStoreDB</text>
+  <text x="920" y="606" class="node-code" data-max="212">eventstore:2113</text>
+  <text x="920" y="625" class="node-detail" data-max="212">streams das contas</text>
+  <rect class="box" data-id="pg" x="856" y="660" width="288" height="88" rx="12"/>
+  <use href="#i-postgres" x="872" y="688" width="32" height="32" class="icon"/>
+  <text x="920" y="690" class="node-title" data-max="212">Postgres</text>
+  <text x="920" y="710" class="node-code" data-max="212">postgres:5432</text>
+  <text x="920" y="729" class="node-detail" data-max="212">estado das sagas</text>
+  <rect class="box" data-id="redis" x="1232" y="452" width="288" height="88" rx="12"/>
+  <use href="#i-redis" x="1248" y="480" width="32" height="32" class="icon"/>
+  <text x="1296" y="482" class="node-title" data-max="212">Redis</text>
+  <text x="1296" y="502" class="node-code" data-max="212">sem persistência, 64 MB</text>
+  <text x="1296" y="521" class="node-detail" data-max="212">sessões do BFF, cache quente</text>
+  <rect class="box" data-id="mail" x="1232" y="556" width="288" height="88" rx="12"/>
+  <use href="#i-email" x="1248" y="584" width="32" height="32" class="icon"/>
+  <text x="1296" y="586" class="node-title" data-max="212">Mailpit</text>
+  <text x="1296" y="606" class="node-code" data-max="212">SMTP :1025</text>
+  <text x="1296" y="625" class="node-detail" data-max="212">só interno, sem interface pública</text>
+  <rect class="box" data-id="compose" x="64" y="952" width="336" height="128" rx="12"/>
+  <use href="#i-container" x="80" y="1000" width="32" height="32" class="icon"/>
+  <text x="128" y="983" class="node-title" data-max="260">Compose local</text>
+  <text x="128" y="1003" class="node-code" data-max="260">infra/docker-compose.yml</text>
+  <text x="128" y="1022" class="node-detail" data-max="260">núcleo, saga, serviços, checkout,</text>
+  <text x="128" y="1041" class="node-detail" data-max="260">ledger, agentes, transferências,</text>
+  <text x="128" y="1060" class="node-detail" data-max="260">observabilidade, Keycloak</text>
+  <rect class="box" data-id="console" x="432" y="952" width="336" height="128" rx="12"/>
+  <use href="#i-browser" x="448" y="1000" width="32" height="32" class="icon"/>
+  <text x="496" y="992.5" class="node-title" data-max="260">Console React</text>
+  <text x="496" y="1012.5" class="node-code" data-max="260">Vite, :5173</text>
+  <text x="496" y="1031.5" class="node-detail" data-max="260">servidor de dev local, fora</text>
+  <text x="496" y="1050.5" class="node-detail" data-max="260">do compose, fala com o BFF</text>
+  <rect class="box" data-id="k3s" x="800" y="952" width="336" height="128" rx="12"/>
+  <use href="#i-kubernetes" x="816" y="1000" width="32" height="32" class="icon"/>
+  <text x="864" y="992.5" class="node-title" data-max="260">k3s local</text>
+  <text x="864" y="1012.5" class="node-code" data-max="260">deploy/k8s</text>
+  <text x="864" y="1031.5" class="node-detail" data-max="260">ledger, fakebank, agenttools</text>
+  <text x="864" y="1050.5" class="node-detail" data-max="260">namespace, política de rede</text>
+  <rect class="box" data-id="azure" x="1168" y="952" width="336" height="128" rx="12"/>
+  <use href="#i-server" x="1184" y="1000" width="32" height="32" class="icon"/>
+  <text x="1232" y="1002" class="node-title" data-max="260">Azure Bicep</text>
+  <text x="1232" y="1022" class="node-code" data-max="260">deploy/azure/main.bicep</text>
+  <text x="1232" y="1041" class="node-detail" data-max="260">nunca compilado nem implantado</text>
+  <text x="1492" y="972" class="tag" text-anchor="end">NÃO VERIFICADO</text>
+  <rect class="note" x="1184" y="168" width="336" height="96" rx="12"/>
+  <text x="1204" y="196" class="node-title" data-max="296">Cadastro fechado</text>
+  <text x="1204" y="220" class="text" data-max="296">/api/identity/customers* recebe 403</text>
+  <text x="1204" y="238" class="text" data-max="296">demo.registration_closed</text>
+  <rect class="note" x="1232" y="660" width="288" height="112" rx="12"/>
+  <text x="1252" y="688" class="node-title" data-max="248">Ficou de fora de propósito</text>
+  <text x="1252" y="712" class="text" data-max="248">Kafka, checkout x6, Ledger,</text>
+  <text x="1252" y="730" class="text" data-max="248">FakeBank, AgentTools e</text>
+  <text x="1252" y="748" class="text" data-max="248">observabilidade não estão implantados.</text>
+  <path class="edge" stroke="#0a6e94" d="M328 212L424 212" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M712 212L808 212" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M836.8 256L836.8 316Q836.8 324 828.8 324L240 324Q232 324 232 332L232 392" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#5f6b76" d="M376 496L456 496" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M376 600L456 600" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M376 704L456 704" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M744 496L856 496" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M744 600L856 600" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M744 704L856 704" marker-end="url(#m-grey)"/>
+  <text x="376" y="204" class="label elabel halo-zone" text-anchor="middle">HTTPS</text>
+  <text x="760" y="204" class="label elabel halo-zone" text-anchor="middle">rede web</text>
+  <text x="540" y="316" class="label elabel halo-zone" text-anchor="middle">/bff/* e /api/*</text>
+  <text x="800" y="592" class="label elabel halo-zone" text-anchor="middle">eventos</text>
+  <text x="800" y="696" class="label elabel halo-zone" text-anchor="middle">estado das sagas</text>
+  <rect class="box" x="40" y="1160" width="360" height="112" rx="12"/>
+  <text x="64" y="1192" class="zone-label">LEGENDA</text>
+  <path class="edge" stroke="#0a6e94" d="M64 1222L112 1222" marker-end="url(#m-accent)"/>
+  <text x="128" y="1226" class="text" data-max="256">caminho público da requisição</text>
+  <path class="edge" stroke="#5f6b76" d="M64 1250L112 1250" marker-end="url(#m-grey)"/>
+  <text x="128" y="1254" class="text" data-max="256">chamada dentro da lab_internal</text>
+  <text x="40" y="1304" class="src mono">Derivado de: deploy/vps/docker-compose.yml, deploy/vps/edge/Caddyfile, docs/DEPLOY.md, infra/docker-compose.yml, deploy/k8s, deploy/azure/main.bicep</text>
+</svg>

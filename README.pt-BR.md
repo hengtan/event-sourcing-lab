@@ -4,7 +4,24 @@
 
 Plataforma de dinheiro multi-tenant e orientada a eventos, construída para estudar e demonstrar **event sourcing, CQRS, sagas, outbox, razão em partidas dobradas, conciliação e ferramentas seguras para agentes de IA** em .NET 9. Tudo o que é externo (banco, rede de cartão, barramento, KYC) é simulado atrás de portas, e este README diz exatamente onde a simulação deixa de valer.
 
-English version: [README.md](README.md).
+English version: [README.md](README.md). Os documentos técnicos em inglês para a entrevista estão em [docs/en/](docs/en/), e o glossário PT/EN em [docs/en/GLOSSARY.md](docs/en/GLOSSARY.md). A maior parte dos documentos de `docs/` está em português.
+
+## O que é, em três linhas
+
+1. Clientes têm contas. Toda mudança numa conta é guardada como um **evento** (event sourcing), e o saldo é a soma dos eventos, nunca uma coluna editada.
+2. O dinheiro mora num **razão em partidas dobradas** no Postgres: todo lançamento soma zero, as tabelas recusam UPDATE e DELETE, e uma conciliação compara os nossos livros com o banco.
+3. Tudo o que é externo (banco, rede de cartão, barramento, KYC) é **simulado atrás de portas**, e a matriz abaixo diz exatamente onde a simulação deixa de valer.
+
+## Por onde começar
+
+| Você tem | Leia, nesta ordem |
+|---|---|
+| **5 minutos** | A matriz de prova abaixo, o diagrama de visão geral e a [Aderência à vaga](docs/VAGA-FINTECH.md) (o que existe e o que falta) |
+| **30 minutos** | [Arquitetura](docs/ARQUITETURA.md), [Razão](docs/LEDGER.md), [Saga de transferência](docs/SAGA-CHECKOUT.md), [Multi-tenancy](docs/MULTITENANCY.md), e rode `make demo-product` ([Demo](docs/DEMO.md)) |
+| **Mergulho** | [Roteiro de entrevista](docs/ENTREVISTA-ROTEIRO.md), [Perguntas de entrevista](docs/ENTREVISTA.md), depois os documentos por tema no índice abaixo e os testes citados em cada um |
+| **Termos para iniciantes** | [Glossário PT/EN](docs/en/GLOSSARY.md) e os três fluxogramas simples: [um depósito, passo a passo](docs/imagens/diagramas/a-deposit-step-by-step.pt.png), [uma transferência e o que acontece quando falha](docs/imagens/diagramas/a-transfer-and-what-happens-when-it-fails.pt.png), [qual documento responde a qual pergunta](docs/imagens/diagramas/interview-question-map.pt.png) |
+
+![Um depósito, passo a passo](docs/imagens/diagramas/a-deposit-step-by-step.pt.png)
 
 ## O que está provado, simulado e não provado
 
@@ -26,9 +43,9 @@ English version: [README.md](README.md).
 
 Última execução completa: cerca de 600 testes passaram, 17 foram pulados (Keycloak fora do ar, sandboxes sem chave, casos específicos de broker) e um teste de integração do Accounts falhou uma vez numa execução paralela e passou sozinho e em repetição. A causa é desconhecida e está aqui de propósito.
 
-![Visão geral: clientes, BFF, serviços, dados e sistemas simulados](docs/imagens/diagramas/system-overview.png)
+![Visão geral: clientes, BFF, serviços, dados e sistemas simulados](docs/imagens/diagramas/system-overview.pt.png)
 
-*Figura: quem fala com quem. Os rótulos dos diagramas estão em inglês, como os nomes no código.*
+*Figura: quem fala com quem. Os diagramas existem em português (`.pt.png`) e em inglês (`.png`).*
 
 ## Comece rápido
 
@@ -42,9 +59,9 @@ make web              # o console em http://localhost:5173
 make test
 ```
 
-Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixado nele.
+Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixado nele. A demo pública está em https://lab.mocktstudio.com (veja [Demo pública](docs/DEPLOY.md)).
 
-## Serviços
+## Serviços e portas
 
 | Serviço | Porta | Papel |
 |---|---|---|
@@ -64,41 +81,84 @@ Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixad
 
 *Figura: o lab público em lab.mocktstudio.com roda uma stack reduzida atrás do Caddy, com só o edge exposto. Compose, k3s e Azure são outros alvos, e o Azure não foi verificado.*
 
-## Cadastro e confirmação de e-mail
+![Topologia de implantação: o lab público no ar, compose local, k3s e Azure](docs/imagens/diagramas/deployment.pt.png)
 
-`POST /customers` cria uma conta pendente e manda o link de confirmação por e-mail; a resposta é o mesmo 202 para endereço novo, pendente ou já cadastrado, e o dono de um endereço já cadastrado recebe um aviso de "você já tem uma conta". O token tem 256 bits, só o SHA-256 é guardado, vale uma vez e expira em `AUTH_EMAIL_CONFIRMATION_HOURS` (24 por padrão). O login recusa conta pendente com a mesma resposta de e-mail inexistente, então o cadastro deixou de dizer quais endereços existem. Localmente o e-mail vai para o Mailpit (`make up-bff`, depois http://localhost:8025); `make seed`, `make smoke`, a demo e os testes de navegador leem o token nele. Os provedores são `smtp` (configurado por ambiente, sem segredo em código nem em log) e um `fake` em memória que se recusa a subir em produção. O que é garantido e o que não foi provado está em [Segurança do Identity](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail).
+*Figura: o lab público em lab.mocktstudio.com roda uma stack reduzida atrás do Caddy, com só o edge exposto. Compose, k3s e Azure são outros alvos, e o Azure não foi verificado.*
 
-![Sequência da confirmação de e-mail](docs/imagens/diagramas/email-confirmation.png)
+## Índice da documentação
 
-*Figura: cadastro, token de uso único e confirmação.*
+EN indica que existe versão em inglês em `docs/en/`.
 
-## Tempo real
-
-O console recebe push por Server-Sent Events: `GET /accounts/{id}/stream` (saldo e revisão a cada mudança do read model) e `GET /transfers/{id}/stream` (transições da saga até o estado terminal). Mesma autenticação, checagem de tenant e lista de revogação das leituras comuns, 5 streams abertos por cliente, heartbeat a cada 15 s, retomada por `Last-Event-ID`, e o stream fecha quando o token expira. O navegador abre com `fetch`, porque `EventSource` não manda `Authorization`, e volta ao polling antigo se o stream falhar. O notificador é em memória por padrão e tem adaptador de Redis Pub/Sub para várias instâncias (provado no nível do notificador, não com duas réplicas reais da API). Detalhes e limites em [Tempo real](docs/TEMPO-REAL.md).
-
-![Sequência de Server-Sent Events com Last-Event-ID](docs/imagens/diagramas/realtime-sse.png)
-
-*Figura: stream, heartbeat e retomada.*
-
-## Documentação
+### Arquitetura
 
 | Documento | O que cobre |
 |---|---|
-| [Guia de entrevista (EN)](docs/INTERVIEW-EN.md) e [Demo de 10 minutos (EN)](docs/DEMO-EN.md) | A vaga mapeada para evidência, o roteiro e os exercícios de falha |
-| [Aderência à vaga](docs/VAGA-FINTECH.md), [Roadmap do produto](docs/ROADMAP-PRODUTO.md) | O que falta, requisito por requisito, e as fases 12 a 22 |
-| [Razão](docs/LEDGER.md), [Banco simulado](docs/BANCO-SIMULADO.md), [Cartões](docs/CARTOES-REDE.md), [Provedores](docs/PROVEDORES.md) | Lançamentos, portas e simuladores |
-| [Multi-tenancy](docs/MULTITENANCY.md), [Autenticação](docs/AUTENTICACAO.md) | Isolamento por tenant, papéis, Keycloak |
-| [Mensageria](docs/MENSAGERIA.md), [Dual write](docs/DUAL-WRITE.md) | Outbox, inbox, brokers |
-| [Agentes](docs/AGENTES.md), [Regras de revisão](docs/REVIEW-RULES.md) | AGENTS.md, varredura de segredo, MCP, auditoria |
-| [Entrega](docs/ENTREGA.md), [SLOs](docs/SLO.md), [Observabilidade](docs/OBSERVABILIDADE.md) | Imagens, k3s, Alertmanager, queima de orçamento, traces |
-| [Conceitos](docs/CONCEITOS.md), [Arquitetura](docs/ARQUITETURA.md) | As ideias dos dois vídeos de origem |
-| [Documentação visual](docs/DOCUMENTACAO-VISUAL.md) | Os diagramas, o conjunto de ícones e como regenerá-los |
-| [Contrato do front](docs/FRONT-CONTRACT.md), [Design do front](docs/FRONT-DESIGN.md) | OpenAPI, client tipado, telas |
-| [Tempo real](docs/TEMPO-REAL.md) | Streams SSE, autenticação, plano B e o que não está provado |
-| [Cache quente e Redis](docs/CACHE-QUENTE.md) | Porta com adaptadores em memória e Redis, regra de consistência, falha aberta, latência medida |
-| [Limites e degradação](docs/LIMITES-E-DEGRADACAO.md) | Um limitador para todos os serviços, contrato 429 e 503, teto de escritas, o que degrada e como |
-| [Teste de carga](docs/CARGA.md) | Script reproduzível, números locais de um nó com ressalvas, onde saturou |
-| [Atraso Kafka](docs/LAG-KAFKA.md) | Gauge de atraso, alerta, painel e limites |
+| [Arquitetura](docs/ARQUITETURA.md) ([EN](docs/en/ARCHITECTURE.md)) | O quadro geral: escrita, leitura, projeções, sagas e outbox |
+| [Conceitos](docs/CONCEITOS.md) | As ideias de event sourcing, CQRS e saga, em passos simples |
+| [Orquestração vs coreografia](docs/ORQUESTRACAO-VS-COREOGRAFIA.md) ([EN](docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md)) | Duas formas de conduzir uma saga, comparadas com evidência |
+| [Hardening](docs/HARDENING.md) | Versionamento de evento, destruição de dado pessoal, dead letter, correlation id |
+| [Achados de organização do código](docs/ORGANIZACAO-DO-CODIGO.md) | Auditoria somente leitura de como o repositório está organizado |
+
+### Dinheiro e razão
+
+| Documento | O que cobre |
+|---|---|
+| [Razão](docs/LEDGER.md) ([EN](docs/en/LEDGER.md)) | O razão em Postgres, fonte da verdade do dinheiro, depósitos e cartões |
+| [Razão derivado (RAZAO)](docs/RAZAO.md) | A projeção anterior dos eventos de conta, mantida como referência. Não é a fonte da verdade |
+| [Saga de transferência e checkout](docs/SAGA-CHECKOUT.md) ([EN](docs/en/SAGA-CHECKOUT.md)) | Compensação, pivot e a coreografia de seis serviços |
+| [Banco simulado](docs/BANCO-SIMULADO.md), [Cartões](docs/CARTOES-REDE.md), [Provedores](docs/PROVEDORES.md) ([EN](docs/en/PROVIDERS.md)) | As portas e o que as simula |
+
+### Mensageria
+
+| Documento | O que cobre |
+|---|---|
+| [Dual write e outbox](docs/DUAL-WRITE.md) ([EN](docs/en/DUAL-WRITE.md)) | Por que duas escritas são perigosas e como o outbox resolve |
+| [Mensageria](docs/MENSAGERIA.md), [Atraso Kafka](docs/LAG-KAFKA.md) | Brokers, inbox, dead letter, atraso do consumidor |
+
+### Segurança e acesso
+
+| Documento | O que cobre |
+|---|---|
+| [Autenticação](docs/AUTENTICACAO.md), [Segurança do Identity](docs/SEGURANCA-IDENTIDADE.md) (inclui cadastro e confirmação de e-mail), [BFF](docs/BFF.md), [Segurança web](docs/SEGURANCA-WEB.md) ([resumo EN](docs/en/AUTH-AND-SECURITY.md)) | Tokens, sessões, navegador só com cookie, CSRF, refresh, o que não foi provado |
+| [Multi-tenancy](docs/MULTITENANCY.md) ([EN](docs/en/MULTITENANCY.md)) | Tenant vindo do token, papéis, Keycloak, os limites |
+| [Agentes](docs/AGENTES.md), [Regras de revisão](docs/REVIEW-RULES.md), [AGENTS.md](AGENTS.md) | Ferramentas para agentes, MCP, auditoria, regras para código escrito por IA |
+
+### Tempo real e leitura
+
+| Documento | O que cobre |
+|---|---|
+| [Tempo real](docs/TEMPO-REAL.md) ([EN](docs/en/REALTIME.md)) | Streams SSE, retomada, plano B, limites (a seção longa que ficava aqui) |
+| [Cache quente](docs/CACHE-QUENTE.md) | Redis e memória, regra de consistência |
+
+### Operação e entrega
+
+| Documento | O que cobre |
+|---|---|
+| [Entrega](docs/ENTREGA.md), [Deploy do lab público](docs/DEPLOY.md), [Operações](docs/OPERACOES.md) | Imagens, k3s, a VPS pública, runbooks |
+| [SLOs](docs/SLO.md), [Observabilidade](docs/OBSERVABILIDADE.md) | Alertas de queima, traces, métricas |
+| [Teste de carga](docs/CARGA.md), [Limites e degradação](docs/LIMITES-E-DEGRADACAO.md) | Uma execução local com ressalvas, contrato 429 e 503 |
+| [Cronograma](docs/ROADMAP.md) (histórico), [Roadmap do produto](docs/ROADMAP-PRODUTO.md) | Fases 0 a 11 e 12 a 22 |
+
+### Produto e demo
+
+| Documento | O que cobre |
+|---|---|
+| [Demo de 10 minutos](docs/DEMO.md), [Demo (EN)](docs/en/DEMO.md), [Demo do ledger (EN)](docs/DEMO-EN.md) | Roteiros, exercícios de falha, o lab público |
+| [Contrato do front](docs/FRONT-CONTRACT.md), [Design do front](docs/FRONT-DESIGN.md), [Design](docs/DESIGN.md), [Referências de design](docs/DESIGN-REFERENCES.md) | OpenAPI, client tipado, telas |
+| [Documentação visual](docs/DOCUMENTACAO-VISUAL.md) | Os 13 diagramas em dois idiomas e como regenerá-los |
+
+### Entrevista
+
+| Documento | O que cobre |
+|---|---|
+| [Roteiro de entrevista](docs/ENTREVISTA-ROTEIRO.md) ([EN](docs/en/WALKTHROUGH.md)) | Show-and-tell de 12 a 15 minutos, as 12 perguntas mais difíceis, afirmações a evitar |
+| [Aderência à vaga](docs/VAGA-FINTECH.md) ([EN](docs/JOB-FIT-EN.md)) | A vaga, requisito por requisito, conferida contra o código |
+| [Perguntas de entrevista](docs/ENTREVISTA.md) ([EN](docs/INTERVIEW-EN.md)) | A vaga mapeada para evidência e o que não afirmar |
+| [Glossário PT/EN](docs/en/GLOSSARY.md) | Cada termo, com explicação simples nos dois idiomas |
+
+O cadastro com confirmação de e-mail está em [Segurança do Identity](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail) e o tempo real em [Tempo real](docs/TEMPO-REAL.md). Os diagramas: [confirmação de e-mail](docs/imagens/diagramas/email-confirmation.pt.png) e [Server-Sent Events](docs/imagens/diagramas/realtime-sse.pt.png).
+
+Última auditoria das afirmações desta página: 11 de dezembro de 2026 ([VAGA-FINTECH.md](docs/VAGA-FINTECH.md)).
 
 ## Estrutura
 

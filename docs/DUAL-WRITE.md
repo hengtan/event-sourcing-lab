@@ -26,7 +26,7 @@ Alternativa ao CDC: um relay que faz polling na tabela `outbox` (linhas `PENDING
 | 2 | Projection grava no Mongo e guarda o checkpoint | Cai no meio: duplica ou perde evento | Checkpoint no mesmo documento ou na mesma transação do Mongo (replica set). Mais idempotência por posição do evento. |
 | 3 | Orquestrador grava o estado da saga e envia o próximo comando | Estado avançou e o comando se perdeu | Outbox clássico em Postgres: estado e mensagem na mesma transação, relay ou Debezium publica. Consumidor faz dedupe por `eventId` (inbox). |
 
-![Outbox e inbox na coreografia do checkout](imagens/diagramas/checkout-outbox.png)
+![Outbox e inbox na coreografia do checkout](imagens/diagramas/checkout-outbox.pt.png)
 
 *Figura: a linha e o evento no mesmo commit, entrega ao menos uma vez e inbox idempotente.*
 

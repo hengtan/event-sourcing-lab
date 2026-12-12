@@ -1,5 +1,18 @@
 # Segurança do front web
 
+> **Mapa dos documentos de autenticação e segurança** (leia nesta ordem)
+>
+> | Documento | Responde a | Em uma linha |
+> |---|---|---|
+> | [AUTENTICACAO.md](AUTENTICACAO.md) | O que o serviço Identity oferece | Endpoints, senha, bloqueio, TOTP, token, refresh token |
+> | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | Como o back-end resiste a ataques | Logout, revogação, limite de taxa, refresh rotativo, confirmação de e-mail |
+> | [BFF.md](BFF.md) | Onde o navegador guarda o token | Em lugar nenhum: cookie HttpOnly, tokens no servidor |
+> | [SEGURANCA-WEB.md](SEGURANCA-WEB.md) | O que a auditoria do front achou | Achados do SPA, CSRF, CSP, o que foi provado e o que não |
+> | [MULTITENANCY.md](MULTITENANCY.md) | Quem pode ver o quê entre bancos | Tenant no token, papéis, Keycloak |
+>
+> English summary: [en/AUTH-AND-SECURITY.md](en/AUTH-AND-SECURITY.md).
+
+
 Auditoria e endurecimento do SPA em `clients/web`. Nada aqui promete "inviolável": o texto diz o que foi feito, o que foi provado por teste e o que continua aberto.
 
 ## O que protege e o que não protege
