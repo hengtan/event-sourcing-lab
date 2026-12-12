@@ -59,6 +59,8 @@ dotnet test tests/Integration/Lab.Messaging.IntegrationTests --filter BrokerCont
 
 **Tópico que já existia com menos partições.** `EnsureAsync` é idempotente: se o tópico existe com menos partições, sobe para o número pedido e registra um aviso (`Topic X raised from 1 to 6 partitions`). Nunca diminui, porque o Kafka não permite. Subir partições não move nada do que já foi gravado, mas muda para qual partição a chave vai nas mensagens novas.
 
+**Metadados que ainda não convergiram.** Logo depois de `CreateTopics` responder que o tópico existe, uma consulta de metadados pode devolver o tópico sem nenhuma partição, porque o cache de metadados do broker ainda não alcançou a criação. O código lia esse zero como "o tópico tem 0 partições", registrava `raised from 0 to 6` e o teste de partições falhava na CI com `From = 0` no lugar de `From = 1`. Zero nunca é uma contagem real de um tópico que existe, então `KafkaTopics.PartitionCountAsync` espera por uma contagem positiva sem erro (`KafkaMetadataConvergence.UntilAsync`: leitura a cada 100 ms, no máximo 15 s, e estoura `TimeoutException` com o último valor em vez de seguir com um número falso). A asserção do teste não mudou: ela só lê a contagem final com a mesma espera (`KafkaTopics.PartitionCountAsync(bootstrap, topic, esperado)`), porque `CreatePartitions` também propaga de forma assíncrona. O teste também deixou de abrir um cliente admin cru para criar o tópico antigo, que falhava de vez em quando com `Broker handle destroyed without termination` quando o broker aceita a conexão antes de poder responder, e passou a criá-lo pelo mesmo caminho com nova tentativa que o código de produção usa.
+
 **A chave é o id do agregado.**
 
 | Produtor | Chave | Onde |

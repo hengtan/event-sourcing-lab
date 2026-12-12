@@ -31,12 +31,6 @@ public class KafkaPartitionTests(ITestOutputHelper output) : IAsyncLifetime
         new(new KafkaConsumerOptions(Bootstrap, [topic], group, 3, TimeSpan.FromMilliseconds(50), AllowAutoCreateTopics: false),
             handler, dead, NullLogger<KafkaConsumerHost>.Instance);
 
-    private static int PartitionCount(string topic)
-    {
-        using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = Bootstrap }).Build();
-        return admin.GetMetadata(topic, TimeSpan.FromSeconds(10)).Topics.Single().Partitions.Count;
-    }
-
     private sealed class PerKey : IMessageHandler
     {
         private readonly object _gate = new();
@@ -74,19 +68,16 @@ public class KafkaPartitionTests(ITestOutputHelper output) : IAsyncLifetime
     {
         var created = NewTopic();
         (await KafkaTopics.EnsureAsync(Bootstrap, new KafkaTopicSettings(4), created)).ShouldBeEmpty();
-        PartitionCount(created).ShouldBe(4);
+        (await KafkaTopics.PartitionCountAsync(Bootstrap, created, 4)).ShouldBe(4);
 
         var legacy = NewTopic();
-        using (var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = Bootstrap }).Build())
-        {
-            await admin.CreateTopicsAsync([new TopicSpecification { Name = legacy, NumPartitions = 1, ReplicationFactor = 1 }]);
-        }
+        (await KafkaTopics.EnsureAsync(Bootstrap, new KafkaTopicSettings(1), legacy)).ShouldBeEmpty();
 
         var first = await KafkaTopics.EnsureAsync(Bootstrap, new KafkaTopicSettings(Partitions), legacy);
         first.ShouldBe([new PartitionIncrease(legacy, 1, Partitions)]);
         (await KafkaTopics.EnsureAsync(Bootstrap, new KafkaTopicSettings(Partitions), legacy)).ShouldBeEmpty();
         (await KafkaTopics.EnsureAsync(Bootstrap, new KafkaTopicSettings(2), legacy)).ShouldBeEmpty();
-        PartitionCount(legacy).ShouldBe(Partitions);
+        (await KafkaTopics.PartitionCountAsync(Bootstrap, legacy, Partitions)).ShouldBe(Partitions);
     }
 
     [RequiresInfraFact(9092)]

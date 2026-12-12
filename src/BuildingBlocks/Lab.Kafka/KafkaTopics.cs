@@ -52,7 +52,7 @@ public static class KafkaTopics
         var raised = new List<PartitionIncrease>();
         foreach (var topic in existing)
         {
-            var current = admin.GetMetadata(topic, TimeSpan.FromSeconds(10)).Topics.Single(t => t.Topic == topic).Partitions.Count;
+            var current = await PartitionCountAsync(admin, topic);
             if (current >= wanted)
             {
                 continue;
@@ -75,6 +75,25 @@ public static class KafkaTopics
 
         return raised;
     }
+
+    /// <summary>
+    /// A topic that CreateTopics just reported as existing can still answer a metadata request with no partitions until the
+    /// broker's metadata cache catches up. Zero is never a real count for an existing topic, so the read waits for a positive one.
+    /// </summary>
+    public static Task<int> PartitionCountAsync(IAdminClient admin, string topic) =>
+        KafkaMetadataConvergence.UntilAsync(
+            () => PartitionsReported(admin.GetMetadata(topic, TimeSpan.FromSeconds(10)), topic),
+            count => count > 0,
+            $"partitions of topic {topic}");
+
+    public static Task<int> PartitionCountAsync(string bootstrapServers, string topic, int? expected = null) =>
+        WithAdminAsync(bootstrapServers, admin => KafkaMetadataConvergence.UntilAsync(
+            () => PartitionsReported(admin.GetMetadata(topic, TimeSpan.FromSeconds(10)), topic),
+            count => expected is { } wanted ? count == wanted : count > 0,
+            $"partitions of topic {topic}{(expected is { } n ? $" to reach {n}" : string.Empty)}"));
+
+    public static int PartitionsReported(Metadata metadata, string topic) =>
+        metadata.Topics.FirstOrDefault(t => t.Topic == topic) is { Error.IsError: false } found ? found.Partitions.Count : 0;
 
     public static Task DeleteAsync(string bootstrapServers, params string[] topics) =>
         WithAdminAsync(bootstrapServers, admin =>
