@@ -52,7 +52,16 @@ wait_healthy
 
 say "Seed the demo customers (first deploy or after a reset)"
 if [ -z "$(remote "test -f $LAB_DIR/.seeded && echo yes || true")" ]; then
-  remote "set -a; . $LAB_DIR/.env; set +a; docker run --rm --network lab_internal -e DEMO_PASSWORD -v $LAB_DIR/app/scripts/seed-demo.py:/seed.py:ro python:3.12-alpine python /seed.py && touch $LAB_DIR/.seeded"
+  echo "Accounts and Identity go into seed mode (internal network only, relaxed limits) for the length of the seed"
+  seed_env="LAB_SEED_CLOCK=true ACCOUNTS_WRITE_PERMIT=5000 ACCOUNTS_GLOBAL_PERMIT=20000 IDENTITY_REGISTER_PERMIT=50 IDENTITY_LOGIN_PERMIT=200 IDENTITY_GLOBAL_PERMIT=2000 IDENTITY_CONFIRM_PERMIT=100"
+  remote "cd $LAB_DIR/app/deploy/vps && $seed_env docker compose --env-file $LAB_DIR/.env -p lab up -d --force-recreate accounts-api identity"
+  wait_healthy
+  remote "set -a; . $LAB_DIR/.env; set +a; docker run --rm --network lab_internal -e DEMO_PASSWORD -e AUTH_SIGNING_KEY -v $LAB_DIR/app/scripts/seed-demo.py:/seed.py:ro python:3.12-alpine python -u /seed.py"
+  echo "Back to normal mode: seed clock off, production limits"
+  compose "up -d --force-recreate accounts-api identity"
+  wait_healthy
+  remote "set -a; . $LAB_DIR/.env; set +a; docker run --rm --network lab_internal -e DEMO_PASSWORD -e SEED_VERIFY=1 -v $LAB_DIR/app/scripts/seed-demo.py:/seed.py:ro python:3.12-alpine python -u /seed.py"
+  remote "touch $LAB_DIR/.seeded"
 else
   echo "already seeded"
 fi
