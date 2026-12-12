@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="1400" height="1076" viewBox="0 0 1400 1076" role="img" aria-labelledby="title-interview-question-map.pt desc-interview-question-map.pt">
+  <title id="title-interview-question-map.pt">Mapa das perguntas de entrevista</title>
+  <desc id="desc-interview-question-map.pt">Uma tabela que liga oito perguntas prováveis de entrevista a um documento, um diagrama ou trecho de código e um teste deste repositório, incluindo a pergunta cuja resposta honesta é o que não foi feito.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-agent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="5" y="8" width="14" height="11" rx="3.5" />
+      <path d="M12 8V5.5"/>
+      <circle cx="12" cy="4.25" r="1.25" stroke="#0a6e94"/>
+      <circle cx="9.5" cy="13" r="1.1" fill="#0a6e94" stroke="none"/>
+      <circle cx="14.5" cy="13" r="1.1" fill="#0a6e94" stroke="none"/>
+      <path d="M9.5 16.5h5M3 12v3M21 12v3" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-bank" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 9l9-5 9 5z"/>
+      <path d="M5.5 11.5v5.5M9.5 11.5v5.5M14.5 11.5v5.5M18.5 11.5v5.5"/>
+      <path d="M3.5 20h17" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-circuit-breaker" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="4.5" cy="15" r="1.75" />
+      <circle cx="19.5" cy="15" r="1.75" />
+      <path d="M6.25 15h3M14.75 15h3"/>
+      <path d="M9.25 15L15 8.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-compensation" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8.5 6.5H4.5V10.5"/>
+      <path d="M5 10a8 8 0 1 1 1.4 6.5"/>
+      <circle cx="12" cy="12" r="2.25" fill="#0a6e94" stroke="none"/>
+    </symbol>
+    <symbol id="i-event-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="3.5" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="10" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="16.5" width="12" height="4" rx="1.5" stroke="#0a6e94"/>
+      <path d="M18 18.5h3.5M20 16.75l1.75 1.75L20 20.25" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-ledger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 6v14"/>
+      <path d="M12 6C10.5 4.8 7.5 4.5 4 5v13.5c3.5-.5 6.5-.2 8 1 1.5-1.2 4.5-1.5 8-1V5c-3.5-.5-6.5-.2-8 1z"/>
+      <path d="M6.5 9h3M6.5 12.5h3" stroke="#0a6e94"/>
+      <path d="M14.5 9h3M14.5 12.5h3" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="6.5" rx="2.5" />
+      <rect x="3" y="13.5" width="18" height="6.5" rx="2.5" />
+      <circle cx="7" cy="7.25" r="1" fill="#0a6e94" stroke="none"/>
+      <circle cx="7" cy="16.75" r="1" fill="#0a6e94" stroke="none"/>
+      <path d="M11 7.25h6M11 16.75h6" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l7.5 3v5.5c0 4.5-3 7.8-7.5 9.5-4.5-1.7-7.5-5-7.5-9.5V6z"/>
+      <path d="M8.75 12l2.25 2.25L15.25 10" stroke="#0a6e94"/>
+    </symbol>
+  </defs>
+  <rect width="1400" height="1076" fill="#ffffff"/>
+  <path class="edge" stroke="#0a6e94" d="M454 208L490 208" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M454 312L490 312" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M454 416L490 416" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M454 520L490 520" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M454 624L490 624" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M454 724L490 724" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M454 832L490 832" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M454 940L490 940" marker-end="url(#m-accent)"/>
+  <text x="40" y="68" class="title-big" data-max="1320">Mapa das perguntas de entrevista</text>
+  <text x="40" y="100" class="subtitle-big" data-max="1320">Para cada pergunta, onde mora a resposta: um documento para ler, um diagrama ou código para mostrar e um teste para rodar.</text>
+  <text x="56" y="148" class="m-head" data-max="392">A PERGUNTA</text>
+  <text x="508" y="148" class="m-head" data-max="268">LER</text>
+  <text x="800" y="148" class="m-head" data-max="268">MOSTRAR</text>
+  <text x="1092" y="148" class="m-head" data-max="268">RODAR</text>
+  <rect class="box" x="40" y="164" width="408" height="88" rx="12"/>
+  <use href="#i-event-store" x="56" y="192" width="32" height="32" class="icon"/>
+  <text x="104" y="215" class="m-question" data-max="328">Por que event sourcing?</text>
+  <rect class="box" x="496" y="164" width="280" height="88" rx="12"/>
+  <text x="508" y="214" class="m-item" data-max="256">ARQUITETURA.md</text>
+  <rect class="box" x="788" y="164" width="280" height="88" rx="12"/>
+  <text x="800" y="214" class="m-item" data-max="256">account-write-path.pt</text>
+  <rect class="box" x="1080" y="164" width="280" height="88" rx="12"/>
+  <text x="1092" y="214" class="m-item" data-max="256">AccountDomainTests</text>
+  <rect class="box" x="40" y="264" width="408" height="96" rx="12"/>
+  <use href="#i-ledger" x="56" y="296" width="32" height="32" class="icon"/>
+  <text x="104" y="305" class="m-question" data-max="328">Como o dinheiro fica</text>
+  <text x="104" y="333" class="m-question" data-max="328">consistente?</text>
+  <rect class="box" x="496" y="264" width="280" height="96" rx="12"/>
+  <text x="508" y="318" class="m-item" data-max="256">LEDGER.md</text>
+  <rect class="box" x="788" y="264" width="280" height="96" rx="12"/>
+  <text x="800" y="306" class="m-item" data-max="256">Journal.Create</text>
+  <text x="800" y="330" class="m-item" data-max="256">gatilhos do Postgres</text>
+  <rect class="box" x="1080" y="264" width="280" height="96" rx="12"/>
+  <text x="1092" y="318" class="m-item" data-max="256">LedgerPropertyTests</text>
+  <rect class="box" x="40" y="372" width="408" height="88" rx="12"/>
+  <use href="#i-compensation" x="56" y="400" width="32" height="32" class="icon"/>
+  <text x="104" y="423" class="m-question" data-max="328">O que acontece quando falha?</text>
+  <rect class="box" x="496" y="372" width="280" height="88" rx="12"/>
+  <text x="508" y="422" class="m-item" data-max="256">SAGA-CHECKOUT.md</text>
+  <rect class="box" x="788" y="372" width="280" height="88" rx="12"/>
+  <text x="800" y="422" class="m-item" data-max="256">transfer-saga.pt</text>
+  <rect class="box" x="1080" y="372" width="280" height="88" rx="12"/>
+  <text x="1092" y="422" class="m-item" data-max="256">BankChaosTests</text>
+  <rect class="box" x="40" y="472" width="408" height="96" rx="12"/>
+  <use href="#i-server" x="56" y="504" width="32" height="32" class="icon"/>
+  <text x="104" y="527" class="m-question" data-max="328">Ele escala?</text>
+  <rect class="box" x="496" y="472" width="280" height="96" rx="12"/>
+  <text x="508" y="514" class="m-item" data-max="256">CARGA.md</text>
+  <text x="508" y="538" class="m-item" data-max="256">LIMITES-E-DEGRADACAO.md</text>
+  <rect class="box" x="788" y="472" width="280" height="96" rx="12"/>
+  <text x="800" y="504.5" class="m-note-warn" data-max="256">Uma máquina, uma rodada por</text>
+  <text x="800" y="525.5" class="m-note-warn" data-max="256">modo. Não é promessa de</text>
+  <text x="800" y="546.5" class="m-note-warn" data-max="256">capacidade.</text>
+  <rect class="box" x="1080" y="472" width="280" height="96" rx="12"/>
+  <text x="1092" y="526" class="m-item" data-max="256">make load</text>
+  <rect class="box" x="40" y="580" width="408" height="88" rx="12"/>
+  <use href="#i-shield" x="56" y="608" width="32" height="32" class="icon"/>
+  <text x="104" y="631" class="m-question" data-max="328">É multi-tenant?</text>
+  <rect class="box" x="496" y="580" width="280" height="88" rx="12"/>
+  <text x="508" y="630" class="m-item" data-max="256">MULTITENANCY.md</text>
+  <rect class="box" x="788" y="580" width="280" height="88" rx="12"/>
+  <text x="800" y="619.5" class="m-item" data-max="256">TenantCatalog</text>
+  <text x="800" y="641.5" class="m-note-warn" data-max="256">O isolamento é lógico.</text>
+  <rect class="box" x="1080" y="580" width="280" height="88" rx="12"/>
+  <text x="1092" y="630" class="m-item" data-max="256">TenantIsolationTests</text>
+  <rect class="box" x="40" y="680" width="408" height="88" rx="12"/>
+  <use href="#i-agent" x="56" y="708" width="32" height="32" class="icon"/>
+  <text x="104" y="731" class="m-question" data-max="328">Como você usou IA?</text>
+  <rect class="box" x="496" y="680" width="280" height="88" rx="12"/>
+  <text x="508" y="718" class="m-item" data-max="256">AGENTS.md</text>
+  <text x="508" y="742" class="m-item" data-max="256">REVIEW-RULES.md</text>
+  <rect class="box" x="788" y="680" width="280" height="88" rx="12"/>
+  <text x="800" y="719" class="m-note-warn" data-max="256">As regras são texto. Só as que têm</text>
+  <text x="800" y="740" class="m-note-warn" data-max="256">um comando são cobradas.</text>
+  <rect class="box" x="1080" y="680" width="280" height="88" rx="12"/>
+  <text x="1092" y="730" class="m-item" data-max="256">Lab.ArchitectureTests</text>
+  <rect class="box" x="40" y="780" width="408" height="104" rx="12"/>
+  <use href="#i-bank" x="56" y="816" width="32" height="32" class="icon"/>
+  <text x="104" y="839" class="m-question" data-max="328">Como adiciono um banco?</text>
+  <rect class="box" x="496" y="780" width="280" height="104" rx="12"/>
+  <text x="508" y="838" class="m-item" data-max="256">PROVEDORES.md</text>
+  <rect class="box" x="788" y="780" width="280" height="104" rx="12"/>
+  <text x="800" y="817" class="m-item" data-max="256">BankingPort.cs</text>
+  <text x="800" y="839" class="m-note-warn" data-max="256">Um banco falso. Ainda sem escolha</text>
+  <text x="800" y="860" class="m-note-warn" data-max="256">por tenant.</text>
+  <rect class="box" x="1080" y="780" width="280" height="104" rx="12"/>
+  <text x="1092" y="838" class="m-item" data-max="256">Lab.Providers.Tests</text>
+  <rect class="box" x="40" y="896" width="408" height="88" rx="12"/>
+  <use href="#i-circuit-breaker" x="56" y="924" width="32" height="32" class="icon"/>
+  <text x="104" y="947" class="m-question" data-max="328">O que não está pronto?</text>
+  <rect class="box" x="496" y="896" width="280" height="88" rx="12"/>
+  <text x="508" y="935.5" class="m-item" data-max="256">JOB-FIT-EN.md</text>
+  <text x="508" y="957.5" class="m-note-warn" data-max="256">Seção 5: afirmações a evitar.</text>
+  <rect class="box" x="788" y="896" width="280" height="88" rx="12"/>
+  <text x="800" y="945.5" class="m-note-warn" data-max="256">A lista honesta do que o lab não faz.</text>
+  <rect class="box" x="1080" y="896" width="280" height="88" rx="12"/>
+  <text x="1092" y="945.5" class="m-note" data-max="256">Sem teste. Leia antes da conversa.</text>
+  <text x="40" y="1020" class="src mono">Derivado de: docs/JOB-FIT-EN.md, tests/Unit/Lab.Accounts.Tests/AccountDomainTests.cs, tests/Unit/Lab.Ledger.Tests/LedgerPropertyTests.cs,</text>
+  <text x="40" y="1036" class="src mono">tests/Integration/Lab.Ledger.IntegrationTests/BankChaosTests.cs, tests/Integration/Lab.Accounts.IntegrationTests/TenantIsolationTests.cs, tests/Architecture/Lab.ArchitectureTests/DependencyRules.cs</text>
+</svg>

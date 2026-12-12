@@ -6,41 +6,247 @@
   "width": 1600,
   "participantWidth": 216,
   "participants": [
-    { "id": "client", "icon": "browser", "title": "Client", "detail": "through the BFF" },
-    { "id": "transfers", "icon": "transfer", "title": "Transfers API", "detail": ":5087" },
-    { "id": "store", "icon": "postgres", "title": "Saga store", "detail": "Postgres" },
-    { "id": "runner", "icon": "saga", "title": "Saga runner", "detail": "SagaOrchestrator" },
-    { "id": "accounts", "icon": "aggregate", "title": "Accounts", "detail": ":5080" }
+    {
+      "id": "client",
+      "icon": "browser",
+      "title": "Client",
+      "detail": "through the BFF"
+    },
+    {
+      "id": "transfers",
+      "icon": "transfer",
+      "title": "Transfers API",
+      "detail": ":5087"
+    },
+    {
+      "id": "store",
+      "icon": "postgres",
+      "title": "Saga store",
+      "detail": "Postgres"
+    },
+    {
+      "id": "runner",
+      "icon": "saga",
+      "title": "Saga runner",
+      "detail": "SagaOrchestrator"
+    },
+    {
+      "id": "accounts",
+      "icon": "aggregate",
+      "title": "Accounts",
+      "detail": ":5080"
+    }
   ],
   "steps": [
-    { "divider": "Accept the transfer" },
-    { "from": "client", "to": "transfers", "kind": "main", "label": "start a transfer", "code": "POST /transfers" },
-    { "from": "transfers", "to": "transfers", "kind": "call", "label": "Idempotency-Key is the transfer id", "code": "amount > 0, accounts differ, admission caps" },
-    { "from": "transfers", "to": "accounts", "kind": "call", "label": "does the source belong to the caller?", "code": "GET /accounts/{from}/ledger" },
-    { "from": "transfers", "to": "store", "kind": "main", "label": "StartAsync, state Running", "code": "idempotent by transfer id" },
-    { "from": "transfers", "to": "client", "kind": "response", "label": "202 Accepted" },
-    { "divider": "Run the saga in the background" },
-    { "from": "runner", "to": "store", "kind": "call", "label": "ListOpenAsync, then ResumeAsync", "code": "also how a crash recovers" },
-    { "from": "runner", "to": "accounts", "kind": "main", "label": "1 debit-source (compensable)", "code": "POST /accounts/{from}/transfers-out" },
-    { "from": "accounts", "to": "runner", "kind": "response", "label": "debited" },
-    { "from": "runner", "to": "store", "kind": "call", "label": "save", "code": "debit-source:done" },
-    { "from": "runner", "to": "accounts", "kind": "main", "label": "2 credit-destination (pivot)", "code": "POST /accounts/{to}/deposits" },
-    { "group": { "type": "alt", "branches": [
-      { "label": "credit accepted", "steps": [
-        { "from": "accounts", "to": "runner", "kind": "response", "label": "credited" },
-        { "from": "runner", "to": "store", "kind": "main", "label": "3 notify-participants (retryable)", "code": "INSERT transfer_notifications" },
-        { "from": "runner", "to": "store", "kind": "call", "label": "save", "code": "status Completed" }
-      ] },
-      { "label": "credit rejected", "steps": [
-        { "from": "accounts", "to": "runner", "kind": "fail", "label": "rejected" },
-        { "from": "runner", "to": "store", "kind": "fail", "label": "save", "code": "status Compensating" },
-        { "from": "runner", "to": "accounts", "kind": "fail", "label": "undo debit-source: refund", "code": "POST /accounts/{from}/deposits" },
-        { "from": "accounts", "to": "runner", "kind": "response", "label": "refunded" },
-        { "from": "runner", "to": "store", "kind": "fail", "label": "save", "code": "status Compensated" }
-      ] }
-    ] } },
-    { "note": { "over": ["store", "runner"], "lines": ["A refund that exhausts its retries, or a notify that exhausts its retries, ends as NeedsAttention.", "A failed notify never undoes a credited transfer: the credit is the point of no return."], "w": 760 } }
+    {
+      "divider": "Accept the transfer"
+    },
+    {
+      "from": "client",
+      "to": "transfers",
+      "kind": "main",
+      "label": "start a transfer",
+      "code": "POST /transfers"
+    },
+    {
+      "from": "transfers",
+      "to": "transfers",
+      "kind": "call",
+      "label": "Idempotency-Key is the transfer id",
+      "code": "amount > 0, accounts differ, admission caps"
+    },
+    {
+      "from": "transfers",
+      "to": "accounts",
+      "kind": "call",
+      "label": "does the source belong to the caller?",
+      "code": "GET /accounts/{from}/ledger"
+    },
+    {
+      "from": "transfers",
+      "to": "store",
+      "kind": "main",
+      "label": "StartAsync, state Running",
+      "code": "idempotent by transfer id"
+    },
+    {
+      "from": "transfers",
+      "to": "client",
+      "kind": "response",
+      "label": "202 Accepted"
+    },
+    {
+      "divider": "Run the saga in the background"
+    },
+    {
+      "from": "runner",
+      "to": "store",
+      "kind": "call",
+      "label": "ListOpenAsync, then ResumeAsync",
+      "code": "also how a crash recovers"
+    },
+    {
+      "from": "runner",
+      "to": "accounts",
+      "kind": "main",
+      "label": "1 debit-source (compensable)",
+      "code": "POST /accounts/{from}/transfers-out"
+    },
+    {
+      "from": "accounts",
+      "to": "runner",
+      "kind": "response",
+      "label": "debited"
+    },
+    {
+      "from": "runner",
+      "to": "store",
+      "kind": "call",
+      "label": "save",
+      "code": "debit-source:done"
+    },
+    {
+      "from": "runner",
+      "to": "accounts",
+      "kind": "main",
+      "label": "2 credit-destination (pivot)",
+      "code": "POST /accounts/{to}/deposits"
+    },
+    {
+      "group": {
+        "type": "alt",
+        "branches": [
+          {
+            "label": "credit accepted",
+            "steps": [
+              {
+                "from": "accounts",
+                "to": "runner",
+                "kind": "response",
+                "label": "credited"
+              },
+              {
+                "from": "runner",
+                "to": "store",
+                "kind": "main",
+                "label": "3 notify-participants (retryable)",
+                "code": "INSERT transfer_notifications"
+              },
+              {
+                "from": "runner",
+                "to": "store",
+                "kind": "call",
+                "label": "save",
+                "code": "status Completed"
+              }
+            ]
+          },
+          {
+            "label": "credit rejected",
+            "steps": [
+              {
+                "from": "accounts",
+                "to": "runner",
+                "kind": "fail",
+                "label": "rejected"
+              },
+              {
+                "from": "runner",
+                "to": "store",
+                "kind": "fail",
+                "label": "save",
+                "code": "status Compensating"
+              },
+              {
+                "from": "runner",
+                "to": "accounts",
+                "kind": "fail",
+                "label": "undo debit-source: refund",
+                "code": "POST /accounts/{from}/deposits"
+              },
+              {
+                "from": "accounts",
+                "to": "runner",
+                "kind": "response",
+                "label": "refunded"
+              },
+              {
+                "from": "runner",
+                "to": "store",
+                "kind": "fail",
+                "label": "save",
+                "code": "status Compensated"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "note": {
+        "over": [
+          "store",
+          "runner"
+        ],
+        "lines": [
+          "A refund that exhausts its retries, or a notify that exhausts its retries, ends as NeedsAttention.",
+          "A failed notify never undoes a credited transfer: the credit is the point of no return."
+        ],
+        "w": 760
+      }
+    }
   ],
-  "legend": { "main": "saga step", "call": "state read or write, ownership probe", "response": "step result", "fail": "compensation path" },
-  "sources": ["src/Services/Transfers/Lab.Transfers.Application/TransferSaga.cs", "src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs", "src/BuildingBlocks/Lab.Sagas/SagaOrchestrator.cs", "docs/ORQUESTRACAO-VS-COREOGRAFIA.md"]
+  "legend": {
+    "main": "saga step",
+    "call": "state read or write, ownership probe",
+    "response": "step result",
+    "fail": "compensation path"
+  },
+  "sources": [
+    "src/Services/Transfers/Lab.Transfers.Application/TransferSaga.cs",
+    "src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs",
+    "src/BuildingBlocks/Lab.Sagas/SagaOrchestrator.cs",
+    "docs/ORQUESTRACAO-VS-COREOGRAFIA.md"
+  ],
+  "pt": {
+    "Transfer saga: debit, credit, compensate": "Saga de transferência: debita, credita, compensa",
+    "The saga state is saved in Postgres after every step. Each call to Accounts repeats safely because its key is saga id plus step.": "O estado da saga é salvo no Postgres a cada passo. Cada chamada ao Accounts pode ser repetida com segurança, porque a chave é o id da saga mais o passo.",
+    "Sequence of an orchestrated money transfer: accepting the request, running debit, credit and notify steps, and the compensation path that refunds the source when the credit fails.": "Sequência de uma transferência orquestrada: aceitar o pedido, rodar os passos de débito, crédito e notificação, e o caminho de compensação que devolve o dinheiro à origem quando o crédito falha.",
+    "Client": "Cliente",
+    "through the BFF": "pelo BFF",
+    "Transfers API": "API de Transfers",
+    "Saga store": "Armazém da saga",
+    "Saga runner": "Executor da saga",
+    "Accept the transfer": "Aceitar a transferência",
+    "start a transfer": "inicia uma transferência",
+    "Idempotency-Key is the transfer id": "a Idempotency-Key é o id da transferência",
+    "does the source belong to the caller?": "a conta de origem é de quem chamou?",
+    "StartAsync, state Running": "StartAsync, estado Running",
+    "202 Accepted": "202 Accepted",
+    "Run the saga in the background": "Rodar a saga em segundo plano",
+    "ListOpenAsync, then ResumeAsync": "ListOpenAsync, depois ResumeAsync",
+    "1 debit-source (compensable)": "1 debit-source (compensável)",
+    "debited": "debitado",
+    "save": "salva",
+    "2 credit-destination (pivot)": "2 credit-destination (pivô)",
+    "credit accepted": "crédito aceito",
+    "credited": "creditado",
+    "3 notify-participants (retryable)": "3 notify-participants (repetível)",
+    "credit rejected": "crédito recusado",
+    "rejected": "recusado",
+    "undo debit-source: refund": "desfaz debit-source: estorno",
+    "refunded": "estornado",
+    "A refund that exhausts its retries, or a notify that exhausts its retries, ends as NeedsAttention.": "Se o estorno ou a notificação esgotarem as tentativas, a saga termina como NeedsAttention.",
+    "A failed notify never undoes a credited transfer: the credit is the point of no return.": "Uma notificação que falha nunca desfaz uma transferência creditada: o crédito é o ponto sem volta.",
+    "saga step": "passo da saga",
+    "state read or write, ownership probe": "leitura ou escrita de estado, checagem do dono",
+    "step result": "resultado do passo",
+    "compensation path": "caminho de compensação",
+    "amount > 0, accounts differ, admission caps": "valor > 0, contas diferentes, limites de admissão",
+    "idempotent by transfer id": "idempotente pelo id da transferência",
+    "also how a crash recovers": "também é como se recupera de uma queda",
+    "status Completed": "estado Completed",
+    "status Compensating": "estado Compensating",
+    "status Compensated": "estado Compensated"
+  }
 }

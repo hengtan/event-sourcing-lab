@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1760" height="1627" viewBox="0 0 1760 1627" role="img" aria-labelledby="title-checkout-outbox desc-checkout-outbox">
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1760" height="1627" viewBox="0 0 1760 1627" role="img" aria-labelledby="title-checkout-outbox desc-checkout-outbox">
   <title id="title-checkout-outbox">Outbox and inbox: events without a dual write</title>
   <desc id="desc-checkout-outbox">Orders writes an order and an outbox row in one Postgres transaction, a relay publishes it to Kafka at least once, and Inventory processes it once through its inbox.</desc>
   <style>
@@ -32,6 +32,32 @@
     .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
     .icon { color: #0e1317; }
     .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
     .src { font-size: 11px; fill: #5f6b76; }
   </style>
   <defs id="markers">
@@ -63,8 +89,8 @@
     </symbol>
   </defs>
   <rect width="1760" height="1627" fill="#ffffff"/>
-  <text x="40" y="64" class="title">Outbox and inbox: events without a dual write</text>
-  <text x="40" y="92" class="subtitle">Checkout choreography. A service writes its row and its event in one transaction, and consumers deduplicate by message id.</text>
+  <text x="40" y="64" class="title" data-max="1680">Outbox and inbox: events without a dual write</text>
+  <text x="40" y="92" class="subtitle" data-max="1680">Checkout choreography. A service writes its row and its event in one transaction, and consumers deduplicate by message id.</text>
   <rect class="frame" x="1253" y="932" width="419" height="223" rx="10"/>
   <line class="lifeline" x1="152" y1="200" x2="152" y2="1319"/>
   <line class="lifeline" x1="443" y1="200" x2="443" y2="1319"/>
@@ -165,15 +191,15 @@
   <rect class="box" x="40" y="1343" width="360" height="196" rx="12"/>
   <text x="64" y="1375" class="zone-label">LEGEND</text>
   <path class="edge" stroke="#0a6e94" d="M64 1405L112 1405" marker-end="url(#m-accent)"/>
-  <text x="128" y="1409" class="text">transactional write</text>
+  <text x="128" y="1409" class="text" data-max="256">transactional write</text>
   <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M64 1433L112 1433" marker-end="url(#m-accent)"/>
-  <text x="128" y="1437" class="text">response</text>
+  <text x="128" y="1437" class="text" data-max="256">response</text>
   <path class="edge" stroke="#5f6b76" d="M64 1461L112 1461" marker-end="url(#m-grey)"/>
-  <text x="128" y="1465" class="text">relay read and update</text>
+  <text x="128" y="1465" class="text" data-max="256">relay read and update</text>
   <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M64 1489L112 1489" marker-end="url(#m-grey)"/>
-  <text x="128" y="1493" class="text">event on the broker</text>
+  <text x="128" y="1493" class="text" data-max="256">event on the broker</text>
   <path class="edge" stroke="#b42318" d="M64 1517L112 1517" marker-end="url(#m-fail)"/>
-  <text x="128" y="1521" class="text">handler gave up</text>
+  <text x="128" y="1521" class="text" data-max="256">handler gave up</text>
   <text x="40" y="1571" class="src mono">Derived from: docs/DUAL-WRITE.md, docs/SAGA-CHECKOUT.md, src/BuildingBlocks/Lab.Messaging/OutboxRelayService.cs, src/BuildingBlocks/Lab.Messaging/Outbox.cs, src/BuildingBlocks/Lab.Postgres/PostgresInbox.cs,</text>
   <text x="40" y="1587" class="src mono">src/BuildingBlocks/Lab.Choreography/ChoreographyService.cs</text>
 </svg>

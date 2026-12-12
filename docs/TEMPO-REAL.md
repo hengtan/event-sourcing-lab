@@ -26,7 +26,7 @@ data: {"reason":"token_expired"}
 
 Motivos de `end`: `completed` (transferência terminal), `token_expired`, `revoked`.
 
-![Server-Sent Events com Last-Event-ID](imagens/diagramas/realtime-sse.png)
+![Server-Sent Events com Last-Event-ID](imagens/diagramas/realtime-sse.pt.png)
 
 *Figura: abertura, eventos, heartbeat, fim e retomada.*
 

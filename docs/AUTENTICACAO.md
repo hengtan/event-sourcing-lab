@@ -1,5 +1,18 @@
 # Autenticação e autorização
 
+> **Mapa dos documentos de autenticação e segurança** (leia nesta ordem)
+>
+> | Documento | Responde a | Em uma linha |
+> |---|---|---|
+> | [AUTENTICACAO.md](AUTENTICACAO.md) | O que o serviço Identity oferece | Endpoints, senha, bloqueio, TOTP, token, refresh token |
+> | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | Como o back-end resiste a ataques | Logout, revogação, limite de taxa, refresh rotativo, confirmação de e-mail |
+> | [BFF.md](BFF.md) | Onde o navegador guarda o token | Em lugar nenhum: cookie HttpOnly, tokens no servidor |
+> | [SEGURANCA-WEB.md](SEGURANCA-WEB.md) | O que a auditoria do front achou | Achados do SPA, CSRF, CSP, o que foi provado e o que não |
+> | [MULTITENANCY.md](MULTITENANCY.md) | Quem pode ver o quê entre bancos | Tenant no token, papéis, Keycloak |
+>
+> English summary: [en/AUTH-AND-SECURITY.md](en/AUTH-AND-SECURITY.md).
+
+
 ## O que existe
 
 - **Serviço Identity** (porta 5088): `POST /customers` cadastra uma conta pendente e manda o e-mail de confirmação (responde 202 igual para e-mail novo, pendente e já existente; o id vem no login), `POST /customers/confirm` ativa a conta com o token do e-mail, `POST /customers/confirmation` reenvia o e-mail (202 igual para qualquer endereço), `POST /sessions` faz login e devolve um token de acesso de 5 minutos mais um refresh token de 8 horas, `POST /sessions/refresh` troca o refresh token por um par novo, `DELETE /sessions/current` encerra a sessão (revoga o token de acesso e, se o corpo trouxer o refresh token, a família dele), `GET /me` mostra o perfil, `POST /me/totp` e `POST /me/totp/confirm` ligam o segundo fator.
@@ -10,7 +23,7 @@
 - **Duração:** o token de acesso dura `Auth:SessionMinutes` (padrão 5, aceita 1 a 1440; `AUTH_SESSION_MINUTES` no compose). O refresh token dura `Auth:RefreshHours` contados do login (padrão 8, aceita 1 a 720; `AUTH_REFRESH_HOURS`), e girar o token não prolonga esse prazo.
 - **Refresh token:** opaco, 256 bits de um gerador criptográfico, em base64url. O servidor guarda só o SHA-256, junto da família (uma por login), do cliente, do tenant, da emissão, da expiração, de quando foi usado e do token que o substituiu. Cada troca em `POST /sessions/refresh` devolve token de acesso e refresh token novos e marca o antigo como usado em uma única operação atômica (no Mongo, `findOneAndUpdate`; em memória, troca por comparação), então duas trocas simultâneas com o mesmo token nunca vencem as duas. Apresentar um token já usado é reuso: a família inteira é apagada e a resposta é o mesmo 401 de um token inválido. Token desconhecido, expirado, reusado, de cliente bloqueado ou removido: sempre o mesmo 401 `identity.invalid_refresh_token`. Detalhes e limites em `docs/SEGURANCA-IDENTIDADE.md`.
 
-![Login, access token de 5 minutos, refresh rotativo e sessão do BFF](imagens/diagramas/auth-session.png)
+![Login, access token de 5 minutos, refresh rotativo e sessão do BFF](imagens/diagramas/auth-session.pt.png)
 
 *Figura: login, renovação com detecção de reuso, cookie do BFF e CSRF.*
 
@@ -25,7 +38,7 @@ Uma conta nasce **pendente** e só vira ativa quando o dono do endereço abre o 
 - **Reenvio e limites:** `POST /customers/confirmation` (`RateLimit:Resend`, padrão 3 por 60 s por endereço IP; `RateLimit:Confirm`, padrão 10 por 60 s, para a confirmação) e um teto de `Auth:EmailMaxPerHour` e-mails por endereço por hora (padrão 5), contado para endereços que existem ou não.
 - **Provedores de e-mail** (`Email:Provider`, obrigatório, sem valor padrão): `smtp` (`Email:Smtp:Host`, `Port`, `StartTls`, `User`, `Password`, `Email:From`; credenciais só por variável de ambiente) ou `fake`. O `fake` guarda as mensagens em memória, recusa subir em Production e só abre `GET /dev/outbox?to=` com `Email:DevOutbox=true` fora de Production. No compose o padrão é `smtp` para o Mailpit (`make up-bff` sobe; caixa de entrada em `http://localhost:8025`). Os scripts de seed, demo, carga e smoke leem o token na API do Mailpit (`MAILPIT_URL`).
 
-![Confirmação de e-mail](imagens/diagramas/email-confirmation.png)
+![Confirmação de e-mail](imagens/diagramas/email-confirmation.pt.png)
 
 *Figura: cadastro Pending, token de uso único e confirmação.*
 

@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1240" height="1044" viewBox="0 0 1240 1044" role="img" aria-labelledby="title-a-transfer-and-what-happens-when-it-fails desc-a-transfer-and-what-happens-when-it-fails">
+  <title id="title-a-transfer-and-what-happens-when-it-fails">A transfer, and what happens when it fails</title>
+  <desc id="desc-a-transfer-and-what-happens-when-it-fails">A transfer saga that fails: account A is debited, the credit to account B is rejected, the saga appends a new refund event on account A and ends as Compensated. After the credit succeeds nothing is undone, later steps only retry.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-aggregate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9" stroke-dasharray="3 3.4" opacity="0.5"/>
+      <circle cx="12" cy="9.25" r="2" fill="#0a6e94" stroke="none"/>
+      <path d="M12 11.25v1.5M12 12.75l-3 2.25M12 12.75l3 2.25"/>
+      <circle cx="8.5" cy="16" r="1.5" />
+      <circle cx="15.5" cy="16" r="1.5" />
+    </symbol>
+    <symbol id="i-compensation" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8.5 6.5H4.5V10.5"/>
+      <path d="M5 10a8 8 0 1 1 1.4 6.5"/>
+      <circle cx="12" cy="12" r="2.25" fill="#0a6e94" stroke="none"/>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l7.5 3v5.5c0 4.5-3 7.8-7.5 9.5-4.5-1.7-7.5-5-7.5-9.5V6z"/>
+      <path d="M8.75 12l2.25 2.25L15.25 10" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-transfer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 8h14M15 5l3 3-3 3"/>
+      <path d="M20 16H6M9 13l-3 3 3 3" stroke="#0a6e94"/>
+    </symbol>
+  </defs>
+  <rect width="1240" height="1044" fill="#ffffff"/>
+  <path class="edge" stroke="#0a6e94" d="M590 292L650 292" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#b42318" d="M928 418L928 478" marker-end="url(#m-fail)"/>
+  <path class="edge" stroke="#0a6e94" d="M650 604L590 604" marker-end="url(#m-accent)"/>
+  <text x="40" y="68" class="title-big" data-max="1160">A transfer, and what happens when it fails</text>
+  <text x="40" y="100" class="subtitle-big" data-max="1160">Moving 100 from account A to account B takes two main steps. If the second one fails, a new event undoes the first. History is</text>
+  <text x="40" y="132" class="subtitle-big" data-max="1160">never edited.</text>
+  <rect class="card-ok" x="40" y="172" width="544" height="240" rx="16"/>
+  <circle class="f-badge-ok" cx="84" cy="220" r="20"/>
+  <text x="84" y="228" class="f-num">1</text>
+  <use href="#i-aggregate" x="124" y="196" width="48" height="48" class="icon"/>
+  <text x="560" y="225" class="f-tag f-tag-ok" text-anchor="end" data-max="388">CAN BE UNDONE</text>
+  <text x="64" y="288" class="f-title" data-max="496">Step 1: debit account A</text>
+  <text x="64" y="325" class="f-detail" data-max="496">100 leaves account A. The saga saves its state in</text>
+  <text x="64" y="352" class="f-detail" data-max="496">Postgres after the step.</text>
+  <rect class="card-fail" x="656" y="172" width="544" height="240" rx="16"/>
+  <circle class="f-badge-fail" cx="700" cy="220" r="20"/>
+  <text x="700" y="228" class="f-num">2</text>
+  <use href="#i-transfer" x="740" y="196" width="48" height="48" class="icon"/>
+  <text x="1176" y="225" class="f-tag f-tag-fail" text-anchor="end" data-max="388">THE PIVOT</text>
+  <text x="680" y="288" class="f-title" data-max="496">Step 2: credit account B fails</text>
+  <text x="680" y="325" class="f-detail" data-max="496">The credit is rejected, for example because the</text>
+  <text x="680" y="352" class="f-detail" data-max="496">destination account is closed. Account B never</text>
+  <text x="680" y="379" class="f-detail" data-max="496">receives anything.</text>
+  <rect class="card-fail" x="656" y="484" width="544" height="240" rx="16"/>
+  <circle class="f-badge-fail" cx="700" cy="532" r="20"/>
+  <text x="700" y="540" class="f-num">3</text>
+  <use href="#i-compensation" x="740" y="508" width="48" height="48" class="icon"/>
+  <text x="680" y="600" class="f-title" data-max="496">Compensation: refund account A</text>
+  <text x="680" y="637" class="f-detail" data-max="496">The saga appends a NEW event on account A that gives</text>
+  <text x="680" y="664" class="f-detail" data-max="496">the 100 back. The debit event stays in the history.</text>
+  <rect class="card-ok" x="40" y="484" width="544" height="240" rx="16"/>
+  <circle class="f-badge-ok" cx="84" cy="532" r="20"/>
+  <text x="84" y="540" class="f-num">4</text>
+  <use href="#i-shield" x="124" y="508" width="48" height="48" class="icon"/>
+  <text x="64" y="600" class="f-title" data-max="496">Nothing is lost</text>
+  <text x="64" y="637" class="f-detail" data-max="496">Account A has its old balance, the transfer ends as</text>
+  <text x="64" y="664" class="f-detail" data-max="496">Compensated, and the history shows every event.</text>
+  <rect class="note" x="40" y="772" width="1160" height="192" rx="16"/>
+  <rect class="f-badge-warn" x="40" y="784" width="6" height="168" rx="3"/>
+  <text x="72" y="812" class="f-call-title" data-max="1096">And after the pivot?</text>
+  <text x="72" y="844" class="f-call" data-max="1096">If the credit to account B works, nothing is undone. The steps after it, such as notifying both people, only retry until they</text>
+  <text x="72" y="872" class="f-call" data-max="1096">succeed.</text>
+  <text x="72" y="900" class="f-call" data-max="1096">If the retries run out, the saga ends as NeedsAttention and a person looks at it. A failed notice never takes credited</text>
+  <text x="72" y="928" class="f-call" data-max="1096">money back.</text>
+  <text x="40" y="1004" class="src mono">Derived from: src/Services/Transfers/Lab.Transfers.Application/TransferSaga.cs, src/BuildingBlocks/Lab.Sagas/SagaOrchestrator.cs, docs/diagramas/fontes/transfer-saga.json</text>
+</svg>

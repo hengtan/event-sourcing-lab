@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="2072" viewBox="0 0 1600 2072" role="img" aria-labelledby="title-auth-session desc-auth-session">
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1600" height="2072" viewBox="0 0 1600 2072" role="img" aria-labelledby="title-auth-session desc-auth-session">
   <title id="title-auth-session">Sign in, session and token renewal</title>
   <desc id="desc-auth-session">Login through the BFF, a service call with a Bearer token, silent refresh when the access token is about to expire, and refresh token reuse detection.</desc>
   <style>
@@ -32,6 +32,32 @@
     .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
     .icon { color: #0e1317; }
     .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
     .src { font-size: 11px; fill: #5f6b76; }
   </style>
   <defs id="markers">
@@ -70,8 +96,8 @@
     </symbol>
   </defs>
   <rect width="1600" height="2072" fill="#ffffff"/>
-  <text x="40" y="64" class="title">Sign in, session and token renewal</text>
-  <text x="40" y="92" class="subtitle">The browser holds only an HttpOnly cookie. Tokens stay on the server, encrypted, and the BFF renews them.</text>
+  <text x="40" y="64" class="title" data-max="1520">Sign in, session and token renewal</text>
+  <text x="40" y="92" class="subtitle" data-max="1520">The browser holds only an HttpOnly cookie. Tokens stay on the server, encrypted, and the BFF renews them.</text>
   <rect class="frame" x="404" y="992" width="792" height="301" rx="10"/>
   <line class="lifeline" x1="136" y1="200" x2="136" y2="1808"/>
   <line class="lifeline" x1="468" y1="200" x2="468" y2="1808"/>
@@ -200,15 +226,15 @@
   <text x="294" y="1775" class="label-code elabel halo" text-anchor="middle" data-max="276">the console signs the user out</text>
   <circle class="num-fail" cx="454" cy="1788" r="10"/>
   <text x="454" y="1792" class="num-text">19</text>
-  <rect class="box" x="40" y="1832" width="360" height="168" rx="12"/>
+  <rect class="box" x="40" y="1832" width="362" height="168" rx="12"/>
   <text x="64" y="1864" class="zone-label">LEGEND</text>
   <path class="edge" stroke="#0a6e94" d="M64 1894L112 1894" marker-end="url(#m-accent)"/>
-  <text x="128" y="1898" class="text">request</text>
+  <text x="128" y="1898" class="text" data-max="258">request</text>
   <path class="edge" stroke="#5f6b76" d="M64 1922L112 1922" marker-end="url(#m-grey)"/>
-  <text x="128" y="1926" class="text">call inside the BFF or to the session store</text>
+  <text x="128" y="1926" class="text" data-max="258">call inside the BFF or to the session store</text>
   <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M64 1950L112 1950" marker-end="url(#m-accent)"/>
-  <text x="128" y="1954" class="text">response</text>
+  <text x="128" y="1954" class="text" data-max="258">response</text>
   <path class="edge" stroke="#b42318" d="M64 1978L112 1978" marker-end="url(#m-fail)"/>
-  <text x="128" y="1982" class="text">rejected</text>
+  <text x="128" y="1982" class="text" data-max="258">rejected</text>
   <text x="40" y="2032" class="src mono">Derived from: docs/AUTENTICACAO.md, docs/BFF.md, docs/SEGURANCA-IDENTIDADE.md, src/Services/Bff, src/Services/Identity</text>
 </svg>

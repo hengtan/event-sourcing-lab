@@ -1,5 +1,9 @@
 # Razão em partidas dobradas
 
+> **Qual razão é este?** Existem dois e eles não competem. **Este documento** descreve o razão *derivado*: uma projeção dos eventos das contas (`accounts-journal`, no Mongo), que pode ser apagada e reconstruída pelo replay. Ele vem da fase 10, anterior ao serviço de razão. **A fonte da verdade do dinheiro** é o serviço `Lab.Ledger` em Postgres, descrito em [LEDGER.md](LEDGER.md) (fase 14), cujas tabelas recusam UPDATE e DELETE e cujo gatilho recusa lançamento que não soma zero. Quando os dois divergirem, vale o `LEDGER.md`. Versão em inglês dos dois: [en/LEDGER.md](en/LEDGER.md).
+>
+> Última verificação: a auditoria de 11 de dezembro de 2026 em [JOB-FIT-EN.md](JOB-FIT-EN.md) confirmou o `Lab.Ledger` no código. Este texto de projeção não foi reconferido linha a linha nessa data.
+
 Cada evento de conta que move dinheiro vira um lançamento balanceado: a soma dos débitos é igual à soma dos créditos. A projeção `accounts-journal` grava esses lançamentos no Mongo, e como as outras projeções ela pode ser apagada e reconstruída pelo replay.
 
 ## Plano de contas

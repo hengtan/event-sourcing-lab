@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="1600" height="1616" viewBox="0 0 1600 1616" role="img" aria-labelledby="title-realtime-sse.pt desc-realtime-sse.pt">
+  <title id="title-realtime-sse.pt">Tempo real com Server-Sent Events</title>
+  <desc id="desc-realtime-sse.pt">Abertura do stream de uma conta pelo BFF, eventos de saldo após uma atualização da projeção, heartbeat, motivos de encerramento e reconexão com Last-Event-ID.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-bff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 20V10a7 7 0 0 1 14 0v10"/>
+      <path d="M3 20h18"/>
+      <path d="M8 14.5h8M13.5 12l2.5 2.5-2.5 2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-browser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="18" height="15" rx="3" />
+      <path d="M3 9h18"/>
+      <circle cx="6.5" cy="6.75" r="0.9" fill="#0a6e94" stroke="none"/>
+      <path d="M7 13h5M7 16h9" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-projection" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7h4M3 12h4M3 17h4" opacity="0.5"/>
+      <path d="M8.5 12h3M10 10l2 2-2 2" stroke="#0a6e94"/>
+      <rect x="13" y="5" width="8" height="14" rx="2" />
+      <path d="M13 14.5h8M17 9.5v9.5"/>
+      <path d="M13 9.5h8" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-redis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5l8 3.5-8 3.5-8-3.5z" stroke="#0a6e94"/>
+      <path d="M4 11l8 3.5 8-3.5"/>
+      <path d="M4 15l8 3.5 8-3.5"/>
+    </symbol>
+    <symbol id="i-sse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="5" cy="12" r="1.9" fill="#0a6e94" stroke="none"/>
+      <path d="M9 8.5a5 5 0 0 1 0 7" stroke="#0a6e94"/>
+      <path d="M12.5 5.5a9 9 0 0 1 0 13"/>
+      <path d="M16 3.5a13 13 0 0 1 0 17" opacity="0.5"/>
+    </symbol>
+  </defs>
+  <rect width="1600" height="1616" fill="#ffffff"/>
+  <text x="40" y="64" class="title" data-max="1520">Tempo real com Server-Sent Events</text>
+  <text x="40" y="92" class="subtitle" data-max="1520">O console mantém um stream aberto por conta. Uma conexão caída retoma com Last-Event-ID, e uma consulta periódica simples é o plano B.</text>
+  <line class="lifeline" x1="148" y1="200" x2="148" y2="1324"/>
+  <line class="lifeline" x1="474" y1="200" x2="474" y2="1324"/>
+  <line class="lifeline" x1="800" y1="200" x2="800" y2="1324"/>
+  <line class="lifeline" x1="1126" y1="200" x2="1126" y2="1324"/>
+  <line class="lifeline" x1="1452" y1="200" x2="1452" y2="1324"/>
+  <rect class="box" data-id="console" x="40" y="128" width="216" height="72" rx="12"/>
+  <use href="#i-browser" x="56" y="148" width="32" height="32" class="icon"/>
+  <text x="104" y="159.5" class="node-title" data-max="140">Console</text>
+  <text x="104" y="179.5" class="node-detail" data-max="140">stream.ts</text>
+  <rect class="box" data-id="bff" x="366" y="128" width="216" height="72" rx="12"/>
+  <use href="#i-bff" x="382" y="148" width="32" height="32" class="icon"/>
+  <text x="430" y="159.5" class="node-title" data-max="140">BFF</text>
+  <text x="430" y="179.5" class="node-detail" data-max="140">sem buffer</text>
+  <rect class="box" data-id="accounts" x="692" y="128" width="216" height="72" rx="12"/>
+  <use href="#i-sse" x="708" y="148" width="32" height="32" class="icon"/>
+  <text x="756" y="159.5" class="node-title" data-max="140">Stream de contas</text>
+  <text x="756" y="179.5" class="node-detail" data-max="140">por conta</text>
+  <rect class="box" data-id="notifier" x="1018" y="128" width="216" height="72" rx="12"/>
+  <use href="#i-redis" x="1034" y="148" width="32" height="32" class="icon"/>
+  <text x="1082" y="159.5" class="node-title" data-max="140">Notificador</text>
+  <text x="1082" y="179.5" class="node-detail" data-max="140">em processo ou Redis</text>
+  <rect class="box" data-id="proj" x="1344" y="128" width="216" height="72" rx="12"/>
+  <use href="#i-projection" x="1360" y="148" width="32" height="32" class="icon"/>
+  <text x="1408" y="159.5" class="node-title" data-max="140">Projeção da conta</text>
+  <text x="1408" y="179.5" class="node-detail" data-max="140">ProjectionHost</text>
+  <rect class="band" x="40" y="236" width="1520" height="28" rx="8"/>
+  <text x="56" y="255" class="zone-label">ABRIR O STREAM</text>
+  <path class="edge" stroke="#0a6e94" d="M148 338L474 338" marker-end="url(#m-accent)"/>
+  <text x="319" y="308" class="label elabel halo" text-anchor="middle" data-max="270">abre o stream</text>
+  <text x="319" y="325" class="label-code elabel halo" text-anchor="middle" data-max="270">cookie, mesma origem</text>
+  <circle class="num" cx="162" cy="338" r="10"/>
+  <text x="162" y="342" class="num-text">1</text>
+  <path class="edge" stroke="#5f6b76" d="M474 408L800 408" marker-end="url(#m-grey)"/>
+  <text x="645" y="378" class="label elabel halo" text-anchor="middle" data-max="270">repassa com o access token</text>
+  <text x="645" y="395" class="label-code elabel halo" text-anchor="middle" data-max="270">flush após cada frame</text>
+  <circle class="num" cx="488" cy="408" r="10"/>
+  <text x="488" y="412" class="num-text">2</text>
+  <path class="edge" stroke="#5f6b76" d="M800 478L836 478Q844 478 844 486L844 496Q844 504 836 504L800 504" marker-end="url(#m-grey)"/>
+  <text x="852" y="474" class="label halo">confere o dono, conta os streams</text>
+  <text x="852" y="491" class="label-code halo">429 stream.too_many acima de 5</text>
+  <circle class="num" cx="814" cy="478" r="10"/>
+  <text x="814" y="482" class="num-text">3</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M800 574L148 574" marker-end="url(#m-accent)"/>
+  <text x="466" y="544" class="label elabel halo" text-anchor="middle" data-max="596">primeiro frame, estado atual</text>
+  <text x="466" y="561" class="label-code elabel halo" text-anchor="middle" data-max="596">event: balance, id: revision</text>
+  <circle class="num" cx="786" cy="574" r="10"/>
+  <text x="786" y="578" class="num-text">4</text>
+  <rect class="band" x="40" y="594" width="1520" height="28" rx="8"/>
+  <text x="56" y="613" class="zone-label">ATUALIZAÇÕES AO VIVO</text>
+  <path class="edge" stroke="#5f6b76" d="M1452 696L1126 696" marker-end="url(#m-grey)"/>
+  <text x="1281" y="666" class="label elabel halo" text-anchor="middle" data-max="270">saldo mudou</text>
+  <text x="1281" y="683" class="label-code elabel halo" text-anchor="middle" data-max="270">depois de gravar o Mongo e o cache</text>
+  <circle class="num" cx="1438" cy="696" r="10"/>
+  <text x="1438" y="700" class="num-text">5</text>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M1126 749L800 749" marker-end="url(#m-grey)"/>
+  <text x="955" y="736" class="label elabel halo" text-anchor="middle" data-max="270">acorda os assinantes</text>
+  <circle class="num" cx="1112" cy="749" r="10"/>
+  <text x="1112" y="753" class="num-text">6</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M800 819L148 819" marker-end="url(#m-accent)"/>
+  <text x="466" y="789" class="label elabel halo" text-anchor="middle" data-max="596">próximo frame</text>
+  <text x="466" y="806" class="label-code elabel halo" text-anchor="middle" data-max="596">event: balance, id: revision</text>
+  <circle class="num" cx="786" cy="819" r="10"/>
+  <text x="786" y="823" class="num-text">7</text>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M800 889L148 889" marker-end="url(#m-grey)"/>
+  <text x="466" y="859" class="label elabel halo" text-anchor="middle" data-max="596">heartbeat a cada 15 s</text>
+  <text x="466" y="876" class="label-code elabel halo" text-anchor="middle" data-max="596">: heartbeat, revogação reconferida</text>
+  <circle class="num" cx="786" cy="889" r="10"/>
+  <text x="786" y="893" class="num-text">8</text>
+  <rect class="band" x="40" y="909" width="1520" height="28" rx="8"/>
+  <text x="56" y="928" class="zone-label">ENCERRAR E RECONECTAR</text>
+  <path class="edge" stroke="#b42318" d="M800 1011L148 1011" marker-end="url(#m-fail)"/>
+  <text x="466" y="981" class="label elabel halo label-fail" text-anchor="middle" data-max="596">fim do stream</text>
+  <text x="466" y="998" class="label-code elabel halo" text-anchor="middle" data-max="596">token_expired ou revoked</text>
+  <circle class="num-fail" cx="786" cy="1011" r="10"/>
+  <text x="786" y="1015" class="num-text">9</text>
+  <path class="edge" stroke="#0a6e94" d="M148 1081L474 1081" marker-end="url(#m-accent)"/>
+  <text x="319" y="1051" class="label elabel halo" text-anchor="middle" data-max="270">reconecta, backoff de 500 ms a 8 s</text>
+  <text x="319" y="1068" class="label-code elabel halo" text-anchor="middle" data-max="270">Last-Event-ID: revision</text>
+  <circle class="num" cx="162" cy="1081" r="10"/>
+  <text x="162" y="1085" class="num-text">10</text>
+  <path class="edge" stroke="#5f6b76" d="M474 1134L800 1134" marker-end="url(#m-grey)"/>
+  <text x="645" y="1121" class="label elabel halo" text-anchor="middle" data-max="270">repassa</text>
+  <circle class="num" cx="488" cy="1134" r="10"/>
+  <text x="488" y="1138" class="num-text">11</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M800 1204L148 1204" marker-end="url(#m-accent)"/>
+  <text x="466" y="1174" class="label elabel halo" text-anchor="middle" data-max="596">estado só se for mais novo</text>
+  <text x="466" y="1191" class="label-code elabel halo" text-anchor="middle" data-max="596">revisão maior que o Last-Event-ID</text>
+  <circle class="num" cx="786" cy="1204" r="10"/>
+  <text x="786" y="1208" class="num-text">12</text>
+  <rect class="note" x="94" y="1224" width="760" height="80" rx="10"/>
+  <text x="108" y="1246" class="text" data-max="732">O cliente desiste após 5 falhas, ou na hora em caso de 401, 403, 404, 429 ou fim,</text>
+  <text x="108" y="1263" class="text" data-max="732">e passa a consultar a cada 10 s. Transfers tem GET /transfers/{id}/stream com o evento transfer,</text>
+  <text x="108" y="1280" class="text" data-max="732">que lê o Postgres a cada 250 ms e termina num estado final.</text>
+  <rect class="box" x="40" y="1348" width="360" height="196" rx="12"/>
+  <text x="64" y="1380" class="zone-label">LEGENDA</text>
+  <path class="edge" stroke="#0a6e94" d="M64 1410L112 1410" marker-end="url(#m-accent)"/>
+  <text x="128" y="1414" class="text" data-max="256">requisição</text>
+  <path class="edge" stroke="#5f6b76" d="M64 1438L112 1438" marker-end="url(#m-grey)"/>
+  <text x="128" y="1442" class="text" data-max="256">repassar ou checar</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M64 1466L112 1466" marker-end="url(#m-accent)"/>
+  <text x="128" y="1470" class="text" data-max="256">frame no stream aberto</text>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M64 1494L112 1494" marker-end="url(#m-grey)"/>
+  <text x="128" y="1498" class="text" data-max="256">sinal interno ou heartbeat</text>
+  <path class="edge" stroke="#b42318" d="M64 1522L112 1522" marker-end="url(#m-fail)"/>
+  <text x="128" y="1526" class="text" data-max="256">stream encerrado</text>
+  <text x="40" y="1576" class="src mono">Derivado de: docs/TEMPO-REAL.md, docs/BFF.md, clients/web/src/lib/stream.ts, src/Services/Accounts</text>
+</svg>

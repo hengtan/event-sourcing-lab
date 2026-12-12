@@ -62,7 +62,7 @@ Run the same contract suite that the simulator passes against its sandbox, then 
 
 - That anything ran against a real bank, card network, KYC provider, Plaid or Stripe. It did not.
 - That the Azure design was deployed. It was never compiled.
-- Performance numbers. None were measured.
+- Capacity or production performance. There is one local load run in [CARGA.md](CARGA.md) (Portuguese): on one Apple M2 machine, one node, Docker, 10 second steps, one execution per mode, relaxed limits, reads reached about 5,000 per second, deposits saturated near 575 per second, and `POST /transfers` accepted about 758 per second. After a fix (parallel executor, admission control that answers 503) the saga executor completed about 130 per second end to end in a small step. This is not a capacity claim: the load generator shared the machine, and multi-node and production load were not measured.
 - Compliance. The lab shows the shape of the controls, not a certification.
 - That the BFF makes XSS harmless. It removes token theft, not actions taken from the open page. It also was not run behind real TLS with the `__Host-` cookie in a browser, and the nginx file was not syntax checked.
 

@@ -1,0 +1,73 @@
+{
+  "type": "flow",
+  "title": "A deposit, step by step",
+  "subtitle": "What happens between the click on Deposit and the new balance on the screen. Six steps, in order.",
+  "description": "Six steps of an account deposit: the client sends it with an idempotency key, the account checks its rules, the event is stored, a balanced journal entry is posted, the read model is updated and the screen shows the new balance.",
+  "width": 1400,
+  "columns": 3,
+  "steps": [
+    {
+      "icon": "browser",
+      "title": "The client sends the deposit",
+      "detail": "POST with an Idempotency-Key. Sending it twice has the effect of sending it once."
+    },
+    {
+      "icon": "aggregate",
+      "title": "The account checks the rules",
+      "detail": "Is the amount above zero? Does the account belong to the caller? If a rule breaks, nothing is saved."
+    },
+    {
+      "icon": "event-store",
+      "title": "The event is stored",
+      "detail": "MoneyDeposited is appended to the account stream. Events are only added, never edited or deleted.",
+      "tone": "ok"
+    },
+    {
+      "icon": "ledger",
+      "title": "A balanced journal entry is posted",
+      "detail": "A projection turns the event into an entry: debit Cash, credit the customer, the same amount. The two sides always match."
+    },
+    {
+      "icon": "projection",
+      "title": "The read model is updated",
+      "detail": "MongoDB and the hot cache receive the new balance. They are copies that can be rebuilt from the events."
+    },
+    {
+      "icon": "sse",
+      "title": "The screen updates",
+      "detail": "The console receives the new balance over a live stream, without a refresh.",
+      "tone": "ok"
+    }
+  ],
+  "callout": {
+    "tone": "accent",
+    "title": "Why this order?",
+    "lines": "The stored event is the truth. The journal, the read model and the screen are all derived from it, so anything derived can be thrown away and rebuilt."
+  },
+  "sources": [
+    "src/Services/Accounts/Lab.Accounts.Api/AccountEndpoints.cs",
+    "src/Services/Accounts/Lab.Accounts.Domain/Account.cs",
+    "src/Services/Accounts/Lab.Accounts.Application/Journal.cs",
+    "docs/diagramas/fontes/account-write-path.json",
+    "docs/diagramas/fontes/account-read-path.json"
+  ],
+  "pt": {
+    "A deposit, step by step": "Um depósito, passo a passo",
+    "What happens between the click on Deposit and the new balance on the screen. Six steps, in order.": "O que acontece entre o clique em Depositar e o novo saldo na tela. Seis passos, em ordem.",
+    "Six steps of an account deposit: the client sends it with an idempotency key, the account checks its rules, the event is stored, a balanced journal entry is posted, the read model is updated and the screen shows the new balance.": "Seis passos de um depósito em conta: o cliente envia com uma chave de idempotência, a conta confere as regras, o evento é guardado, um lançamento balanceado é feito, o modelo de leitura é atualizado e a tela mostra o novo saldo.",
+    "The client sends the deposit": "O cliente envia o depósito",
+    "POST with an Idempotency-Key. Sending it twice has the effect of sending it once.": "POST com uma Idempotency-Key. Enviar duas vezes tem o efeito de enviar uma só.",
+    "The account checks the rules": "A conta confere as regras",
+    "Is the amount above zero? Does the account belong to the caller? If a rule breaks, nothing is saved.": "O valor é maior que zero? A conta é de quem chamou? Se uma regra falha, nada é salvo.",
+    "The event is stored": "O evento é guardado",
+    "MoneyDeposited is appended to the account stream. Events are only added, never edited or deleted.": "O MoneyDeposited é gravado no stream da conta. Eventos só são adicionados, nunca editados nem apagados.",
+    "A balanced journal entry is posted": "Um lançamento balanceado é feito",
+    "A projection turns the event into an entry: debit Cash, credit the customer, the same amount. The two sides always match.": "Uma projeção transforma o evento em lançamento: débito no Caixa, crédito no cliente, o mesmo valor. Os dois lados sempre batem.",
+    "The read model is updated": "O modelo de leitura é atualizado",
+    "MongoDB and the hot cache receive the new balance. They are copies that can be rebuilt from the events.": "O MongoDB e o cache quente recebem o novo saldo. São cópias que podem ser refeitas a partir dos eventos.",
+    "The screen updates": "A tela atualiza",
+    "The console receives the new balance over a live stream, without a refresh.": "O console recebe o novo saldo por um stream ao vivo, sem recarregar a página.",
+    "Why this order?": "Por que nesta ordem?",
+    "The stored event is the truth. The journal, the read model and the screen are all derived from it, so anything derived can be thrown away and rebuilt.": "O evento guardado é a verdade. O lançamento, o modelo de leitura e a tela vêm todos dele, então tudo o que é derivado pode ser descartado e refeito."
+  }
+}

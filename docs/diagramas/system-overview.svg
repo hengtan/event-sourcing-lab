@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1508" viewBox="0 0 1600 1508" role="img" aria-labelledby="title-system-overview desc-system-overview">
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1600" height="1508" viewBox="0 0 1600 1508" role="img" aria-labelledby="title-system-overview desc-system-overview">
   <title id="title-system-overview">Event Sourcing Lab: system overview</title>
   <desc id="desc-system-overview">Clients reach the services through the BFF. Services own their data in EventStoreDB, MongoDB, Postgres and Redis and exchange events over Kafka.</desc>
   <style>
@@ -32,6 +32,32 @@
     .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
     .icon { color: #0e1317; }
     .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
     .src { font-size: 11px; fill: #5f6b76; }
   </style>
   <defs id="markers">
@@ -127,8 +153,8 @@
     </symbol>
   </defs>
   <rect width="1600" height="1508" fill="#ffffff"/>
-  <text x="40" y="64" class="title">Event Sourcing Lab: system overview</text>
-  <text x="40" y="92" class="subtitle">Who talks to whom. Services, data and simulated systems are the containers of infra/docker-compose.yml, ports bound to 127.0.0.1.</text>
+  <text x="40" y="64" class="title" data-max="1520">Event Sourcing Lab: system overview</text>
+  <text x="40" y="92" class="subtitle" data-max="1520">Who talks to whom. Services, data and simulated systems are the containers of infra/docker-compose.yml, ports bound to 127.0.0.1.</text>
   <rect class="zone" x="40" y="128" width="1520" height="176" rx="16"/>
   <text x="64" y="156" class="zone-label">CLIENTS</text>
   <rect class="zone" x="40" y="464" width="1520" height="272" rx="16"/>
@@ -265,10 +291,10 @@
   <rect class="box" x="40" y="1296" width="360" height="140" rx="12"/>
   <text x="64" y="1328" class="zone-label">LEGEND</text>
   <path class="edge" stroke="#0a6e94" d="M64 1358L112 1358" marker-end="url(#m-accent)"/>
-  <text x="128" y="1362" class="text">request through the BFF</text>
+  <text x="128" y="1362" class="text" data-max="256">request through the BFF</text>
   <path class="edge" stroke="#5f6b76" d="M64 1386L112 1386" marker-end="url(#m-grey)"/>
-  <text x="128" y="1390" class="text">call or read</text>
+  <text x="128" y="1390" class="text" data-max="256">call or read</text>
   <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M64 1414L112 1414" marker-end="url(#m-grey)"/>
-  <text x="128" y="1418" class="text">events, SMTP, background work</text>
+  <text x="128" y="1418" class="text" data-max="256">events, SMTP, background work</text>
   <text x="40" y="1468" class="src mono">Derived from: infra/docker-compose.yml, docs/BFF.md, src/Services/Bff, src/Services/Transfers/Lab.Transfers.Host/HttpAccountsGateway.cs, src/Services/Accounts/Lab.Accounts.Application/IntegrationPublishing.cs</text>
 </svg>

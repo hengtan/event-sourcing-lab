@@ -1,5 +1,18 @@
 # BFF: o navegador nunca vê um token
 
+> **Mapa dos documentos de autenticação e segurança** (leia nesta ordem)
+>
+> | Documento | Responde a | Em uma linha |
+> |---|---|---|
+> | [AUTENTICACAO.md](AUTENTICACAO.md) | O que o serviço Identity oferece | Endpoints, senha, bloqueio, TOTP, token, refresh token |
+> | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | Como o back-end resiste a ataques | Logout, revogação, limite de taxa, refresh rotativo, confirmação de e-mail |
+> | [BFF.md](BFF.md) | Onde o navegador guarda o token | Em lugar nenhum: cookie HttpOnly, tokens no servidor |
+> | [SEGURANCA-WEB.md](SEGURANCA-WEB.md) | O que a auditoria do front achou | Achados do SPA, CSRF, CSP, o que foi provado e o que não |
+> | [MULTITENANCY.md](MULTITENANCY.md) | Quem pode ver o quê entre bancos | Tenant no token, papéis, Keycloak |
+>
+> English summary: [en/AUTH-AND-SECURITY.md](en/AUTH-AND-SECURITY.md).
+
+
 O console web conversa com um servidor da mesma origem, o BFF (`src/Services/Bff`, porta 5094). A sessão do navegador é um cookie `HttpOnly` com um id opaco. O token de acesso e o refresh token ficam no servidor, cifrados, e o BFF os repassa aos serviços. Nenhum JavaScript da página, nem de um XSS, consegue ler esses tokens, porque eles nunca chegam lá.
 
 ## Arquitetura
@@ -53,7 +66,7 @@ sequenceDiagram
   X-->>B: resposta intacta
 ```
 
-![Login, refresh rotativo e sessão do BFF](imagens/diagramas/auth-session.png)
+![Login, refresh rotativo e sessão do BFF](imagens/diagramas/auth-session.pt.png)
 
 *Figura: o navegador só tem o cookie. Os tokens ficam no servidor.*
 

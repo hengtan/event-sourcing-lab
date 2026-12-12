@@ -136,9 +136,9 @@ export function renderSequence(d) {
   for (const p of parts) lines.push(`<line class="lifeline" x1="${x[p.id]}" y1="${top + boxH}" x2="${x[p.id]}" y2="${end}"/>`);
 
   const legendAt = d.legendAt ?? [40, end + 24];
-  const legend = legendBlock(legendAt[0], legendAt[1], kindsUsed, d.legend ?? {}, []);
+  const legend = legendBlock(legendAt[0], legendAt[1], kindsUsed, d.legend ?? {}, [], d.lang);
   const srcY = legendAt[1] + legend.h + 32;
-  const src = footer(srcY, d.sources);
+  const src = footer(srcY, d.sources, d.lang);
   const height = srcY + 16 * Math.max(src.length, 1) + 24;
   const all = [...header(d), ...under, ...lines, ...boxes, ...over, ...legend.svg, ...src];
   return wrapSvg(d, width, height, all, used, icons);

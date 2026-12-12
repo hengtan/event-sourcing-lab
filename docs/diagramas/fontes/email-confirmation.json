@@ -6,41 +6,254 @@
   "width": 1600,
   "participantWidth": 216,
   "participants": [
-    { "id": "browser", "icon": "browser", "title": "Console", "detail": "no session yet" },
-    { "id": "bff", "icon": "bff", "title": "BFF", "detail": "open routes" },
-    { "id": "identity", "icon": "key", "title": "Identity", "detail": ":5088" },
-    { "id": "mongo", "icon": "mongodb", "title": "MongoDB", "detail": "email_confirmations" },
-    { "id": "mail", "icon": "email", "title": "Mail queue", "detail": "SMTP, Mailpit in dev" }
+    {
+      "id": "browser",
+      "icon": "browser",
+      "title": "Console",
+      "detail": "no session yet"
+    },
+    {
+      "id": "bff",
+      "icon": "bff",
+      "title": "BFF",
+      "detail": "open routes"
+    },
+    {
+      "id": "identity",
+      "icon": "key",
+      "title": "Identity",
+      "detail": ":5088"
+    },
+    {
+      "id": "mongo",
+      "icon": "mongodb",
+      "title": "MongoDB",
+      "detail": "email_confirmations"
+    },
+    {
+      "id": "mail",
+      "icon": "email",
+      "title": "Mail queue",
+      "detail": "SMTP, Mailpit in dev"
+    }
   ],
   "steps": [
-    { "divider": "Sign up" },
-    { "from": "browser", "to": "bff", "kind": "main", "label": "create a customer", "code": "POST /customers" },
-    { "from": "bff", "to": "identity", "kind": "call", "label": "forward, no cookie needed" },
-    { "from": "identity", "to": "identity", "kind": "call", "label": "hash the password, account Pending", "code": "PBKDF2 SHA-256" },
-    { "from": "identity", "to": "mongo", "kind": "main", "label": "store the token hash, 24 h", "code": "SHA-256 only, single use" },
-    { "from": "identity", "to": "mail", "kind": "async", "label": "enqueue the confirmation mail", "code": "bounded queue, 3 attempts" },
-    { "from": "identity", "to": "browser", "kind": "response", "label": "202 Accepted", "code": "same for new, pending and existing" },
-    { "divider": "Confirm" },
-    { "from": "mail", "to": "browser", "kind": "async", "label": "link in the mail", "code": "#/confirm-email?token=..." },
-    { "note": { "over": ["browser", "bff"], "lines": ["The token is in the URL fragment,", "so no server or proxy log receives it."], "w": 460 } },
-    { "from": "browser", "to": "bff", "kind": "main", "label": "confirm", "code": "POST /customers/confirm" },
-    { "from": "bff", "to": "identity", "kind": "call", "label": "forward" },
-    { "from": "identity", "to": "mongo", "kind": "call", "label": "look up the SHA-256 of the token", "code": "exists, not expired, not used" },
-    { "group": { "type": "alt", "span": ["browser", "mongo"], "branches": [
-      { "label": "token is valid", "steps": [
-        { "from": "identity", "to": "mongo", "kind": "main", "label": "mark used, activate the account" },
-        { "from": "identity", "to": "browser", "kind": "response", "label": "204 No Content" }
-      ] },
-      { "label": "unknown, expired or used", "steps": [
-        { "from": "identity", "to": "browser", "kind": "fail", "label": "400", "code": "identity.invalid_confirmation_token" }
-      ] }
-    ] } },
-    { "divider": "Edge cases" },
-    { "from": "browser", "to": "bff", "kind": "main", "label": "resend the mail", "code": "POST /customers/confirmation" },
-    { "from": "identity", "to": "identity", "kind": "call", "label": "202 identical, rate limited", "code": "3 per 60 s per IP, 5 mails per hour" },
-    { "from": "browser", "to": "bff", "kind": "fail", "label": "sign in while Pending", "code": "POST /sessions" },
-    { "from": "identity", "to": "browser", "kind": "fail", "label": "401", "code": "identity.invalid_credentials, as for an unknown e-mail" }
+    {
+      "divider": "Sign up"
+    },
+    {
+      "from": "browser",
+      "to": "bff",
+      "kind": "main",
+      "label": "create a customer",
+      "code": "POST /customers"
+    },
+    {
+      "from": "bff",
+      "to": "identity",
+      "kind": "call",
+      "label": "forward, no cookie needed"
+    },
+    {
+      "from": "identity",
+      "to": "identity",
+      "kind": "call",
+      "label": "hash the password, account Pending",
+      "code": "PBKDF2 SHA-256"
+    },
+    {
+      "from": "identity",
+      "to": "mongo",
+      "kind": "main",
+      "label": "store the token hash, 24 h",
+      "code": "SHA-256 only, single use"
+    },
+    {
+      "from": "identity",
+      "to": "mail",
+      "kind": "async",
+      "label": "enqueue the confirmation mail",
+      "code": "bounded queue, 3 attempts"
+    },
+    {
+      "from": "identity",
+      "to": "browser",
+      "kind": "response",
+      "label": "202 Accepted",
+      "code": "same for new, pending and existing"
+    },
+    {
+      "divider": "Confirm"
+    },
+    {
+      "from": "mail",
+      "to": "browser",
+      "kind": "async",
+      "label": "link in the mail",
+      "code": "#/confirm-email?token=..."
+    },
+    {
+      "note": {
+        "over": [
+          "browser",
+          "bff"
+        ],
+        "lines": [
+          "The token is in the URL fragment,",
+          "so no server or proxy log receives it."
+        ],
+        "w": 460
+      }
+    },
+    {
+      "from": "browser",
+      "to": "bff",
+      "kind": "main",
+      "label": "confirm",
+      "code": "POST /customers/confirm"
+    },
+    {
+      "from": "bff",
+      "to": "identity",
+      "kind": "call",
+      "label": "forward"
+    },
+    {
+      "from": "identity",
+      "to": "mongo",
+      "kind": "call",
+      "label": "look up the SHA-256 of the token",
+      "code": "exists, not expired, not used"
+    },
+    {
+      "group": {
+        "type": "alt",
+        "span": [
+          "browser",
+          "mongo"
+        ],
+        "branches": [
+          {
+            "label": "token is valid",
+            "steps": [
+              {
+                "from": "identity",
+                "to": "mongo",
+                "kind": "main",
+                "label": "mark used, activate the account"
+              },
+              {
+                "from": "identity",
+                "to": "browser",
+                "kind": "response",
+                "label": "204 No Content"
+              }
+            ]
+          },
+          {
+            "label": "unknown, expired or used",
+            "steps": [
+              {
+                "from": "identity",
+                "to": "browser",
+                "kind": "fail",
+                "label": "400",
+                "code": "identity.invalid_confirmation_token"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "divider": "Edge cases"
+    },
+    {
+      "from": "browser",
+      "to": "bff",
+      "kind": "main",
+      "label": "resend the mail",
+      "code": "POST /customers/confirmation"
+    },
+    {
+      "from": "identity",
+      "to": "identity",
+      "kind": "call",
+      "label": "202 identical, rate limited",
+      "code": "3 per 60 s per IP, 5 mails per hour"
+    },
+    {
+      "from": "browser",
+      "to": "bff",
+      "kind": "fail",
+      "label": "sign in while Pending",
+      "code": "POST /sessions"
+    },
+    {
+      "from": "identity",
+      "to": "browser",
+      "kind": "fail",
+      "label": "401",
+      "code": "identity.invalid_credentials, as for an unknown e-mail"
+    }
   ],
-  "legend": { "main": "request or write", "call": "forward, read or check", "response": "response", "async": "mail delivery", "fail": "rejected" },
-  "sources": ["docs/SEGURANCA-IDENTIDADE.md", "docs/BFF.md", "src/Services/Identity", "infra/docker-compose.yml"]
+  "legend": {
+    "main": "request or write",
+    "call": "forward, read or check",
+    "response": "response",
+    "async": "mail delivery",
+    "fail": "rejected"
+  },
+  "sources": [
+    "docs/SEGURANCA-IDENTIDADE.md",
+    "docs/BFF.md",
+    "src/Services/Identity",
+    "infra/docker-compose.yml"
+  ],
+  "pt": {
+    "E-mail confirmation": "Confirmação de e-mail",
+    "A new customer starts Pending and can only sign in after the link in the mail is used once. The answers never reveal whether an e-mail exists.": "Um cliente novo começa Pending e só entra depois que o link do e-mail é usado uma vez. As respostas nunca revelam se um e-mail existe.",
+    "Sign-up, the confirmation mail with a single-use token, the confirm call and the edge cases of resend and pending login.": "Cadastro, e-mail de confirmação com token de uso único, a chamada de confirmação e os casos de borda: reenvio e login com cadastro pendente.",
+    "Console": "Console",
+    "no session yet": "ainda sem sessão",
+    "open routes": "rotas abertas",
+    "email_confirmations": "email_confirmations",
+    "Mail queue": "Fila de e-mail",
+    "SMTP, Mailpit in dev": "SMTP, Mailpit em dev",
+    "Sign up": "Cadastro",
+    "create a customer": "cria um cliente",
+    "forward, no cookie needed": "repassa, sem precisar de cookie",
+    "hash the password, account Pending": "faz o hash da senha, conta Pending",
+    "store the token hash, 24 h": "guarda o hash do token, 24 h",
+    "enqueue the confirmation mail": "enfileira o e-mail de confirmação",
+    "202 Accepted": "202 Accepted",
+    "Confirm": "Confirmar",
+    "link in the mail": "link no e-mail",
+    "The token is in the URL fragment,": "O token fica no fragmento da URL,",
+    "so no server or proxy log receives it.": "então nenhum log de servidor ou proxy o recebe.",
+    "confirm": "confirma",
+    "forward": "repassa",
+    "look up the SHA-256 of the token": "busca o SHA-256 do token",
+    "token is valid": "token válido",
+    "mark used, activate the account": "marca como usado, ativa a conta",
+    "204 No Content": "204 No Content",
+    "unknown, expired or used": "desconhecido, expirado ou usado",
+    "400": "400",
+    "Edge cases": "Casos de borda",
+    "resend the mail": "reenvia o e-mail",
+    "202 identical, rate limited": "202 idêntico, com limite de taxa",
+    "sign in while Pending": "login com a conta Pending",
+    "401": "401",
+    "request or write": "requisição ou escrita",
+    "forward, read or check": "repassar, ler ou checar",
+    "response": "resposta",
+    "mail delivery": "entrega do e-mail",
+    "rejected": "recusado",
+    "SHA-256 only, single use": "só o SHA-256, uso único",
+    "bounded queue, 3 attempts": "fila limitada, 3 tentativas",
+    "same for new, pending and existing": "igual para novo, pendente e existente",
+    "exists, not expired, not used": "existe, não expirou, não foi usado",
+    "3 per 60 s per IP, 5 mails per hour": "3 por 60 s por IP, 5 e-mails por hora",
+    "identity.invalid_credentials, as for an unknown e-mail": "identity.invalid_credentials, igual a um e-mail desconhecido"
+  }
 }

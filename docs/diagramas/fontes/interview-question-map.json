@@ -1,0 +1,190 @@
+{
+  "type": "matrix",
+  "title": "Interview question map",
+  "subtitle": "For each question, where the answer lives: a document to read, a diagram or code to show, and a test to run.",
+  "description": "A table that maps eight likely interview questions to a document, a diagram or piece of code, and a test in this repository, including the one question whose honest answer is what is not done.",
+  "width": 1400,
+  "columns": [
+    {
+      "label": "THE QUESTION"
+    },
+    {
+      "label": "READ"
+    },
+    {
+      "label": "SHOW"
+    },
+    {
+      "label": "RUN"
+    }
+  ],
+  "rows": [
+    {
+      "icon": "event-store",
+      "question": "Why event sourcing?",
+      "doc": [
+        "ARCHITECTURE.md"
+      ],
+      "see": [
+        "account-write-path"
+      ],
+      "run": [
+        "AccountDomainTests"
+      ]
+    },
+    {
+      "icon": "ledger",
+      "question": "How is money kept consistent?",
+      "doc": [
+        "LEDGER.md"
+      ],
+      "see": [
+        "Journal.Create",
+        "Postgres triggers"
+      ],
+      "run": [
+        "LedgerPropertyTests"
+      ]
+    },
+    {
+      "icon": "compensation",
+      "question": "What happens when it fails?",
+      "doc": [
+        "SAGA-CHECKOUT.md"
+      ],
+      "see": [
+        "transfer-saga"
+      ],
+      "run": [
+        "BankChaosTests"
+      ]
+    },
+    {
+      "icon": "server",
+      "question": "Does it scale?",
+      "doc": [
+        "CARGA.md",
+        "LIMITES-E-DEGRADACAO.md"
+      ],
+      "see": [
+        {
+          "text": "One machine, one run per mode. Not a capacity claim.",
+          "tone": "warn"
+        }
+      ],
+      "run": [
+        "make load"
+      ]
+    },
+    {
+      "icon": "shield",
+      "question": "Is it multi-tenant?",
+      "doc": [
+        "MULTITENANCY.md"
+      ],
+      "see": [
+        "TenantCatalog",
+        {
+          "text": "Isolation is logical.",
+          "tone": "warn"
+        }
+      ],
+      "run": [
+        "TenantIsolationTests"
+      ]
+    },
+    {
+      "icon": "agent",
+      "question": "How did you use AI?",
+      "doc": [
+        "AGENTS.md",
+        "REVIEW-RULES.md"
+      ],
+      "see": [
+        {
+          "text": "The rules are text. Only those with a command are enforced.",
+          "tone": "warn"
+        }
+      ],
+      "run": [
+        "Lab.ArchitectureTests"
+      ]
+    },
+    {
+      "icon": "bank",
+      "question": "How do I add a bank?",
+      "doc": [
+        "PROVIDERS.md"
+      ],
+      "see": [
+        "BankingPort.cs",
+        {
+          "text": "One fake bank. No per-tenant choice yet.",
+          "tone": "warn"
+        }
+      ],
+      "run": [
+        "Lab.Providers.Tests"
+      ]
+    },
+    {
+      "icon": "circuit-breaker",
+      "question": "What is not done?",
+      "doc": [
+        "JOB-FIT-EN.md",
+        {
+          "text": "Section 5: claims to avoid.",
+          "tone": "warn"
+        }
+      ],
+      "see": [
+        {
+          "text": "The honest list of what the lab does not do.",
+          "tone": "warn"
+        }
+      ],
+      "run": [
+        {
+          "text": "No test. Read it before the call."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "docs/JOB-FIT-EN.md",
+    "tests/Unit/Lab.Accounts.Tests/AccountDomainTests.cs",
+    "tests/Unit/Lab.Ledger.Tests/LedgerPropertyTests.cs",
+    "tests/Integration/Lab.Ledger.IntegrationTests/BankChaosTests.cs",
+    "tests/Integration/Lab.Accounts.IntegrationTests/TenantIsolationTests.cs",
+    "tests/Architecture/Lab.ArchitectureTests/DependencyRules.cs"
+  ],
+  "pt": {
+    "Interview question map": "Mapa das perguntas de entrevista",
+    "For each question, where the answer lives: a document to read, a diagram or code to show, and a test to run.": "Para cada pergunta, onde mora a resposta: um documento para ler, um diagrama ou código para mostrar e um teste para rodar.",
+    "A table that maps eight likely interview questions to a document, a diagram or piece of code, and a test in this repository, including the one question whose honest answer is what is not done.": "Uma tabela que liga oito perguntas prováveis de entrevista a um documento, um diagrama ou trecho de código e um teste deste repositório, incluindo a pergunta cuja resposta honesta é o que não foi feito.",
+    "THE QUESTION": "A PERGUNTA",
+    "READ": "LER",
+    "SHOW": "MOSTRAR",
+    "RUN": "RODAR",
+    "Why event sourcing?": "Por que event sourcing?",
+    "ARCHITECTURE.md": "ARQUITETURA.md",
+    "account-write-path": "account-write-path.pt",
+    "How is money kept consistent?": "Como o dinheiro fica consistente?",
+    "Postgres triggers": "gatilhos do Postgres",
+    "What happens when it fails?": "O que acontece quando falha?",
+    "transfer-saga": "transfer-saga.pt",
+    "Does it scale?": "Ele escala?",
+    "One machine, one run per mode. Not a capacity claim.": "Uma máquina, uma rodada por modo. Não é promessa de capacidade.",
+    "Is it multi-tenant?": "É multi-tenant?",
+    "Isolation is logical.": "O isolamento é lógico.",
+    "How did you use AI?": "Como você usou IA?",
+    "The rules are text. Only those with a command are enforced.": "As regras são texto. Só as que têm um comando são cobradas.",
+    "How do I add a bank?": "Como adiciono um banco?",
+    "PROVIDERS.md": "PROVEDORES.md",
+    "One fake bank. No per-tenant choice yet.": "Um banco falso. Ainda sem escolha por tenant.",
+    "What is not done?": "O que não está pronto?",
+    "Section 5: claims to avoid.": "Seção 5: afirmações a evitar.",
+    "The honest list of what the lab does not do.": "A lista honesta do que o lab não faz.",
+    "No test. Read it before the call.": "Sem teste. Leia antes da conversa."
+  }
+}

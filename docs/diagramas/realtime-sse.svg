@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1616" viewBox="0 0 1600 1616" role="img" aria-labelledby="title-realtime-sse desc-realtime-sse">
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1600" height="1616" viewBox="0 0 1600 1616" role="img" aria-labelledby="title-realtime-sse desc-realtime-sse">
   <title id="title-realtime-sse">Real time with Server-Sent Events</title>
   <desc id="desc-realtime-sse">Opening an account stream through the BFF, balance events after a projection update, heartbeat, end reasons and reconnection with Last-Event-ID.</desc>
   <style>
@@ -32,6 +32,32 @@
     .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
     .icon { color: #0e1317; }
     .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
     .src { font-size: 11px; fill: #5f6b76; }
   </style>
   <defs id="markers">
@@ -71,8 +97,8 @@
     </symbol>
   </defs>
   <rect width="1600" height="1616" fill="#ffffff"/>
-  <text x="40" y="64" class="title">Real time with Server-Sent Events</text>
-  <text x="40" y="92" class="subtitle">The console keeps one stream open per account. A dropped connection resumes with Last-Event-ID, and a plain poll is the plan B.</text>
+  <text x="40" y="64" class="title" data-max="1520">Real time with Server-Sent Events</text>
+  <text x="40" y="92" class="subtitle" data-max="1520">The console keeps one stream open per account. A dropped connection resumes with Last-Event-ID, and a plain poll is the plan B.</text>
   <line class="lifeline" x1="148" y1="200" x2="148" y2="1324"/>
   <line class="lifeline" x1="474" y1="200" x2="474" y2="1324"/>
   <line class="lifeline" x1="800" y1="200" x2="800" y2="1324"/>
@@ -169,14 +195,14 @@
   <rect class="box" x="40" y="1348" width="360" height="196" rx="12"/>
   <text x="64" y="1380" class="zone-label">LEGEND</text>
   <path class="edge" stroke="#0a6e94" d="M64 1410L112 1410" marker-end="url(#m-accent)"/>
-  <text x="128" y="1414" class="text">request</text>
+  <text x="128" y="1414" class="text" data-max="256">request</text>
   <path class="edge" stroke="#5f6b76" d="M64 1438L112 1438" marker-end="url(#m-grey)"/>
-  <text x="128" y="1442" class="text">forward or check</text>
+  <text x="128" y="1442" class="text" data-max="256">forward or check</text>
   <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M64 1466L112 1466" marker-end="url(#m-accent)"/>
-  <text x="128" y="1470" class="text">frame on the open stream</text>
+  <text x="128" y="1470" class="text" data-max="256">frame on the open stream</text>
   <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M64 1494L112 1494" marker-end="url(#m-grey)"/>
-  <text x="128" y="1498" class="text">internal signal or heartbeat</text>
+  <text x="128" y="1498" class="text" data-max="256">internal signal or heartbeat</text>
   <path class="edge" stroke="#b42318" d="M64 1522L112 1522" marker-end="url(#m-fail)"/>
-  <text x="128" y="1526" class="text">stream ended</text>
+  <text x="128" y="1526" class="text" data-max="256">stream ended</text>
   <text x="40" y="1576" class="src mono">Derived from: docs/TEMPO-REAL.md, docs/BFF.md, clients/web/src/lib/stream.ts, src/Services/Accounts</text>
 </svg>

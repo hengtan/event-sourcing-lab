@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="1760" height="1627" viewBox="0 0 1760 1627" role="img" aria-labelledby="title-checkout-outbox.pt desc-checkout-outbox.pt">
+  <title id="title-checkout-outbox.pt">Outbox e inbox: eventos sem escrita dupla</title>
+  <desc id="desc-checkout-outbox.pt">O Orders grava um pedido e uma linha de outbox numa única transação do Postgres, um relay publica no Kafka ao menos uma vez e o Inventory processa uma única vez pela sua inbox.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-browser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="18" height="15" rx="3" />
+      <path d="M3 9h18"/>
+      <circle cx="6.5" cy="6.75" r="0.9" fill="#0a6e94" stroke="none"/>
+      <path d="M7 13h5M7 16h9" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-kafka-topic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2.5" y="6" width="14" height="12" rx="2.5" />
+      <path d="M2.5 10h14M2.5 14h14"/>
+      <path d="M5 8h3.5M10.5 12h3.5M5.5 16h3.5" stroke="#0a6e94"/>
+      <path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-postgres" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+      <path d="M3.5 14.5h17M10 9.5v10"/>
+      <path d="M3.5 9.5h17" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-service" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>
+      <circle cx="12" cy="12" r="2.25" stroke="#0a6e94"/>
+    </symbol>
+  </defs>
+  <rect width="1760" height="1627" fill="#ffffff"/>
+  <text x="40" y="64" class="title" data-max="1680">Outbox e inbox: eventos sem escrita dupla</text>
+  <text x="40" y="92" class="subtitle" data-max="1680">Coreografia do checkout. O serviço grava a linha e o evento numa só transação, e os consumidores deduplicam pelo id da mensagem.</text>
+  <rect class="frame" x="1253" y="932" width="419" height="223" rx="10"/>
+  <line class="lifeline" x1="152" y1="200" x2="152" y2="1319"/>
+  <line class="lifeline" x1="443" y1="200" x2="443" y2="1319"/>
+  <line class="lifeline" x1="734" y1="200" x2="734" y2="1319"/>
+  <line class="lifeline" x1="1026" y1="200" x2="1026" y2="1319"/>
+  <line class="lifeline" x1="1317" y1="200" x2="1317" y2="1319"/>
+  <line class="lifeline" x1="1608" y1="200" x2="1608" y2="1319"/>
+  <rect class="box" data-id="client" x="40" y="128" width="224" height="72" rx="12"/>
+  <use href="#i-browser" x="56" y="148" width="32" height="32" class="icon"/>
+  <text x="104" y="159.5" class="node-title" data-max="148">Cliente</text>
+  <text x="104" y="179.5" class="node-detail" data-max="148">pelo BFF</text>
+  <rect class="box" data-id="orders" x="331" y="128" width="224" height="72" rx="12"/>
+  <use href="#i-service" x="347" y="148" width="32" height="32" class="icon"/>
+  <text x="395" y="159.5" class="node-title" data-max="148">Orders</text>
+  <text x="395" y="179.5" class="node-detail" data-max="148">API e relay da outbox</text>
+  <rect class="box" data-id="odb" x="622" y="128" width="224" height="72" rx="12"/>
+  <use href="#i-postgres" x="638" y="148" width="32" height="32" class="icon"/>
+  <text x="686" y="159.5" class="node-title" data-max="148">Banco do Orders</text>
+  <text x="686" y="179.5" class="node-detail" data-max="148">pedidos, outbox</text>
+  <rect class="box" data-id="kafka" x="914" y="128" width="224" height="72" rx="12"/>
+  <use href="#i-kafka-topic" x="930" y="148" width="32" height="32" class="icon"/>
+  <text x="978" y="159.5" class="node-title" data-max="148">Kafka</text>
+  <text x="978" y="179.5" class="node-detail" data-max="148">eventos por chave</text>
+  <rect class="box" data-id="inv" x="1205" y="128" width="224" height="72" rx="12"/>
+  <use href="#i-service" x="1221" y="148" width="32" height="32" class="icon"/>
+  <text x="1269" y="159.5" class="node-title" data-max="148">Inventory</text>
+  <text x="1269" y="179.5" class="node-detail" data-max="148">consumidor</text>
+  <rect class="box" data-id="idb" x="1496" y="128" width="224" height="72" rx="12"/>
+  <use href="#i-postgres" x="1512" y="148" width="32" height="32" class="icon"/>
+  <text x="1560" y="159.5" class="node-title" data-max="148">Banco do Inventory</text>
+  <text x="1560" y="179.5" class="node-detail" data-max="148">inbox, estoque, outbox</text>
+  <rect class="band" x="40" y="236" width="1680" height="28" rx="8"/>
+  <text x="56" y="255" class="zone-label">ESCRITA: A LINHA E O EVENTO SÃO CONFIRMADOS JUNTOS</text>
+  <path class="edge" stroke="#0a6e94" d="M152 338L443 338" marker-end="url(#m-accent)"/>
+  <text x="305.5" y="308" class="label elabel halo" text-anchor="middle" data-max="235">cria um pedido</text>
+  <text x="305.5" y="325" class="label-code elabel halo" text-anchor="middle" data-max="235">POST /orders</text>
+  <circle class="num" cx="166" cy="338" r="10"/>
+  <text x="166" y="342" class="num-text">1</text>
+  <path class="edge" stroke="#0a6e94" d="M443 408L734 408" marker-end="url(#m-accent)"/>
+  <text x="596.5" y="378" class="label elabel halo" text-anchor="middle" data-max="235">uma transação</text>
+  <text x="596.5" y="395" class="label-code elabel halo" text-anchor="middle" data-max="235">INSERT order, INSERT outbox</text>
+  <circle class="num" cx="457" cy="408" r="10"/>
+  <text x="457" y="412" class="num-text">2</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M443 461L152 461" marker-end="url(#m-accent)"/>
+  <text x="289.5" y="448" class="label elabel halo" text-anchor="middle" data-max="235">202 Accepted, Pending</text>
+  <circle class="num" cx="429" cy="461" r="10"/>
+  <text x="429" y="465" class="num-text">3</text>
+  <rect class="band" x="40" y="481" width="1680" height="28" rx="8"/>
+  <text x="56" y="500" class="zone-label">RELAY: A ENTREGA É AO MENOS UMA VEZ</text>
+  <path class="edge" stroke="#5f6b76" d="M443 583L734 583" marker-end="url(#m-grey)"/>
+  <text x="596.5" y="553" class="label elabel halo" text-anchor="middle" data-max="235">FetchPending a cada 250 ms</text>
+  <text x="596.5" y="570" class="label-code elabel halo" text-anchor="middle" data-max="235">lote de 100</text>
+  <circle class="num" cx="457" cy="583" r="10"/>
+  <text x="457" y="587" class="num-text">4</text>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M443 653L1026 653" marker-end="url(#m-grey)"/>
+  <text x="742.5" y="623" class="label elabel halo" text-anchor="middle" data-max="527">publica order.created</text>
+  <text x="742.5" y="640" class="label-code elabel halo" text-anchor="middle" data-max="527">id, chave, cabeçalhos de trace</text>
+  <circle class="num" cx="457" cy="653" r="10"/>
+  <text x="457" y="657" class="num-text">5</text>
+  <path class="edge" stroke="#5f6b76" d="M443 706L734 706" marker-end="url(#m-grey)"/>
+  <text x="596.5" y="693" class="label elabel halo" text-anchor="middle" data-max="235">MarkPublished</text>
+  <circle class="num" cx="457" cy="706" r="10"/>
+  <text x="457" y="710" class="num-text">6</text>
+  <rect class="note" x="309" y="726" width="560" height="64" rx="10"/>
+  <text x="323" y="748" class="text" data-max="532">Uma queda entre publicar e marcar reenvia a mensagem.</text>
+  <text x="323" y="765" class="text" data-max="532">infra/debezium traz um conector CDC como alternativa a este relay.</text>
+  <rect class="band" x="40" y="810" width="1680" height="28" rx="8"/>
+  <text x="56" y="829" class="zone-label">CONSUMO: A INBOX TORNA O HANDLER IDEMPOTENTE</text>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M1026 912L1317 912" marker-end="url(#m-grey)"/>
+  <text x="1179.5" y="882" class="label elabel halo" text-anchor="middle" data-max="235">order.created</text>
+  <text x="1179.5" y="899" class="label-code elabel halo" text-anchor="middle" data-max="235">id da mensagem</text>
+  <circle class="num" cx="1040" cy="912" r="10"/>
+  <text x="1040" y="916" class="num-text">7</text>
+  <path class="edge" stroke="#0a6e94" d="M1317 1016L1608 1016" marker-end="url(#m-accent)"/>
+  <text x="1470.5" y="986" class="label elabel halo" text-anchor="middle" data-max="235">uma transação</text>
+  <text x="1470.5" y="1003" class="label-code elabel halo" text-anchor="middle" data-max="235">linhas de inbox, estoque e outbox</text>
+  <circle class="num" cx="1331" cy="1016" r="10"/>
+  <text x="1331" y="1020" class="num-text">8</text>
+  <line x1="1253" y1="1040" x2="1672" y2="1040" stroke="#8b959d" stroke-width="1" stroke-dasharray="6 5"/>
+  <text x="1267" y="1060" class="text halo" data-max="391">[id da mensagem já está na inbox]</text>
+  <path class="edge" stroke="#5f6b76" d="M1317 1105L1353 1105Q1361 1105 1361 1113L1361 1123Q1361 1131 1353 1131L1317 1131" marker-end="url(#m-grey)"/>
+  <text x="1369" y="1101" class="label halo">ignorada, sem efeito</text>
+  <circle class="num" cx="1331" cy="1105" r="10"/>
+  <text x="1331" y="1109" class="num-text">9</text>
+  <rect class="frame-tag" x="1253" y="932" width="34.616" height="22" rx="6"/>
+  <text x="1270.308" y="947" class="text" text-anchor="middle" font-weight="600">alt</text>
+  <text x="1297.616" y="947" class="text" data-max="360.384">[primeira entrega]</text>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M1317 1229L1026 1229" marker-end="url(#m-grey)"/>
+  <text x="1163.5" y="1199" class="label elabel halo" text-anchor="middle" data-max="235">stock.reserved</text>
+  <text x="1163.5" y="1216" class="label-code elabel halo" text-anchor="middle" data-max="235">pelo seu próprio relay</text>
+  <circle class="num" cx="1303" cy="1229" r="10"/>
+  <text x="1303" y="1233" class="num-text">10</text>
+  <path class="edge" stroke="#b42318" d="M1317 1299L1026 1299" marker-end="url(#m-fail)"/>
+  <text x="1163.5" y="1269" class="label elabel halo label-fail" text-anchor="middle" data-max="235">3 tentativas falhas: dead letter</text>
+  <text x="1163.5" y="1286" class="label-code elabel halo" text-anchor="middle" data-max="235">&lt;topic&gt;.dlq</text>
+  <circle class="num-fail" cx="1303" cy="1299" r="10"/>
+  <text x="1303" y="1303" class="num-text">11</text>
+  <rect class="box" x="40" y="1343" width="360" height="196" rx="12"/>
+  <text x="64" y="1375" class="zone-label">LEGENDA</text>
+  <path class="edge" stroke="#0a6e94" d="M64 1405L112 1405" marker-end="url(#m-accent)"/>
+  <text x="128" y="1409" class="text" data-max="256">escrita transacional</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M64 1433L112 1433" marker-end="url(#m-accent)"/>
+  <text x="128" y="1437" class="text" data-max="256">resposta</text>
+  <path class="edge" stroke="#5f6b76" d="M64 1461L112 1461" marker-end="url(#m-grey)"/>
+  <text x="128" y="1465" class="text" data-max="256">leitura e atualização do relay</text>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M64 1489L112 1489" marker-end="url(#m-grey)"/>
+  <text x="128" y="1493" class="text" data-max="256">evento no broker</text>
+  <path class="edge" stroke="#b42318" d="M64 1517L112 1517" marker-end="url(#m-fail)"/>
+  <text x="128" y="1521" class="text" data-max="256">o handler desistiu</text>
+  <text x="40" y="1571" class="src mono">Derivado de: docs/DUAL-WRITE.md, docs/SAGA-CHECKOUT.md, src/BuildingBlocks/Lab.Messaging/OutboxRelayService.cs, src/BuildingBlocks/Lab.Messaging/Outbox.cs, src/BuildingBlocks/Lab.Postgres/PostgresInbox.cs,</text>
+  <text x="40" y="1587" class="src mono">src/BuildingBlocks/Lab.Choreography/ChoreographyService.cs</text>
+</svg>

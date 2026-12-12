@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="1600" height="2072" viewBox="0 0 1600 2072" role="img" aria-labelledby="title-auth-session.pt desc-auth-session.pt">
+  <title id="title-auth-session.pt">Login, sessão e renovação do token</title>
+  <desc id="desc-auth-session.pt">Login pelo BFF, chamada a um serviço com token Bearer, renovação silenciosa quando o access token está perto de expirar e detecção de reuso do refresh token.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-aggregate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9" stroke-dasharray="3 3.4" opacity="0.5"/>
+      <circle cx="12" cy="9.25" r="2" fill="#0a6e94" stroke="none"/>
+      <path d="M12 11.25v1.5M12 12.75l-3 2.25M12 12.75l3 2.25"/>
+      <circle cx="8.5" cy="16" r="1.5" />
+      <circle cx="15.5" cy="16" r="1.5" />
+    </symbol>
+    <symbol id="i-bff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 20V10a7 7 0 0 1 14 0v10"/>
+      <path d="M3 20h18"/>
+      <path d="M8 14.5h8M13.5 12l2.5 2.5-2.5 2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-browser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="18" height="15" rx="3" />
+      <path d="M3 9h18"/>
+      <circle cx="6.5" cy="6.75" r="0.9" fill="#0a6e94" stroke="none"/>
+      <path d="M7 13h5M7 16h9" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="7.5" cy="12" r="3.5" />
+      <path d="M11 12h10.5"/>
+      <path d="M17.5 12v3M20.5 12v2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-redis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5l8 3.5-8 3.5-8-3.5z" stroke="#0a6e94"/>
+      <path d="M4 11l8 3.5 8-3.5"/>
+      <path d="M4 15l8 3.5 8-3.5"/>
+    </symbol>
+  </defs>
+  <rect width="1600" height="2072" fill="#ffffff"/>
+  <text x="40" y="64" class="title" data-max="1520">Login, sessão e renovação do token</text>
+  <text x="40" y="92" class="subtitle" data-max="1520">O navegador guarda só um cookie HttpOnly. Os tokens ficam no servidor, cifrados, e o BFF os renova.</text>
+  <rect class="frame" x="404" y="992" width="792" height="301" rx="10"/>
+  <line class="lifeline" x1="136" y1="200" x2="136" y2="1808"/>
+  <line class="lifeline" x1="468" y1="200" x2="468" y2="1808"/>
+  <line class="lifeline" x1="800" y1="200" x2="800" y2="1808"/>
+  <line class="lifeline" x1="1132" y1="200" x2="1132" y2="1808"/>
+  <line class="lifeline" x1="1464" y1="200" x2="1464" y2="1808"/>
+  <rect class="box" data-id="browser" x="40" y="128" width="192" height="72" rx="12"/>
+  <use href="#i-browser" x="56" y="148" width="32" height="32" class="icon"/>
+  <text x="104" y="159.5" class="node-title" data-max="116">Navegador</text>
+  <text x="104" y="179.5" class="node-detail" data-max="116">Console React</text>
+  <rect class="box" data-id="bff" x="372" y="128" width="192" height="72" rx="12"/>
+  <use href="#i-bff" x="388" y="148" width="32" height="32" class="icon"/>
+  <text x="436" y="159.5" class="node-title" data-max="116">BFF</text>
+  <text x="436" y="179.5" class="node-detail" data-max="116">:5094</text>
+  <rect class="box" data-id="redis" x="704" y="128" width="192" height="72" rx="12"/>
+  <use href="#i-redis" x="720" y="148" width="32" height="32" class="icon"/>
+  <text x="768" y="159.5" class="node-title" data-max="116">Redis</text>
+  <text x="768" y="179.5" class="node-detail" data-max="116">armazena sessões</text>
+  <rect class="box" data-id="identity" x="1036" y="128" width="192" height="72" rx="12"/>
+  <use href="#i-key" x="1052" y="148" width="32" height="32" class="icon"/>
+  <text x="1100" y="159.5" class="node-title" data-max="116">Identity</text>
+  <text x="1100" y="179.5" class="node-detail" data-max="116">:5088</text>
+  <rect class="box" data-id="service" x="1368" y="128" width="192" height="72" rx="12"/>
+  <use href="#i-aggregate" x="1384" y="148" width="32" height="32" class="icon"/>
+  <text x="1432" y="159.5" class="node-title" data-max="116">Accounts</text>
+  <text x="1432" y="179.5" class="node-detail" data-max="116">qualquer serviço</text>
+  <rect class="band" x="40" y="236" width="1520" height="28" rx="8"/>
+  <text x="56" y="255" class="zone-label">LOGIN</text>
+  <path class="edge" stroke="#0a6e94" d="M136 338L468 338" marker-end="url(#m-accent)"/>
+  <text x="310" y="308" class="label elabel halo" text-anchor="middle" data-max="276">e-mail, senha, TOTP</text>
+  <text x="310" y="325" class="label-code elabel halo" text-anchor="middle" data-max="276">POST /bff/session</text>
+  <circle class="num" cx="150" cy="338" r="10"/>
+  <text x="150" y="342" class="num-text">1</text>
+  <path class="edge" stroke="#5f6b76" d="M468 408L504 408Q512 408 512 416L512 426Q512 434 504 434L468 434" marker-end="url(#m-grey)"/>
+  <text x="520" y="404" class="label halo">proteção CSRF</text>
+  <text x="520" y="421" class="label-code halo">X-Lab-Csrf: 1 e uma Origin permitida</text>
+  <circle class="num" cx="482" cy="408" r="10"/>
+  <text x="482" y="412" class="num-text">2</text>
+  <path class="edge" stroke="#0a6e94" d="M468 504L1132 504" marker-end="url(#m-accent)"/>
+  <text x="808" y="474" class="label elabel halo" text-anchor="middle" data-max="608">credenciais</text>
+  <text x="808" y="491" class="label-code elabel halo" text-anchor="middle" data-max="608">POST /sessions</text>
+  <circle class="num" cx="482" cy="504" r="10"/>
+  <text x="482" y="508" class="num-text">3</text>
+  <rect class="note" x="952" y="524" width="360" height="80" rx="10"/>
+  <text x="966" y="546" class="text" data-max="332">PBKDF2-SHA256, bloqueio após 5 falhas</text>
+  <text x="966" y="563" class="text" data-max="332">JWT de acesso por 5 min (HS256)</text>
+  <text x="966" y="580" class="text" data-max="332">refresh token de 256 bits, 8 h, só o SHA-256 é guardado</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M1132 657L468 657" marker-end="url(#m-accent)"/>
+  <text x="792" y="644" class="label elabel halo" text-anchor="middle" data-max="608">access e refresh token</text>
+  <circle class="num" cx="1118" cy="657" r="10"/>
+  <text x="1118" y="661" class="num-text">4</text>
+  <path class="edge" stroke="#0a6e94" d="M468 727L800 727" marker-end="url(#m-accent)"/>
+  <text x="642" y="697" class="label elabel halo" text-anchor="middle" data-max="276">novo id de sessão de 256 bits</text>
+  <text x="642" y="714" class="label-code elabel halo" text-anchor="middle" data-max="276">tokens cifrados, AES-256-GCM</text>
+  <circle class="num" cx="482" cy="727" r="10"/>
+  <text x="482" y="731" class="num-text">5</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M468 797L136 797" marker-end="url(#m-accent)"/>
+  <text x="294" y="767" class="label elabel halo" text-anchor="middle" data-max="276">200 só com o perfil</text>
+  <text x="294" y="784" class="label-code elabel halo" text-anchor="middle" data-max="276">Set-Cookie: HttpOnly, SameSite=Strict</text>
+  <circle class="num" cx="454" cy="797" r="10"/>
+  <text x="454" y="801" class="num-text">6</text>
+  <rect class="band" x="40" y="817" width="1520" height="28" rx="8"/>
+  <text x="56" y="836" class="zone-label">CHAMAR UM SERVIÇO</text>
+  <path class="edge" stroke="#0a6e94" d="M136 919L468 919" marker-end="url(#m-accent)"/>
+  <text x="310" y="889" class="label elabel halo" text-anchor="middle" data-max="276">cookie e X-Lab-Csrf</text>
+  <text x="310" y="906" class="label-code elabel halo" text-anchor="middle" data-max="276">POST /api/{service}/{path}</text>
+  <circle class="num" cx="150" cy="919" r="10"/>
+  <text x="150" y="923" class="num-text">7</text>
+  <path class="edge" stroke="#5f6b76" d="M468 972L800 972" marker-end="url(#m-grey)"/>
+  <text x="642" y="959" class="label elabel halo" text-anchor="middle" data-max="276">lê a sessão</text>
+  <circle class="num" cx="482" cy="972" r="10"/>
+  <text x="482" y="976" class="num-text">8</text>
+  <path class="edge" stroke="#5f6b76" d="M468 1076L800 1076" marker-end="url(#m-grey)"/>
+  <text x="642" y="1046" class="label elabel halo" text-anchor="middle" data-max="276">trava single-flight</text>
+  <text x="642" y="1063" class="label-code elabel halo" text-anchor="middle" data-max="276">SET NX PX</text>
+  <circle class="num" cx="482" cy="1076" r="10"/>
+  <text x="482" y="1080" class="num-text">9</text>
+  <path class="edge" stroke="#0a6e94" d="M468 1146L1132 1146" marker-end="url(#m-accent)"/>
+  <text x="808" y="1116" class="label elabel halo" text-anchor="middle" data-max="608">rotaciona</text>
+  <text x="808" y="1133" class="label-code elabel halo" text-anchor="middle" data-max="608">POST /sessions/refresh</text>
+  <circle class="num" cx="482" cy="1146" r="10"/>
+  <text x="482" y="1150" class="num-text">10</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M1132 1199L468 1199" marker-end="url(#m-accent)"/>
+  <text x="792" y="1186" class="label elabel halo" text-anchor="middle" data-max="608">novo par, refresh token antigo marcado como usado</text>
+  <circle class="num" cx="1118" cy="1199" r="10"/>
+  <text x="1118" y="1203" class="num-text">11</text>
+  <path class="edge" stroke="#5f6b76" d="M468 1269L800 1269" marker-end="url(#m-grey)"/>
+  <text x="642" y="1239" class="label elabel halo" text-anchor="middle" data-max="276">salva a sessão</text>
+  <text x="642" y="1256" class="label-code elabel halo" text-anchor="middle" data-max="276">compare-and-swap</text>
+  <circle class="num" cx="482" cy="1269" r="10"/>
+  <text x="482" y="1273" class="num-text">12</text>
+  <rect class="frame-tag" x="404" y="992" width="37.892" height="22" rx="6"/>
+  <text x="422.946" y="1007" class="text" text-anchor="middle" font-weight="600">opt</text>
+  <text x="451.892" y="1007" class="text" data-max="730.108">[access token expira em menos de 30 s]</text>
+  <path class="edge" stroke="#0a6e94" d="M468 1367L1464 1367" marker-end="url(#m-accent)"/>
+  <text x="974" y="1337" class="label elabel halo" text-anchor="middle" data-max="940">mesma requisição</text>
+  <text x="974" y="1354" class="label-code elabel halo" text-anchor="middle" data-max="940">Authorization: Bearer</text>
+  <circle class="num" cx="482" cy="1367" r="10"/>
+  <text x="482" y="1371" class="num-text">13</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M1464 1420L468 1420" marker-end="url(#m-accent)"/>
+  <text x="958" y="1407" class="label elabel halo" text-anchor="middle" data-max="940">resposta</text>
+  <circle class="num" cx="1450" cy="1420" r="10"/>
+  <text x="1450" y="1424" class="num-text">14</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M468 1473L136 1473" marker-end="url(#m-accent)"/>
+  <text x="294" y="1460" class="label elabel halo" text-anchor="middle" data-max="276">resposta, sem mudança</text>
+  <circle class="num" cx="454" cy="1473" r="10"/>
+  <text x="454" y="1477" class="num-text">15</text>
+  <rect class="band" x="40" y="1493" width="1520" height="28" rx="8"/>
+  <text x="56" y="1512" class="zone-label">REUSO DO REFRESH TOKEN</text>
+  <path class="edge" stroke="#0a6e94" d="M468 1595L1132 1595" marker-end="url(#m-accent)"/>
+  <text x="808" y="1565" class="label elabel halo" text-anchor="middle" data-max="608">renova com um token já usado</text>
+  <text x="808" y="1582" class="label-code elabel halo" text-anchor="middle" data-max="608">POST /sessions/refresh</text>
+  <circle class="num" cx="482" cy="1595" r="10"/>
+  <text x="482" y="1599" class="num-text">16</text>
+  <path class="edge" stroke="#b42318" d="M1132 1665L468 1665" marker-end="url(#m-fail)"/>
+  <text x="792" y="1635" class="label elabel halo label-fail" text-anchor="middle" data-max="608">401 identity.invalid_refresh_token</text>
+  <text x="792" y="1652" class="label-code elabel halo" text-anchor="middle" data-max="608">toda a família de tokens é apagada</text>
+  <circle class="num-fail" cx="1118" cy="1665" r="10"/>
+  <text x="1118" y="1669" class="num-text">17</text>
+  <path class="edge" stroke="#b42318" d="M468 1718L800 1718" marker-end="url(#m-fail)"/>
+  <text x="642" y="1705" class="label elabel halo label-fail" text-anchor="middle" data-max="276">apaga a sessão</text>
+  <circle class="num-fail" cx="482" cy="1718" r="10"/>
+  <text x="482" y="1722" class="num-text">18</text>
+  <path class="edge" stroke="#b42318" d="M468 1788L136 1788" marker-end="url(#m-fail)"/>
+  <text x="294" y="1758" class="label elabel halo label-fail" text-anchor="middle" data-max="276">401 session.expired</text>
+  <text x="294" y="1775" class="label-code elabel halo" text-anchor="middle" data-max="276">o console desloga o usuário</text>
+  <circle class="num-fail" cx="454" cy="1788" r="10"/>
+  <text x="454" y="1792" class="num-text">19</text>
+  <rect class="box" x="40" y="1832" width="421" height="168" rx="12"/>
+  <text x="64" y="1864" class="zone-label">LEGENDA</text>
+  <path class="edge" stroke="#0a6e94" d="M64 1894L112 1894" marker-end="url(#m-accent)"/>
+  <text x="128" y="1898" class="text" data-max="317">requisição</text>
+  <path class="edge" stroke="#5f6b76" d="M64 1922L112 1922" marker-end="url(#m-grey)"/>
+  <text x="128" y="1926" class="text" data-max="317">chamada dentro do BFF ou ao armazém de sessões</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M64 1950L112 1950" marker-end="url(#m-accent)"/>
+  <text x="128" y="1954" class="text" data-max="317">resposta</text>
+  <path class="edge" stroke="#b42318" d="M64 1978L112 1978" marker-end="url(#m-fail)"/>
+  <text x="128" y="1982" class="text" data-max="317">recusado</text>
+  <text x="40" y="2032" class="src mono">Derivado de: docs/AUTENTICACAO.md, docs/BFF.md, docs/SEGURANCA-IDENTIDADE.md, src/Services/Bff, src/Services/Identity</text>
+</svg>
