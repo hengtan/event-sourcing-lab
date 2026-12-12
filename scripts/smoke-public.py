@@ -103,7 +103,7 @@ def docs_checks():
     check(status == 200, "the decisions page loads")
     status, _, ref = plain_get("/docs/en/reference/")
     check(status == 200 and b"scalar" in ref.lower(), "the API reference page loads")
-    status, headers, spec = plain_get("/docs/openapi/en/accounts.json")
+    status, headers, spec = plain_get("/docs/assets/openapi/en/accounts.json")
     check(status == 200 and json.loads(spec).get("openapi"), "the merged OpenAPI document for the reference loads")
     asset = re.search(r'/docs/assets/diagrams/[A-Za-z0-9_.-]+\.svg', text) or re.search(r'/docs/assets/[A-Za-z0-9_./-]+\.svg', text)
     if asset:
