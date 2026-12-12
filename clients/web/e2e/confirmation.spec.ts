@@ -86,6 +86,11 @@ test("registering an address that already has an account looks the same and the 
 
   await expect(page.getByRole("heading", { level: 1, name: "Confira seu e-mail" })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
-  const notice = await (await fetch(`${process.env.MAILPIT_URL ?? "http://localhost:8025"}/api/v1/search?query=${encodeURIComponent(`to:${email} subject:conta`)}`)).json() as { messages?: { Subject: string }[] };
-  expect(notice.messages?.some((m) => m.Subject === "Você já tem uma conta")).toBe(true);
+  const search = `${process.env.MAILPIT_URL ?? "http://localhost:8025"}/api/v1/search?query=${encodeURIComponent(`to:${email} subject:conta`)}`;
+  await expect
+    .poll(async () => {
+      const notice = (await (await fetch(search)).json()) as { messages?: { Subject: string }[] };
+      return notice.messages?.some((m) => m.Subject === "Você já tem uma conta") ?? false;
+    })
+    .toBe(true);
 });
