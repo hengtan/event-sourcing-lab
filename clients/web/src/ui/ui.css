@@ -196,11 +196,11 @@
 .session-note-text { font-size: var(--fs-sm); line-height: 20px; color: var(--t2); }
 
 .amount-fig { font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
-.amount-fig .cu, .amount-fig .ce { color: var(--t3); font-weight: 450; }
-.amount-fig .sg { font-weight: 600; margin-right: 0.08em; }
+.amount-fig .cu, .amount-fig .ce, .money-fig .cu, .money-fig .ce { color: var(--t3); font-weight: 450; }
+.amount-fig .sg, .money-fig .sg { font-weight: 600; margin-right: 0.08em; }
 .amount-display { display: inline-block; height: 64px; font-size: var(--fs-display); line-height: 64px; letter-spacing: -0.035em; }
-.amount-fig .cu[data-side="pre"]:not([data-spaced]) { margin-right: 0.14em; }
-.amount-fig .cu[data-side="post"]:not([data-spaced]) { margin-left: 0.14em; }
+.amount-fig .cu[data-side="pre"]:not([data-spaced]), .money-fig .cu[data-side="pre"]:not([data-spaced]) { margin-right: 0.14em; }
+.amount-fig .cu[data-side="post"]:not([data-spaced]), .money-fig .cu[data-side="post"]:not([data-spaced]) { margin-left: 0.14em; }
 .amount-md .cu, .amount-sm .cu, .amount-inline .cu { font-size: 0.82em; line-height: 1; vertical-align: 0.15em; }
 .amount-display .cu, .amount-display .ce { font-size: 0.5em; line-height: 1; font-weight: 500; letter-spacing: -0.02em; }
 .amount-display .cu { vertical-align: 0.72em; }
