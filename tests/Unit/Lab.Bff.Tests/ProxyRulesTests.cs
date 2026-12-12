@@ -103,6 +103,7 @@ public sealed class ProxyRulesTests
     [InlineData("X-Forwarded-Host", false)]
     [InlineData("X-HTTP-Method-Override", false)]
     [InlineData("X-Lab-Csrf", false)]
+    [InlineData("X-Seed-Clock", false)]
     [InlineData("Accept-Encoding", false)]
     [InlineData("Idempotency-Key", true)]
     [InlineData("idempotency-key", true)]

@@ -8,10 +8,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddLabWeb(builder.Configuration);
 builder.Services.AddAccountsApplication(builder.Configuration.GetValue("Snapshots:Every", 50));
 builder.Services.AddAccountsInfrastructure(builder.Configuration);
+builder.Services.AddSeedClock(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
 app.UseLabWeb();
+app.UseSeedClock();
 app.MapAccountEndpoints();
 
 app.Run();
