@@ -94,7 +94,7 @@ flowchart LR
 
 | Salto | Como o id atravessa |
 |---|---|
-| HTTP para o código | Middleware abre o `CorrelationContext` e devolve o id na resposta. |
+| HTTP para o código | Middleware abre o `CorrelationContext` e devolve o id na resposta. O id que chega só é aceito se for de 1 a 64 caracteres entre letras, dígitos e `. _ : -` (`CorrelationContext.Accept`); qualquer outro valor é trocado por um id novo. Um caractere de controle no header fazia o Kestrel recusar a escrita da resposta e o serviço devolvia 500, e o mesmo valor iria parar em log, evento e linha de outbox. |
 | Código para o evento de domínio | `AggregateExecutor` grava no `EventMetadata`. |
 | Código para o outbox | `EmitAsync` lê o contexto. A coluna `correlation_id` guarda. |
 | Outbox para o Kafka | O relay escreve o header. No caminho do Debezium, o mapeamento `correlation_id:header:correlation-id`. |

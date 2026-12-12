@@ -60,7 +60,7 @@ public static class LabWebExtensions
 
         app.Use(async (context, next) =>
         {
-            var id = context.Request.Headers[CorrelationIdHeader].FirstOrDefault() is { Length: > 0 } sent ? sent : CorrelationContext.NewId();
+            var id = CorrelationContext.Accept(context.Request.Headers[CorrelationIdHeader].FirstOrDefault());
             context.Items[CorrelationIdHeader] = id;
             context.Response.Headers[CorrelationIdHeader] = id;
             System.Diagnostics.Activity.Current?.SetTag("correlation_id", id);

@@ -6,9 +6,7 @@
       "Missing Content-Type header",
       "Missing header not rejected"
     ],
-    "intermittent": [
-      "Server error"
-    ]
+    "intermittent": []
   },
   "antifraud": {
     "stable": [
@@ -57,9 +55,7 @@
       "JSON deserialization error",
       "Missing Content-Type header"
     ],
-    "intermittent": [
-      "Server error"
-    ]
+    "intermittent": []
   },
   "notifications": {
     "stable": [
@@ -76,9 +72,7 @@
       "Missing Content-Type header",
       "Missing header not rejected"
     ],
-    "intermittent": [
-      "Server error"
-    ]
+    "intermittent": []
   },
   "payments": {
     "stable": [
@@ -92,11 +86,8 @@
     "stable": [
       "API rejected schema-compliant request",
       "JSON deserialization error",
-      "Missing Content-Type header",
-      "Missing header not rejected"
+      "Missing Content-Type header"
     ],
-    "intermittent": [
-      "Server error"
-    ]
+    "intermittent": []
   }
 }

@@ -19,10 +19,8 @@ function raw(service, headerValue) {
   });
 }
 
-const todo = "reported in docs-site/CONTRACT-FINDINGS.md: a correlation id with control characters is echoed into the response header and ends in a 500";
-
 for (const service of ["accounts", "transfers", "orders"]) {
-  test(`${service} never answers 5xx to a malformed X-Correlation-Id`, { todo, skip: !up }, async () => {
+  test(`${service} never answers 5xx to a malformed X-Correlation-Id`, { skip: !up }, async () => {
     assert.ok((await raw(service, "a\x01b")) < 500);
   });
 }

@@ -195,4 +195,23 @@ public sealed class AccountsApiTests : IClassFixture<WebApplicationFactory<Progr
         openapi.StatusCode.ShouldBe(HttpStatusCode.OK);
         health.Headers.Contains("X-Correlation-Id").ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task A_correlation_id_with_a_control_character_is_replaced_instead_of_echoed_and_a_clean_one_is_echoed_as_sent()
+    {
+        using var client = _factory.CreateClient();
+        using var dirty = new HttpRequestMessage(HttpMethod.Get, "/health");
+        dirty.Headers.TryAddWithoutValidation("X-Correlation-Id", "a\u0001b");
+        using var clean = new HttpRequestMessage(HttpMethod.Get, "/health");
+        clean.Headers.TryAddWithoutValidation("X-Correlation-Id", "corr-ok-1");
+
+        var replaced = await client.SendAsync(dirty);
+        var kept = await client.SendAsync(clean);
+
+        replaced.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var id = replaced.Headers.GetValues("X-Correlation-Id").Single();
+        id.ShouldNotBe("a\u0001b");
+        Lab.SharedKernel.CorrelationContext.IsValid(id).ShouldBeTrue();
+        kept.Headers.GetValues("X-Correlation-Id").Single().ShouldBe("corr-ok-1");
+    }
 }

@@ -2,15 +2,15 @@
 
 Schemathesis 4.4.4 against the real services, with `tests/contract/run.sh`. These are deviations between `contracts/openapi/*.json` (generated from the code) and what the services do. None of them was silenced: `known-findings.json` lists the classes, and the run fails when a class appears or disappears.
 
-## 1. A malformed X-Correlation-Id ends in a 500 (real bug, not fixed here)
+## 1. A malformed X-Correlation-Id ended in a 500 (fixed)
 
-`src/BuildingBlocks/Lab.Web/LabWebExtensions.cs` copies the incoming `X-Correlation-Id` into the response header without checking it. A value with a control character (for example `a` followed by byte 0x01) makes Kestrel refuse to write the response header and the service answers 500. It reproduces on `GET /health` of every service:
+`src/BuildingBlocks/Lab.Web/LabWebExtensions.cs` copied the incoming `X-Correlation-Id` into the response header without checking it. A value with a control character (for example `a` followed by byte 0x01) made Kestrel refuse to write the response header and the service answered 500. It reproduced on `GET /health` of every service:
 
 ```bash
 curl -i -H $'X-Correlation-Id: a\x01b' http://localhost:5080/health
 ```
 
-The same value also flows into logs, events and outbox rows, so it should be validated (for example `^[A-Za-z0-9._:-]{1,64}$`, generating a new id otherwise). The contract declares the header as any string, which is why Schemathesis finds it as "Server error". `tests/contract/correlation.test.mjs` pins it as a `todo` test: it runs on every build, reports the failure, and turns green when the code is fixed.
+The middleware now goes through `CorrelationContext.Accept`: an id of 1 to 64 characters from `A-Za-z0-9._:-` is kept as sent, anything else (control characters, spaces, a value that is too long, empty) is replaced by a new id, so nothing unvalidated reaches logs, events or outbox rows. The contract still declares the header as any string, which is how Schemathesis kept generating it. `tests/contract/correlation.test.mjs` is no longer a `todo`: it runs on every build and fails if a service answers 5xx again. The `Server error` class left the intermittent list of the four services that had it in `known-findings.json`, so the ratchet fails if it comes back.
 
 ## 2. Empty error bodies where the contract promises problem+json
 
@@ -26,7 +26,7 @@ The overlay authors found, reading the handlers, statuses that the contracts do 
 
 ## 5. Other classes
 
-- `Missing header not rejected` (accounts, orders, transfers): a missing `Idempotency-Key` is answered 401 or 403 before the header is checked, because authentication runs first. This is arguably correct and the check is strict.
+- `Missing header not rejected` (accounts, orders): a missing `Idempotency-Key` is answered 401 or 403 before the header is checked, because authentication runs first. This is arguably correct and the check is strict.
 - `Unsupported methods` (bff): `PUT /bff/session` is reported by Schemathesis as not handled the way an unsupported method should be (see tests/contract output).
 
 ## Documentation and code that disagree

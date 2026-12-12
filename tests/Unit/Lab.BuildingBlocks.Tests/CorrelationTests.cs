@@ -40,6 +40,42 @@ public class CorrelationTests
         CorrelationContext.Current.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("corr-1")]
+    [InlineData("0f8fad5bd9cb469fa16570867728950e")]
+    [InlineData("0f8fad5b-d9cb-469f-a165-70867728950e")]
+    [InlineData("web.session_9:step-2")]
+    public void An_id_made_of_letters_digits_and_a_few_separators_is_kept_as_sent(string sent)
+    {
+        CorrelationContext.Accept(sent).ShouldBe(sent);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("a\u0001b")]
+    [InlineData("a\r\nb")]
+    [InlineData("a b")]
+    [InlineData("a/b")]
+    [InlineData("caf\u00e9")]
+    public void An_id_that_is_empty_or_has_a_control_character_or_any_character_outside_the_set_is_replaced_by_a_new_one(string? sent)
+    {
+        var accepted = CorrelationContext.Accept(sent);
+
+        accepted.ShouldNotBe(sent);
+        CorrelationContext.IsValid(accepted).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void An_id_is_kept_up_to_the_length_limit_and_replaced_beyond_it()
+    {
+        var atLimit = new string('a', CorrelationContext.MaxIdLength);
+        var tooLong = new string('a', CorrelationContext.MaxIdLength + 1);
+
+        CorrelationContext.Accept(atLimit).ShouldBe(atLimit);
+        CorrelationContext.Accept(tooLong).ShouldNotBe(tooLong);
+    }
+
     [Fact]
     public async Task The_id_follows_the_async_call_chain_and_parallel_requests_never_mix()
     {
