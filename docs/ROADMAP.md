@@ -96,7 +96,6 @@ Cada serviço é um projeto próprio, com banco próprio, sem referência entre 
 - [x] Ícones aplicados nos documentos. As imagens ficam por sua conta: os prompts estão prontos em `assets/prompts/IMAGENS.md`
 - [x] OpenAPI de cada serviço publicado em `contracts/openapi/`, com teste de drift (a geração do client TypeScript não foi executada)
 - [x] Roteiro de demo de 10 minutos: [DEMO.md](DEMO.md) e `make demo`
-- [x] Perguntas de entrevista respondidas com o que foi construído: [ENTREVISTA.md](ENTREVISTA.md)
 
 ## Fase 8. Console React
 - [x] F1 a F4: contas, transferência e pedido ao vivo, privacidade e oficina, acessibilidade AA e testes de ponta a ponta
@@ -114,7 +113,7 @@ Cada serviço é um projeto próprio, com banco próprio, sem referência entre 
 - [x] Serviço de identidade, JWT, posse por agregado e TOTP. Detalhes em [AUTENTICACAO.md](AUTENTICACAO.md)
 
 ## Próximas fases
-As fases 12 a 22, com o que é simulado, o que roda de verdade e o que não dá para provar, estão em [ROADMAP-PRODUTO.md](ROADMAP-PRODUTO.md). O mapa da vaga que originou o plano está em [VAGA-FINTECH.md](VAGA-FINTECH.md).
+As fases 12 a 22, com o que é simulado, o que roda de verdade e o que não dá para provar, estão em [ROADMAP-PRODUTO.md](ROADMAP-PRODUTO.md).
 
 ## Definição de pronto
 1. Teste automatizado cobrindo a entrega

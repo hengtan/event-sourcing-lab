@@ -4,7 +4,7 @@
 
 Plataforma de dinheiro multi-tenant e orientada a eventos, construída para estudar e demonstrar **event sourcing, CQRS, sagas, outbox, razão em partidas dobradas, conciliação e ferramentas seguras para agentes de IA** em .NET 9. Tudo o que é externo (banco, rede de cartão, barramento, KYC) é simulado atrás de portas, e este README diz exatamente onde a simulação deixa de valer.
 
-English version: [README.md](README.md). Os documentos técnicos em inglês para a entrevista estão em [docs/en/](docs/en/), e o glossário PT/EN em [docs/en/GLOSSARY.md](docs/en/GLOSSARY.md). A maior parte dos documentos de `docs/` está em português.
+English version: [README.md](README.md). Os documentos técnicos em inglês estão em [docs/en/](docs/en/), e o glossário PT/EN em [docs/en/GLOSSARY.md](docs/en/GLOSSARY.md). A maior parte dos documentos de `docs/` está em português.
 
 ## O que é, em três linhas
 
@@ -16,10 +16,10 @@ English version: [README.md](README.md). Os documentos técnicos em inglês para
 
 | Você tem | Leia, nesta ordem |
 |---|---|
-| **5 minutos** | A matriz de prova abaixo, o diagrama de visão geral e a [Aderência à vaga](docs/VAGA-FINTECH.md) (o que existe e o que falta) |
+| **5 minutos** | A matriz de prova abaixo e o diagrama de visão geral |
 | **30 minutos** | [Arquitetura](docs/ARQUITETURA.md), [Razão](docs/LEDGER.md), [Saga de transferência](docs/SAGA-CHECKOUT.md), [Multi-tenancy](docs/MULTITENANCY.md), e rode `make demo-product` ([Demo](docs/DEMO.md)) |
-| **Mergulho** | [Roteiro de entrevista](docs/ENTREVISTA-ROTEIRO.md), [Perguntas de entrevista](docs/ENTREVISTA.md), depois os documentos por tema no índice abaixo e os testes citados em cada um |
-| **Termos para iniciantes** | [Glossário PT/EN](docs/en/GLOSSARY.md) e os três fluxogramas simples: [um depósito, passo a passo](docs/imagens/diagramas/a-deposit-step-by-step.pt.png), [uma transferência e o que acontece quando falha](docs/imagens/diagramas/a-transfer-and-what-happens-when-it-fails.pt.png), [qual documento responde a qual pergunta](docs/imagens/diagramas/interview-question-map.pt.png) |
+| **Mergulho** | [Demo de 10 minutos](docs/DEMO.md), depois os documentos por tema no índice abaixo e os testes citados em cada um |
+| **Termos para iniciantes** | [Glossário PT/EN](docs/en/GLOSSARY.md) e os dois fluxogramas simples: [um depósito, passo a passo](docs/imagens/diagramas/a-deposit-step-by-step.pt.png) e [uma transferência e o que acontece quando falha](docs/imagens/diagramas/a-transfer-and-what-happens-when-it-fails.pt.png) |
 
 ![Um depósito, passo a passo](docs/imagens/diagramas/a-deposit-step-by-step.pt.png)
 
@@ -145,20 +145,17 @@ EN indica que existe versão em inglês em `docs/en/`.
 |---|---|
 | [Demo de 10 minutos](docs/DEMO.md), [Demo (EN)](docs/en/DEMO.md), [Demo do ledger (EN)](docs/DEMO-EN.md) | Roteiros, exercícios de falha, o lab público |
 | [Contrato do front](docs/FRONT-CONTRACT.md), [Design do front](docs/FRONT-DESIGN.md), [Design](docs/DESIGN.md), [Referências de design](docs/DESIGN-REFERENCES.md) | OpenAPI, client tipado, telas |
-| [Documentação visual](docs/DOCUMENTACAO-VISUAL.md) | Os 13 diagramas em dois idiomas e como regenerá-los |
+| [Documentação visual](docs/DOCUMENTACAO-VISUAL.md) | Os diagramas em dois idiomas e como regenerá-los |
 
-### Entrevista
+### Glossário
 
 | Documento | O que cobre |
 |---|---|
-| [Roteiro de entrevista](docs/ENTREVISTA-ROTEIRO.md) ([EN](docs/en/WALKTHROUGH.md)) | Show-and-tell de 12 a 15 minutos, as 12 perguntas mais difíceis, afirmações a evitar |
-| [Aderência à vaga](docs/VAGA-FINTECH.md) ([EN](docs/JOB-FIT-EN.md)) | A vaga, requisito por requisito, conferida contra o código |
-| [Perguntas de entrevista](docs/ENTREVISTA.md) ([EN](docs/INTERVIEW-EN.md)) | A vaga mapeada para evidência e o que não afirmar |
 | [Glossário PT/EN](docs/en/GLOSSARY.md) | Cada termo, com explicação simples nos dois idiomas |
 
 O cadastro com confirmação de e-mail está em [Segurança do Identity](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail) e o tempo real em [Tempo real](docs/TEMPO-REAL.md). Os diagramas: [confirmação de e-mail](docs/imagens/diagramas/email-confirmation.pt.png) e [Server-Sent Events](docs/imagens/diagramas/realtime-sse.pt.png).
 
-Última auditoria das afirmações desta página: 11 de dezembro de 2026 ([VAGA-FINTECH.md](docs/VAGA-FINTECH.md)).
+Última auditoria das afirmações desta página contra o código: 11 de dezembro de 2026.
 
 ## Estrutura
 

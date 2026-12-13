@@ -1,6 +1,6 @@
 # Roadmap de produto
 
-Este roadmap leva o lab de "projeto de estudo" para "produto": uma plataforma bancária multi-tenant, em português e inglês, com as integrações simuladas de forma honesta. Ele substitui as fases 12 a 18 do [ROADMAP](ROADMAP.md) e parte do mapa em [VAGA-FINTECH](VAGA-FINTECH.md).
+Este roadmap leva o lab de "projeto de estudo" para "produto": uma plataforma bancária multi-tenant, em português e inglês, com as integrações simuladas de forma honesta. Ele substitui as fases 12 a 18 do [ROADMAP](ROADMAP.md).
 
 ## Resposta curta
 
@@ -110,7 +110,7 @@ Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 - Imagens publicadas e implantação num cluster local, com Alertmanager e metas de nível de serviço (SLOs)
 - Desenho em Bicep para o Azure, revisado e marcado como não implantado
 
-### Fase 22. Entrevista (P) [concluída, ver INTERVIEW-EN.md e DEMO-EN.md]
+### Fase 22. Demonstração (P) [concluída, ver DEMO-EN.md]
 - Roteiro e demonstração de 10 minutos em inglês
 - Matriz Provado, Simulado e Não provado no README
 
@@ -130,7 +130,7 @@ Hoje a interface ensina event sourcing. O produto precisa vender confiança.
 - **Cliente:** Contas, Pagamentos, Depósitos, Cartões e Configurações.
 - **Operador:** fila de conciliação, explorador do razão, mensagens mortas e revisão de KYC.
 - **Administrador:** tenants, configuração e papéis.
-- As telas de ensino (Oficina, Privacidade e Rastros) viram "Por baixo dos panos", visíveis a operadores ou por um interruptor "Mostrar detalhes de engenharia". Isso mantém a demonstração para a entrevista sem sujar o produto.
+- As telas de ensino (Oficina, Privacidade e Rastros) viram "Por baixo dos panos", visíveis a operadores ou por um interruptor "Mostrar detalhes de engenharia". Isso mantém a demonstração técnica sem sujar o produto.
 
 **Dados de demonstração.** Os três tenants, com clientes e histórico, criados por um script. Quem abre o app vê um banco funcionando, não uma tela vazia.
 

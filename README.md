@@ -4,7 +4,7 @@
 
 A multi-tenant, event-sourced money platform built to study and demonstrate **event sourcing, CQRS, sagas, the outbox, a double-entry ledger, reconciliation and agent-safe tooling** on .NET 9. Everything external (core bank, card network, service bus, KYC) is simulated behind ports, and this README says exactly where that stops being true.
 
-Portuguese version: [README.pt-BR.md](README.pt-BR.md). English technical docs for the interview are in [docs/en/](docs/en/), and a PT/EN glossary is in [docs/en/GLOSSARY.md](docs/en/GLOSSARY.md). Most deep docs in `docs/` are written in Portuguese.
+Portuguese version: [README.pt-BR.md](README.pt-BR.md). English technical docs are in [docs/en/](docs/en/), and a PT/EN glossary is in [docs/en/GLOSSARY.md](docs/en/GLOSSARY.md). Most deep docs in `docs/` are written in Portuguese.
 
 ## What it is, in three lines
 
@@ -16,10 +16,10 @@ Portuguese version: [README.pt-BR.md](README.pt-BR.md). English technical docs f
 
 | You have | Read, in this order |
 |---|---|
-| **5 minutes** | The proof matrix below, then the overview diagram, then [Job fit audit](docs/JOB-FIT-EN.md) (what exists and what does not) |
+| **5 minutes** | The proof matrix below, then the overview diagram |
 | **30 minutes** | [Architecture](docs/en/ARCHITECTURE.md), [Ledger](docs/en/LEDGER.md), [Saga of a transfer](docs/en/SAGA-CHECKOUT.md), [Multi-tenancy](docs/en/MULTITENANCY.md), then run `make demo-product` ([Demo](docs/en/DEMO.md)) |
-| **A deep dive** | [Ten-minute demo](docs/DEMO-EN.md), [Interview walkthrough](docs/en/WALKTHROUGH.md), then the Portuguese docs by theme in the index below, and the tests named in each doc |
-| **Beginner terms** | [Glossary PT/EN](docs/en/GLOSSARY.md) and the three beginner flowcharts: [a deposit step by step](docs/imagens/diagramas/a-deposit-step-by-step.png), [a transfer and what happens when it fails](docs/imagens/diagramas/a-transfer-and-what-happens-when-it-fails.png), [which doc answers which question](docs/imagens/diagramas/interview-question-map.png) |
+| **A deep dive** | [Ten-minute demo](docs/DEMO-EN.md), then the Portuguese docs by theme in the index below, and the tests named in each doc |
+| **Beginner terms** | [Glossary PT/EN](docs/en/GLOSSARY.md) and the two beginner flowcharts: [a deposit step by step](docs/imagens/diagramas/a-deposit-step-by-step.png) and [a transfer and what happens when it fails](docs/imagens/diagramas/a-transfer-and-what-happens-when-it-fails.png) |
 
 ![A deposit, step by step](docs/imagens/diagramas/a-deposit-step-by-step.png)
 
@@ -170,20 +170,17 @@ Language: EN means an English document exists, PT means the original is Portugue
 |---|---|
 | [Demo](docs/en/DEMO.md), [Ten-minute demo](docs/DEMO-EN.md) ([PT](docs/DEMO.md)) | Scripts, failure drills, the public lab |
 | [Front contract](docs/FRONT-CONTRACT.md), [Front design](docs/FRONT-DESIGN.md), [Design](docs/DESIGN.md), [Design references](docs/DESIGN-REFERENCES.md) (PT) | OpenAPI, typed client, screens |
-| [Visual documentation](docs/DOCUMENTACAO-VISUAL.md) (PT) | The 13 diagrams in two languages and how to regenerate them |
+| [Visual documentation](docs/DOCUMENTACAO-VISUAL.md) (PT) | The diagrams in two languages and how to regenerate them |
 
-### Interview
+### Glossary
 
 | Document | What it covers |
 |---|---|
-| [Interview walkthrough](docs/en/WALKTHROUGH.md) ([PT script](docs/ENTREVISTA-ROTEIRO.md)) | A 12 to 15 minute show-and-tell, the 12 hardest questions, claims to avoid |
-| [Job fit audit](docs/JOB-FIT-EN.md) ([PT](docs/VAGA-FINTECH.md)) | The role, requirement by requirement, verified against code |
-| [Interview guide](docs/INTERVIEW-EN.md) ([PT Q&A](docs/ENTREVISTA.md)) | The job spec mapped to evidence, and what not to claim |
 | [Glossary PT/EN](docs/en/GLOSSARY.md) | Every term, with a plain explanation in both languages |
 
 Sign-up with e-mail confirmation is described in [Identity security](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail) and [AUTH-AND-SECURITY](docs/en/AUTH-AND-SECURITY.md); the realtime streams in [Realtime](docs/en/REALTIME.md). Their diagrams: [e-mail confirmation](docs/imagens/diagramas/email-confirmation.png), [Server-Sent Events](docs/imagens/diagramas/realtime-sse.png), [deployment](docs/imagens/diagramas/deployment.png).
 
-All diagrams exist in English and Portuguese (`.pt.png`). Last audit of the claims on this page: 11 December 2026 ([JOB-FIT-EN.md](docs/JOB-FIT-EN.md)).
+All diagrams exist in English and Portuguese (`.pt.png`). Last audit of the claims on this page against the code: 11 December 2026.
 
 ## Layout
 

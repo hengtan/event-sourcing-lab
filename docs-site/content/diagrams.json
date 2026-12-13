@@ -120,17 +120,6 @@
       "en": "When the credit fails, the saga refunds the debit with a new event, and after the pivot steps only retry."
     }
   },
-  "interview-question-map": {
-    "icon": "user",
-    "title": {
-      "pt-BR": "Mapa das perguntas de entrevista",
-      "en": "Interview question map"
-    },
-    "text": {
-      "pt-BR": "Para cada pergunta provável, o documento para ler, o que mostrar e o teste para rodar.",
-      "en": "For each likely question, the doc to read, what to show and the test to run."
-    }
-  },
   "tenant-and-bank-port": {
     "icon": "bank",
     "title": {

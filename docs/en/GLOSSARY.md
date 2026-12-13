@@ -2,7 +2,7 @@
 
 Every domain and pattern term used in the repository documents, in English and in Portuguese, with a one-line plain explanation in each language and the document where the term is used. Paths in the last column are Portuguese documents under `docs/` (they exist today); English versions, where they exist, are in `docs/en/`.
 
-How to use it at the interview: say the English term, and if the other person asks, the plain explanation is the one-line answer. The Portuguese columns are for Heng's own revision.
+How to use it: say the English term, and if the other person asks, the plain explanation is the one-line answer. The Portuguese columns are for revision in Portuguese.
 
 The table columns are: English term, Termo em português, Plain explanation (EN), Explicação simples (PT), Where in the repo.
 
@@ -19,10 +19,10 @@ The table columns are: English term, Termo em português, Plain explanation (EN)
 | CQRS | CQRS (separação de comando e consulta) | Use one model to write and a different one to read. | Usa um modelo para escrever e outro, diferente, para ler. | `docs/CONCEITOS.md`, `docs/ARQUITETURA.md` |
 | Projection | Projeção | A consumer that listens to events and builds a view that is easy to read. | Um consumidor que escuta os eventos e monta uma visão fácil de ler. | `docs/CONCEITOS.md`, `docs/DUAL-WRITE.md` |
 | Read model | Modelo de leitura | The database the screens read from, filled by projections; it can be deleted and rebuilt. | O banco de onde as telas leem, preenchido por projeções; pode ser apagado e reconstruído. | `docs/CONCEITOS.md`, `docs/ARQUITETURA.md` |
-| Snapshot | Snapshot (retrato do estado) | A saved picture of the state at event N so loading starts there; it is a cache, not the truth. | Um retrato salvo do estado no evento N, para carregar a partir dele; é cache, não a verdade. | `docs/CONCEITOS.md`, `docs/ENTREVISTA.md` |
+| Snapshot | Snapshot (retrato do estado) | A saved picture of the state at event N so loading starts there; it is a cache, not the truth. | Um retrato salvo do estado no evento N, para carregar a partir dele; é cache, não a verdade. | `docs/CONCEITOS.md` |
 | Upcasting | Upcasting (atualização de versão do evento) | Upgrade an old event to the current version when it is read, without rewriting history. | Sobe um evento antigo para a versão atual na leitura, sem reescrever o histórico. | `docs/HARDENING.md` |
 | Replay | Replay (reprocessamento) | Read the events again from the start to rebuild a view or fix a rule. | Ler os eventos de novo desde o início para reconstruir uma visão ou corrigir uma regra. | `docs/CONCEITOS.md`, `docs/HARDENING.md` |
-| Time travel | Consulta no tempo | Ask what the state was at a past moment, answered from the events (`balance-at`). | Perguntar qual era o estado em um momento passado, respondido pelos eventos (`balance-at`). | `docs/ENTREVISTA.md` |
+| Time travel | Consulta no tempo | Ask what the state was at a past moment, answered from the events (`balance-at`). | Perguntar qual era o estado em um momento passado, respondido pelos eventos (`balance-at`). | `docs/DEPLOY.md` |
 | Optimistic concurrency (expected revision) | Concorrência otimista (revisão esperada) | When writing, say which version you expect; if someone else wrote first, the write fails and you retry. | Ao gravar, informa-se a versão esperada; se alguém gravou antes, a escrita falha e tenta-se de novo. | `docs/ARQUITETURA.md`, `docs/CONCEITOS.md` |
 | Checkpoint | Checkpoint (ponto de retomada) | The position a consumer has already processed, saved so it can resume after a restart. | A posição que um consumidor já processou, salva para retomar depois de um reinício. | `docs/DUAL-WRITE.md`, `docs/CONCEITOS.md` |
 | Subscription | Assinatura (subscription) | A live feed of new events from the event store to a consumer. | Um fluxo ao vivo de eventos novos do event store para um consumidor. | `docs/DUAL-WRITE.md` |
@@ -93,7 +93,7 @@ The table columns are: English term, Termo em português, Plain explanation (EN)
 |---|---|---|---|---|
 | Tenant | Tenant (inquilino, banco parceiro) | One customer organization of the platform, such as one partner bank, with its own data. | Uma organização cliente da plataforma, como um banco parceiro, com os seus próprios dados. | `docs/MULTITENANCY.md` |
 | Multi-tenancy | Multi-tenancy (multilocação) | One platform serving many tenants while keeping their data apart. | Uma plataforma que atende vários tenants mantendo os dados separados. | `docs/MULTITENANCY.md` |
-| Noisy neighbor | Vizinho barulhento | One tenant using so much capacity that others slow down. | Um tenant que usa tanta capacidade que os outros ficam lentos. | `docs/VAGA-FINTECH.md`, `docs/LIMITES-E-DEGRADACAO.md` |
+| Noisy neighbor | Vizinho barulhento | One tenant using so much capacity that others slow down. | Um tenant que usa tanta capacidade que os outros ficam lentos. | `docs/LIMITES-E-DEGRADACAO.md` |
 | Bulkhead | Antepara (bulkhead) | A cap on how much of one resource can be used at once, so one overload does not sink everything. | Um teto de quanto de um recurso pode ser usado ao mesmo tempo, para uma sobrecarga não afundar tudo. | `docs/LIMITES-E-DEGRADACAO.md`, `docs/ORGANIZACAO-DO-CODIGO.md` |
 | Circuit breaker | Disjuntor (circuit breaker) | After several failures, stop calling a dependency for a short time instead of waiting on it. | Depois de várias falhas, para de chamar uma dependência por um tempo em vez de esperar por ela. | `docs/BANCO-SIMULADO.md`, `docs/CACHE-QUENTE.md` |
 | Rate limit | Limite de taxa | A cap on how many requests one caller may make in a time window; over it, HTTP 429. | Um teto de quantas requisições um chamador pode fazer numa janela de tempo; acima dele, HTTP 429. | `docs/LIMITES-E-DEGRADACAO.md`, `docs/SEGURANCA-IDENTIDADE.md` |
@@ -144,10 +144,10 @@ The table columns are: English term, Termo em português, Plain explanation (EN)
 |---|---|---|---|---|
 | KYC (know your customer) | KYC (conheça seu cliente) | Checking who a person is before opening an account. | Verificar quem a pessoa é antes de abrir uma conta. | `docs/PROVEDORES.md` |
 | KYB (know your business) | KYB (conheça sua empresa) | The same check for a company, including who owns it. | A mesma verificação para uma empresa, inclusive quem são os donos. | `docs/PROVEDORES.md` |
-| BaaS (banking as a service) | BaaS (banco como serviço) | A provider that offers bank accounts and payments through an API. | Um provedor que oferece contas bancárias e pagamentos por API. | `docs/BANCO-SIMULADO.md`, `docs/VAGA-FINTECH.md` |
-| Core banking | Core banking (sistema central do banco) | The system that holds accounts and balances at a bank. | O sistema que guarda contas e saldos em um banco. | `docs/BANCO-SIMULADO.md`, `docs/VAGA-FINTECH.md` |
+| BaaS (banking as a service) | BaaS (banco como serviço) | A provider that offers bank accounts and payments through an API. | Um provedor que oferece contas bancárias e pagamentos por API. | `docs/BANCO-SIMULADO.md` |
+| Core banking | Core banking (sistema central do banco) | The system that holds accounts and balances at a bank. | O sistema que guarda contas e saldos em um banco. | `docs/BANCO-SIMULADO.md` |
 | Open banking | Open banking (sistema financeiro aberto) | Reading a customer's accounts at other banks with their permission, through an API. | Ler as contas de um cliente em outros bancos, com a permissão dele, por meio de uma API. | `docs/PROVEDORES.md` |
-| PSP (payment service provider) | PSP (provedor de serviços de pagamento) | A company that processes payments, such as card charges. | Uma empresa que processa pagamentos, como cobranças de cartão. | `docs/PROVEDORES.md`, `docs/VAGA-FINTECH.md` |
+| PSP (payment service provider) | PSP (provedor de serviços de pagamento) | A company that processes payments, such as card charges. | Uma empresa que processa pagamentos, como cobranças de cartão. | `docs/PROVEDORES.md` |
 | Card network | Rede de cartão | The company between merchant and issuer that sends authorization, clearing and settlement messages. | A empresa entre o comerciante e o emissor que envia as mensagens de autorização, compensação e liquidação. | `docs/CARTOES-REDE.md` |
 | Port and adapter | Porta e adaptador | An interface the code depends on (port) and a replaceable piece that implements it (adapter). | Uma interface da qual o código depende (porta) e uma peça trocável que a implementa (adaptador). | `docs/ARQUITETURA.md`, `docs/PROVEDORES.md` |
 | Contract test | Teste de contrato | One test suite that every adapter must pass, so fake and real behave the same. | Uma suíte de testes que todo adaptador precisa passar, para o falso e o real se comportarem igual. | `docs/PROVEDORES.md`, `docs/MENSAGERIA.md` |

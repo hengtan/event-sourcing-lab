@@ -20,7 +20,6 @@ Cada linha tem duas imagens: `nome.png` em inglês e `nome.pt.png` em português
 | Catálogo de ícones | este arquivo | `icons.png`, `icons.pt.png` |
 | Um depósito, passo a passo (fluxo para iniciantes) | este arquivo | `a-deposit-step-by-step.png`, `a-deposit-step-by-step.pt.png` |
 | Uma transferência e o que acontece quando ela falha (fluxo para iniciantes) | este arquivo | `a-transfer-and-what-happens-when-it-fails.png`, `a-transfer-and-what-happens-when-it-fails.pt.png` |
-| Mapa das perguntas de entrevista | este arquivo | `interview-question-map.png`, `interview-question-map.pt.png` |
 | Locatários e a porta do banco (BankingPort) | tour do site público, passo 5 | `tenant-and-bank-port.png`, `tenant-and-bank-port.pt.png` |
 | Confiabilidade: idempotência, SLO e degradação | tour do site público, passo 6 | `reliability-guardrails.png`, `reliability-guardrails.pt.png` |
 | Navegador sem tokens (BFF, cookie opaco, CSRF) | tour do site público, passo 7 | `browser-cookie-session.png`, `browser-cookie-session.pt.png` |
@@ -28,7 +27,7 @@ Cada linha tem duas imagens: `nome.png` em inglês e `nome.pt.png` em português
 
 ## Fluxos para quem está começando
 
-Três diagramas com poucas caixas e texto grande, para explicar sem entrar nos detalhes dos diagramas de sequência.
+Dois diagramas com poucas caixas e texto grande, para explicar sem entrar nos detalhes dos diagramas de sequência.
 
 Um depósito, passo a passo:
 
@@ -41,12 +40,6 @@ Uma transferência e o que acontece quando ela falha:
 ![Uma transferência, e o que acontece quando ela falha](imagens/diagramas/a-transfer-and-what-happens-when-it-fails.pt.png)
 
 English: ![A transfer, and what happens when it fails](imagens/diagramas/a-transfer-and-what-happens-when-it-fails.png)
-
-Mapa das perguntas de entrevista: cada pergunta aponta para o documento, o diagrama ou código e o teste onde mora a resposta. A última linha é de propósito a pergunta sobre o que não está pronto.
-
-![Mapa das perguntas de entrevista](imagens/diagramas/interview-question-map.pt.png)
-
-English: ![Interview question map](imagens/diagramas/interview-question-map.png)
 
 ## Catálogo de ícones
 
@@ -117,4 +110,4 @@ Para listar os trechos de `code` que ficaram em inglês e conferir se algum é f
 
 ## Diagramas novos
 
-Os formatos `flow` (cartões numerados com texto grande, até uns sete) e `matrix` (pergunta, documento, diagrama, teste) estão descritos em `tools/docs-visual/README.md`. Os nomes de arquivo citados no mapa de entrevista foram conferidos no repositório; se um documento ou teste mudar de nome, atualize o JSON e o mapa `pt`.
+Os formatos `flow` (cartões numerados com texto grande, até uns sete) e `matrix` (pergunta, documento, diagrama, teste) estão descritos em `tools/docs-visual/README.md`. Num diagrama `matrix`, confira no repositório cada nome de arquivo citado; se um documento ou teste mudar de nome, atualize o JSON e o mapa `pt`.
