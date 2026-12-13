@@ -1,5 +1,7 @@
 # Autenticação e autorização
 
+Aqui você vê como um cliente entra na plataforma e o que ele pode fazer depois disso: os endpoints do serviço Identity, como a senha e o segundo fator são verificados, quanto dura cada token, como o navegador entra pelo BFF e quem pode chamar cada rota.
+
 > **Mapa dos documentos de autenticação e segurança** (leia nesta ordem)
 >
 > | Documento | Responde a | Em uma linha |
@@ -15,13 +17,25 @@
 
 ## O que existe
 
-- **Serviço Identity** (porta 5088): `POST /customers` cadastra uma conta pendente e manda o e-mail de confirmação (responde 202 igual para e-mail novo, pendente e já existente; o id vem no login), `POST /customers/confirm` ativa a conta com o token do e-mail, `POST /customers/confirmation` reenvia o e-mail (202 igual para qualquer endereço), `POST /sessions` faz login e devolve um token de acesso de 5 minutos mais um refresh token de 8 horas, `POST /sessions/refresh` troca o refresh token por um par novo, `DELETE /sessions/current` encerra a sessão (revoga o token de acesso e, se o corpo trouxer o refresh token, a família dele), `GET /me` mostra o perfil, `POST /me/totp` e `POST /me/totp/confirm` ligam o segundo fator.
-- **Senhas:** PBKDF2-SHA256 com 600 mil iterações e sal único por senha, comparação em tempo constante, mínimo de 12 caracteres. A senha nunca é guardada nem logada.
-- **Bloqueio:** 5 senhas erradas bloqueiam a conta por 15 minutos, mesmo para a senha certa. Um e-mail que não existe e uma senha errada devolvem exatamente a mesma resposta, e o login de e-mail inexistente gasta o mesmo tempo de uma verificação de verdade.
-- **Segundo fator (TOTP, RFC 6238):** 6 dígitos, janelas de 30 segundos, aceita um passo antes e um depois. Um código já usado não vale de novo. Os testes usam os vetores de referência do RFC e o smoke confirma um código calculado em Node e validado em .NET.
-- **Token:** JWT assinado com HMAC-SHA256, com emissor, audiência e validade verificados, tolerância de 30 segundos de relógio e só o algoritmo esperado aceito. As claims são `sub` (o id do cliente) e `role`.
-- **Duração:** o token de acesso dura `Auth:SessionMinutes` (padrão 5, aceita 1 a 1440; `AUTH_SESSION_MINUTES` no compose). O refresh token dura `Auth:RefreshHours` contados do login (padrão 8, aceita 1 a 720; `AUTH_REFRESH_HOURS`), e girar o token não prolonga esse prazo.
-- **Refresh token:** opaco, 256 bits de um gerador criptográfico, em base64url. O servidor guarda só o SHA-256, junto da família (uma por login), do cliente, do tenant, da emissão, da expiração, de quando foi usado e do token que o substituiu. Cada troca em `POST /sessions/refresh` devolve token de acesso e refresh token novos e marca o antigo como usado em uma única operação atômica (no Mongo, `findOneAndUpdate`; em memória, troca por comparação), então duas trocas simultâneas com o mesmo token nunca vencem as duas. Apresentar um token já usado é reuso: a família inteira é apagada e a resposta é o mesmo 401 de um token inválido. Token desconhecido, expirado, reusado, de cliente bloqueado ou removido: sempre o mesmo 401 `identity.invalid_refresh_token`. Detalhes e limites em `docs/SEGURANCA-IDENTIDADE.md`.
+O serviço Identity roda na porta 5088 e cobre o ciclo inteiro da conta:
+
+- `POST /customers` cadastra uma conta pendente e manda o e-mail de confirmação. A resposta é sempre o mesmo 202, seja o e-mail novo, pendente ou já existente, e o id só aparece no login.
+- `POST /customers/confirm` ativa a conta com o token que veio no e-mail, e `POST /customers/confirmation` reenvia esse e-mail, de novo com o mesmo 202 para qualquer endereço.
+- `POST /sessions` faz o login e devolve um token de acesso de 5 minutos e um refresh token de 8 horas. `POST /sessions/refresh` troca o refresh token por um par novo.
+- `DELETE /sessions/current` encerra a sessão: revoga o token de acesso e, se o corpo trouxer o refresh token, também a família dele.
+- `GET /me` mostra o perfil, e `POST /me/totp` com `POST /me/totp/confirm` ligam o segundo fator.
+
+As senhas passam por PBKDF2-SHA256 com 600 mil iterações e um sal único por senha, a comparação é em tempo constante e o mínimo é de 12 caracteres. A senha em si nunca é guardada nem vai para o log.
+
+Depois de 5 senhas erradas, a conta fica bloqueada por 15 minutos, e nesse período nem a senha certa entra. Um e-mail que não existe e uma senha errada devolvem exatamente a mesma resposta, e o login com e-mail inexistente gasta o mesmo tempo de uma verificação de verdade, por isso a resposta não revela quais endereços têm conta.
+
+O segundo fator segue o TOTP do RFC 6238: 6 dígitos, janelas de 30 segundos e tolerância de um passo antes e um depois. Um código já usado não vale de novo. Os testes usam os vetores de referência do próprio RFC, e o smoke confirma um código calculado em Node e validado em .NET.
+
+O token de acesso é um JWT assinado com HMAC-SHA256. O serviço verifica emissor, audiência e validade, tolera 30 segundos de diferença de relógio e só aceita o algoritmo esperado. As claims são `sub` (o id do cliente) e `role`.
+
+A duração de cada token é configurável. O token de acesso dura `Auth:SessionMinutes` (padrão 5, aceita de 1 a 1440; `AUTH_SESSION_MINUTES` no compose). Já o refresh token dura `Auth:RefreshHours` contados a partir do login (padrão 8, aceita de 1 a 720; `AUTH_REFRESH_HOURS`), e girar o token não prolonga esse prazo.
+
+O refresh token é opaco: 256 bits de um gerador criptográfico, em base64url. O servidor guarda só o SHA-256, junto com a família (uma por login), o cliente, o tenant, a emissão, a expiração, o momento do uso e o token que o substituiu. Cada troca em `POST /sessions/refresh` devolve um token de acesso e um refresh token novos e marca o antigo como usado numa única operação atômica (no Mongo, `findOneAndUpdate`; em memória, troca por comparação), ou seja, duas trocas simultâneas com o mesmo token nunca vencem as duas. Apresentar um token já usado conta como reuso: a família inteira é apagada e a resposta é o mesmo 401 de um token inválido. Seja o token desconhecido, expirado, reusado ou de um cliente bloqueado ou removido, a resposta é sempre o mesmo 401 `identity.invalid_refresh_token`. Os detalhes e os limites estão em `docs/SEGURANCA-IDENTIDADE.md`.
 
 ![Login, access token de 5 minutos, refresh rotativo e sessão do BFF](imagens/diagramas/auth-session.pt.png)
 
@@ -29,14 +43,21 @@
 
 ## Confirmação de e-mail
 
-Uma conta nasce **pendente** e só vira ativa quando o dono do endereço abre o link enviado por e-mail. Detalhes, garantias e limites em `docs/SEGURANCA-IDENTIDADE.md`, seção 5.
+Toda conta nasce **pendente** e só fica ativa quando o dono do endereço abre o link que chegou por e-mail. As garantias e os limites completos estão em `docs/SEGURANCA-IDENTIDADE.md`, seção 5.
 
-- **Token:** opaco, 256 bits de um gerador criptográfico, base64url. Só o SHA-256 é gravado (Mongo, coleção `email_confirmations`, com índice TTL), de uso único (troca atômica) e com prazo de `Auth:EmailConfirmationHours` (padrão 24, aceita 1 a 168; `AUTH_EMAIL_CONFIRMATION_HOURS` no compose). A comparação do hash recalculado com o guardado é em tempo constante.
-- **Link:** `{Auth:ConsoleUrl}/#/confirm-email?token=...`. O token fica no fragmento da URL, que o navegador nunca envia a servidor nem a proxy; o console lê o fragmento, apaga da barra de endereço e chama `POST /customers/confirm`.
-- **Resposta única:** token inválido, expirado ou já usado devolvem o mesmo `400 identity.invalid_confirmation_token`. O login de uma conta pendente devolve a mesma resposta de e-mail inexistente (`401 identity.invalid_credentials`), inclusive o bloqueio após 5 falhas.
-- **Endereço que já tem conta:** o cadastro devolve o mesmo 202 e o dono recebe um e-mail "você já tem uma conta", sem link de ativação e sem mudar nada na conta.
-- **Reenvio e limites:** `POST /customers/confirmation` (`RateLimit:Resend`, padrão 3 por 60 s por endereço IP; `RateLimit:Confirm`, padrão 10 por 60 s, para a confirmação) e um teto de `Auth:EmailMaxPerHour` e-mails por endereço por hora (padrão 5), contado para endereços que existem ou não.
-- **Provedores de e-mail** (`Email:Provider`, obrigatório, sem valor padrão): `smtp` (`Email:Smtp:Host`, `Port`, `StartTls`, `User`, `Password`, `Email:From`; credenciais só por variável de ambiente) ou `fake`. O `fake` guarda as mensagens em memória, recusa subir em Production e só abre `GET /dev/outbox?to=` com `Email:DevOutbox=true` fora de Production. No compose o padrão é `smtp` para o Mailpit (`make up-bff` sobe; caixa de entrada em `http://localhost:8025`). Os scripts de seed, demo, carga e smoke leem o token na API do Mailpit (`MAILPIT_URL`).
+O token de confirmação é opaco, com 256 bits de um gerador criptográfico, em base64url. Só o SHA-256 vai para o banco (Mongo, coleção `email_confirmations`, com índice TTL). Ele é de uso único, graças a uma troca atômica, e vale por `Auth:EmailConfirmationHours` (padrão 24, aceita de 1 a 168; `AUTH_EMAIL_CONFIRMATION_HOURS` no compose). O hash recalculado é comparado com o guardado em tempo constante.
+
+O link tem o formato `{Auth:ConsoleUrl}/#/confirm-email?token=...`. O token fica no fragmento da URL, que o navegador nunca envia a servidor nem a proxy. Assim, o console lê o fragmento, apaga o token da barra de endereço e chama `POST /customers/confirm`.
+
+As respostas não deixam escapar informação:
+
+- Token inválido, expirado ou já usado devolve o mesmo `400 identity.invalid_confirmation_token`.
+- O login de uma conta pendente devolve a mesma resposta de um e-mail inexistente (`401 identity.invalid_credentials`), inclusive o bloqueio depois de 5 falhas.
+- Se o endereço já tem conta, o cadastro devolve o mesmo 202 e o dono recebe um e-mail avisando "você já tem uma conta", sem link de ativação e sem mudar nada na conta.
+
+O reenvio passa por `POST /customers/confirmation` e tem limites próprios: `RateLimit:Resend`, padrão de 3 por 60 s por endereço IP, e `RateLimit:Confirm`, padrão de 10 por 60 s, para a confirmação. Além disso, há um teto de `Auth:EmailMaxPerHour` e-mails por endereço por hora (padrão 5), contado tanto para endereços que existem quanto para os que não existem.
+
+O provedor de e-mail vem de `Email:Provider`, que é obrigatório e não tem valor padrão. As opções são `smtp` (`Email:Smtp:Host`, `Port`, `StartTls`, `User`, `Password`, `Email:From`, com credenciais só por variável de ambiente) ou `fake`. O `fake` guarda as mensagens em memória, recusa subir em Production e só abre `GET /dev/outbox?to=` com `Email:DevOutbox=true` fora de Production. No compose, o padrão é `smtp` apontando para o Mailpit (`make up-bff` sobe tudo; a caixa de entrada fica em `http://localhost:8025`), e os scripts de seed, demo, carga e smoke leem o token na API do Mailpit (`MAILPIT_URL`).
 
 ![Confirmação de e-mail](imagens/diagramas/email-confirmation.pt.png)
 
@@ -44,7 +65,9 @@ Uma conta nasce **pendente** e só vira ativa quando o dono do endereço abre o 
 
 ## Como o navegador entra: o BFF
 
-O console web não fala com o Identity nem guarda token. Ele chama `POST /bff/session` no BFF (porta 5094, mesma origem do console), que faz o login no Identity, guarda o token de acesso e o refresh token cifrados no servidor e devolve só o perfil mais um cookie `HttpOnly` com um id opaco. Nas chamadas seguintes (`/api/{serviço}/...`), o BFF põe o `Authorization: Bearer`, renova o token de acesso quando faltam menos de 30 segundos e repete uma vez a chamada que levou 401. Se o Identity recusa o refresh token, a sessão é apagada e o console recebe 401 `session.expired`. Os serviços continuam recebendo o mesmo JWT de antes; o que mudou é quem o guarda. Os clientes que não são navegador (smoke, scripts) seguem usando `/sessions` direto. Veja [BFF.md](BFF.md).
+O console web não fala com o Identity e não guarda token nenhum. Em vez disso, ele chama `POST /bff/session` no BFF (porta 5094, mesma origem do console). O BFF faz o login no Identity, guarda o token de acesso e o refresh token cifrados no servidor e devolve ao navegador só o perfil e um cookie `HttpOnly` com um id opaco.
+
+Nas chamadas seguintes (`/api/{serviço}/...`), o BFF coloca o `Authorization: Bearer`, renova o token de acesso quando faltam menos de 30 segundos para ele vencer e repete uma vez a chamada que levou 401. Se o Identity recusa o refresh token, a sessão é apagada e o console recebe 401 `session.expired`. Os serviços continuam recebendo o mesmo JWT de antes; o que mudou foi quem o guarda. Clientes que não são navegador (smoke, scripts) seguem usando `/sessions` direto. Os detalhes estão em [BFF.md](BFF.md).
 
 ## Quem pode o quê
 
@@ -57,19 +80,19 @@ O console web não fala com o Identity nem guarda token. Ele chama `POST /bff/se
 | `/admin/**` | `X-Admin-Key` |
 | `/health`, `/openapi/v1.json`, cadastro e login | nada |
 
-A titularidade de uma conta vem do próprio agregado (`HolderId`), então não existe uma tabela de permissões para manter em sincronia. Abrir uma conta para outro titular é 403.
+A titularidade de uma conta vem do próprio agregado (`HolderId`), então não existe tabela de permissões para manter em sincronia. Tentar abrir uma conta para outro titular dá 403.
 
-O saga de transferência fala com o Accounts com um token de curta duração (5 minutos) com papel `service`, nunca com a identidade do cliente. O Transfers confere a titularidade da origem chamando o Accounts com o token do próprio cliente antes de iniciar o saga.
+A saga de transferência fala com o Accounts usando um token de curta duração (5 minutos) com papel `service`, nunca com a identidade do cliente. Antes de iniciar a saga, porém, o Transfers confere a titularidade da conta de origem chamando o Accounts com o token do próprio cliente.
 
 ## Configuração
 
-`AUTH_SIGNING_KEY` no `.env`, com no mínimo 32 bytes (`openssl rand -base64 48`). O compose recusa subir sem ela, e o Identity também recusa. Sem a chave, um serviço roda sem enforcement, o que só serve para testes e uma execução local avulsa.
+A chave de assinatura fica em `AUTH_SIGNING_KEY` no `.env` e precisa ter no mínimo 32 bytes (`openssl rand -base64 48`). Sem ela, o compose recusa subir, e o Identity também. Um serviço sem a chave roda sem enforcement, o que só serve para testes e para uma execução local avulsa.
 
 ## Limites conhecidos
 
-- A chave é simétrica e compartilhada: quem valida também poderia assinar. O próximo passo é ES256 com um endpoint JWKS.
-- Há revogação por token de acesso (logout) e por família de refresh token, com alcance da lista de revogação limitado a quem a compartilha. O logout só com o bearer não encontra a família do refresh token: ela vive até `Auth:RefreshHours` ou até alguém apresentar o token. Veja `docs/SEGURANCA-IDENTIDADE.md`.
-- Além do bloqueio por conta há limite de taxa por IP no Identity; não há CAPTCHA. Veja `docs/SEGURANCA-IDENTIDADE.md`.
-- Os serviços do checkout que só leem (estoque, pagamentos, notas, notificações, antifraude) continuam abertos: são internos e não deveriam estar expostos fora de uma rede privada.
+- A chave é simétrica e compartilhada, ou seja, quem valida também poderia assinar. O próximo passo é ES256 com um endpoint JWKS.
+- Existe revogação por token de acesso (logout) e por família de refresh token, mas a lista de revogação só alcança quem a compartilha. Um logout feito só com o bearer não encontra a família do refresh token, que continua viva até `Auth:RefreshHours` ou até alguém apresentar o token. Veja `docs/SEGURANCA-IDENTIDADE.md`.
+- Além do bloqueio por conta, o Identity tem limite de taxa por IP, mas não há CAPTCHA. Veja `docs/SEGURANCA-IDENTIDADE.md`.
+- Os serviços do checkout que só leem (estoque, pagamentos, notas, notificações, antifraude) continuam abertos. Eles são internos e não deveriam ficar expostos fora de uma rede privada.
 - Não há recuperação de senha.
-- Contas pendentes que nunca confirmam ficam no banco (não há limpeza), e o e-mail delas fica reservado até o dono cadastrar de novo (o cadastro seguinte substitui a senha da conta pendente).
+- Contas pendentes que nunca confirmam ficam no banco, porque não há limpeza, e o e-mail delas fica reservado até o dono se cadastrar de novo (o cadastro seguinte substitui a senha da conta pendente).

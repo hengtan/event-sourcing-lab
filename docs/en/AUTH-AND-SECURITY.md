@@ -1,15 +1,15 @@
 # Authentication, identity security, web security and the BFF
 
-Portuguese originals: [AUTENTICACAO.md](../AUTENTICACAO.md), [SEGURANCA-IDENTIDADE.md](../SEGURANCA-IDENTIDADE.md), [SEGURANCA-WEB.md](../SEGURANCA-WEB.md), [BFF.md](../BFF.md). Keycloak details live in [MULTITENANCY.md](../MULTITENANCY.md).
+This page gives you the whole security story in English: how customers sign up and sign in, how the Identity service resists attacks, how the browser gets a session without ever holding a token, and what the front-end audit found. The Portuguese originals are [AUTENTICACAO.md](../AUTENTICACAO.md), [SEGURANCA-IDENTIDADE.md](../SEGURANCA-IDENTIDADE.md), [SEGURANCA-WEB.md](../SEGURANCA-WEB.md) and [BFF.md](../BFF.md), and the Keycloak details live in [MULTITENANCY.md](../MULTITENANCY.md).
 
 > **In plain words**
-> - Users sign up, get an e-mail with a one-time link, and only then can they log in. An account stays "pending" until the link is opened.
-> - The access token lives 5 minutes. A refresh token (8 hours, one-time use) gets a new pair. If an old refresh token shows up again, the whole login family is revoked.
+> - Users sign up, get an e-mail with a one-time link, and only then can they log in. Until the link is opened, the account stays "pending".
+> - The access token lives 5 minutes, and a refresh token (8 hours, one-time use) gets you a new pair. If an old refresh token shows up again, the whole login family is revoked.
 > - The browser never holds a token. A small server on the same origin (the BFF) keeps the tokens encrypted and gives the browser only an `HttpOnly` cookie.
 > - CSRF, CSP and rate limits are on, and each one has a test that proves it. What is NOT proven is listed at the end of each section, and the biggest open point is that an XSS can still act as the user while the tab is open.
 > - This is a lab: single node, a demo realm, and no real e-mail provider has been tested.
 
-This file is a condensed, faithful English version. It makes no claim that the Portuguese documents do not make. Where a section says "not guaranteed", that limit is part of the answer, not an omission.
+This file is a condensed, faithful English version, so it makes no claim that the Portuguese documents don't make. When a section says "not guaranteed", that limit is part of the answer, not an omission.
 
 ## Map: which Portuguese document covers what
 
@@ -23,25 +23,28 @@ This file is a condensed, faithful English version. It makes no claim that the P
 
 ## 1. What exists in the Identity service
 
-Identity service (port 5088):
+The Identity service runs on port 5088 and exposes these routes:
 
-- `POST /customers`: registers a **pending** account and sends the confirmation e-mail. It answers 202 the same way for a new, a pending and an already existing e-mail. The customer id comes at login.
-- `POST /customers/confirm`: activates the account with the token from the e-mail.
-- `POST /customers/confirmation`: resends the e-mail (same 202 for any address).
-- `POST /sessions`: login. Returns an access token (5 minutes) and a refresh token (8 hours).
-- `POST /sessions/refresh`: swaps the refresh token for a new pair.
-- `DELETE /sessions/current`: ends the session. It revokes the access token and, if the body carries the refresh token, that token's family.
-- `GET /me`: the profile.
-- `POST /me/totp` and `POST /me/totp/confirm`: turn on the second factor.
+- `POST /customers` registers a **pending** account and sends the confirmation e-mail. It answers with the same 202 for a new, a pending and an already existing e-mail, and the customer id only comes back at login.
+- `POST /customers/confirm` activates the account with the token from the e-mail.
+- `POST /customers/confirmation` resends the e-mail, with the same 202 for any address.
+- `POST /sessions` logs you in and returns an access token (5 minutes) and a refresh token (8 hours).
+- `POST /sessions/refresh` swaps the refresh token for a new pair.
+- `DELETE /sessions/current` ends the session. It revokes the access token and, if the body carries the refresh token, that token's family too.
+- `GET /me` returns the profile.
+- `POST /me/totp` and `POST /me/totp/confirm` turn on the second factor.
 
-Core rules:
+A few core rules sit behind those routes. Passwords use PBKDF2-SHA256 with 600 thousand iterations and a unique salt per password, they're compared in constant time, and the minimum is 12 characters. The password itself is never stored or logged.
 
-- **Passwords:** PBKDF2-SHA256, 600 thousand iterations, a unique salt per password, constant-time comparison, minimum 12 characters. The password is never stored or logged.
-- **Lockout:** 5 wrong passwords lock the account for 15 minutes, even for the right password. An unknown e-mail and a wrong password return exactly the same answer, and the unknown-e-mail login spends the same time as a real check.
-- **Second factor (TOTP, RFC 6238):** 6 digits, 30-second windows, one step before and one after accepted. A used code is not valid again. The tests use the RFC reference vectors, and the smoke test confirms a code computed in Node and validated in .NET.
-- **Token:** a JWT signed with HMAC-SHA256, with issuer, audience and expiry checked, 30 seconds of clock tolerance, and only the expected algorithm accepted. Claims are `sub` (the customer id) and `role`.
-- **Lifetimes:** the access token lasts `Auth:SessionMinutes` (default 5, accepts 1 to 1440; `AUTH_SESSION_MINUTES` in compose). The refresh token lasts `Auth:RefreshHours` counted from login (default 8, accepts 1 to 720; `AUTH_REFRESH_HOURS`), and rotating the token does not extend that deadline.
-- **Refresh token:** opaque, 256 bits from a cryptographic generator, base64url. The server stores only its SHA-256, plus the family (one per login), customer, tenant, issue time, expiry, when it was used and which token replaced it. Each swap at `POST /sessions/refresh` returns a new access token and refresh token and marks the old one as used in one atomic operation (in Mongo, `findOneAndUpdate`; in memory, compare-and-swap), so two simultaneous swaps with the same token never both win. Presenting an already used token is **reuse**: the whole family is deleted and the answer is the same 401 as for an invalid token. Unknown, expired, reused, blocked-customer or removed-customer tokens always give the same 401 `identity.invalid_refresh_token`.
+After 5 wrong passwords, the account locks for 15 minutes, and during that window even the right password is refused. An unknown e-mail and a wrong password return exactly the same answer, and a login with an unknown e-mail takes as long as a real check, so nobody can tell which addresses have an account.
+
+The second factor is TOTP (RFC 6238): 6 digits, 30-second windows, with one step before and one after accepted. A code that was used once doesn't work again. The tests use the RFC reference vectors, and the smoke test confirms a code computed in Node and validated in .NET.
+
+The token is a JWT signed with HMAC-SHA256. Issuer, audience and expiry are checked, clocks get 30 seconds of tolerance, and only the expected algorithm is accepted. The claims are `sub` (the customer id) and `role`.
+
+Both lifetimes are configurable. The access token lasts `Auth:SessionMinutes` (default 5, accepts 1 to 1440; `AUTH_SESSION_MINUTES` in compose). The refresh token lasts `Auth:RefreshHours` counted from login (default 8, accepts 1 to 720; `AUTH_REFRESH_HOURS`), and rotating the token does not extend that deadline.
+
+The refresh token is opaque: 256 bits from a cryptographic generator, in base64url. The server stores only its SHA-256, plus the family (one per login), customer, tenant, issue time, expiry, when it was used and which token replaced it. Each swap at `POST /sessions/refresh` returns a new access token and refresh token and marks the old one as used in one atomic operation (in Mongo, `findOneAndUpdate`; in memory, compare-and-swap), which means two simultaneous swaps with the same token can never both win. Presenting a token that was already used counts as **reuse**: the whole family is deleted and the answer is the same 401 as for an invalid token. Unknown, expired, reused, blocked-customer and removed-customer tokens all get the same 401 `identity.invalid_refresh_token`.
 
 Diagram: [login, 5-minute access token, rotating refresh and BFF session](../imagens/diagramas/auth-session.png).
 
@@ -192,7 +195,7 @@ What is NOT guaranteed:
 
 ## 7. How the browser gets in: the BFF
 
-The web console does not talk to Identity and holds no token. It calls `POST /bff/session` on the BFF (port 5094, same origin as the console), which logs in at Identity, stores the access and refresh tokens encrypted on the server, and returns only the profile plus an `HttpOnly` cookie with an opaque id. On later calls (`/api/{service}/...`) the BFF adds `Authorization: Bearer`, renews the access token when fewer than 30 seconds remain, and repeats once a call that got 401. If Identity refuses the refresh token, the session is deleted and the console gets 401 `session.expired`. Services still receive the same JWT as before; what changed is who holds it. Non-browser clients (smoke, scripts) still use `/sessions` directly.
+The web console doesn't talk to Identity and holds no token. Instead it calls `POST /bff/session` on the BFF (port 5094, same origin as the console). The BFF logs in at Identity, stores the access and refresh tokens encrypted on the server, and returns only the profile plus an `HttpOnly` cookie with an opaque id. On later calls (`/api/{service}/...`) the BFF adds `Authorization: Bearer`, renews the access token when fewer than 30 seconds remain, and repeats once a call that got 401. If Identity refuses the refresh token, the session is deleted and the console gets 401 `session.expired`. Services still receive the same JWT as before; what changed is who holds it. Non-browser clients (smoke, scripts) still use `/sessions` directly.
 
 ```mermaid
 flowchart LR
@@ -202,35 +205,42 @@ flowchart LR
   X <-->|encrypted session| R[(Redis)]
 ```
 
-Routes:
+The BFF exposes these routes:
 
-- `POST /bff/session` takes e-mail, password and TOTP code, calls Identity, stores the tokens and answers only the profile (`customerId`, `tenantId`, `email`, `roles`, `expiresAt`). It sets the cookie.
-- `GET /bff/session` returns the same profile and counts as activity. The console calls it when the page opens (this is what keeps the person logged in after a reload) and as a keepalive.
-- Identity routes without a session (a fixed list in `ProxyRules`): `POST /customers`, `POST /customers/confirm`, `POST /customers/confirmation` and `GET /banks`. Everything else under `/api/identity` needs a session, and `/sessions*` never goes through the proxy.
-- `DELETE /bff/session` revokes the session at Identity, deletes it from the store and clears the cookie. It is idempotent (204 even without a session).
-- `/api/{service}/{**path}` is the reverse proxy. `service` comes from a fixed list (identity, accounts, transfers, ledger, orders, inventory, payments, invoices, notifications, antifraud) and internal URLs come from `Bff:Upstreams:*`. An unknown service answers 404 `bff.unknown_route`. The path accepts no `..`, `//`, `\`, `%` or control characters.
+- `POST /bff/session` takes e-mail, password and TOTP code, calls Identity, stores the tokens and sets the cookie. The answer carries only the profile (`customerId`, `tenantId`, `email`, `roles`, `expiresAt`).
+- `GET /bff/session` returns the same profile and counts as activity. The console calls it when the page opens, which is what keeps the person logged in after a reload, and also as a keepalive.
+- A fixed list in `ProxyRules` names the Identity routes that need no session: `POST /customers`, `POST /customers/confirm`, `POST /customers/confirmation` and `GET /banks`. Everything else under `/api/identity` needs a session, and `/sessions*` never goes through the proxy.
+- `DELETE /bff/session` revokes the session at Identity, deletes it from the store and clears the cookie. It's idempotent, so you get 204 even without a session.
+- `/api/{service}/{**path}` is the reverse proxy. `service` comes from a fixed list (identity, accounts, transfers, ledger, orders, inventory, payments, invoices, notifications, antifraud), and the internal URLs come from `Bff:Upstreams:*`. An unknown service answers 404 `bff.unknown_route`, and the path accepts no `..`, `//`, `\`, `%` or control characters.
 
-The proxy: sets `Authorization: Bearer` from the session (the client's `Cookie` and `Authorization` never go further); forwards only an allow-list of request headers (`Accept`, `Content-Type`, `Idempotency-Key`, `traceparent`, `Last-Event-ID`, `X-Correlation-Id`, `If-Match` and a few more) and of response headers; returns the service status and `application/problem+json` untouched (a relative `Location` gets the `/api/{service}` prefix); forwards the client IP in `X-Forwarded-For` so Identity's per-IP limit keeps working (Identity trusts that header only from the compose network, `Proxy:TrustedNetworks`); passes SSE without buffering (`ResponseHeadersRead`, flush per chunk, cancellation propagated, `Last-Event-ID` and the 15 s heartbeat intact); and continues the trace (`traceparent`), so Jaeger shows the BFF and the service in one tree.
+The proxy does several things on each call:
+
+- It sets `Authorization: Bearer` from the session, so the client's `Cookie` and `Authorization` never go any further.
+- It forwards only an allow-list of request headers (`Accept`, `Content-Type`, `Idempotency-Key`, `traceparent`, `Last-Event-ID`, `X-Correlation-Id`, `If-Match` and a few more) and of response headers.
+- It returns the service status and `application/problem+json` untouched, except that a relative `Location` gets the `/api/{service}` prefix.
+- It forwards the client IP in `X-Forwarded-For`, so Identity's per-IP limit keeps working. Identity trusts that header only from the compose network (`Proxy:TrustedNetworks`).
+- It passes SSE through without buffering (`ResponseHeadersRead`, flush per chunk, cancellation propagated, `Last-Event-ID` and the 15 s heartbeat intact).
+- It continues the trace (`traceparent`), so Jaeger shows the BFF and the service in one tree.
 
 Diagram: [login, rotating refresh and BFF session](../imagens/diagramas/auth-session.png). The sequence diagram is in [BFF.md](../BFF.md).
 
 ### Server-side session
 
-- **Id:** 256 bits from a cryptographic generator, base64url, 43 characters. A wrong format is refused without going to the store.
-- **Store:** interface `ISessionStore` with two implementations: memory (tests and standalone run, one replica) and Redis (`Redis:ConnectionString`). Redis uses one hash per session and Lua scripts to create, swap with a version comparison, touch and release the lock.
-- **Fail closed:** if the store does not answer, the request becomes 503 `bff.session_store_unavailable` with `Retry-After`. There is never a fallback to "let it pass" or to memory.
-- **Deadlines:** 15 minutes idle (`Bff:IdleMinutes`) and 8 hours absolute (`Bff:AbsoluteHours`), whichever comes first. The absolute deadline is also limited by Identity's refresh token.
-- **Encryption at rest:** AES-256-GCM. The key comes from `Bff:SessionKey` (`BFF_SESSION_KEY` in compose and `.env.example`, at least 32 bytes, `openssl rand -base64 48`) through HKDF-SHA256. The session id is the associated data (AAD), so copying an encrypted record to another id does not open. The BFF refuses to start without the key. Tokens and e-mail are encrypted; the rest (roles, deadlines) is in clear.
-- **Id rotation:** the id changes at login and on privilege change (confirming TOTP). The old id stops working immediately, which closes session fixation.
+- The id is 256 bits from a cryptographic generator, in base64url, 43 characters long. An id in the wrong format is refused without a trip to the store.
+- The store sits behind the `ISessionStore` interface, which has two implementations: memory (tests and a standalone run, one replica) and Redis (`Redis:ConnectionString`). Redis keeps one hash per session and uses Lua scripts to create, swap with a version comparison, touch and release the lock.
+- The session fails closed. If the store doesn't answer, the request becomes 503 `bff.session_store_unavailable` with `Retry-After`, and there is never a fallback that lets the call through or switches to memory.
+- A session ends after 15 minutes idle (`Bff:IdleMinutes`) or 8 hours in total (`Bff:AbsoluteHours`), whichever comes first. Identity's refresh token also caps the absolute deadline.
+- Records are encrypted at rest with AES-256-GCM. The key comes from `Bff:SessionKey` (`BFF_SESSION_KEY` in compose and `.env.example`, at least 32 bytes, `openssl rand -base64 48`) through HKDF-SHA256. The session id is the associated data (AAD), so an encrypted record copied to another id won't open. The BFF refuses to start without the key. Tokens and e-mail are encrypted, while the rest (roles, deadlines) is in clear.
+- The id rotates at login and on a privilege change (confirming TOTP). The old id stops working immediately, which closes off session fixation.
 
 ### Silent refresh
 
-When the access token expires in less than 30 seconds (`Bff:RefreshLeadSeconds`), the BFF renews before forwarding the call.
+When the access token expires in less than 30 seconds (`Bff:RefreshLeadSeconds`), the BFF renews it before forwarding the call.
 
-- **Single-flight:** in the same replica, simultaneous calls wait for the same renewal. Across replicas there is a Redis lock (`SET NX PX`), and after getting it the session is read again, so whoever lost the race uses the winner's result. This exists because Identity treats an already used refresh token as theft and revokes the whole family; two replicas refreshing with the same token would log the user out.
-- **Rejection:** if Identity refuses the refresh token, the BFF deletes the session and answers 401 `session.expired`. The console signs out with reason `expired`.
-- **Service 401:** the BFF forces a renewal and repeats the call once. A second 401 goes back to the client. A call with `X-Admin-Key` is not repeated.
-- **Identity down:** with the token still valid the call proceeds; with an expired token the result is 503 `bff.identity_unavailable`, not a deleted session.
+- Renewal is single-flight. Inside one replica, simultaneous calls wait for the same renewal. Across replicas there's a Redis lock (`SET NX PX`), and whoever gets it reads the session again, so the replica that lost the race uses the winner's result. This matters because Identity treats an already used refresh token as theft and revokes the whole family, so two replicas refreshing with the same token would log the user out.
+- If Identity refuses the refresh token, the BFF deletes the session and answers 401 `session.expired`, and the console signs out with reason `expired`.
+- If a service answers 401, the BFF forces a renewal and repeats the call once. A second 401 goes back to the client, and a call with `X-Admin-Key` is never repeated.
+- If Identity is down, a call with a still valid token goes ahead, while a call with an expired token gets 503 `bff.identity_unavailable` instead of a deleted session.
 
 ### The cookie
 
@@ -244,23 +254,23 @@ When the access token expires in less than 30 seconds (`Bff:RefreshLeadSeconds`)
 | Name | `__Host-lab_session` on HTTPS, `lab_session` on local HTTP | the `__Host-` prefix needs `Secure`, which the browser does not accept on `http://localhost` |
 | Lifetime | session cookie (no `Max-Age`) | closing the browser ends it; the real deadline is the server's |
 
-**Why `SameSite=Strict`:** the console is a single-origin app and login is its own form, with no redirect from an identity provider that must send the person back with the cookie (the case that forces `Lax`). With `Strict`, a page from another site cannot even send the cookie in a forged request. The cost is that an outside link to the console opens the page without a cookie, but the console is an SPA: it loads static files and then calls `GET /bff/session` by `fetch` from its own site, which carries the cookie. If login moves to OIDC with redirects, the choice must be revisited (`Lax`).
+The cookie uses `SameSite=Strict` because the console is a single-origin app and login is its own form. There's no redirect from an identity provider that has to send the person back with the cookie, which is the case that forces `Lax`. With `Strict`, a page from another site can't even send the cookie in a forged request. The cost is that an outside link to the console opens the page without a cookie, but the console is an SPA: it loads static files and then calls `GET /bff/session` by `fetch` from its own site, and that call carries the cookie. If login ever moves to OIDC with redirects, this choice has to be revisited (`Lax`).
 
 ### CSRF
 
-Every unsafe request (anything but GET, HEAD or OPTIONS) on `/bff/*` and `/api/*` needs both:
+Every unsafe request (anything but GET, HEAD or OPTIONS) on `/bff/*` and `/api/*` needs both of these:
 
 1. the header `X-Lab-Csrf: 1`; and
 2. an allowed `Origin` (`Bff:AllowedOrigins`); with no `Origin`, `Referer` is the fallback.
 
-Any failure is 403 `csrf.rejected`. The two together because they cover each other: a site of another origin cannot send the custom header without a preflight, and the preflight fails because CORS is off (`Cors:Disabled`); and the browser sets `Origin` itself, JavaScript cannot forge it. GET does not change state, so it does not need the check. `Bff:AllowedOrigins` feeds only this check: the BFF answers no preflight and emits no `Access-Control-Allow-*`.
+Any failure is 403 `csrf.rejected`. The two checks work together because each covers the other. A site on another origin can't send the custom header without a preflight, and the preflight fails because CORS is off (`Cors:Disabled`). The browser also sets `Origin` itself, so JavaScript can't forge it. GET doesn't change state, so it skips the check. `Bff:AllowedOrigins` feeds only this check: the BFF answers no preflight and emits no `Access-Control-Allow-*`.
 
 ### Limits, metrics and logs
 
-- The rate limiter and `WriteCapacity` are those of `Lab.Web`. For the BFF, unsafe methods count as writes (`WritesOnUnsafeMethods`), so the write window applies without requiring `Idempotency-Key` on the BFF itself.
-- Metrics: `lab.bff.sessions` (event and reason), `lab.bff.refresh` (result), `lab.bff.csrf_rejections` (reason), `lab.bff.upstream.duration` (by service and status class) and `lab.bff.upstream.failures`.
-- Logs carry no token, cookie, body or authorization header. A test captures the logger output during login, proxy, renewal and logout and looks for the values.
-- The request body is read into memory up to 1 MiB (`Bff:MaxRequestBodyBytes`); above that, 413 `bff.body_too_large`. Proxy errors: 502 `bff.upstream_unreachable`, 504 `bff.upstream_timeout`.
+- The rate limiter and `WriteCapacity` are the ones from `Lab.Web`. For the BFF, unsafe methods count as writes (`WritesOnUnsafeMethods`), so the write window applies without the BFF itself requiring `Idempotency-Key`.
+- The BFF emits `lab.bff.sessions` (event and reason), `lab.bff.refresh` (result), `lab.bff.csrf_rejections` (reason), `lab.bff.upstream.duration` (by service and status class) and `lab.bff.upstream.failures`.
+- Logs carry no token, cookie, body or authorization header. A test captures the logger output during login, proxy, renewal and logout and searches it for those values.
+- The request body is read into memory up to 1 MiB (`Bff:MaxRequestBodyBytes`), and anything larger gets 413 `bff.body_too_large`. Proxy errors come back as 502 `bff.upstream_unreachable` or 504 `bff.upstream_timeout`.
 
 ### What was proven, and how (BFF)
 
@@ -276,62 +286,62 @@ Any failure is 403 `csrf.rejected`. The two together because they cover each oth
 
 ## 8. Web front-end security (SEGURANCA-WEB.md)
 
-The audit and hardening of the SPA in `clients/web`. It says what was done, what a test proved, and what is still open.
+This section covers the audit and hardening of the SPA in `clients/web`: what was done, what a test proved, and what is still open.
 
 ### What protects, and what does not
 
 | Layer | Control | Proof |
 |---|---|---|
-| Tokens | The browser has none. Access and refresh tokens stay in the BFF, encrypted at rest. The page keeps only the profile (`customerId`, `tenantId`, `email`, `roles`, `expiresAt`) in memory. | `e2e/security-bff.spec.ts`, `e2e/security.spec.ts`, `src/lib/security/security.test.ts` |
-| Session | Cookie `HttpOnly; SameSite=Strict; Path=/`, no `Domain`, `__Host-` and `Secure` under HTTPS. The id is opaque (256 bits) and changes at login. Renewal is the BFF's and the page does not even know. | `e2e/security-bff.spec.ts`, `e2e/refresh.spec.ts` (`make web-e2e-refresh`) |
-| Deadlines | 15 minutes idle and 8 hours total, on both sides. The page signs out after 15 minutes without activity (`IDLE_TIMEOUT_MS`) and revokes the session on the server; the server ends it on its own if nobody calls. A `GET /bff/session` every 4 minutes of activity keeps the server awake. Sign out, 401 `session.expired` and absolute expiry clear the session and leave the reason in `lab.session.ended` (`idle`, `expired`, `unauthorized`). | `security.test.ts`, `security.spec.ts` |
-| CSRF | Every unsafe method on `/bff/*` and `/api/*` needs `X-Lab-Csrf: 1` and an allowed `Origin` (or `Referer`). Otherwise 403 `csrf.rejected`. CORS is off on the BFF. | `CsrfTests`, `security-bff.spec.ts`, `make smoke` |
+| Tokens | The browser has none. Access and refresh tokens stay in the BFF, encrypted at rest, and the page keeps only the profile (`customerId`, `tenantId`, `email`, `roles`, `expiresAt`) in memory. | `e2e/security-bff.spec.ts`, `e2e/security.spec.ts`, `src/lib/security/security.test.ts` |
+| Session | Cookie `HttpOnly; SameSite=Strict; Path=/`, no `Domain`, `__Host-` and `Secure` under HTTPS. The id is opaque (256 bits) and changes at login. Renewal belongs to the BFF, and the page doesn't even know it happens. | `e2e/security-bff.spec.ts`, `e2e/refresh.spec.ts` (`make web-e2e-refresh`) |
+| Deadlines | 15 minutes idle and 8 hours total, on both sides. The page signs out after 15 minutes without activity (`IDLE_TIMEOUT_MS`) and revokes the session on the server, and the server ends it on its own if nobody calls. A `GET /bff/session` every 4 minutes of activity keeps the server awake. Sign out, 401 `session.expired` and absolute expiry clear the session and leave the reason in `lab.session.ended` (`idle`, `expired`, `unauthorized`). | `security.test.ts`, `security.spec.ts` |
+| CSRF | Every unsafe method on `/bff/*` and `/api/*` needs `X-Lab-Csrf: 1` and an allowed `Origin` (or `Referer`), otherwise it gets 403 `csrf.rejected`. CORS is off on the BFF. | `CsrfTests`, `security-bff.spec.ts`, `make smoke` |
 | CSP | `default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'` (the page talks only to its own origin, the BFF); `object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. | `e2e/security.spec.ts` |
 | Headers | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, COOP and CORP `same-origin`. | same |
-| Ids in route and path | `parseRoute` already required a UUID. The API layer refuses, before leaving the browser, any path segment with a character outside `[A-Za-z0-9._~-]` and any origin not configured. | `security.test.ts`, `security.spec.ts` |
+| Ids in route and path | `parseRoute` already required a UUID. Before anything leaves the browser, the API layer refuses any path segment with a character outside `[A-Za-z0-9._~-]` and any origin that isn't configured. | `security.test.ts`, `security.spec.ts` |
 | `localStorage` | Known accounts, customer and last order are validated on read. Locale and the engineering flag were already validated. | same |
 
 ### Findings
 
 | # | Severity | Evidence | State |
 |---|---|---|---|
-| 1 | High | The token sat in `sessionStorage["lab.session"]` all the time: any XSS read it in one line. | Fixed at the root by the BFF: the browser has no token. Before that it was mitigated (memory only, and during reload). Residual risk below. |
+| 1 | High | The token sat in `sessionStorage["lab.session"]` all the time, so any XSS could read it in one line. | Fixed at the root by the BFF: the browser has no token. Before that it was mitigated (memory only, and during reload). Residual risk below. |
 | 2 | High | No CSP or headers on the dev server, preview or deploy. | Fixed: `vite.config.ts` (dev with the hash of the single inline script, strict preview) and `deploy/`. |
-| 3 | Medium | Session only expired by `exp`; no idle timeout; nothing dropped the UI at the moment of expiry. | Fixed. |
+| 3 | Medium | The session only expired by `exp`; there was no idle timeout, and nothing dropped the UI at the moment of expiry. | Fixed. |
 | 4 | Medium | `localStorage` read without validation. | Fixed. |
 | 5 | Medium | API paths built from free values (for example SKU in `/stock/{sku}`). | Fixed in the API layer. |
 | 6 | Medium | Service URLs from the environment without validation. | Gone: the console only calls its own origin (`/bff` and `/api/<service>`), and internal URLs stay in the BFF (`Bff:Upstreams`), validated at startup. |
 | 7 | Low | `VITE_JAEGER_URL` without scheme check. | Fixed (`safeHttpUrl`). |
-| 8 | Low (back end) | Identity accepted HTML markup in the e-mail (`<img/src=x/onerror=...>@example.com` returned 201). The front escapes, other consumers may not. | Fixed in the back end: 422. |
-| 9 | High (back end) | No logout endpoint or revocation: "Sign out" only deleted the token in the browser; the JWT stayed valid until `exp`. | Mitigated: `DELETE /sessions/current` revokes, and Compose turns on the same list (Mongo `auth.revoked_tokens`) in Identity, Accounts, Transfers, Ledger and the six checkout services; `make smoke` proves 401 after logout on Transfers, Ledger, Orders and Accounts. Remaining limit: outside Compose each service needs `Auth__Revocation__ConnectionString`. |
-| 10 | Medium (back end) | Brute-force lockout was per account only. No per-IP or per-route limit. | Partial: per-IP limit, non-enumerable login, a single sign-up answer and e-mail confirmation; denial of access per account is still possible. |
+| 8 | Low (back end) | Identity accepted HTML markup in the e-mail (`<img/src=x/onerror=...>@example.com` returned 201). The front escapes it, but other consumers may not. | Fixed in the back end: 422. |
+| 9 | High (back end) | There was no logout endpoint or revocation: "Sign out" only deleted the token in the browser, and the JWT stayed valid until `exp`. | Mitigated: `DELETE /sessions/current` revokes, and Compose turns on the same list (Mongo `auth.revoked_tokens`) in Identity, Accounts, Transfers, Ledger and the six checkout services; `make smoke` proves 401 after logout on Transfers, Ledger, Orders and Accounts. Remaining limit: outside Compose each service needs `Auth__Revocation__ConnectionString`. |
+| 10 | Medium (back end) | The brute-force lockout was per account only, with no per-IP or per-route limit. | Partial: per-IP limit, non-enumerable login, a single sign-up answer and e-mail confirmation; denial of access per account is still possible. |
 | 11 | Low | `npm audit` (production and dev): 0 vulnerabilities. `package-lock.json` v3 with `integrity` on all 180 packages. | No action. |
 
-There is no `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, `javascript:` or `postMessage` in `src`. The two `target="_blank"` carry `noopener` or `noreferrer`. Server error text is never rendered: `messageFor` only returns phrases from the local dictionary.
+There's no `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, `javascript:` or `postMessage` in `src`. The two `target="_blank"` links carry `noopener` or `noreferrer`. Server error text is never rendered, because `messageFor` only returns phrases from the local dictionary.
 
 ### The honest limit: what the BFF closes and what it does not
 
-What closed: the token no longer exists in the browser. Before, an XSS read the access and refresh token from memory, or from `sessionStorage` during reload, and carried them away to use elsewhere for up to 8 hours. Now the session is an `HttpOnly` cookie that JavaScript cannot read, and the tokens stay on the server, encrypted. An XSS carries nothing away that works outside the tab.
+The BFF closed one thing for good: the token no longer exists in the browser. Before, an XSS could read the access and refresh tokens from memory, or from `sessionStorage` during reload, and carry them off to use elsewhere for up to 8 hours. Now the session is an `HttpOnly` cookie that JavaScript can't read, and the tokens stay on the server, encrypted. An XSS carries nothing away that works outside the tab.
 
-What did not close: **an XSS can still act as the user while the page is open.** The script runs on the origin, so it calls `/api/*` with the cookie the browser attaches and the `X-Lab-Csrf` header it sets itself. The strict CSP (no inline script, no `eval`, no script from another origin) remains the main defense against reaching that point, and the damage window becomes the open tab, not a stolen token. Nothing here says the XSS was neutralized.
+What it did not close is this: **an XSS can still act as the user while the page is open**, because the script runs on the origin and can call `/api/*` with the cookie the browser attaches and the `X-Lab-Csrf` header it sets itself. The strict CSP (no inline script, no `eval`, no script from another origin) remains the main defense against getting that far, and the damage window shrinks to the open tab instead of a stolen token. Nothing here says the XSS was neutralized.
 
 ### Other limits
 
-- The development CSP allows `'unsafe-inline'` in styles (Vite injects `<style>`) and a hash for the React Refresh preamble. Production does not allow `'unsafe-inline'`. The `sonner` 2.0.8 library creates a `<style>` at runtime, so the production `style-src` has two fixed hashes (`src/lib/security/styleHashes.ts`). Updating `sonner` changes the hash and the CSP test against the production build fails; recompute and update the three places (`styleHashes.ts`, `Caddyfile`, `security-headers.conf`).
-- The production CSP was exercised with `vite build` and `vite preview` on the routes loaded by the test, not with every dialog or selector open. If another library injects style when a component opens, the console reports a violation.
-- **Reloading the page keeps the session.** The console asks the BFF (`GET /bff/session`) who owns the cookie on opening.
-- The page idle timeout is a convenience: a malicious script can ignore it. The limit that counts is the server's (15 minutes without requests, 8 hours total).
-- The cookie is one per browser, so tabs share the session; signing out in one tab drops the others on their next request.
-- The console only calls its own origin. In development Vite proxies `/bff` and `/api` to the BFF (`BFF_URL`, default `http://localhost:5094`), with the SSE response unbuffered.
-- `COEP` was not enabled: there is no gain without cross-origin isolation and it would break calls without CORP.
+- The development CSP allows `'unsafe-inline'` in styles, because Vite injects `<style>`, plus a hash for the React Refresh preamble. Production does not allow `'unsafe-inline'`. The `sonner` 2.0.8 library creates a `<style>` at runtime, so the production `style-src` has two fixed hashes (`src/lib/security/styleHashes.ts`). Updating `sonner` changes the hash and makes the CSP test against the production build fail; when that happens, recompute and update the three places (`styleHashes.ts`, `Caddyfile`, `security-headers.conf`).
+- The production CSP was exercised with `vite build` and `vite preview` on the routes the test loads, not with every dialog or selector open. If another library injects a style when a component opens, the console reports a violation.
+- **Reloading the page keeps the session**, because on opening the console asks the BFF (`GET /bff/session`) who owns the cookie.
+- The page's idle timeout is a convenience that a malicious script can ignore. The limit that counts is the server's (15 minutes without requests, 8 hours total).
+- There's one cookie per browser, so tabs share the session, and signing out in one tab drops the others on their next request.
+- The console only calls its own origin. In development, Vite proxies `/bff` and `/api` to the BFF (`BFF_URL`, default `http://localhost:5094`), with the SSE response unbuffered.
+- `COEP` is not enabled, since there's no gain without cross-origin isolation and it would break calls without CORP.
 
 ### Production
 
-- `deploy/Caddyfile`, `deploy/nginx.conf` and `deploy/security-headers.conf`. Replace `lab.example.com` and `LAB_BFF_UPSTREAM` with the real ones. Both proxy `/bff/*` and `/api/*` to the BFF without buffering (`flush_interval -1` in Caddy, `proxy_buffering off` in nginx) and without compression on those routes, which SSE requires. A test (`security.test.ts`) compares the CSP of these files with `buildCsp`, so changing one without the other breaks the build. The Caddyfile was validated with `caddy validate`. nginx was not installed to validate the syntax.
-- `upgrade-insecure-requests` and HSTS only make sense on HTTPS and are only in the deploy files.
-- There is no CSP `<meta>`: headers can be set, and meta does not support `frame-ancestors`.
-- The BFF does not use CORS (`Cors:Disabled`): console and BFF share an origin. On HTTPS turn on `BFF_SECURE_COOKIES=true` so the cookie becomes `__Host-lab_session` with `Secure`.
-- CI: use `npm ci`, `npm audit --omit=dev` and `gitleaks`.
+- The deploy files are `deploy/Caddyfile`, `deploy/nginx.conf` and `deploy/security-headers.conf`; replace `lab.example.com` and `LAB_BFF_UPSTREAM` with the real values. Both proxy `/bff/*` and `/api/*` to the BFF without buffering (`flush_interval -1` in Caddy, `proxy_buffering off` in nginx) and without compression on those routes, which SSE requires. A test (`security.test.ts`) compares the CSP in these files with `buildCsp`, so changing one without the other breaks the build. The Caddyfile was validated with `caddy validate`, but nginx was not installed, so its syntax was not validated.
+- `upgrade-insecure-requests` and HSTS only make sense on HTTPS, so they're only in the deploy files.
+- There's no CSP `<meta>`, because headers can be set and meta doesn't support `frame-ancestors`.
+- The BFF doesn't use CORS (`Cors:Disabled`), since console and BFF share an origin. On HTTPS, turn on `BFF_SECURE_COOKIES=true` so the cookie becomes `__Host-lab_session` with `Secure`.
+- In CI, use `npm ci`, `npm audit --omit=dev` and `gitleaks`.
 
 ### How to reproduce
 
@@ -355,17 +365,17 @@ SECURITY_BASE_URL=http://localhost:4173 npx playwright test e2e/security.spec.ts
 | `/admin/**` | `X-Admin-Key` |
 | `/health`, `/openapi/v1.json`, sign-up and login | nothing |
 
-Account ownership comes from the aggregate itself (`HolderId`), so there is no permissions table to keep in sync. Opening an account for another holder is 403. The transfer saga talks to Accounts with a short-lived (5 minutes) token with role `service`, never with the customer's identity. Transfers checks the source ownership by calling Accounts with the customer's own token before starting the saga.
+Account ownership comes from the aggregate itself (`HolderId`), so there's no permissions table to keep in sync, and opening an account for another holder is 403. The transfer saga talks to Accounts with a short-lived (5 minutes) token with role `service`, never with the customer's identity. Before it starts the saga, Transfers checks the source ownership by calling Accounts with the customer's own token.
 
-**Configuration:** `AUTH_SIGNING_KEY` in `.env`, at least 32 bytes (`openssl rand -base64 48`). Compose refuses to start without it, and so does Identity. Without the key a service runs without enforcement, which only suits tests and a standalone local run.
+To configure signing, put `AUTH_SIGNING_KEY` in `.env`, with at least 32 bytes (`openssl rand -base64 48`). Compose refuses to start without it, and so does Identity. Without the key a service runs without enforcement, which only suits tests and a standalone local run.
 
-**Keycloak** (from `docs/MULTITENANCY.md`, see also `docs/SEGURANCA-IDENTIDADE.md`, section 1, item 3):
+Keycloak is the second token issuer. These details come from `docs/MULTITENANCY.md` (see also `docs/SEGURANCA-IDENTIDADE.md`, section 1, item 3):
 
-- `make up-identity` starts Keycloak 26 with the `lab` realm imported from `infra/keycloak/lab-realm.json`. Client `lab-web`, protocol mappers for `tenant`, `role` (flat list) and `aud=lab`, and the `basic` scope for `sub`. The users are demo users.
+- `make up-identity` starts Keycloak 26 with the `lab` realm imported from `infra/keycloak/lab-realm.json`. It has the client `lab-web`, protocol mappers for `tenant`, `role` (flat list) and `aud=lab`, and the `basic` scope for `sub`. The users are demo users.
 - Services accept both token issuers at the same time. A policy scheme picks the validator by the token's `iss`: Keycloak (JWKS) or the internal one (HS256, used between services). A malformed token falls to the internal one and gets 401, never 500.
-- To turn on in containers: set `AUTH_AUTHORITY=http://keycloak:8080/realms/lab` and `AUTH_OIDC_ISSUER=http://localhost:8180/realms/lab` in `.env`.
-- Proven: 5 tests against real Keycloak (`KeycloakTests`) and 1 for staff roles (`KeycloakStaffTests`), enabled by `LAB_KEYCLOAK_URL` (they skip without a running realm). In containers, a Keycloak token opens a GBP account (201) and a garbage token gets 401.
-- Not proven: the realm and users are for demonstration. No key rotation, no MFA in Keycloak, no federation. Logout in this repository only revokes validity on the services side; the Keycloak session stays alive at the IdP.
+- To turn it on in containers, set `AUTH_AUTHORITY=http://keycloak:8080/realms/lab` and `AUTH_OIDC_ISSUER=http://localhost:8180/realms/lab` in `.env`.
+- What's proven: 5 tests against a real Keycloak (`KeycloakTests`) and 1 for staff roles (`KeycloakStaffTests`), enabled by `LAB_KEYCLOAK_URL` (they skip without a running realm). In containers, a Keycloak token opens a GBP account (201) and a garbage token gets 401.
+- What's not proven: the realm and users are for demonstration only. There's no key rotation, no MFA in Keycloak and no federation. Logout in this repository only revokes validity on the services side, so the Keycloak session stays alive at the IdP.
 
 ## 10. What is not proven or not done (summary)
 
