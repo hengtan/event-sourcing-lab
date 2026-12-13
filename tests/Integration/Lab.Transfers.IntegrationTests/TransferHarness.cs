@@ -66,9 +66,9 @@ internal sealed class TransferHarness : IAsyncDisposable
         _transfersHost = null;
     }
 
-    public async Task<Guid> OpenAccountAsync(decimal initialBalance)
+    public async Task<Guid> OpenAccountAsync(decimal initialBalance, string currency = "BRL")
     {
-        var response = await Send(Accounts, HttpMethod.Post, "/accounts", new OpenAccountRequest(Guid.NewGuid(), "BRL"));
+        var response = await Send(Accounts, HttpMethod.Post, "/accounts", new OpenAccountRequest(Guid.NewGuid(), currency));
         var id = (await response.Content.ReadFromJsonAsync<AccountResponse>())!.AccountId;
         if (initialBalance > 0)
         {

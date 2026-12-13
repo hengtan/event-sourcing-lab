@@ -22,7 +22,7 @@ The `Lab.Ledger` service holds the money. A person's balance is never a field th
 
 ### Model
 
-- **Amounts in minor units** (`long`: pence, cents, centavos). No `decimal`, no hidden rounding.
+- **Amounts in minor units** (`long`: pence, cents, centavos). No `decimal`, no hidden rounding. The currency must be in the ISO 4217 table of `Lab.SharedKernel.Currency`, which gives the exponent, and basis point arithmetic goes through `Money.ApplyBasisPoints`, with no overflow. See [MONEY.md](MONEY.md).
 - **Entry (journal)** is a group of signed lines that sums to zero. Positive increases the account, negative decreases it.
 - **Account** is named `tenant:type:owner:currency`. The tenant and the currency are in the name, so one bank never touches another bank's account, and a line in the wrong currency is refused before anything is written.
 - **Types:** `wallet`, `hold` (card reservation), `deposit` (locked principal), `merchant`, `reward` (who pays the reward), `clearing` (the bank's counterpart). The first four never go negative.

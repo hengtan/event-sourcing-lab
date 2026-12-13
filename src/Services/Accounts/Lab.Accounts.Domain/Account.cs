@@ -45,13 +45,13 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             return AccountErrors.InvalidId;
         }
 
-        if (currency is not { Length: 3 } || !currency.All(char.IsLetter))
+        if (currency is not { Length: 3 } || !Lab.SharedKernel.Currency.TryFrom(currency.ToUpperInvariant(), out var iso))
         {
             return AccountErrors.InvalidCurrency;
         }
 
         var account = new Account();
-        account.Raise(new AccountOpened(Guid.CreateVersion7(), now, id, holderId, currency.ToUpperInvariant(), tenantId));
+        account.Raise(new AccountOpened(Guid.CreateVersion7(), now, id, holderId, iso.Code, tenantId));
         return account;
     }
 
@@ -66,6 +66,18 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
         if (IsDuplicate(reference))
         {
             return Result.Success();
+        }
+
+        var money = InAccountCurrency(amount);
+        if (money.IsFailure)
+        {
+            return money.Error;
+        }
+
+        var balance = Money.FromMajor(Balance, money.Value.Currency, MidpointRounding.ToZero);
+        if (balance.IsFailure || !balance.Value.TryAdd(money.Value, out _))
+        {
+            return MoneyErrors.OutOfRange;
         }
 
         Raise(new MoneyDeposited(Guid.CreateVersion7(), now, amount, reference, DepositChannels.Api, counterpartyAccountId));
@@ -84,7 +96,11 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
         return Result.Success();
     }
 
-    public Result TransferOut(Guid destinationAccountId, decimal amount, DateTimeOffset now, string reference)
+    /// <summary>
+    /// When the destination's currency is known it must be this account's: the same number of units in another currency is a different amount,
+    /// so a transfer between currencies is refused before any money leaves.
+    /// </summary>
+    public Result TransferOut(Guid destinationAccountId, decimal amount, DateTimeOffset now, string reference, string? destinationCurrency = null)
     {
         if (destinationAccountId == Id)
         {
@@ -95,6 +111,11 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
         if (check.IsFailure || duplicate)
         {
             return check;
+        }
+
+        if (destinationCurrency is not null && !string.Equals(destinationCurrency, Currency, StringComparison.Ordinal))
+        {
+            return AccountErrors.CurrencyMismatch;
         }
 
         Raise(new MoneyTransferred(Guid.CreateVersion7(), now, amount, destinationAccountId, reference));
@@ -162,8 +183,17 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             return Result.Success();
         }
 
+        var money = InAccountCurrency(amount);
+        if (money.IsFailure)
+        {
+            return money.Error;
+        }
+
         return Balance < amount ? AccountErrors.InsufficientFunds : Result.Success();
     }
+
+    /// <summary>Events keep the amount in decimal major units, so the stored shape does not change; what changes is that only an exact amount of the account's currency gets in.</summary>
+    private Result<Money> InAccountCurrency(decimal amount) => Money.FromMajor(amount, Currency);
 
     private bool IsDuplicate(string? reference) => reference is not null && _references.Contains(reference);
 

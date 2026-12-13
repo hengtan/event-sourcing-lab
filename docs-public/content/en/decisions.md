@@ -1,6 +1,6 @@
 ---
 title: Decisions
-lead: Nine trade-offs that shape the system, each with the context, the choice and what it costs.
+lead: Ten trade-offs that shape the system, each with the context, the choice and what it costs.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -11,6 +11,7 @@ sources:
   - docs/AGENTES.md
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
+  - docs/en/MONEY.md
 ---
 Each decision is short on purpose. The linked pages hold the detail and the tests that check it.
 
@@ -85,3 +86,11 @@ Each decision is short on purpose. The linked pages hold the detail and the test
 **Decision.** An MCP server with four `get_` tools, scoped tokens of at most 60 minutes, the tenant taken from the token, and a hash-chained audit log.
 
 **Cost.** The chain detects edits but does not prevent them. Tokens cannot be revoked before they expire, and there is no rate limit on agents.
+
+## One money type, converted at the edges {#money}
+
+**Context.** Accounts kept amounts as `decimal` major units and the Ledger as `long` minor units. Nothing checked the currency exponent, so a fraction of a cent got stored and a transfer moved 10 reais into a yen account as 10 yen.
+
+**Decision.** One `Money` type in the shared kernel: minor units, an ISO 4217 currency with its exponent, checked arithmetic and a split that never loses a cent. Commands, ledger journals and the transfer debit convert to it. The stored events keep their shape, so no upcaster is needed.
+
+**Cost.** Accounts still speaks `decimal` on the wire, in events and in projections. Moving that to minor units needs new event versions and a versioned API field.

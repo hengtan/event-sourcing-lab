@@ -95,6 +95,42 @@ public class TransferOrchestrationTests
     }
 
     [RequiresInfraFact(5432)]
+    public async Task A_transfer_between_currencies_is_refused_by_the_first_step_and_no_money_moves()
+    {
+        await using var harness = new TransferHarness();
+        await harness.StartTransfersAsync();
+        var from = await harness.OpenAccountAsync(100m, "BRL");
+        var to = await harness.OpenAccountAsync(1_000m, "JPY");
+
+        var id = await harness.StartTransferAsync(from, to, 10m);
+
+        var transfer = await InTerminalAsync(harness, id);
+        transfer.Status.ShouldBe("Compensated");
+        transfer.History.ShouldBe(["debit-source:failed", "compensated"]);
+        transfer.FailureReason.ShouldNotBeNull().ShouldContain("currenc", Case.Insensitive);
+        (await harness.LedgerAsync(from)).Balance.ShouldBe(100m);
+        (await harness.LedgerAsync(from)).Version.ShouldBe(1);
+        (await harness.LedgerAsync(to)).Balance.ShouldBe(1_000m);
+    }
+
+    [RequiresInfraFact(5432)]
+    public async Task An_amount_finer_than_a_cent_is_refused_by_the_first_step_and_no_money_moves()
+    {
+        await using var harness = new TransferHarness();
+        await harness.StartTransfersAsync();
+        var from = await harness.OpenAccountAsync(100m);
+        var to = await harness.OpenAccountAsync(0m);
+
+        var id = await harness.StartTransferAsync(from, to, 10.005m);
+
+        var transfer = await InTerminalAsync(harness, id);
+        transfer.Status.ShouldBe("Compensated");
+        transfer.History.ShouldBe(["debit-source:failed", "compensated"]);
+        (await harness.LedgerAsync(from)).Balance.ShouldBe(100m);
+        (await harness.LedgerAsync(to)).Balance.ShouldBe(0m);
+    }
+
+    [RequiresInfraFact(5432)]
     public async Task A_missing_destination_fails_the_pivot_and_the_debit_is_really_refunded()
     {
         await using var harness = new TransferHarness();

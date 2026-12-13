@@ -165,4 +165,20 @@ public sealed class PostgresJournalTests : IAsyncLifetime
 
         await command.ExecuteNonQueryAsync();
     }
+
+    [RequiresInfraFact(5432)]
+    public async Task A_term_deposit_reward_on_a_huge_principal_posts_the_exact_amount_instead_of_a_wrapped_one()
+    {
+        var customer = Guid.NewGuid();
+        var principal = long.MaxValue / 8;
+        var reward = TermDeposit.RewardFor(principal, 5_000);
+        reward.ShouldBe(principal / 2);
+        var accrual = Journal.Create("reward", _tenant, "JPY", "reward", Now,
+            [new(AccountCode.TermDeposit(_tenant, customer, "JPY"), reward), new(AccountCode.RewardFunding(_tenant, "acme", "JPY"), -reward)]).Value;
+
+        (await _store.PostAsync(accrual, default)).Value.ShouldBe(PostOutcome.Posted);
+
+        (await _store.BalanceAsync(AccountCode.TermDeposit(_tenant, customer, "JPY"), default)).ShouldBe(principal / 2);
+        Books.FundWallet("xyz", _tenant, customer, "XYZ", 100, Now).Error.Code.ShouldBe("ledger.invalid_currency");
+    }
 }

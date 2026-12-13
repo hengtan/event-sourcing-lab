@@ -37,7 +37,7 @@
         "pt": "c86597ef9a4ffccb"
       },
       "sources": {
-        "contracts/openapi": "cee856473adf7e00e70c53e22e40ae34894e3dadbc3b4cce07ae5d0288ce379e",
+        "contracts/openapi": "43aa32df464c31cb2deac543cd0fb662c14270ec696f85f2fc108d32db75bae6",
         "docs-site/content/manifest.json": "0e65fecf3a15b5edb0eaa122714d88877e2aa1c02f063736b73e6077e350af21",
         "docs-site/openapi-examples": "680f2022080bbbda4da1b715aa22ad4121c36a203c5fe1fe87879ff565893be1"
       }
@@ -65,8 +65,8 @@
     },
     "decisions": {
       "pages": {
-        "en": "09c2a51f5d2e9706",
-        "pt": "4632a22db947a62a"
+        "en": "6ef5eff49f66506a",
+        "pt": "a96ce488a0612012"
       },
       "sources": {
         "docs/AGENTES.md": "348c0de24dab2e788b8985636366407d9e449b212f1a7f142ffb08e0e7002f58",
@@ -74,6 +74,7 @@
         "docs/BFF.md": "7c2881421d930d3afc3b8ead2df4ecfb999913ee8eb8966f5dbe53a3ee5ba1c9",
         "docs/DUAL-WRITE.md": "239b2373026a0cc9f93591bc0dd25aec39616249f3bcd2e4054ad8af7765bd41",
         "docs/en/ARCHITECTURE.md": "da6c339266a6d7693675bd8d33f36e174df8bfae1c78b09621d50431d5b36feb",
+        "docs/en/MONEY.md": "37800da8322785173a68844b921645fd39f3a23ae4c6816947e51a879927903a",
         "docs/en/MULTITENANCY.md": "c066e2b0dcc3240dbff2712129c746abf974112d4e318614daa5cf883907c8b3",
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "6113ac7fc3569987aebda6bea146a3197b012fb9c9117023aa62b9e1e794a2ce",
         "docs/LIMITES-E-DEGRADACAO.md": "fb0f6ab74bd0b71ec04e4b8ace698aaca232a22f225c961634e15ec9d6195add",
@@ -189,15 +190,15 @@
     },
     "areas/accounts": {
       "pages": {
-        "en": "576f005eca0bac3c",
-        "pt": "0099f9213a8848ae"
+        "en": "0898a2639d64a597",
+        "pt": "4eedca463d3d6ca4"
       },
       "sources": {
         "docs-site/openapi-examples/accounts.json": "cfaf76b2ce83a08a705b08ad32bda7b25938d2f43630ec0227fbb2bc4f91c5e7",
         "docs/en/ARCHITECTURE.md": "da6c339266a6d7693675bd8d33f36e174df8bfae1c78b09621d50431d5b36feb",
         "docs/en/MULTITENANCY.md": "c066e2b0dcc3240dbff2712129c746abf974112d4e318614daa5cf883907c8b3",
         "docs/LIMITES-E-DEGRADACAO.md": "fb0f6ab74bd0b71ec04e4b8ace698aaca232a22f225c961634e15ec9d6195add",
-        "src/Services/Accounts": "777aa493674b52ec88abbf7877cd49348955af002edc8dc872f8b3cf12527639"
+        "src/Services/Accounts": "f2ab1aa029fffe43d70adee453d40674625d2c4b555fbc12c283d07f2518e1ac"
       }
     },
     "areas/transfers": {
@@ -238,14 +239,14 @@
     },
     "areas/ledger": {
       "pages": {
-        "en": "be3d9dc4de8253db",
-        "pt": "2498fde24532a286"
+        "en": "6abab14cf0cfbbeb",
+        "pt": "e4c913c0171ddb20"
       },
       "sources": {
         "docs/BANCO-SIMULADO.md": "81be787f5f25901d8814a1a09831403a7aedc23202a4d762b3e2aaa4cca9d57c",
-        "docs/en/LEDGER.md": "1e044f20ce5f50470e21d4c842aac56239ff967ae2bd2c980b520e43543f0dad",
-        "docs/RAZAO.md": "473b0ba4bf36945f0e1c6d34ef2e45f0cdad5fccb087bba33e717e7da9fbd4a9",
-        "src/Services/Ledger": "0c8b82b5569f663d1866f90874d8ae462ff51a568d020430132eba1112839f1a"
+        "docs/en/LEDGER.md": "05935ac669ea12aa869488dc77026628ea1e6fe1b5b4ce0715bc8f45eef4c6ac",
+        "docs/RAZAO.md": "79dbdd7f891afbdcbcaafd9325e0b6b8c228fd9fdb0aaf68bab255be44e6de78",
+        "src/Services/Ledger": "8e33b67cffd6889d533f75dcdb4289884d8ca78f7c52f80795a7e607b10cecdd"
       }
     },
     "areas/fakebank": {

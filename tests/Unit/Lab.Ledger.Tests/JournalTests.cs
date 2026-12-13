@@ -79,4 +79,49 @@ public class JournalTests
     {
         TermDeposit.RewardFor(1_000_00, 250).ShouldBe(2_500);
     }
+
+    [Theory]
+    [InlineData("XYZ")]
+    [InlineData("ABC")]
+    public void A_currency_whose_exponent_is_unknown_is_refused(string ccy)
+    {
+        var wallet = AccountCode.Wallet("uk", Customer, ccy);
+        var clearing = AccountCode.Clearing("uk", ccy);
+        Make("r", "uk", ccy, new(wallet, 1), new(clearing, -1)).Error.Code.ShouldBe("ledger.invalid_currency");
+    }
+
+    [Fact]
+    public void Lines_whose_sum_passes_the_long_range_are_summed_exactly_instead_of_throwing()
+    {
+        Make("r", "uk", "GBP", new(Wallet, long.MaxValue), new(Wallet, long.MaxValue), new(Clearing, -long.MaxValue), new(Clearing, -long.MaxValue))
+            .IsSuccess.ShouldBeTrue();
+        Make("r", "uk", "GBP", new(Wallet, long.MaxValue), new(Wallet, 1), new(Clearing, long.MinValue))
+            .IsSuccess.ShouldBeTrue();
+        Make("r", "uk", "GBP", new(Wallet, long.MaxValue), new(Wallet, long.MaxValue), new(Clearing, 2))
+            .Error.Code.ShouldBe("ledger.unbalanced");
+    }
+
+    [Fact]
+    public void Reward_on_a_huge_principal_does_not_wrap_around()
+    {
+        TermDeposit.RewardFor(long.MaxValue / 2, 5_000).ShouldBe(long.MaxValue / 4);
+        TermDeposit.RewardFor(999, 250).ShouldBe(24);
+    }
+
+    [Fact]
+    public void A_term_deposit_in_an_unknown_currency_is_refused()
+    {
+        TermDeposit.Open(Guid.NewGuid(), Customer, "uk", "XYZ", 100, 30, 100, "shop", Now).Error.Code.ShouldBe("ledger.invalid_currency");
+        TermDeposit.Open(Guid.NewGuid(), Customer, "uk", "gbp", 100, 30, 100, "shop", Now).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void The_over_capture_ceiling_of_a_huge_authorization_does_not_wrap_around()
+    {
+        var payment = CardPayment.Authorize(Guid.NewGuid(), Customer, "uk", "GBP", long.MaxValue / 2, "shop", Now).Value;
+
+        payment.MaxCapture(2_000).ShouldBe(long.MaxValue / 2 + long.MaxValue / 10);
+        CardPayment.Authorize(Guid.NewGuid(), Customer, "uk", "GBP", long.MaxValue - 1, "shop", Now).Value.MaxCapture(2_000).ShouldBe(long.MaxValue);
+        CardPayment.Authorize(Guid.NewGuid(), Customer, "uk", "XYZ", 100, "shop", Now).Error.Code.ShouldBe("ledger.invalid_currency");
+    }
 }

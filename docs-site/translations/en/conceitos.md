@@ -72,6 +72,10 @@ Everything taught in Renato Augusto's two videos, organized for study. Each bloc
 
 These are the numbers from the diagram you sent. The video's automatic transcription swaps some values, so we use the ones from the diagram.
 
+### Money in the code
+- The example amounts are in reais. In the code, money is a `Money`: a `long` in minor units (cents) plus the ISO 4217 currency, which says how many places it has (BRL 2, JPY 0).
+- Account events store the amount in reais (`decimal`) and keep doing so, so the replay does not change. The command converts to `Money` and refuses a fraction of a cent or a mix of currencies. Full decision in [DINHEIRO.md](DINHEIRO.md).
+
 ## Part 2. Saga (Video B)
 
 ### The problem

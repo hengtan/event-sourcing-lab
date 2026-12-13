@@ -58,7 +58,7 @@ public sealed class TermDeposit : AggregateRoot<Guid>
     public DateTimeOffset? MaturesAt { get; private set; }
     public TermDepositStatus Status { get; private set; }
 
-    public static long RewardFor(long principal, int basisPoints) => principal * basisPoints / 10_000;
+    public static long RewardFor(long principal, int basisPoints) => Money.ApplyBasisPoints(principal, basisPoints);
 
     public static Result<TermDeposit> Open(
         Guid id, Guid customerId, string tenantId, string currency, long principal, int termDays, int rewardBasisPoints, string merchant, DateTimeOffset now)
@@ -73,7 +73,7 @@ public sealed class TermDeposit : AggregateRoot<Guid>
             return DepositErrors.Invalid;
         }
 
-        if (currency is not { Length: 3 })
+        if (currency is not { Length: 3 } || !Lab.SharedKernel.Currency.TryFrom(currency.ToUpperInvariant(), out _))
         {
             return LedgerErrors.InvalidCurrency;
         }

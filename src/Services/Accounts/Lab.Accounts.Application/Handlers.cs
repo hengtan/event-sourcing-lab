@@ -66,14 +66,18 @@ public sealed class AuthorizeCardPurchaseHandler(AggregateExecutor<Account, Guid
     }
 }
 
-public sealed class TransferOutHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time)
+/// <summary>A destination in another tenant, or one that does not exist, is not inspected here: the credit step fails on it and the saga refunds.</summary>
+public sealed class TransferOutHandler(AggregateExecutor<Account, Guid> executor, IAggregateRepository<Account, Guid> accounts, TimeProvider time)
     : ICommandHandler<TransferOutCommand, Unit>
 {
     public async Task<Result<Unit>> HandleAsync(TransferOutCommand command, CancellationToken ct)
     {
+        var destination = await accounts.LoadAsync(command.DestinationAccountId, ct);
         var result = await executor.ExecuteAsync(
             command.AccountId,
-            account => account.TransferOut(command.DestinationAccountId, command.Amount, time.GetUtcNow(), command.Reference),
+            account => account.TransferOut(
+                command.DestinationAccountId, command.Amount, time.GetUtcNow(), command.Reference,
+                destination is not null && destination.TenantId == account.TenantId ? destination.Currency : null),
             new EventMetadata(CausationId: command.Reference),
             ct,
             [("command", "transfer-out"), ("command.amount", (double)command.Amount), ("command.destination", command.DestinationAccountId.ToString())]);

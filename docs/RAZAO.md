@@ -4,6 +4,8 @@
 >
 > Última verificação: a auditoria de 11 de dezembro de 2026 confirmou o `Lab.Ledger` no código. Este texto de projeção não foi reconferido linha a linha nessa data.
 
+Os valores desta projeção estão em `decimal` de unidade maior, como nos eventos de conta. Desde a decisão em [DINHEIRO.md](DINHEIRO.md), só entra num evento novo um valor exato da moeda da conta, e uma transferência entre moedas diferentes é recusada antes do débito.
+
 Cada evento de conta que move dinheiro vira um lançamento balanceado: a soma dos débitos é igual à soma dos créditos. A projeção `accounts-journal` grava esses lançamentos no Mongo, e como as outras projeções ela pode ser apagada e reconstruída pelo replay.
 
 ## Plano de contas

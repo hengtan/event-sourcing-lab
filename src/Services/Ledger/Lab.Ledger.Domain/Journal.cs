@@ -19,7 +19,7 @@ public sealed record Journal(
             return LedgerErrors.ReferenceRequired;
         }
 
-        if (currency is not { Length: 3 } || !currency.All(char.IsAsciiLetterUpper))
+        if (!Lab.SharedKernel.Currency.TryFrom(currency, out _))
         {
             return LedgerErrors.InvalidCurrency;
         }
@@ -39,7 +39,7 @@ public sealed record Journal(
             return LedgerErrors.InvalidAccount;
         }
 
-        if (lines.Sum(l => l.Amount) != 0)
+        if (lines.Aggregate(Int128.Zero, (sum, l) => sum + l.Amount) != 0)
         {
             return LedgerErrors.Unbalanced;
         }
@@ -51,7 +51,7 @@ public sealed record Journal(
 public static class LedgerErrors
 {
     public static readonly Error ReferenceRequired = Error.Validation("ledger.reference_required", "A journal needs a unique reference.");
-    public static readonly Error InvalidCurrency = Error.Validation("ledger.invalid_currency", "Currency must be a 3 letter upper case ISO code.");
+    public static readonly Error InvalidCurrency = Error.Validation("ledger.invalid_currency", "Currency must be a supported upper case ISO 4217 code.");
     public static readonly Error TooFewPostings = Error.Validation("ledger.too_few_postings", "A journal needs at least two postings.");
     public static readonly Error ZeroAmount = Error.Validation("ledger.zero_amount", "A posting cannot be zero.");
     public static readonly Error InvalidAccount = Error.Validation("ledger.invalid_account", "Every account must belong to the journal's tenant and currency.");

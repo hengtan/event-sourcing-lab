@@ -25,7 +25,7 @@ The ledger publishes its events to Kafka or to the simulated Service Bus, behind
 
 ## Errors and troubleshooting
 
-Refusals use codes such as `ledger.unbalanced`, `ledger.reference_required`, `ledger.reference_reused`, `ledger.insufficient_funds` and `payout.amount_mismatch`. A webhook that contradicts a final state moves no money and is left for reconciliation.
+Refusals use codes such as `ledger.unbalanced`, `ledger.reference_required`, `ledger.reference_reused`, `ledger.insufficient_funds`, `ledger.invalid_currency` (a code outside the ISO 4217 table, whose exponent is unknown) and `payout.amount_mismatch`. A webhook that contradicts a final state moves no money and is left for reconciliation.
 
 ## Scope and limits
 

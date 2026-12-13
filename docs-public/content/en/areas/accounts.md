@@ -12,7 +12,7 @@ sources:
 
 An account is an aggregate stored as a stream in EventStoreDB. The aggregate decides, and the append succeeds only if the stream is still at the revision the aggregate read. A concurrent writer gets a conflict and retries.
 
-Reads never touch the stream. A subscription builds a MongoDB read model, and a hot cache sits in front of it. The account currency must be the currency of its tenant.
+Reads never touch the stream. A subscription builds a MongoDB read model, and a hot cache sits in front of it. The account currency must be the currency of its tenant and a supported ISO 4217 code. An amount must be exact in that currency: a fraction of a cent, or a decimal in yen, is refused before any event is written.
 
 ## Implementation guide
 
@@ -32,7 +32,7 @@ Projections consume the stream to build the read model and the account journal. 
 
 ## Errors and troubleshooting
 
-Business refusals use stable codes: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed` and `account.same_account`.
+Business refusals use stable codes: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed`, `account.invalid_currency`, `account.currency_mismatch` (a transfer between two currencies) and `account.same_account`. Amount checks shared with the ledger use `money.too_many_decimals` and `money.out_of_range`.
 
 An account of another tenant answers `account.not_found`, the same as one that does not exist. A 429 carries `Retry-After`. A 503 `service_saturated` means every write slot was busy for a second.
 

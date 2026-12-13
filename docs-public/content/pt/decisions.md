@@ -1,6 +1,6 @@
 ---
 title: Decisões
-lead: Nove trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
+lead: Dez trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -11,6 +11,7 @@ sources:
   - docs/AGENTES.md
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
+  - docs/en/MONEY.md
 ---
 Cada decisão é curta de propósito. As páginas ligadas trazem o detalhe e os testes que a verificam.
 
@@ -85,3 +86,11 @@ Cada decisão é curta de propósito. As páginas ligadas trazem o detalhe e os 
 **Decisão.** Um servidor MCP com quatro ferramentas `get_`, tokens com escopo de no máximo 60 minutos, o tenant vindo do token e um registro de auditoria encadeado por hash.
 
 **Custo.** A cadeia detecta edições, mas não as impede. Os tokens não podem ser revogados antes de expirar, e não há limite de taxa para agentes.
+
+## Um tipo de dinheiro, convertido nas bordas {#money}
+
+**Contexto.** Accounts guardava valores em `decimal` de unidade maior e o Ledger em `long` de unidade menor. Nada conferia o expoente da moeda, então uma fração de centavo era gravada e uma transferência levava 10 reais para uma conta em ienes como 10 ienes.
+
+**Decisão.** Um tipo `Money` no shared kernel: unidade menor, moeda ISO 4217 com o seu expoente, aritmética verificada e um rateio que nunca perde centavo. Comandos, lançamentos do razão e o débito da transferência convertem para ele. Os eventos gravados mantêm o formato, então nenhum upcaster é necessário.
+
+**Custo.** Accounts ainda fala `decimal` na API, nos eventos e nas projeções. Passar isso para unidade menor exige novas versões dos eventos e um campo versionado na API.

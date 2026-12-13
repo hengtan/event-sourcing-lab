@@ -25,7 +25,7 @@ O razão publica seus eventos no Kafka ou no Service Bus simulado, atrás do mes
 
 ## Erros e solução de problemas
 
-As recusas usam códigos como `ledger.unbalanced`, `ledger.reference_required`, `ledger.reference_reused`, `ledger.insufficient_funds` e `payout.amount_mismatch`. Um webhook que contradiz um estado final não move dinheiro e fica para a conciliação.
+As recusas usam códigos como `ledger.unbalanced`, `ledger.reference_required`, `ledger.reference_reused`, `ledger.insufficient_funds`, `ledger.invalid_currency` (um código fora da tabela ISO 4217, cujo expoente não se conhece) e `payout.amount_mismatch`. Um webhook que contradiz um estado final não move dinheiro e fica para a conciliação.
 
 ## Escopo e limites
 

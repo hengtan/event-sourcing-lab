@@ -74,6 +74,9 @@ The table columns are: English term, Termo em português, Plain explanation (EN)
 | English term | Termo em português | Plain explanation (EN) | Explicação simples (PT) | Where in the repo |
 |---|---|---|---|---|
 | Minor units | Unidade menor (centavos, pence) | Money stored as a whole number of the smallest coin unit, never as a decimal. | Dinheiro guardado como número inteiro da menor unidade da moeda, nunca como decimal. | `docs/LEDGER.md`, `AGENTS.md` |
+| Money (value object) | Money (objeto de valor) | An amount in minor units together with its currency; two currencies never add up. | Um valor em unidade menor junto com a sua moeda; duas moedas nunca se somam. | `docs/DINHEIRO.md`, `src/BuildingBlocks/Lab.SharedKernel/Money.cs` |
+| Currency exponent | Expoente da moeda | How many decimal places the minor unit has: 2 for BRL, 0 for JPY, 3 for KWD (ISO 4217). | Quantas casas decimais a unidade menor tem: 2 no BRL, 0 no JPY, 3 no KWD (ISO 4217). | `docs/DINHEIRO.md` |
+| Allocation | Rateio | Splitting an amount into parts or by ratios so the parts add up exactly to the total. | Dividir um valor em partes ou por proporções de modo que as partes somem exatamente o total. | `docs/DINHEIRO.md` |
 | Double-entry ledger | Razão em partidas dobradas | A book where every movement is recorded twice, as a debit and a credit that cancel out. | Um livro em que todo movimento é lançado duas vezes, um débito e um crédito que se anulam. | `docs/RAZAO.md`, `docs/LEDGER.md` |
 | Journal (journal entry) | Lançamento | One group of ledger lines that sums to zero. | Um grupo de linhas do razão cuja soma é zero. | `docs/LEDGER.md`, `docs/RAZAO.md` |
 | Chart of accounts | Plano de contas | The list of ledger accounts and what each one means. | A lista das contas do razão e o que cada uma significa. | `docs/RAZAO.md` |

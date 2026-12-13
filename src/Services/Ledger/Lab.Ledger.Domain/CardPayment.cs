@@ -55,7 +55,7 @@ public sealed class CardPayment : AggregateRoot<Guid>
             return CardErrors.Invalid;
         }
 
-        if (currency is not { Length: 3 })
+        if (currency is not { Length: 3 } || !Lab.SharedKernel.Currency.TryFrom(currency.ToUpperInvariant(), out _))
         {
             return LedgerErrors.InvalidCurrency;
         }
@@ -73,7 +73,8 @@ public sealed class CardPayment : AggregateRoot<Guid>
     }
 
     /// <summary>The most a clearing may take: the authorization plus the tolerance. A tip or a fuel pump clears for more than it authorized, and the network obliges the issuer to pay.</summary>
-    public long MaxCapture(int overCaptureBasisPoints) => Authorized + (Authorized * overCaptureBasisPoints / 10_000);
+    public long MaxCapture(int overCaptureBasisPoints) =>
+        (long)Int128.Min((Int128)Authorized + Money.ApplyBasisPoints(Authorized, overCaptureBasisPoints), long.MaxValue);
 
     public Result Capture(long amount, DateTimeOffset now, int overCaptureBasisPoints = 0)
     {

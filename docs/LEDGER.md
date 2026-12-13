@@ -8,7 +8,7 @@ O serviço `Lab.Ledger` guarda o dinheiro. O saldo de uma pessoa nunca é um cam
 
 ## Modelo
 
-- **Valores em unidade menor** (`long`: pence, cents, centavos). Nenhum `decimal`, nenhum arredondamento escondido.
+- **Valores em unidade menor** (`long`: pence, cents, centavos). Nenhum `decimal`, nenhum arredondamento escondido. A moeda precisa estar na tabela ISO 4217 de `Lab.SharedKernel.Currency`, que dá o expoente, e as contas com pontos-base passam por `Money.ApplyBasisPoints`, sem transbordo. Ver [DINHEIRO.md](DINHEIRO.md).
 - **Lançamento (journal)** é um grupo de linhas assinadas que soma zero. Positivo aumenta a conta, negativo diminui.
 - **Conta** se chama `tenant:tipo:dono:moeda`. O tenant e a moeda estão no nome, então um banco nunca toca a conta de outro e uma linha da moeda errada é recusada antes de gravar.
 - **Tipos:** `wallet`, `hold` (reserva do cartão), `deposit` (principal travado), `merchant`, `reward` (quem paga a recompensa), `clearing` (contrapartida do banco). As quatro primeiras nunca ficam negativas.

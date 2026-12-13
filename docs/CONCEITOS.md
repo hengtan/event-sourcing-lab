@@ -72,6 +72,10 @@ Tudo o que foi ensinado nos dois vídeos de Renato Augusto, organizado para estu
 
 Esses são os números do diagrama que você mandou. A transcrição automática do vídeo troca alguns valores, então usamos os do diagrama.
 
+### Dinheiro no código
+- Os valores do exemplo estão em reais. No código, dinheiro é um `Money`: um `long` em unidade menor (centavos) mais a moeda ISO 4217, que diz quantas casas ela tem (BRL 2, JPY 0).
+- Os eventos de conta guardam o valor em reais (`decimal`) e continuam assim, para o replay não mudar. O comando é que converte para `Money` e recusa fração de centavo ou mistura de moedas. Decisão completa em [DINHEIRO.md](DINHEIRO.md).
+
 ## Parte 2. Saga (Vídeo B)
 
 ### O problema

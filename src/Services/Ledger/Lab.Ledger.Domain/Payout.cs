@@ -52,7 +52,7 @@ public sealed class Payout : AggregateRoot<Guid>
             return PayoutErrors.Invalid;
         }
 
-        if (currency is not { Length: 3 })
+        if (currency is not { Length: 3 } || !Lab.SharedKernel.Currency.TryFrom(currency.ToUpperInvariant(), out _))
         {
             return LedgerErrors.InvalidCurrency;
         }

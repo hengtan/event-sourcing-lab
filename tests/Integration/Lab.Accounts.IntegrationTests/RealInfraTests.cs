@@ -297,4 +297,87 @@ public class RealInfraTests
             await Lab.Kafka.KafkaTopics.DeleteAsync(RequiresInfraFactAttribute.KafkaBootstrap, topic);
         }
     }
+
+    [RequiresInfraFact(2113, 27017)]
+    public async Task A_stream_written_in_the_current_format_replays_from_eventstoredb_and_only_exact_amounts_get_in_afterwards()
+    {
+        var database = NewDatabase();
+        var id = Guid.CreateVersion7();
+        (string Type, string Json)[] stored =
+        [
+            ("account.opened.v1", $$"""{"eventId":"{{Guid.CreateVersion7()}}","occurredAt":"2025-01-01T09:00:00+00:00","accountId":"{{id}}","holderId":"{{Guid.CreateVersion7()}}","currency":"BRL","tenantId":"default"}"""),
+            ("account.money-deposited.v1", $$"""{"eventId":"{{Guid.CreateVersion7()}}","occurredAt":"2025-01-02T09:00:00+00:00","amount":250.5,"reference":"pix-1"}"""),
+            ("account.money-deposited.v2", $$"""{"eventId":"{{Guid.CreateVersion7()}}","occurredAt":"2025-01-03T09:00:00+00:00","amount":0.005,"reference":"legacy-fraction","channel":"api","counterpartyAccountId":null}"""),
+            ("account.money-withdrawn.v1", $$"""{"eventId":"{{Guid.CreateVersion7()}}","occurredAt":"2025-01-04T09:00:00+00:00","amount":50.25,"reference":null}"""),
+            ("account.card-purchase-authorized.v1", $$"""{"eventId":"{{Guid.CreateVersion7()}}","occurredAt":"2025-01-06T09:00:00+00:00","amount":0.25,"merchant":"Bakery","reference":null}"""),
+        ];
+        await using (var raw = new EventStore.Client.EventStoreClient(EventStore.Client.EventStoreClientSettings.Create(RequiresInfraFactAttribute.EventStoreConnection)))
+        {
+            await raw.AppendToStreamAsync(
+                $"account-{id}", EventStore.Client.StreamState.NoStream,
+                stored.Select(e => new EventStore.Client.EventData(EventStore.Client.Uuid.NewUuid(), e.Type, System.Text.Encoding.UTF8.GetBytes(e.Json), "{}"u8.ToArray())));
+        }
+
+        try
+        {
+            await using var host = NewHost(database);
+            using var client = host.CreateClient();
+
+            var replayed = await client.GetFromJsonAsync<AccountResponse>($"/accounts/{id}/ledger");
+            replayed!.Balance.ShouldBe(200.005m);
+            replayed.Version.ShouldBe(4);
+
+            var tooFine = await client.SendAsync(Post($"/accounts/{id}/deposits", new MoneyRequest(0.001m)));
+            tooFine.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await tooFine.Content.ReadAsStringAsync()).ShouldContain("money.too_many_decimals");
+
+            var exact = await client.SendAsync(Post($"/accounts/{id}/deposits", new MoneyRequest(9.99m)));
+            exact.StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await exact.Content.ReadFromJsonAsync<AccountResponse>())!.Balance.ShouldBe(209.995m);
+
+            var read = await Eventually.AsyncValue(async () =>
+                await GetOrNull<AccountResponse>(client, $"/accounts/{id}") is { Version: 5 } r ? r : null);
+            read.Balance.ShouldBe(209.995m);
+        }
+        finally
+        {
+            await new MongoClient(RequiresInfraFactAttribute.MongoConnection).DropDatabaseAsync(database);
+        }
+    }
+
+    [RequiresInfraFact(2113, 27017)]
+    public async Task Unsupported_currencies_sub_unit_amounts_and_transfers_between_currencies_are_refused_over_http_with_the_real_store()
+    {
+        var database = NewDatabase();
+        try
+        {
+            await using var host = NewHost(database);
+            using var client = host.CreateClient();
+
+            var unknown = await client.SendAsync(Post("/accounts", new OpenAccountRequest(Guid.NewGuid(), "XYZ")));
+            unknown.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+            var brl = await OpenAsync(client);
+            var yen = await client.SendAsync(Post("/accounts", new OpenAccountRequest(Guid.NewGuid(), "jpy")));
+            yen.StatusCode.ShouldBe(HttpStatusCode.Created);
+            var jpy = (await yen.Content.ReadFromJsonAsync<AccountResponse>())!;
+            jpy.Currency.ShouldBe("JPY");
+
+            (await client.SendAsync(Post($"/accounts/{jpy.AccountId}/deposits", new MoneyRequest(1.5m)))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await client.SendAsync(Post($"/accounts/{jpy.AccountId}/deposits", new MoneyRequest(1500m)))).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await client.SendAsync(Post($"/accounts/{brl}/deposits", new MoneyRequest(100m)))).StatusCode.ShouldBe(HttpStatusCode.OK);
+            (await client.SendAsync(Post($"/accounts/{brl}/withdrawals", new MoneyRequest(0.001m)))).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+            var mixed = await client.SendAsync(Post($"/accounts/{brl}/transfers-out", new TransferOutRequest(jpy.AccountId, 10m, "mix-1"), "mix-1"));
+            mixed.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+            (await mixed.Content.ReadAsStringAsync()).ShouldContain("account.currency_mismatch");
+
+            (await client.GetFromJsonAsync<AccountResponse>($"/accounts/{brl}/ledger"))!.Balance.ShouldBe(100m);
+            (await client.GetFromJsonAsync<AccountResponse>($"/accounts/{jpy.AccountId}/ledger"))!.Balance.ShouldBe(1500m);
+        }
+        finally
+        {
+            await new MongoClient(RequiresInfraFactAttribute.MongoConnection).DropDatabaseAsync(database);
+        }
+    }
 }
