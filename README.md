@@ -2,15 +2,15 @@
 
 # Event Sourcing Lab
 
-A multi-tenant, event-sourced money platform built to study and demonstrate **event sourcing, CQRS, sagas, the outbox, a double-entry ledger, reconciliation and agent-safe tooling** on .NET 9. Everything external (core bank, card network, service bus, KYC) is simulated behind ports, and this README says exactly where that stops being true.
+A multi-tenant, event-sourced money platform on .NET 9 that you can run, read and break on purpose. It's built to study and demonstrate **event sourcing, CQRS, sagas, the outbox, a double-entry ledger, reconciliation and agent-safe tooling**. Everything external (core bank, card network, service bus, KYC) is simulated behind ports, and this README tells you exactly where that stops being true.
 
-Portuguese version: [README.pt-BR.md](README.pt-BR.md). English technical docs are in [docs/en/](docs/en/), and a PT/EN glossary is in [docs/en/GLOSSARY.md](docs/en/GLOSSARY.md). Most deep docs in `docs/` are written in Portuguese.
+Looking for Portuguese? See [README.pt-BR.md](README.pt-BR.md). English technical docs live in [docs/en/](docs/en/) and there's a PT/EN glossary in [docs/en/GLOSSARY.md](docs/en/GLOSSARY.md), though most of the deep docs in `docs/` are written in Portuguese.
 
 ## What it is, in three lines
 
-1. Customers hold accounts. Every change to an account is stored as an **event** (event sourcing), and the balance is a sum of events, never an edited column.
+1. Customers hold accounts, and every change to an account is stored as an **event** (event sourcing). The balance is the sum of those events, never a column someone edits.
 2. Money lives in a **double-entry ledger** in Postgres: every journal sums to zero, tables refuse UPDATE and DELETE, and a reconciliation job compares our books with the bank.
-3. Everything external (core bank, card network, service bus, KYC) is **simulated behind ports**, and the matrix below says exactly where the simulation stops being true.
+3. Everything external (core bank, card network, service bus, KYC) is **simulated behind ports**, and the matrix below shows exactly where the simulation stops being true.
 
 ## Where to start
 
@@ -42,7 +42,7 @@ Portuguese version: [README.pt-BR.md](README.pt-BR.md). English technical docs a
 | Performance and scale | A reproducible load script and one local run: reads, deposits and transfers at stepped concurrency, with and without the limiter. Numbers, saturation points and caveats in [docs/CARGA.md](docs/CARGA.md) | | Capacity. The run is one machine, one node, Docker, 10 s steps, one execution per mode. Multi-node behaviour and production load were not measured |
 | Compliance | | | The lab shows the shape of controls, not a certification |
 
-Test run at the last full execution: about 600 tests passed, 17 were skipped (Keycloak not running, provider sandboxes without keys, broker-specific cases), and one Accounts integration test failed once in a parallel run and passed on its own and on repeat. The cause is unknown and it is listed here on purpose.
+In the last full run, about 600 tests passed and 17 were skipped (Keycloak not running, provider sandboxes without keys, broker-specific cases). One Accounts integration test failed once in a parallel run, then passed on its own and on repeat. We don't know why yet, and it's listed here on purpose.
 
 ## At a glance
 
@@ -88,7 +88,7 @@ make web              # the console at http://localhost:5173
 make test
 ```
 
-Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned to it. The public demo is at https://lab.mocktstudio.com (see [Demo](docs/en/DEMO.md), part C).
+Open the console through `localhost`, not `127.0.0.1`, because CORS is pinned to it. If you'd rather not run anything, the public demo is at https://lab.mocktstudio.com (see [Demo](docs/en/DEMO.md), part C).
 
 ## Services and ports
 
@@ -108,11 +108,11 @@ Open the console through `localhost`, never `127.0.0.1`, because CORS is pinned 
 
 ![Deployment topology: the live public lab, local compose, k3s and Azure](docs/imagens/diagramas/deployment.png)
 
-*Figure: the public lab at lab.mocktstudio.com runs a reduced stack behind Caddy, with only the edge exposed. Compose, k3s and Azure are other targets, and Azure is unverified.*
+*Figure: the public lab at lab.mocktstudio.com runs a reduced stack behind Caddy, with only the edge exposed. Compose, k3s and Azure are the other targets, and Azure hasn't been verified.*
 
 ## Documentation index
 
-Language: EN means an English document exists, PT means the original is Portuguese (an English version in `docs/en/` is linked where there is one).
+EN means the document exists in English. PT means the original is in Portuguese, and where there's an English version in `docs/en/` it's linked next to it.
 
 ### Architecture
 
@@ -179,9 +179,9 @@ Language: EN means an English document exists, PT means the original is Portugue
 |---|---|
 | [Glossary PT/EN](docs/en/GLOSSARY.md) | Every term, with a plain explanation in both languages |
 
-Sign-up with e-mail confirmation is described in [Identity security](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail) and [AUTH-AND-SECURITY](docs/en/AUTH-AND-SECURITY.md); the realtime streams in [Realtime](docs/en/REALTIME.md). Their diagrams: [e-mail confirmation](docs/imagens/diagramas/email-confirmation.png), [Server-Sent Events](docs/imagens/diagramas/realtime-sse.png), [deployment](docs/imagens/diagramas/deployment.png).
+Sign-up with e-mail confirmation is covered in [Identity security](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail) and [AUTH-AND-SECURITY](docs/en/AUTH-AND-SECURITY.md), and the realtime streams in [Realtime](docs/en/REALTIME.md). Their diagrams are [e-mail confirmation](docs/imagens/diagramas/email-confirmation.png), [Server-Sent Events](docs/imagens/diagramas/realtime-sse.png) and [deployment](docs/imagens/diagramas/deployment.png).
 
-All diagrams exist in English and Portuguese (`.pt.png`). Last audit of the claims on this page against the code: 11 December 2026.
+Every diagram exists in English and in Portuguese (`.pt.png`). The claims on this page were last audited against the code on 11 December 2026.
 
 ## Layout
 
@@ -198,6 +198,6 @@ scripts/               demo, secret scan, contract audit, k3s helpers
 docs/  assets/         documentation, icons, image prompts
 ```
 
-Dependency rules are pinned by architecture tests: the domain knows no infrastructure, building blocks know no service, and contracts depend on nothing.
+Architecture tests pin the dependency rules: the domain knows nothing about infrastructure, building blocks know nothing about services, and contracts depend on nothing at all.
 
 Engineering by MocktStudio.

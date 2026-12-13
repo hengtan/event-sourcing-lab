@@ -2,15 +2,15 @@
 
 # Event Sourcing Lab
 
-Plataforma de dinheiro multi-tenant e orientada a eventos, construída para estudar e demonstrar **event sourcing, CQRS, sagas, outbox, razão em partidas dobradas, conciliação e ferramentas seguras para agentes de IA** em .NET 9. Tudo o que é externo (banco, rede de cartão, barramento, KYC) é simulado atrás de portas, e este README diz exatamente onde a simulação deixa de valer.
+Uma plataforma de dinheiro multi-tenant e orientada a eventos, em .NET 9, que você pode rodar, ler e quebrar de propósito. Ela existe para estudar e demonstrar **event sourcing, CQRS, sagas, outbox, razão em partidas dobradas, conciliação e ferramentas seguras para agentes de IA**. Tudo o que é externo (banco, rede de cartão, barramento, KYC) é simulado atrás de portas, e este README mostra exatamente onde a simulação deixa de valer.
 
-English version: [README.md](README.md). Os documentos técnicos em inglês estão em [docs/en/](docs/en/), e o glossário PT/EN em [docs/en/GLOSSARY.md](docs/en/GLOSSARY.md). A maior parte dos documentos de `docs/` está em português.
+English version: [README.md](README.md). Os documentos técnicos em inglês ficam em [docs/en/](docs/en/) e o glossário PT/EN em [docs/en/GLOSSARY.md](docs/en/GLOSSARY.md), mas a maior parte dos documentos de `docs/` está em português.
 
 ## O que é, em três linhas
 
-1. Clientes têm contas. Toda mudança numa conta é guardada como um **evento** (event sourcing), e o saldo é a soma dos eventos, nunca uma coluna editada.
-2. O dinheiro mora num **razão em partidas dobradas** no Postgres: todo lançamento soma zero, as tabelas recusam UPDATE e DELETE, e uma conciliação compara os nossos livros com o banco.
-3. Tudo o que é externo (banco, rede de cartão, barramento, KYC) é **simulado atrás de portas**, e a matriz abaixo diz exatamente onde a simulação deixa de valer.
+1. Os clientes têm contas, e cada mudança numa conta é guardada como um **evento** (event sourcing). Por isso o saldo é a soma desses eventos, nunca uma coluna que alguém edita.
+2. O dinheiro fica num **razão em partidas dobradas** no Postgres: todo lançamento soma zero, as tabelas recusam UPDATE e DELETE, e uma conciliação compara os nossos livros com o banco.
+3. Tudo o que é externo (banco, rede de cartão, barramento, KYC) é **simulado atrás de portas**, e a matriz abaixo mostra exatamente onde a simulação deixa de valer.
 
 ## Por onde começar
 
@@ -42,7 +42,7 @@ English version: [README.md](README.md). Os documentos técnicos em inglês est�
 | Desempenho e escala | Script de carga reproduzível e uma execução local: leitura, depósito e transferência em degraus de concorrência, com e sem o limitador. Números, pontos de saturação e ressalvas em [docs/CARGA.md](docs/CARGA.md) | | Capacidade. É uma máquina, um nó, Docker, degraus de 10 s, uma execução por modo. Vários nós e carga de produção não foram medidos |
 | Conformidade | | | O lab mostra a forma dos controles, não uma certificação |
 
-Última execução completa: cerca de 600 testes passaram, 17 foram pulados (Keycloak fora do ar, sandboxes sem chave, casos específicos de broker) e um teste de integração do Accounts falhou uma vez numa execução paralela e passou sozinho e em repetição. A causa é desconhecida e está aqui de propósito.
+Na última execução completa, cerca de 600 testes passaram e 17 foram pulados (Keycloak fora do ar, sandboxes sem chave, casos específicos de broker). Um teste de integração do Accounts falhou uma vez numa execução paralela e depois passou sozinho e na repetição. Ainda não sabemos a causa, e ele está listado aqui de propósito.
 
 ![Visão geral: clientes, BFF, serviços, dados e sistemas simulados](docs/imagens/diagramas/system-overview.pt.png)
 
@@ -60,7 +60,7 @@ make web              # o console em http://localhost:5173
 make test
 ```
 
-Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixado nele. A demo pública está em https://lab.mocktstudio.com (veja [Demo pública](docs/DEPLOY.md)).
+Abra o console por `localhost`, e não por `127.0.0.1`, porque o CORS está fixado nele. Se preferir não rodar nada, a demo pública está em https://lab.mocktstudio.com (veja [Demo pública](docs/DEPLOY.md)).
 
 ## Serviços e portas
 
@@ -88,7 +88,7 @@ Abra o console por `localhost`, nunca por `127.0.0.1`, porque o CORS está fixad
 
 ## Índice da documentação
 
-EN indica que existe versão em inglês em `docs/en/`.
+Quando aparece EN, existe uma versão em inglês em `docs/en/`.
 
 ### Arquitetura
 
@@ -154,9 +154,9 @@ EN indica que existe versão em inglês em `docs/en/`.
 |---|---|
 | [Glossário PT/EN](docs/en/GLOSSARY.md) | Cada termo, com explicação simples nos dois idiomas |
 
-O cadastro com confirmação de e-mail está em [Segurança do Identity](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail) e o tempo real em [Tempo real](docs/TEMPO-REAL.md). Os diagramas: [confirmação de e-mail](docs/imagens/diagramas/email-confirmation.pt.png) e [Server-Sent Events](docs/imagens/diagramas/realtime-sse.pt.png).
+O cadastro com confirmação de e-mail está explicado em [Segurança do Identity](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail), e o tempo real em [Tempo real](docs/TEMPO-REAL.md). Os diagramas correspondentes são o de [confirmação de e-mail](docs/imagens/diagramas/email-confirmation.pt.png) e o de [Server-Sent Events](docs/imagens/diagramas/realtime-sse.pt.png).
 
-Última auditoria das afirmações desta página contra o código: 11 de dezembro de 2026.
+As afirmações desta página foram conferidas contra o código pela última vez em 11 de dezembro de 2026.
 
 ## Estrutura
 
