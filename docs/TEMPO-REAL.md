@@ -34,7 +34,7 @@ Motivos de `end`: `completed` (transferência terminal), `token_expired`, `revok
 
 1. Mesma autenticação das outras rotas: JWT no header `Authorization`. `EventSource` não manda header, por isso o cliente usa `fetch` (ver abaixo).
 2. Verificação na abertura, igual a `GET /accounts/{id}` e `GET /transfers/{id}`: sem token 401; token revogado 401 (mesma lista de `jti`); conta de outro cliente do mesmo tenant 403 (`account.forbidden`); conta de outro tenant ou inexistente 404. A rota de transferência só confere tenant, como o `GET` dela.
-3. Limite por cliente: 5 streams abertos (`Streams:MaxPerCustomer`); o sexto recebe 429 `stream.too_many`. O limite vale por instância.
+3. Limite por cliente: 5 streams abertos (`Streams:MaxPerCustomer`); o sexto recebe 429 `stream.too_many`. O limite vale por instância e conta só streams abertos: um stream que chega ao estado terminal manda `end`, fecha e libera a vaga na hora, assim como um cliente que desconecta.
 4. Heartbeat: um comentário `: heartbeat` a cada 15 s de silêncio (`Streams:HeartbeatSeconds`).
 5. O stream fecha sozinho quando o token expira (`exp`), com `end` e `token_expired`. A cada heartbeat o servidor confere de novo a lista de revogação; token revogado no meio do stream recebe `end` e `revoked`, em até um intervalo de heartbeat.
 6. `Last-Event-ID`: o servidor só reenvia o estado atual se a revisão dele for maior que a informada. Sem o header, o primeiro frame é o estado atual.
@@ -67,7 +67,7 @@ A rota de transferência não usa notificador: a saga roda no mesmo processo mas
 |---|---|
 | Notificador, projeção publica, cap, formato do frame | `Lab.Accounts.Tests`, `Lab.BuildingBlocks.Tests` |
 | 401, 403, 404, token revogado antes e durante, estado inicial, `Last-Event-ID`, heartbeat, cap com 429, fim por expiração | `AccountStreamTests` |
-| Estados da saga até o terminal, `end`, `Last-Event-ID`, 401, 404 de outro tenant, 429 | `TransferStreamTests` (precisa do Postgres) |
+| Estados da saga até o terminal, `end`, `Last-Event-ID`, 401, 404 de outro tenant, 429 com o limite ocupado por streams abertos numa transferência segurada em `Running`, e a vaga de volta quando um deles fecha | `TransferStreamTests` (precisa do Postgres) |
 | Contra os containers: evento chega depois de um depósito, 401 sem token, 403 outro cliente, 404 outro tenant e conta inexistente, transferência termina com `end` | `make smoke` (`clients/typescript/src/smoke.ts`) |
 | Parser, reconexão, backoff, parada, hook, fallback, cleanup | `stream.test.ts`, `useStream.test.tsx`, `AccountStream.test.tsx`, `TransferStream.test.tsx` |
 | Depósito feito pela API aparece no console aberto sem recarregar, sem `Authorization` na requisição do navegador, pela origem do BFF; fallback com 429; axe claro e escuro | `e2e/realtime.spec.ts` |

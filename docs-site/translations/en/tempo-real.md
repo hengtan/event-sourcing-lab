@@ -34,7 +34,7 @@ Reasons for `end`: `completed` (terminal transfer), `token_expired`, `revoked`.
 
 1. Same authentication as the other routes: JWT in the `Authorization` header. `EventSource` does not send headers, which is why the client uses `fetch` (see below).
 2. Check at open time, the same as `GET /accounts/{id}` and `GET /transfers/{id}`: no token gives 401; a revoked token gives 401 (same `jti` list); another customer's account in the same tenant gives 403 (`account.forbidden`); an account from another tenant or one that does not exist gives 404. The transfer route only checks the tenant, like its `GET`.
-3. Per-customer limit: 5 open streams (`Streams:MaxPerCustomer`); the sixth gets 429 `stream.too_many`. The limit applies per instance.
+3. Per-customer limit: 5 open streams (`Streams:MaxPerCustomer`); the sixth gets 429 `stream.too_many`. The limit applies per instance and counts only open streams: a stream that reaches the terminal state sends `end`, closes and frees its slot at once, as does a client that disconnects.
 4. Heartbeat: a `: heartbeat` comment after every 15 s of silence (`Streams:HeartbeatSeconds`).
 5. The stream closes on its own when the token expires (`exp`), with `end` and `token_expired`. At each heartbeat the server checks the revocation list again; a token revoked mid-stream receives `end` and `revoked`, within one heartbeat interval.
 6. `Last-Event-ID`: the server only resends the current state if its revision is greater than the one provided. Without the header, the first frame is the current state.
@@ -67,7 +67,7 @@ The transfer route does not use a notifier: the saga runs in the same process bu
 |---|---|
 | Notifier, projection publishes, cap, frame format | `Lab.Accounts.Tests`, `Lab.BuildingBlocks.Tests` |
 | 401, 403, 404, token revoked before and during, initial state, `Last-Event-ID`, heartbeat, cap with 429, end by expiry | `AccountStreamTests` |
-| Saga states through to the terminal one, `end`, `Last-Event-ID`, 401, 404 from another tenant, 429 | `TransferStreamTests` (needs Postgres) |
+| Saga states through to the terminal one, `end`, `Last-Event-ID`, 401, 404 from another tenant, 429 with the limit taken by streams open on a transfer held in `Running`, and the slot back when one of them closes | `TransferStreamTests` (needs Postgres) |
 | Against the containers: an event arrives after a deposit, 401 without a token, 403 for another customer, 404 for another tenant and for a nonexistent account, a transfer finishes with `end` | `make smoke` (`clients/typescript/src/smoke.ts`) |
 | Parser, reconnection, backoff, stop, hook, fallback, cleanup | `stream.test.ts`, `useStream.test.tsx`, `AccountStream.test.tsx`, `TransferStream.test.tsx` |
 | A deposit made through the API shows up in the open console without a reload, with no `Authorization` on the browser's request, through the BFF origin; fallback with 429; axe in light and dark | `e2e/realtime.spec.ts` |

@@ -3,7 +3,9 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Lab.Auth;
+using Lab.SharedKernel;
 using Lab.TestSupport;
+using Lab.Transfers.Application;
 using Lab.Transfers.Contracts;
 
 namespace Lab.Transfers.IntegrationTests;
@@ -25,10 +27,22 @@ public class TransferStreamTests
         ["Streams:MaxPerCustomer"] = "2",
     };
 
-    private static async Task<(TransferHarness Harness, Guid Transfer)> SecuredTransferAsync()
+    private sealed class HeldDebitGateway(IAccountsGateway inner, Task release) : IAccountsGateway
+    {
+        public async Task<Result> DebitAsync(Guid accountId, Guid destinationAccountId, decimal amount, string reference, CancellationToken ct)
+        {
+            await release.WaitAsync(ct);
+            return await inner.DebitAsync(accountId, destinationAccountId, amount, reference, ct);
+        }
+
+        public Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct, Guid? counterpartyAccountId = null) =>
+            inner.CreditAsync(accountId, amount, reference, ct, counterpartyAccountId);
+    }
+
+    private static async Task<(TransferHarness Harness, Guid Transfer)> SecuredTransferAsync(Task release)
     {
         var harness = new TransferHarness();
-        await harness.StartTransfersAsync(extra: Secured);
+        await harness.StartTransfersAsync(decorate: inner => new HeldDebitGateway(inner, release), extra: Secured);
         var from = await harness.OpenAccountAsync(1_000m);
         var to = await harness.OpenAccountAsync(0m);
         harness.Transfers.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("tester", LabRoles.Service, "default"));
@@ -93,23 +107,56 @@ public class TransferStreamTests
     [RequiresInfraFact(5432)]
     public async Task The_stream_demands_a_token_hides_other_tenants_and_caps_open_streams()
     {
-        var (harness, id) = await SecuredTransferAsync();
+        var debit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (harness, id) = await SecuredTransferAsync(debit.Task);
         await using var _ = harness;
         var mine = Token("customer-1", LabRoles.Customer, "default");
+        var url = $"/transfers/{id}/stream";
 
-        using var anonymous = await SseReader.OpenAsync(harness.Transfers, $"/transfers/{id}/stream");
-        using var foreign = await SseReader.OpenAsync(harness.Transfers, $"/transfers/{id}/stream", Token("customer-2", LabRoles.Customer, "uk"));
+        using var anonymous = await SseReader.OpenAsync(harness.Transfers, url);
+        using var foreign = await SseReader.OpenAsync(harness.Transfers, url, Token("customer-2", LabRoles.Customer, "uk"));
         using var unknown = await SseReader.OpenAsync(harness.Transfers, $"/transfers/{Guid.NewGuid()}/stream", mine);
-        using var one = await SseReader.OpenAsync(harness.Transfers, $"/transfers/{id}/stream", mine);
-        using var two = await SseReader.OpenAsync(harness.Transfers, $"/transfers/{id}/stream", mine);
-        using var three = await SseReader.OpenAsync(harness.Transfers, $"/transfers/{id}/stream", mine);
+        using var one = await SseReader.OpenAsync(harness.Transfers, url, mine);
+        using var two = await SseReader.OpenAsync(harness.Transfers, url, mine);
 
         anonymous.Status.ShouldBe(HttpStatusCode.Unauthorized);
         foreign.Status.ShouldBe(HttpStatusCode.NotFound);
         unknown.Status.ShouldBe(HttpStatusCode.NotFound);
         one.Status.ShouldBe(HttpStatusCode.OK);
         two.Status.ShouldBe(HttpStatusCode.OK);
-        three.Status.ShouldBe(HttpStatusCode.TooManyRequests);
-        (await three.Response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString().ShouldBe("stream.too_many");
+        State(await one.NextEventAsync(TimeSpan.FromSeconds(30))).State.ShouldBe("Running");
+        State(await two.NextEventAsync(TimeSpan.FromSeconds(30))).State.ShouldBe("Running");
+
+        using (var three = await SseReader.OpenAsync(harness.Transfers, url, mine))
+        {
+            three.Status.ShouldBe(HttpStatusCode.TooManyRequests);
+            (await three.Response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString().ShouldBe("stream.too_many");
+        }
+
+        one.Dispose();
+        using var four = await Eventually.AsyncValue(async () =>
+        {
+            var reader = await SseReader.OpenAsync(harness.Transfers, url, mine);
+            if (reader.Status == HttpStatusCode.OK)
+            {
+                return reader;
+            }
+
+            reader.Status.ShouldBe(HttpStatusCode.TooManyRequests);
+            reader.Dispose();
+            return null;
+        }, TimeSpan.FromSeconds(30));
+        State(await four.NextEventAsync(TimeSpan.FromSeconds(30))).State.ShouldBe("Running");
+
+        debit.SetResult();
+        SseMessage last;
+        do
+        {
+            last = await two.NextEventAsync(TimeSpan.FromSeconds(30));
+        }
+        while (last.Event == "transfer" && State(last).State == "Running");
+
+        State(last).State.ShouldBe("Completed");
+        (await two.NextEventAsync()).Event.ShouldBe("end");
     }
 }
