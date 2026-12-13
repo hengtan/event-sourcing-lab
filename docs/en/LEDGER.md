@@ -69,7 +69,9 @@ A fund hold (`FundHold`) sets wallet money aside until a deadline, like the auth
 
 #### Where it lives and why
 
-In the ledger, not in Accounts. The ledger already owns the available balance: the `wallet` account is what the customer can spend and the `hold` account is what is set aside. Placing a hold is the journal `wallet −A, hold +A`, so "available = balance minus active holds" is not a sum computed at read time: it is the wallet balance itself, and the `CHECK` that forbids a negative wallet guarantees that a hold never takes the available balance below zero. `GET /wallets/{customer}/{currency}` returns `balanceMinor` (available) and `heldMinor` (held). Accounts has `CardPurchaseAuthorized`, which debits directly and has no hold; putting holds there would create a second owner of the available balance.
+Holds live in the ledger, not in Accounts, because the ledger already owns the available balance: the `wallet` account is what the customer can spend and the `hold` account is what's set aside. Placing a hold is the journal `wallet −A, hold +A`, which means "available = balance minus active holds" isn't a sum computed at read time. It's the wallet balance itself, so the `CHECK` that forbids a negative wallet also guarantees that a hold never takes the available balance below zero. `GET /wallets/{customer}/{currency}` returns `balanceMinor` (available) and `heldMinor` (held).
+
+Accounts has `CardPurchaseAuthorized`, which debits directly and has no hold. Putting holds there would create a second owner of the available balance.
 
 #### Journals
 
@@ -81,35 +83,37 @@ In the ledger, not in Accounts. The ledger already owns the available balance: t
 
 #### Exactly one winner
 
-Capture, release and expiry post under the same close reference. The book's `(tenant, reference)` uniqueness takes the first and refuses other lines with `ledger.reference_reused`, so only one close moves money. Release and expiry have the same lines: the second is a `Duplicate`, and the stream's expected revision decides which event stays; the money comes back once either way. Without this, the journal-before-event order would let two different transitions each post their own journal before one of them lost on the stream.
+Capture, release and expiry post under the same close reference. The book's `(tenant, reference)` uniqueness takes the first and refuses other lines with `ledger.reference_reused`, so only one close moves money. Release and expiry have the same lines, so the second one is a `Duplicate`, the stream's expected revision decides which event stays, and the money comes back once either way. Without that shared reference, because the journal comes before the event, two different transitions could each post their own journal before one of them lost on the stream.
 
 #### Durable expiry
 
-The due time lives in the Postgres table `ledger_fund_hold_due`, written **before** any money moves, with everything the placement knew. `FundHoldExpiryWorker` runs in every process, reads that table every `Holds:ExpiryPollSeconds` (5 by default) and takes due rows with `FOR UPDATE SKIP LOCKED` and a 30 second lease, so two replicas rarely take the same row. When they do, the book still lets only one close it. There is no in-memory timer and no Redis TTL: holds do not use Redis, not even as a hint. `Holds:ExpiryWorker = false` turns the worker off in a process.
+The due time lives in the Postgres table `ledger_fund_hold_due`, written **before** any money moves, with everything the placement knew. `FundHoldExpiryWorker` runs in every process, reads that table every `Holds:ExpiryPollSeconds` (5 by default) and takes due rows with `FOR UPDATE SKIP LOCKED` and a 30 second lease, so two replicas rarely take the same row, and when they do, the book still lets only one of them close it. There's no in-memory timer and no Redis TTL, because holds don't use Redis, not even as a hint. To turn the worker off in a process, set `Holds:ExpiryWorker = false`.
 
 #### Order of a placement and what each crash leaves
 
-Schedule row, then journal, then event.
+A placement writes the schedule row first, then the journal, then the event, and every crash along the way has a way out:
 
-- Crash after the row: the worker finds no journal, closes the row as `never_placed` and reads the book again. A placement that was only slow posts its journal and then reopens the row, so either the worker sees the journal or the placement sees the closed row.
-- Crash after the journal: the worker rebuilds the hold from the row (same id, same deadline) and expires it.
-- A capture that won the book and died before its event: the worker reads the close journal, sees the merchant line and records the capture, not an expiry.
+- If the process dies after the row, the worker finds no journal, closes the row as `never_placed` and reads the book again. A placement that was only slow posts its journal and then reopens the row, so either the worker sees the journal or the placement sees the closed row.
+- If it dies after the journal, the worker rebuilds the hold from the row (same id, same deadline) and expires it.
+- If a capture won the book and died before its event, the worker reads the close journal, sees the merchant line and records the capture, not an expiry.
 
 #### Deadline
 
-`expiresInSeconds` from 1 second to 30 days. Capturing at the expiry or after it is 422 `fund_hold.expired`, even if the worker has not run yet. The deadline is checked on the clock of the process that decides, at the moment it decides.
+`expiresInSeconds` ranges from 1 second to 30 days. A capture at the expiry or after it gets 422 `fund_hold.expired`, even if the worker hasn't run yet, because the deadline is checked on the clock of the process that decides, at the moment it decides.
 
 #### Idempotency
 
-The hold id comes from the tenant and the `Idempotency-Key` (SHA-256), so repeating a placement after a restart, with an empty idempotency cache, lands on the same hold and the same references; the same key with another body is 422 `idempotency.key_reuse`. For the steps, a repeat in the same process returns the stored answer; after a restart the reference stops the money from moving again, but the answer may be 409 instead of the original one.
+The hold id comes from the tenant and the `Idempotency-Key` (SHA-256), so repeating a placement after a restart, with an empty idempotency cache, lands on the same hold and the same references, and the same key with another body gets 422 `idempotency.key_reuse`. For the steps, a repeat in the same process returns the stored answer. After a restart the reference still stops the money from moving again, but the answer may be 409 instead of the original one.
 
 #### Errors
 
-400 `fund_hold.invalid`, `fund_hold.invalid_amount`, `fund_hold.invalid_expiry`; 422 `ledger.insufficient_funds`, `fund_hold.capture_too_large`, `fund_hold.expired`; 409 `fund_hold.wrong_state`, `fund_hold.already_closed`. Capturing belongs to the bank or the acquirer (`service`, `operator`, `admin`); the customer places and releases their own.
+The errors are 400 `fund_hold.invalid`, `fund_hold.invalid_amount` and `fund_hold.invalid_expiry`; 422 `ledger.insufficient_funds`, `fund_hold.capture_too_large` and `fund_hold.expired`; and 409 `fund_hold.wrong_state` and `fund_hold.already_closed`. Capturing belongs to the bank or the acquirer (`service`, `operator`, `admin`), while customers place and release their own holds.
 
 #### Tests
 
-`tests/Unit/Lab.Ledger.Tests/FundHoldTests.cs` (30 cases: the state machine, stream replay, a hold larger than the available balance, 20 concurrent holds of 30 against 100 letting exactly 3 through, partial capture, the three recoveries above, 300 capture against expiry races and 200 release against expiry races, each with exactly one winner and the money moved once). `tests/Integration/Lab.Ledger.IntegrationTests/FundHoldTests.cs` (7 tests: 3 through the API and 4 against real EventStoreDB and Postgres: expiry after the process that placed the hold is discarded, with stream replay and a repeat that changes nothing; two instances expiring 20 holds together, each closed once; 40 capture against expiry races; a partial capture checked against the balances recomputed from the postings).
+The unit suite, `tests/Unit/Lab.Ledger.Tests/FundHoldTests.cs`, has 30 cases. They cover the state machine, stream replay, a hold larger than the available balance, 20 concurrent holds of 30 against 100 (exactly 3 get through), partial capture and the three recoveries above, plus 300 capture against expiry races and 200 release against expiry races, each with exactly one winner and the money moved once.
+
+The integration suite, `tests/Integration/Lab.Ledger.IntegrationTests/FundHoldTests.cs`, has 7 tests: 3 through the API and 4 against real EventStoreDB and Postgres. Those 4 prove expiry after the process that placed the hold is discarded, with stream replay and a repeat that changes nothing; two instances expiring 20 holds together, each closed once; 40 capture against expiry races; and a partial capture checked against the balances recomputed from the postings.
 
 ### Order of writes, without a distributed transaction
 
