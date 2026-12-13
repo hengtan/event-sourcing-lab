@@ -1,10 +1,10 @@
 # Roadmap de produto
 
-Este roadmap leva o lab de "projeto de estudo" para "produto": uma plataforma bancária multi-tenant, em português e inglês, com as integrações simuladas de forma honesta. Ele substitui as fases 12 a 18 do [ROADMAP](ROADMAP.md).
+Aqui você vê como o lab sai de "projeto de estudo" e vira "produto": uma plataforma bancária multi-tenant, em português e inglês, com as integrações simuladas de forma honesta. Este roadmap substitui as fases 12 a 18 do [ROADMAP](ROADMAP.md).
 
 ## Resposta curta
 
-Quase tudo pode ser simulado, e isso é o jeito normal de trabalhar nesse tipo de sistema. O que muda é o que cada simulação consegue provar.
+Quase tudo pode ser simulado, e esse é o jeito normal de trabalhar nesse tipo de sistema. A diferença está no que cada simulação consegue provar.
 
 | Item | Dá para simular? | Como |
 |---|---|---|
@@ -21,13 +21,13 @@ Quase tudo pode ser simulado, e isso é o jeito normal de trabalhar nesse tipo d
 
 ## A regra: três níveis por integração
 
-Toda integração externa fica atrás de uma porta, com adaptadores intercambiáveis por configuração.
+Toda integração externa fica atrás de uma porta, com adaptadores que se trocam por configuração. Cada porta tem três níveis:
 
-1. **Simulado.** É o padrão. Roda no CI, não pede conta nem chave, e é determinístico.
-2. **Sandbox do fornecedor.** Opcional. Usa chaves de teste que você mesmo cria e guarda no `.env`, nunca no repositório. A mesma suíte de testes roda aqui.
-3. **Produção.** Nunca afirmamos. O README diz isso com todas as letras.
+1. O **simulado** é o padrão: roda no CI, não pede conta nem chave e é determinístico.
+2. O **sandbox do fornecedor** é opcional e usa chaves de teste que você mesmo cria e guarda no `.env`, nunca no repositório. A mesma suíte de testes roda nele.
+3. A **produção** nós nunca afirmamos, e o README diz isso com todas as letras.
 
-A suíte de contrato da porta roda contra todos os níveis disponíveis. Se o simulado e o sandbox passam nos mesmos testes, a simulação é confiável. Se só o simulado passa, dizemos "simulado".
+A suíte de contrato da porta roda contra todos os níveis disponíveis. Se o simulado e o sandbox passam nos mesmos testes, a simulação é confiável; se só o simulado passa, dizemos "simulado".
 
 ## Matriz: o que cada simulação prova
 
@@ -45,15 +45,15 @@ A suíte de contrato da porta roda contra todos os níveis disponíveis. Se o si
 
 ## Como saber que funciona sem o real
 
-1. **Teste de contrato compartilhado.** Uma suíte por porta, executada contra o simulado e, quando houver chave, contra o sandbox.
-2. **Caos no simulado.** Duplicata, ordem trocada, atraso, erro 5xx, tempo esgotado e queda no meio do caminho, com a pergunta de sempre: o razão continua fechando?
-3. **Testes de propriedade no razão.** Para qualquer sequência de operações, a soma dos lançamentos é zero, nenhuma conta contábil fica negativa por bug, e repetir uma chave não muda nada.
-4. **Fixtures vindas da documentação oficial** de cada fornecedor, não inventadas por nós. O lab já aprendeu essa lição: um simulado com formato inventado passou teste e quebrou no serviço real.
-5. **Matriz Provado, Simulado e Não provado** publicada no README. Numa entrevista, dizer isso com clareza vale mais do que fingir.
+1. Um **teste de contrato compartilhado** por porta, executado contra o simulado e, quando houver chave, contra o sandbox.
+2. **Caos no simulado**: duplicata, ordem trocada, atraso, erro 5xx, tempo esgotado e queda no meio do caminho, sempre com a mesma pergunta, ou seja, o razão continua fechando?
+3. **Testes de propriedade no razão**, que garantem que, para qualquer sequência de operações, a soma dos lançamentos é zero, nenhuma conta contábil fica negativa por bug e repetir uma chave não muda nada.
+4. **Fixtures vindas da documentação oficial** de cada fornecedor, e não inventadas por nós. O lab já aprendeu essa lição: um simulado com formato inventado passou no teste e quebrou no serviço real.
+5. A **matriz Provado, Simulado e Não provado** publicada no README, porque dizer isso com clareza vale mais do que fingir.
 
 ## Fases
 
-Cada fase termina com algo que se prova por teste. Tamanho: P (poucos dias), M (cerca de uma semana), G (mais de uma semana).
+Cada fase termina com algo que se prova por teste, e o tamanho vem entre parênteses: P (poucos dias), M (cerca de uma semana) ou G (mais de uma semana).
 
 ### Fase 12. Multi-tenant e Keycloak (G) [concluída, ver MULTITENANCY.md]
 - Tenant no token, no comando, no evento, no stream e na projeção
@@ -63,8 +63,8 @@ Cada fase termina com algo que se prova por teste. Tamanho: P (poucos dias), M (
 - **Prova:** teste de isolamento em que um tenant nunca lê nem escreve no outro, inclusive por id adivinhado
 
 ### Fase 13. Front de produto e inglês (M) [concluída em parte]
-Feito: marca num arquivo (`src/brand.ts`), português e inglês com seletor e preferência salva, moeda e data pelo tenant, `lang` do documento, navegação por papel com o interruptor de detalhes de engenharia, escolha do banco no cadastro, dados de demonstração (`make seed`) e teste de paridade das chaves. Fica para as próximas fases: telas de depósito e cartão (14), fila de conciliação e razão do operador (16), tela de tenants do administrador, extrato exportável e esqueletos de carregamento.
-Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
+Já está feito: marca num arquivo (`src/brand.ts`), português e inglês com seletor e preferência salva, moeda e data pelo tenant, `lang` do documento, navegação por papel com o interruptor de detalhes de engenharia, escolha do banco no cadastro, dados de demonstração (`make seed`) e teste de paridade das chaves. Ficam para as próximas fases as telas de depósito e cartão (14), a fila de conciliação e o razão do operador (16), a tela de tenants do administrador, o extrato exportável e os esqueletos de carregamento.
+A seção seguinte detalha esta fase, que depende da configuração de tenant da Fase 12.
 - **Prova:** toda chave de texto existe nos dois idiomas, o axe passa em ambos, e o teste ponta a ponta percorre o fluxo em inglês
 
 ### Fase 14. Razão como fonte da verdade e depósito a prazo (G) [concluída, ver LEDGER.md]
@@ -116,29 +116,37 @@ Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 
 ## Front: de estudo para produto
 
-Hoje a interface ensina event sourcing. O produto precisa vender confiança.
+Hoje a interface ensina event sourcing, mas o produto precisa transmitir confiança.
 
-**Marca.** Um nome fictício, definido num único arquivo (`brand.ts`), com um nome provisório que você troca quando quiser. Some "Lab", "laboratório" e "estudo" das telas. O texto de cada tela passa a falar com o cliente, não com o aluno.
+### Marca
 
-**Idioma.**
-- Português do Brasil e inglês, com seletor no menu e preferência salva. A escolha inicial segue o navegador.
-- Mensagens de erro por código, num dicionário por idioma. O front já traduz pelo código de erro do backend, então não depende do texto do servidor.
+O produto usa um nome fictício, definido num único arquivo (`brand.ts`), com um nome provisório que você troca quando quiser. "Lab", "laboratório" e "estudo" somem das telas, e o texto de cada tela passa a falar com o cliente, não com o aluno.
+
+### Idioma
+
+- Português do Brasil e inglês, com seletor no menu e preferência salva, e a escolha inicial segue o navegador.
+- Mensagens de erro por código, num dicionário por idioma. Como o front já traduz pelo código de erro do backend, ele não depende do texto do servidor.
 - Moeda, data, hora e número pelo `Intl`, usando o idioma da pessoa e a moeda do tenant (£, $ e R$).
 - O atributo `lang` do documento muda junto, e o axe roda nos dois idiomas.
 
-**Navegação por papel.**
+### Navegação por papel
+
 - **Cliente:** Contas, Pagamentos, Depósitos, Cartões e Configurações.
 - **Operador:** fila de conciliação, explorador do razão, mensagens mortas e revisão de KYC.
 - **Administrador:** tenants, configuração e papéis.
-- As telas de ensino (Oficina, Privacidade e Rastros) viram "Por baixo dos panos", visíveis a operadores ou por um interruptor "Mostrar detalhes de engenharia". Isso mantém a demonstração técnica sem sujar o produto.
+- As telas de ensino (Oficina, Privacidade e Rastros) viram "Por baixo dos panos", visíveis a operadores ou por um interruptor "Mostrar detalhes de engenharia". Assim a demonstração técnica continua lá sem poluir o produto.
 
-**Dados de demonstração.** Os três tenants, com clientes e histórico, criados por um script. Quem abre o app vê um banco funcionando, não uma tela vazia.
+### Dados de demonstração
 
-**Acabamento.** Esqueletos de carregamento, estados vazios com orientação, erros em linguagem de produto e extrato exportável.
+Um script cria os três tenants, com clientes e histórico, para que quem abre o app veja um banco funcionando e não uma tela vazia.
+
+### Acabamento
+
+Esqueletos de carregamento, estados vazios com orientação, erros em linguagem de produto e extrato exportável.
 
 ## Memória
 
-A máquina tem 8 GB. Keycloak, EventStoreDB, Kafka, Postgres e Mongo juntos não cabem confortavelmente. O compose ganha perfis (`core`, `identity`, `ops`, `observability`) e sobe um grupo por vez. O emulador do Service Bus, que pede SQL e memória própria, fica sempre num perfil à parte.
+A máquina tem 8 GB, e Keycloak, EventStoreDB, Kafka, Postgres e Mongo juntos não cabem com folga. Por isso o compose ganha perfis (`core`, `identity`, `ops`, `observability`) e sobe um grupo por vez. O emulador do Service Bus, que pede SQL e memória própria, fica sempre num perfil à parte.
 
 ## O que não dá para provar, e dizemos
 

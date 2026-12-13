@@ -2,11 +2,11 @@
 
 # Cronograma
 
-> **Histórico (fases 0 a 11, estudo inicial).** Este é o plano original de 8 semanas e não descreve mais o estado atual. O roteiro vigente, com as fases 12 a 22, é o [ROADMAP-PRODUTO.md](ROADMAP-PRODUTO.md). Últimas verificações: Kubernetes local (k3s com Pod Security restrita e políticas de rede) e CI executado no GitHub existem hoje, ver [ENTREGA.md](ENTREGA.md). Itens abaixo que dizem o contrário descrevem a decisão daquela época.
+> Esta página é histórica: ela guarda o plano original de 8 semanas do estudo inicial (fases 0 a 11) e não descreve mais o estado atual. O roteiro vigente, com as fases 12 a 22, está no [ROADMAP-PRODUTO.md](ROADMAP-PRODUTO.md). Nas últimas verificações, o Kubernetes local (k3s com Pod Security restrita e políticas de rede) e o CI rodando no GitHub já existiam, como mostra o [ENTREGA.md](ENTREGA.md). Por isso, onde um item abaixo diz o contrário, ele descreve a decisão daquela época.
 
-Proposta de 8 fases, uma por semana, a partir de 9 de dezembro de 2026. O ritmo assume estudo em tempo parcial, e as datas se ajustam à sua semana. Cada fase termina com algo que se prova em teste ou em demonstração.
+O plano tinha 8 fases, uma por semana, a partir de 9 de dezembro de 2026. O ritmo supunha estudo em tempo parcial, então as datas se ajustam à sua semana, e cada fase termina com algo que dá para provar em teste ou em demonstração.
 
-Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com o seu banco, falando por **eventos** (coreografia). A orquestração entra depois, como comparação. Naquela época: sem load balance, sem cluster, sem Kubernetes, um nó de cada coisa (hoje há k3s local, ver ENTREGA.md). Só backend. O front em React vem depois e consome os contratos OpenAPI.
+O rumo escolhido foi um sistema de **vários microsserviços**, cada um com o seu banco, conversando por **eventos** (coreografia), com a orquestração entrando depois só como comparação. Naquela época não havia load balance, cluster nem Kubernetes, só um nó de cada coisa (hoje há k3s local, ver ENTREGA.md). O escopo era só backend, e o front em React viria depois, consumindo os contratos OpenAPI.
 
 | Fase | Janela | Tema | Prova |
 |------|--------|------|-------|
@@ -59,7 +59,7 @@ Decisão de rumo: o sistema é feito de **vários microsserviços**, cada um com
 - [x] Os três pontos de [DUAL-WRITE.md](DUAL-WRITE.md) cobertos
 
 ## Fase 4. Coreografia do checkout
-Cada serviço é um projeto próprio, com banco próprio, sem referência entre eles. Só os contratos de evento são compartilhados.
+Cada serviço é um projeto próprio, com banco próprio e sem referência aos outros, de modo que só os contratos de evento são compartilhados.
 - [x] Orders, Inventory, Payments, Invoices, Notifications, cada um com biblioteca de domínio e host
 - [x] Bloco reutilizável `Lab.Choreography`: banco próprio, outbox, relay, consumer transacional com inbox e dead letter em uma chamada
 - [x] Fluxo feliz: `order created`, `stock reserved`, `payment approved`, `invoice issued`, `order completed`
@@ -93,7 +93,7 @@ Cada serviço é um projeto próprio, com banco próprio, sem referência entre 
 
 ## Fase 7. Docs, demo e contrato do front
 - [x] README final e diagramas
-- [x] Ícones aplicados nos documentos. As imagens ficam por sua conta: os prompts estão prontos em `assets/prompts/IMAGENS.md`
+- [x] Ícones aplicados nos documentos. As imagens ficam por sua conta, e os prompts já estão prontos em `assets/prompts/IMAGENS.md`
 - [x] OpenAPI de cada serviço publicado em `contracts/openapi/`, com teste de drift (a geração do client TypeScript não foi executada)
 - [x] Roteiro de demo de 10 minutos: [DEMO.md](DEMO.md) e `make demo`
 
@@ -113,7 +113,7 @@ Cada serviço é um projeto próprio, com banco próprio, sem referência entre 
 - [x] Serviço de identidade, JWT, posse por agregado e TOTP. Detalhes em [AUTENTICACAO.md](AUTENTICACAO.md)
 
 ## Próximas fases
-As fases 12 a 22, com o que é simulado, o que roda de verdade e o que não dá para provar, estão em [ROADMAP-PRODUTO.md](ROADMAP-PRODUTO.md).
+As fases 12 a 22 estão no [ROADMAP-PRODUTO.md](ROADMAP-PRODUTO.md), que separa o que é simulado, o que roda de verdade e o que não dá para provar.
 
 ## Definição de pronto
 1. Teste automatizado cobrindo a entrega
