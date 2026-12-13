@@ -137,7 +137,7 @@ ${extraHead}
 <a class="skip" href="#main">${esc(t.skip)}</a>
 ${topbar(loc, page)}
 ${docsLayout ? tabbar(loc, page) : ""}
-${docsLayout ? `<div class="shell${page.wide ? " shell-wide" : ""}">${page.noSidebar ? "" : sidebar(loc, page, c)}<div class="shell-main">${main}</div>${aside}</div>` : main}
+${docsLayout ? `<div class="shell${page.wide ? " shell-wide" : ""}${page.noSidebar ? " shell-solo" : ""}">${page.noSidebar ? "" : sidebar(loc, page, c)}<div class="shell-main">${main}</div>${aside}</div>` : main}
 ${footer(loc)}
 ${searchDialog(loc)}
 <div class="scrim" data-scrim hidden></div>

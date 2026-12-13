@@ -6,4 +6,4 @@ sources:
   - docs-site/openapi-examples
   - docs-site/content/manifest.json
 ---
-Pick a service on the left. Every operation lists its parameters, its responses and the error codes it can return. Requests sent from this page go through the gateway and use your session cookie, not a bearer token.
+Pick a service in the bar below. Every operation lists its parameters, its responses and the error codes it can return. Requests sent from this page go through the gateway and use your session cookie, not a bearer token. Operation names, field names and the labels inside the reference stay in English.
