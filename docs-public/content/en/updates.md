@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | ledger | Fund holds that expire on their own
+
+A hold sets wallet money aside until a deadline and can be captured in full or in part before it, or released. After the deadline a worker returns the money from a schedule kept in Postgres, so the expiry survives a restart and is shared by replicas. Capture and expiry racing on the same hold have exactly one winner. This runs in the tests against real EventStoreDB and Postgres; it is not deployed on the demo.
+
+Read the [Ledger module](area:ledger).
+
 ## 2026-12-13 | ledger | A cell of its own for a large tenant
 
 The ledger journals can be split into cells, each its own Postgres database or schema with its own pool and write bulkhead. With one cell locked, tenants of the other cells keep writing. A tenant moves between cells only after both sides give the same checksum and a zero trial balance; a mismatch aborts and leaves it where it was. This runs in the tests against a real Postgres; the demo keeps one cell.

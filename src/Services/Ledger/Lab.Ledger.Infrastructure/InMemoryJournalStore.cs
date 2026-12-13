@@ -60,4 +60,12 @@ public sealed class InMemoryJournalStore : IJournalStore
                 _balances.Where(b => b.Key.StartsWith(tenantId + ":", StringComparison.Ordinal)).ToDictionary(b => b.Key, b => b.Value));
         }
     }
+
+    public Task<Journal?> ByReferenceAsync(string tenantId, string reference, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult(_byReference.GetValueOrDefault((tenantId, reference)));
+        }
+    }
 }

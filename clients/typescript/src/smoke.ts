@@ -382,6 +382,21 @@ async function ledger() {
   const reversed = await call("reverseCardPayment", () => lab.ledger.POST("/card-payments/{id}/reverse", { params: { path: { id: voided.data!.paymentId }, header: key() }, headers: mine }));
   expect(reversed.data?.status === "Reversed", "reverseCardPayment");
 
+  const placed = await call("placeFundHold", () =>
+    lab.ledger.POST("/fund-holds", { params: { header: key() }, body: { customerId, currency: "GBP", amountMinor: 30_000, merchant: "hotel", expiresInSeconds: 3600 }, headers: mine }));
+  expect(placed.response.status === 201 && placed.data?.status === "Active", "placeFundHold");
+  const holdId = placed.data!.holdId;
+  const holdRead = await call("getFundHold", () => lab.ledger.GET("/fund-holds/{id}", { params: { path: { id: holdId }, header: {} }, headers: mine }));
+  expect(holdRead.data?.amountMinor === 30_000, "getFundHold");
+  const customerHoldCapture = await lab.ledger.POST("/fund-holds/{id}/capture", { params: { path: { id: holdId }, header: key() }, body: { amountMinor: 10_000 }, headers: mine });
+  expect(customerHoldCapture.response.status === 403, "a customer cannot capture a hold");
+  const holdCaptured = await call("captureFundHold", () =>
+    lab.ledger.POST("/fund-holds/{id}/capture", { params: { path: { id: holdId }, header: key() }, body: { amountMinor: 10_000 }, headers: bank }));
+  expect(holdCaptured.data?.status === "Captured" && holdCaptured.data.releasedMinor === 20_000, "captureFundHold frees the rest");
+  const toRelease = await lab.ledger.POST("/fund-holds", { params: { header: key() }, body: { customerId, currency: "GBP", amountMinor: 5_000, merchant: "hotel", expiresInSeconds: 3600 }, headers: mine });
+  const holdReleased = await call("releaseFundHold", () => lab.ledger.POST("/fund-holds/{id}/release", { params: { path: { id: toRelease.data!.holdId }, header: key() }, headers: mine }));
+  expect(holdReleased.data?.status === "Released", "releaseFundHold");
+
   const payout = await call("requestPayout", () =>
     lab.ledger.POST("/payouts", { params: { header: key() }, body: { customerId, currency: "GBP", amountMinor: 50_000, destination: "GB29NWBK60161331926819" }, headers: mine }));
   expect(payout.response.status === 201 && ["Submitted", "Settled"].includes(payout.data!.status), "requestPayout");

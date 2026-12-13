@@ -181,8 +181,8 @@ public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource) : 
         return result;
     }
 
-    private Task<Journal?> ByReferenceAsync(string tenant, string reference, CancellationToken ct) =>
-        LoadAsync("tenant_id = @t AND reference = @v", reference, ct, ("t", tenant));
+    public Task<Journal?> ByReferenceAsync(string tenantId, string reference, CancellationToken ct) =>
+        LoadAsync("tenant_id = @t AND reference = @v", reference, ct, ("t", tenantId));
 
     private async Task<Journal?> LoadAsync(string where, object value, CancellationToken ct, params (string, object)[] extra)
     {

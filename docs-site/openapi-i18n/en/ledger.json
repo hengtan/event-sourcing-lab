@@ -9,6 +9,7 @@
     "Term deposits": "Fixed-term deposits that lock the principal and pay the reward up front, funded by a merchant.",
     "Card payments": "Card payments as explicit states: authorize, capture, settle, reverse and refund.",
     "Payouts": "Withdrawals to an external destination through the bank, with the money held until the bank settles or fails.",
+    "Fund holds": "Holds of wallet money with a durable expiry, like a card authorization: place, capture all or part before the deadline, release, or let the worker expire it.",
     "Operations": "Reconciliation with the bank and the work queue for divergences, for staff only."
   },
   "operations": {
@@ -67,6 +68,22 @@
     "refundCardPayment": {
       "summary": "Refund a captured card payment",
       "description": "Takes the captured amount back from the merchant and credits it to the customer wallet, moving the payment to `Refunded`. Only a `Captured` payment that has not settled can be refunded (409 `card.wrong_state`). Reserved for the bank or the card network (`service`, `operator`, `admin`); a customer token gets 403. Requires `Idempotency-Key`."
+    },
+    "placeFundHold": {
+      "summary": "Hold money from a customer wallet until a deadline",
+      "description": "Moves the amount from the wallet to the hold account, so it is no longer available to spend, and records a due time in a durable schedule (`expiresInSeconds`, from 1 second to 30 days, otherwise 400 `fund_hold.invalid_expiry`). A hold larger than the available balance is 422 `ledger.insufficient_funds` and moves nothing. The hold id is derived from the tenant and the `Idempotency-Key`, so a retry lands on the same hold; the same key with another body is 422 `idempotency.key_reuse`. A customer holds only their own wallet. Requires `Idempotency-Key`."
+    },
+    "getFundHold": {
+      "summary": "Read a fund hold",
+      "description": "Returns the hold with its amount, captured and released parts, status (`Active`, `Captured`, `Released`, `Expired`), placement time and expiry. Another tenant's hold answers 404; another customer's hold answers 403."
+    },
+    "captureFundHold": {
+      "summary": "Capture all or part of an active hold",
+      "description": "Pays the merchant the captured amount and returns the rest to the wallet in the same journal. The amount must be positive and no more than the hold (422 `fund_hold.capture_too_large`). At or after the expiry the capture is refused with 422 `fund_hold.expired`, even before the worker has run. When a release or the expiry closed the hold first the answer is 409 (`fund_hold.already_closed` or `fund_hold.wrong_state`). Reserved for the bank or an acquirer (`service`, `operator`, `admin`); a customer token gets 403. Requires `Idempotency-Key`."
+    },
+    "releaseFundHold": {
+      "summary": "Release an active hold",
+      "description": "Returns the whole held amount to the wallet. Only an `Active` hold can be released; a captured or expired one answers 409 `fund_hold.wrong_state` or `fund_hold.already_closed`. The customer may release their own hold. Requires `Idempotency-Key`."
     },
     "requestPayout": {
       "summary": "Request a payout to an external destination",

@@ -1,6 +1,6 @@
 ---
 title: Decisões
-lead: Doze trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
+lead: Treze trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -111,3 +111,11 @@ Cada decisão é curta de propósito. As páginas ligadas trazem o detalhe e os 
 **Decisão.** Os lançamentos do razão moram em células: cada célula é um banco ou schema Postgres próprio, com pool e bulkhead de escrita próprios, e o catálogo de tenants diz em que célula cada tenant está. O domínio só vê a porta do armazenamento de lançamentos; um roteador escolhe a célula a cada chamada. Um tenant muda de célula por uma ferramenta que congela as escritas dele (503 com Retry-After), copia os lançamentos com os mesmos ids e só vira a alocação quando as duas células dão o mesmo checksum e balancete zero. Qualquer outra coisa aborta e deixa o tenant onde estava.
 
 **Custo.** O tenant não escreve enquanto é copiado, então a mudança pede um momento calmo. Só os lançamentos são separados: os streams dos agregados, a fila de operações e o diretório de alocações continuam compartilhados. A demo roda com uma célula só.
+
+## Uma referência de fechamento decide a reserva {#fund-holds}
+
+Uma reserva precisa terminar uma vez só: capturada antes do prazo, liberada, ou expirada depois dele. A expiração não pode depender de um timer num processo, que some num reinício e roda duas vezes com duas réplicas, e o razão posta o lançamento antes de gravar o evento, então dois fechamentos diferentes poderiam lançar dinheiro antes de um perder no stream.
+
+Por isso as reservas moram no razão, onde o saldo da carteira já é o saldo disponível. A hora de vencimento é uma linha no Postgres gravada antes de qualquer dinheiro se mover, e um worker em cada réplica toma as linhas vencidas com `FOR UPDATE SKIP LOCKED` e um arrendamento. Capturar, liberar e expirar lançam na mesma referência de fechamento, então a referência única do livro escolhe exatamente um vencedor e a revisão esperada do stream resolve o evento.
+
+O preço é que a expiração atrasa até um intervalo de leitura, e uma réplica com o relógio atrasado pode aceitar uma captura com esse atraso. A agenda é mais uma tabela para manter, e o worker precisa reconstruir uma reserva, ou gravar uma captura, a partir do livro depois de uma queda no meio.

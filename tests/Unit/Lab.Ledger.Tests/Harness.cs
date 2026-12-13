@@ -105,6 +105,8 @@ public sealed class Harness
         services.AddSingleton(store ?? new Lab.Ledger.Infrastructure.InMemoryJournalStore());
         services.AddSingleton<IBankingProvider>(Bank);
         services.AddSingleton<IOpsStore, Lab.Ledger.Infrastructure.InMemoryOpsStore>();
+        services.AddSingleton<Lab.Ledger.Infrastructure.InMemoryFundHoldSchedule>();
+        services.AddSingleton<IFundHoldSchedule>(sp => sp.GetRequiredService<Lab.Ledger.Infrastructure.InMemoryFundHoldSchedule>());
         if (banks is not null)
         {
             services.AddSingleton(banks);

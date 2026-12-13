@@ -14,6 +14,7 @@ public static class ServiceCollectionExtensions
     public const string DepositCategory = "term-deposit";
     public const string CardCategory = "card-payment";
     public const string PayoutCategory = "payout";
+    public const string FundHoldCategory = "fund-hold";
 
     public static IServiceCollection AddLedgerApplication(this IServiceCollection services)
     {
@@ -24,9 +25,13 @@ public static class ServiceCollectionExtensions
             .AddEventSourcedAggregate<TermDeposit, Guid>(DepositCategory)
             .AddEventSourcedAggregate<CardPayment, Guid>(CardCategory)
             .AddEventSourcedAggregate<Payout, Guid>(PayoutCategory)
+            .AddEventSourcedAggregate<FundHold, Guid>(FundHoldCategory)
             .AddScoped<LedgerExecutor<TermDeposit>>()
             .AddScoped<LedgerExecutor<CardPayment>>()
             .AddScoped<LedgerExecutor<Payout>>()
+            .AddScoped<LedgerExecutor<FundHold>>()
+            .AddScoped<FundHoldHandlers>()
+            .AddScoped<FundHoldExpiry>()
             .AddScoped<DepositHandlers>()
             .AddScoped<CardHandlers>()
             .AddScoped<PayoutHandlers>()
@@ -43,6 +48,9 @@ public static class ServiceCollectionExtensions
             .AddCommandHandler<RequestPayoutCommand, Guid, PayoutHandlers>()
             .AddCommandHandler<AdvancePayoutCommand, Unit, PayoutHandlers>()
             .AddCommandHandler<ApplyBankEventCommand, Unit, PayoutHandlers>()
+            .AddCommandHandler<PlaceFundHoldCommand, Guid, FundHoldHandlers>()
+            .AddCommandHandler<CaptureFundHoldCommand, Unit, FundHoldHandlers>()
+            .AddCommandHandler<ReleaseFundHoldCommand, Unit, FundHoldHandlers>()
             .AddScoped<OpsService>()
             .AddScoped<CardNetworkProcessor>()
             .AddSingleton<ParkedClearings>()

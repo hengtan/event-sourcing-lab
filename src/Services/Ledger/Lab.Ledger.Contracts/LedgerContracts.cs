@@ -17,6 +17,14 @@ public sealed record CaptureCardRequest(long AmountMinor);
 public sealed record CardPaymentResponse(
     Guid PaymentId, Guid CustomerId, string TenantId, string Currency, long AuthorizedMinor, long CapturedMinor, string Merchant, string Status);
 
+public sealed record PlaceFundHoldRequest(Guid CustomerId, string Currency, long AmountMinor, string Merchant, int ExpiresInSeconds);
+
+public sealed record CaptureFundHoldRequest(long AmountMinor);
+
+public sealed record FundHoldResponse(
+    Guid HoldId, Guid CustomerId, string TenantId, string Currency, long AmountMinor, long CapturedMinor, long ReleasedMinor, string Merchant, string Status,
+    DateTimeOffset PlacedAt, DateTimeOffset ExpiresAt);
+
 public sealed record PostingResponse(string Account, long AmountMinor);
 
 public sealed record JournalResponse(Guid JournalId, string Reference, string Memo, DateTimeOffset At, string Currency, IReadOnlyList<PostingResponse> Postings);

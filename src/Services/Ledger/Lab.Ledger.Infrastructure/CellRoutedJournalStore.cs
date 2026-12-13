@@ -87,6 +87,9 @@ public sealed class CellRoutedJournalStore : IJournalStore, IDisposable
     public Task<IReadOnlyDictionary<string, long>> BalancesAsync(string tenantId, CancellationToken ct) =>
         ReadAsync(tenantId, store => store.BalancesAsync(tenantId, ct), ct);
 
+    public Task<Journal?> ByReferenceAsync(string tenantId, string reference, CancellationToken ct) =>
+        ReadAsync(tenantId, store => store.ByReferenceAsync(tenantId, reference, ct), ct);
+
     private async Task<T> ReadAsync<T>(string tenant, Func<IJournalStore, Task<T>> read, CancellationToken ct)
     {
         var placement = await _placements.ResolveAsync(tenant, ct)

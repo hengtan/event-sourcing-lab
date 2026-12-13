@@ -17,10 +17,13 @@ public interface ILedgerQueries
     Task<CardPaymentResponse?> CardAsync(Guid id, CancellationToken ct);
 
     Task<PayoutResponse?> PayoutAsync(Guid id, CancellationToken ct);
+
+    Task<FundHoldResponse?> FundHoldAsync(Guid id, CancellationToken ct);
 }
 
 public sealed class LedgerQueries(
-    IJournalStore journals, IAggregateRepository<TermDeposit, Guid> deposits, IAggregateRepository<CardPayment, Guid> cards, IAggregateRepository<Payout, Guid> payouts)
+    IJournalStore journals, IAggregateRepository<TermDeposit, Guid> deposits, IAggregateRepository<CardPayment, Guid> cards, IAggregateRepository<Payout, Guid> payouts,
+    IAggregateRepository<FundHold, Guid> holds)
     : ILedgerQueries
 {
     public async Task<WalletResponse> WalletAsync(string tenantId, Guid customerId, string currency, CancellationToken ct)
@@ -63,5 +66,10 @@ public sealed class LedgerQueries(
     public async Task<PayoutResponse?> PayoutAsync(Guid id, CancellationToken ct) =>
         await payouts.LoadAsync(id, ct) is { } p
             ? new PayoutResponse(p.Id, p.CustomerId, p.TenantId, p.Currency, p.Amount, p.Destination, p.Status.ToString(), p.TransferId, p.FailureReason)
+            : null;
+
+    public async Task<FundHoldResponse?> FundHoldAsync(Guid id, CancellationToken ct) =>
+        await holds.LoadAsync(id, ct) is { } h
+            ? new FundHoldResponse(h.Id, h.CustomerId, h.TenantId, h.Currency, h.Amount, h.Captured, h.Released, h.Merchant, h.Status.ToString(), h.PlacedAt, h.ExpiresAt)
             : null;
 }

@@ -96,6 +96,38 @@ public static class Books
         Journal.Create($"card:{c.Id}:refund", c.TenantId, c.Currency, $"Refund from {c.Merchant}", now,
             [new(AccountCode.Merchant(c.TenantId, c.Merchant, c.Currency), -c.Captured), new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), c.Captured)]);
 
+    public static string PlaceReference(Guid holdId) => $"fund-hold:{holdId}:place";
+
+    /// <summary>Capture, release and expiry of a hold all book under this one reference. The book takes the first and refuses any other lines, so only one of them can ever move the money.</summary>
+    public static string CloseReference(Guid holdId) => $"fund-hold:{holdId}:close";
+
+    public static Result<Journal> PlaceHold(FundHold h, DateTimeOffset now) =>
+        Journal.Create(PlaceReference(h.Id), h.TenantId, h.Currency, $"Funds held for {h.Merchant}", now,
+            [new(AccountCode.Wallet(h.TenantId, h.CustomerId, h.Currency), -h.Amount), new(AccountCode.Hold(h.TenantId, h.CustomerId, h.Currency), h.Amount)]);
+
+    public static Result<Journal> CaptureHold(FundHold h, long captured, DateTimeOffset now)
+    {
+        var postings = new List<Posting>
+        {
+            new(AccountCode.Hold(h.TenantId, h.CustomerId, h.Currency), -h.Amount),
+            new(AccountCode.Merchant(h.TenantId, h.Merchant, h.Currency), captured),
+        };
+        if (h.Amount > captured)
+        {
+            postings.Add(new(AccountCode.Wallet(h.TenantId, h.CustomerId, h.Currency), h.Amount - captured));
+        }
+
+        return Journal.Create(CloseReference(h.Id), h.TenantId, h.Currency, $"Hold captured by {h.Merchant}", now, postings);
+    }
+
+    public static Result<Journal> ReturnHold(FundHold h, bool expired, DateTimeOffset now) =>
+        Journal.Create(CloseReference(h.Id), h.TenantId, h.Currency, expired ? $"Hold for {h.Merchant} expired" : $"Hold for {h.Merchant} released", now,
+            [new(AccountCode.Hold(h.TenantId, h.CustomerId, h.Currency), -h.Amount), new(AccountCode.Wallet(h.TenantId, h.CustomerId, h.Currency), h.Amount)]);
+
+    /// <summary>What a close journal already in the book says was captured: the merchant line, or zero for a release or an expiry.</summary>
+    public static long CapturedBy(Journal close, FundHold h) =>
+        close.Postings.Where(p => p.Account == AccountCode.Merchant(h.TenantId, h.Merchant, h.Currency)).Sum(p => p.Amount);
+
     public static Result<Journal> HoldPayout(Payout p, DateTimeOffset now) =>
         Journal.Create($"payout:{p.Id}:request", p.TenantId, p.Currency, $"Payout requested to {p.Destination}", now,
             [new(AccountCode.Wallet(p.TenantId, p.CustomerId, p.Currency), -p.Amount), new(AccountCode.Hold(p.TenantId, p.CustomerId, p.Currency), p.Amount)]);

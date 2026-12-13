@@ -52,13 +52,18 @@ public static class ServiceCollectionExtensions
             }
 
             services.AddSingleton<IOpsStore, PostgresOpsStore>();
+            services.AddSingleton<PostgresFundHoldSchedule>();
+            services.AddSingleton<IFundHoldSchedule>(sp => sp.GetRequiredService<PostgresFundHoldSchedule>());
             services.AddHostedService(sp => new LedgerSchemaInitializer(sp.GetRequiredService<NpgsqlDataSource>(), sp.GetService<LedgerCells>(), sp.GetService<ITenantPlacementDirectory>()));
         }
         else
         {
             services.AddSingleton<IJournalStore, InMemoryJournalStore>();
             services.AddSingleton<IOpsStore, InMemoryOpsStore>();
+            services.AddSingleton<IFundHoldSchedule, InMemoryFundHoldSchedule>();
         }
+
+        services.AddHostedService<FundHoldExpiryWorker>();
 
         services.AddDeadLetterWatcher(configuration);
         return services.AddBank(configuration);
@@ -171,6 +176,7 @@ internal sealed class LedgerSchemaInitializer(NpgsqlDataSource dataSource, Ledge
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await PostgresOpsStore.EnsureAsync(dataSource, cancellationToken);
+        await PostgresFundHoldSchedule.EnsureAsync(dataSource, cancellationToken);
         if (cells is null || placements is null)
         {
             await PostgresJournalStore.EnsureAsync(dataSource, cancellationToken);

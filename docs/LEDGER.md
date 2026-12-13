@@ -11,7 +11,7 @@ O serviço `Lab.Ledger` guarda o dinheiro. O saldo de uma pessoa nunca é um cam
 - **Valores em unidade menor** (`long`: pence, cents, centavos). Nenhum `decimal`, nenhum arredondamento escondido. A moeda precisa estar na tabela ISO 4217 de `Lab.SharedKernel.Currency`, que dá o expoente, e as contas com pontos-base passam por `Money.ApplyBasisPoints`, sem transbordo. Ver [DINHEIRO.md](DINHEIRO.md).
 - **Lançamento (journal)** é um grupo de linhas assinadas que soma zero. Positivo aumenta a conta, negativo diminui.
 - **Conta** se chama `tenant:tipo:dono:moeda`. O tenant e a moeda estão no nome, então um banco nunca toca a conta de outro e uma linha da moeda errada é recusada antes de gravar.
-- **Tipos:** `wallet`, `hold` (reserva do cartão), `deposit` (principal travado), `merchant`, `reward` (quem paga a recompensa), `clearing` (contrapartida do banco). As quatro primeiras nunca ficam negativas.
+- **Tipos:** `wallet`, `hold` (reserva do cartão, do saque e de fundos), `deposit` (principal travado), `merchant`, `reward` (quem paga a recompensa), `clearing` (contrapartida do banco). As quatro primeiras nunca ficam negativas.
 - **Referência única por tenant.** Postar a mesma referência com as mesmas linhas é um no-op (`Duplicate`); com linhas diferentes é conflito (`ledger.reference_reused`). É isso que torna qualquer retry seguro.
 
 ## Quem garante o quê
@@ -43,13 +43,61 @@ O serviço `Lab.Ledger` guarda o dinheiro. O saldo de uma pessoa nunca é um cam
 - Liquidar leva o saldo do comerciante para o `clearing` do banco.
 - Capturar, liquidar e estornar depois da captura são do banco ou da rede de cartão (papel `service`, `operator` ou `admin`). O cliente só autoriza e cancela a própria reserva.
 
+## Reserva de fundos com expiração
+
+Uma reserva (`FundHold`) separa dinheiro da carteira até um prazo, como a autorização de um hotel ou de uma bomba de combustível: `Active → Captured | Released | Expired`, e cada reserva termina uma vez só.
+
+### Onde mora e por quê
+
+No razão, não em Accounts. O razão já é o dono do saldo disponível: a conta `wallet` é o que o cliente pode gastar e a conta `hold` é o que está reservado. Reservar é o lançamento `wallet −A, hold +A`, então "disponível = saldo menos reservas ativas" não é uma conta feita na leitura: é o próprio saldo da carteira, e o `CHECK` que impede carteira negativa garante que uma reserva nunca deixa o disponível abaixo de zero. `GET /wallets/{cliente}/{moeda}` devolve `balanceMinor` (disponível) e `heldMinor` (reservado). Accounts tem `CardPurchaseAuthorized`, que debita direto e não tem reserva; pôr reservas lá criaria um segundo dono do disponível.
+
+### Lançamentos
+
+| Passo | Referência | Linhas |
+|---|---|---|
+| Reservar | `fund-hold:{id}:place` | `wallet −A`, `hold +A` |
+| Capturar C (C ≤ A) | `fund-hold:{id}:close` | `hold −A`, `merchant +C`, `wallet +(A − C)` |
+| Liberar ou expirar | `fund-hold:{id}:close` | `hold −A`, `wallet +A` |
+
+### Um vencedor só
+
+Capturar, liberar e expirar postam na mesma referência de fechamento. A unicidade `(tenant, referência)` do livro aceita a primeira e recusa outras linhas com `ledger.reference_reused`, então só um fechamento move dinheiro. Liberar e expirar têm as mesmas linhas: o segundo é um `Duplicate` e quem decide qual evento fica é a revisão esperada do stream; o dinheiro volta uma vez de qualquer jeito. Sem isso, a ordem lançamento antes do evento deixaria duas transições diferentes postarem cada uma o seu lançamento antes de uma delas perder no stream.
+
+### Expiração durável
+
+A hora de vencimento fica na tabela `ledger_fund_hold_due` do Postgres, gravada **antes** de qualquer dinheiro se mover, com tudo o que a reserva sabia. O `FundHoldExpiryWorker` roda em todo processo, lê essa tabela a cada `Holds:ExpiryPollSeconds` (5 por padrão) e toma as linhas vencidas com `FOR UPDATE SKIP LOCKED` e um arrendamento de 30 segundos, para duas réplicas raramente pegarem a mesma linha. Quando pegam, o livro ainda deixa um só fechar. Não há timer em memória nem TTL do Redis: a reserva não usa Redis, nem como dica. `Holds:ExpiryWorker = false` desliga o worker num processo.
+
+### Ordem na reserva e o que cada queda deixa
+
+Linha da agenda, depois lançamento, depois evento.
+
+- Queda depois da linha: o worker não acha lançamento, fecha a linha como `never_placed` e lê o livro de novo. Uma reserva só lenta posta o lançamento e depois reabre a linha, então ou o worker vê o lançamento ou a reserva vê a linha fechada.
+- Queda depois do lançamento: o worker reconstrói a reserva a partir da linha (mesmo id, mesmo prazo) e a expira.
+- Captura que ganhou o livro e caiu antes do evento: o worker lê o lançamento de fechamento, vê a linha do comerciante e grava a captura, não a expiração.
+
+### Prazo
+
+`expiresInSeconds` de 1 segundo a 30 dias. Capturar na hora do vencimento ou depois é 422 `fund_hold.expired`, mesmo que o worker ainda não tenha rodado. O prazo é conferido no relógio do processo que decide, no momento em que decide.
+
+### Idempotência
+
+O id da reserva vem do tenant e do `Idempotency-Key` (SHA-256), então repetir a reserva depois de um reinício, com o cache de idempotência vazio, cai na mesma reserva e nas mesmas referências; a mesma chave com outro corpo é 422 `idempotency.key_reuse`. Nos passos, a repetição no mesmo processo devolve a resposta guardada; depois de um reinício a referência impede mover o dinheiro de novo, mas a resposta pode ser 409 em vez da original.
+
+### Erros
+
+400 `fund_hold.invalid`, `fund_hold.invalid_amount`, `fund_hold.invalid_expiry`; 422 `ledger.insufficient_funds`, `fund_hold.capture_too_large`, `fund_hold.expired`; 409 `fund_hold.wrong_state`, `fund_hold.already_closed`. Capturar é do banco ou do adquirente (`service`, `operator`, `admin`); o cliente reserva e libera a própria.
+
+### Testes
+
+`tests/Unit/Lab.Ledger.Tests/FundHoldTests.cs` (30 casos: máquina de estados, replay do stream, reserva maior que o disponível, 20 reservas concorrentes de 30 sobre 100 deixando exatamente 3 passarem, captura parcial, as três recuperações acima, 300 corridas captura contra expiração e 200 liberação contra expiração, cada uma com exatamente um vencedor e o dinheiro movido uma vez). `tests/Integration/Lab.Ledger.IntegrationTests/FundHoldTests.cs` (7 testes: 3 pela API e 4 contra EventStoreDB e Postgres reais: expiração depois de descartar o processo que reservou, com replay do stream e repetição sem efeito; duas instâncias expirando juntas 20 reservas, cada uma fechada uma vez; 40 corridas captura contra expiração; captura parcial conferida pelo recálculo das partidas).
+
 ## Ordem das escritas, sem transação distribuída
 
 O lançamento é postado **antes** do evento do agregado, com referência igual em toda tentativa. Se o processo cai entre os dois, o retry posta de novo (no-op) e o evento entra. A ordem inversa deixaria um evento sem dinheiro por trás, que é o pior defeito.
 
 ## API
 
-`POST /wallets/fund` (só banco), `GET /wallets/{cliente}/{moeda}` e `/statement`, `POST /deposits` e `/{id}/advance|redeem|cancel`, `POST /card-payments` e `/{id}/capture|settle|reverse|refund`, `POST /payouts` e `/{id}/advance`, `GET /ledger/trial-balance` (só equipe) e o webhook do banco (ver [BANCO-SIMULADO](BANCO-SIMULADO.md)). Toda escrita exige `Idempotency-Key` e responde `Idempotency-Replayed: true` quando é repetição. Contrato em `contracts/openapi/ledger.json`, client tipado em `clients/typescript`.
+`POST /wallets/fund` (só banco), `GET /wallets/{cliente}/{moeda}` e `/statement`, `POST /deposits` e `/{id}/advance|redeem|cancel`, `POST /card-payments` e `/{id}/capture|settle|reverse|refund`, `POST /fund-holds`, `GET /fund-holds/{id}` e `/{id}/capture|release`, `POST /payouts` e `/{id}/advance`, `GET /ledger/trial-balance` (só equipe) e o webhook do banco (ver [BANCO-SIMULADO](BANCO-SIMULADO.md)). Toda escrita exige `Idempotency-Key` e responde `Idempotency-Replayed: true` quando é repetição. Contrato em `contracts/openapi/ledger.json`, client tipado em `clients/typescript`.
 
 ## Tenant e catálogo
 
@@ -100,5 +148,7 @@ outcome: moved
 - **Idempotência em memória:** a chave de idempotência do serviço se perde se ele reinicia (o lançamento em si é seguro, porque a referência está no Postgres).
 - **Um servidor Postgres só**, sem réplica, sem backup testado, sem teste de carga. As células foram testadas como bancos (e schemas) do mesmo servidor; a demo e os contêineres rodam sem células.
 - **Células só para lançamentos.** Os streams dos agregados, a fila de operações e a idempotência continuam compartilhados. A migração congela o tenant durante a cópia inteira e não foi medida com volume grande.
+- **Corrida captura contra estorno no cartão (defeito conhecido):** O cartão posta captura e estorno em referências diferentes (`card:{id}:capture` e `card:{id}:reverse`). Se os dois correm sobre o mesmo pagamento e o cliente tem outra reserva na mesma conta `hold`, os dois lançamentos entram antes de um deles perder no stream, e o dinheiro da outra reserva vai para a carteira. Um ensaio local, fora da suíte, com 300 corridas e uma segunda autorização de 40 viu isso em 9 delas. A reserva de fundos não tem esse defeito porque usa uma referência de fechamento só; o cartão ainda não foi corrigido.
+- **Reserva de fundos:** As duas instâncias do teste são dois contêineres de serviços no mesmo processo, não réplicas em máquinas diferentes. Relógios de réplicas diferentes não foram medidos: uma réplica atrasada pode aceitar uma captura até o tamanho do atraso depois do prazo. Sem medição sob carga nem com muitas reservas vencidas de uma vez. Sem Postgres, a agenda fica em memória e não sobrevive a um reinício. Não foi implantado na demo pública.
 - **Sem juros, IOF, câmbio ou tarifas.** Um tenant pode ter mais de uma moeda permitida, mas não há conversão entre elas. A recompensa é um valor fixo na abertura.
 - **O comerciante é só um nome numa conta.** Quem de fato paga a recompensa e quando chega o dinheiro é assunto do banco simulado (Fase 15) e da rede de cartão (Fase 19).

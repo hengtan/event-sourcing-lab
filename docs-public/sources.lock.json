@@ -13,14 +13,14 @@
     },
     "requirements": {
       "pages": {
-        "en": "8d28bec700ff9fe0",
-        "pt": "372ee55885e5978a"
+        "en": "ff9990652404b6ea",
+        "pt": "ffd99a7e5687940a"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "0494128836ced2e075c66ba538f1324b5b826192b995278a92029f74956e04fa",
+        "docs-site/translations/en/requisitos.md": "2d60393c872f8025182fa27636aefd0dc2e348e465ddb40a365796fc3eb29608",
         "docs/CARGA.md": "203fda68aac4d2a7ed403e3a9aee8d189a8b8ab16120dfd4b6998accb9112cbc",
         "docs/LIMITES-E-DEGRADACAO.md": "46814609bb78aa3ba80a4719e87015a0f4d36cc7767a0b7ccc6e7c3ef5150dab",
-        "docs/REQUISITOS.md": "219e15d800f113ca7b1584cc5f47f8f2478b9dcdb39fd7e48b997f261e0243c6",
+        "docs/REQUISITOS.md": "d749f61d28af256168e3a4fc1759565000888f1edc35ef020941420a0bb6b0f7",
         "docs/SLO.md": "1536691a8dbf811b787665ed8f58a0d7fab1b1a94b6284cc776853c532395fb1",
         "README.md": "d0da0dc300a6604848eb20eb3dca2861518611915d5d2fe5c2ab42ce6185c3fe"
       }
@@ -51,7 +51,7 @@
         "pt": "c86597ef9a4ffccb"
       },
       "sources": {
-        "contracts/openapi": "3ea215523b99f55ce6cff4adba3f22ac5a550e5b366a08b5173a54f0d5bc8a5a",
+        "contracts/openapi": "992ad97800383cc3391ea01a0280facf63146a8f749f1099940ed9ca0877164b",
         "docs-site/content/manifest.json": "c9834ad1b2700def147c6da2cfcc379027331d8bdba8059d17583ce5837046f5",
         "docs-site/openapi-examples": "680f2022080bbbda4da1b715aa22ad4121c36a203c5fe1fe87879ff565893be1"
       }
@@ -68,8 +68,8 @@
     },
     "updates": {
       "pages": {
-        "en": "ea28feab05522875",
-        "pt": "35380f8297e8aca0"
+        "en": "7a250888393848fd",
+        "pt": "08000209d1581b51"
       },
       "sources": {
         "docs/ROADMAP-PRODUTO.md": "6f0e6a90d106490f588b8470c175105ea70c79e787ab3283dffa127fcbc61816",
@@ -79,8 +79,8 @@
     },
     "decisions": {
       "pages": {
-        "en": "c29a7e1aedd01671",
-        "pt": "640cfa1435215b04"
+        "en": "a54418bf7c937ac9",
+        "pt": "1182b5786c4fc041"
       },
       "sources": {
         "docs/AGENTES.md": "348c0de24dab2e788b8985636366407d9e449b212f1a7f142ffb08e0e7002f58",
@@ -88,7 +88,7 @@
         "docs/BFF.md": "7c2881421d930d3afc3b8ead2df4ecfb999913ee8eb8966f5dbe53a3ee5ba1c9",
         "docs/DUAL-WRITE.md": "239b2373026a0cc9f93591bc0dd25aec39616249f3bcd2e4054ad8af7765bd41",
         "docs/en/ARCHITECTURE.md": "da6c339266a6d7693675bd8d33f36e174df8bfae1c78b09621d50431d5b36feb",
-        "docs/en/LEDGER.md": "ba05c17682fe8632892231c36e92b48917739d8cd095fffa5012783dfde556b6",
+        "docs/en/LEDGER.md": "fc50dc6b38c9bb9ad30a4b3f01e20176a310101501bf88c85bfb0a5787df1480",
         "docs/en/MONEY.md": "37800da8322785173a68844b921645fd39f3a23ae4c6816947e51a879927903a",
         "docs/en/MULTITENANCY.md": "1433df7255a68710958ef075ee795f43b11d33cf86603856d2c5b9f146a5464b",
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "6113ac7fc3569987aebda6bea146a3197b012fb9c9117023aa62b9e1e794a2ce",
@@ -152,7 +152,7 @@
       "sources": {
         "docs/BANCO-SIMULADO.md": "bd8932ba3e47a81b42424eef0d4c2a7c710484530864f250ad4e60f203b016b9",
         "docs/diagramas/fontes/tenant-and-bank-port.json": "fb4e6f80d6c7498ecb69f87c23fa924440b200be318cd774348f7ce06dde3259",
-        "docs/en/LEDGER.md": "ba05c17682fe8632892231c36e92b48917739d8cd095fffa5012783dfde556b6",
+        "docs/en/LEDGER.md": "fc50dc6b38c9bb9ad30a4b3f01e20176a310101501bf88c85bfb0a5787df1480",
         "docs/en/MULTITENANCY.md": "1433df7255a68710958ef075ee795f43b11d33cf86603856d2c5b9f146a5464b",
         "docs/PROVEDORES.md": "50f7d2a59eb85dc52ef3d1a7dfeb23fd506702ed7e511802b3540201895935c1"
       }
@@ -256,14 +256,14 @@
     },
     "areas/ledger": {
       "pages": {
-        "en": "55597e1b4c010cdf",
-        "pt": "51f66ab1ede98ef4"
+        "en": "64e5b257a5b01f12",
+        "pt": "830ad45255af8819"
       },
       "sources": {
         "docs/BANCO-SIMULADO.md": "bd8932ba3e47a81b42424eef0d4c2a7c710484530864f250ad4e60f203b016b9",
-        "docs/en/LEDGER.md": "ba05c17682fe8632892231c36e92b48917739d8cd095fffa5012783dfde556b6",
+        "docs/en/LEDGER.md": "fc50dc6b38c9bb9ad30a4b3f01e20176a310101501bf88c85bfb0a5787df1480",
         "docs/RAZAO.md": "79dbdd7f891afbdcbcaafd9325e0b6b8c228fd9fdb0aaf68bab255be44e6de78",
-        "src/Services/Ledger": "0f29796fdc597cfe15e6972a7486f11dc3125449dc43f75b752011d728f38ae3"
+        "src/Services/Ledger": "b7140160be904c405b404b7594b5e8363ead92bf1bc16fcf543cc532e29a94fa"
       }
     },
     "areas/fakebank": {

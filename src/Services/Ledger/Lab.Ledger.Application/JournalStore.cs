@@ -22,6 +22,8 @@ public interface IJournalStore
     Task<IReadOnlyList<Journal>> JournalsAsync(string account, CancellationToken ct);
 
     Task<IReadOnlyDictionary<string, long>> BalancesAsync(string tenantId, CancellationToken ct);
+
+    Task<Journal?> ByReferenceAsync(string tenantId, string reference, CancellationToken ct);
 }
 
 public static class JournalRules

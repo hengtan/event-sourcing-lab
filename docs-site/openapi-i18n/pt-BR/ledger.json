@@ -9,6 +9,7 @@
     "Term deposits": "Depósitos a prazo que travam o principal e pagam a recompensa à vista, financiada por um comerciante.",
     "Card payments": "Pagamentos de cartão como estados explícitos: autorizar, capturar, liquidar, cancelar e estornar.",
     "Payouts": "Saques para um destino externo pelo banco, com o dinheiro retido até o banco liquidar ou falhar.",
+    "Fund holds": "Reservas de dinheiro da carteira com expiração durável, como uma autorização de cartão: reservar, capturar tudo ou parte antes do prazo, liberar, ou deixar o worker expirar.",
     "Operations": "Conciliação com o banco e fila de trabalho das divergências, só para a equipe."
   },
   "operations": {
@@ -67,6 +68,22 @@
     "refundCardPayment": {
       "summary": "Estorna um pagamento de cartão capturado",
       "description": "Tira o valor capturado do comerciante e o credita na carteira do cliente, levando o pagamento a `Refunded`. Só um pagamento `Captured` que ainda não foi liquidado pode ser estornado (409 `card.wrong_state`). Reservado ao banco ou à rede de cartão (`service`, `operator`, `admin`); token de cliente recebe 403. Exige `Idempotency-Key`."
+    },
+    "placeFundHold": {
+      "summary": "Reserva dinheiro da carteira de um cliente até um prazo",
+      "description": "Move o valor da carteira para a conta de reserva, de modo que ele deixa de estar disponível para gastar, e grava a hora de vencimento numa agenda durável (`expiresInSeconds`, de 1 segundo a 30 dias, senão 400 `fund_hold.invalid_expiry`). Uma reserva maior que o saldo disponível é 422 `ledger.insufficient_funds` e não move nada. O id da reserva vem do tenant e do `Idempotency-Key`, então uma nova tentativa cai na mesma reserva; a mesma chave com outro corpo é 422 `idempotency.key_reuse`. O cliente só reserva a própria carteira. Exige `Idempotency-Key`."
+    },
+    "getFundHold": {
+      "summary": "Lê uma reserva de fundos",
+      "description": "Devolve a reserva com o valor, as partes capturada e liberada, o estado (`Active`, `Captured`, `Released`, `Expired`), a hora em que foi feita e a expiração. Reserva de outro tenant responde 404; de outro cliente, 403."
+    },
+    "captureFundHold": {
+      "summary": "Captura toda ou parte de uma reserva ativa",
+      "description": "Paga ao comerciante o valor capturado e devolve o resto à carteira no mesmo lançamento. O valor deve ser positivo e no máximo o reservado (422 `fund_hold.capture_too_large`). Na expiração ou depois dela a captura é recusada com 422 `fund_hold.expired`, mesmo antes de o worker rodar. Quando uma liberação ou a expiração fechou a reserva antes, a resposta é 409 (`fund_hold.already_closed` ou `fund_hold.wrong_state`). Reservado ao banco ou a um adquirente (`service`, `operator`, `admin`); token de cliente recebe 403. Exige `Idempotency-Key`."
+    },
+    "releaseFundHold": {
+      "summary": "Libera uma reserva ativa",
+      "description": "Devolve todo o valor reservado à carteira. Só uma reserva `Active` pode ser liberada; uma capturada ou expirada responde 409 `fund_hold.wrong_state` ou `fund_hold.already_closed`. O cliente pode liberar a própria reserva. Exige `Idempotency-Key`."
     },
     "requestPayout": {
       "summary": "Solicita um saque para um destino externo",

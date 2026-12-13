@@ -1,6 +1,6 @@
 ---
 title: Decisions
-lead: Twelve trade-offs that shape the system, each with the context, the choice and what it costs.
+lead: Thirteen trade-offs that shape the system, each with the context, the choice and what it costs.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -111,3 +111,11 @@ Each decision is short on purpose. The linked pages hold the detail and the test
 **Decision.** The ledger journals live in cells: each cell is its own Postgres database or schema, with its own pool and its own write bulkhead, and the tenant catalog says which cell each tenant is in. The domain only sees the journal store port; a router picks the cell per call. A tenant moves to another cell with a tool that freezes its writes (503 with Retry-After), copies its journals with the same ids, and flips the placement only when both cells give the same checksum and a zero trial balance. Anything else aborts and leaves the tenant where it was.
 
 **Cost.** The tenant cannot write while it is copied, so the move needs a quiet moment. Only the journals are split: the aggregate streams, the ops queue and the placement directory stay shared. The demo runs one cell.
+
+## One close reference decides a hold {#fund-holds}
+
+A hold must end once: captured before its deadline, released, or expired after it. Expiry cannot hang on a timer in one process, which dies on a restart and runs twice with two replicas, and the ledger posts a journal before it appends the event, so two different closes could each post money before one loses on the stream.
+
+So holds live in the ledger, where the wallet balance already is the available balance. The due time is a Postgres row written before any money moves, and a worker in every replica takes due rows with `FOR UPDATE SKIP LOCKED` and a lease. Capture, release and expiry post under the same close reference, so the book's unique reference picks exactly one winner and the stream's expected revision settles the event.
+
+The price is that expiry lags by up to one polling interval, and a replica whose clock runs behind can accept a capture that late. The schedule is one more table to keep, and the worker must rebuild a hold, or record a capture, from the book after a crash in the middle.

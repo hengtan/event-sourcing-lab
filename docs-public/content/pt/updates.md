@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | ledger | Reservas de fundos que expiram sozinhas
+
+Uma reserva separa dinheiro da carteira até um prazo e pode ser capturada toda ou em parte antes dele, ou liberada. Depois do prazo um worker devolve o dinheiro a partir de uma agenda guardada no Postgres, então a expiração sobrevive a um reinício e é dividida entre as réplicas. Captura e expiração correndo sobre a mesma reserva têm exatamente um vencedor. Isso roda nos testes contra EventStoreDB e Postgres reais; não está implantado na demo.
+
+Leia o [módulo Razão](area:ledger).
+
 ## 2026-12-13 | ledger | Uma célula própria para um tenant grande
 
 Os lançamentos do razão podem ser divididos em células, cada uma um banco ou schema Postgres próprio, com pool e bulkhead de escrita próprios. Com uma célula travada, os tenants das outras continuam escrevendo. Um tenant só muda de célula depois que os dois lados dão o mesmo checksum e balancete zero; uma diferença aborta e o deixa onde estava. Isso roda nos testes contra um Postgres real; a demo mantém uma célula só.
