@@ -13,8 +13,8 @@ links:
   - AgentTools | area:agent-tools
   - Decisão: ferramentas de agente somente leitura | decision:agent-tools
 ---
-Um agente que edita este repositório segue o `AGENTS.md`: como compilar e testar, regras de dinheiro, segurança e estilo, e quando parar e perguntar. Testes de arquitetura e uma varredura de segredos, no gancho de pré-commit e no CI, transformam essas regras em verificações.
+Todo agente que edita este repositório segue o `AGENTS.md`, que explica como compilar e testar, define as regras de dinheiro, de segurança e de estilo e diz quando parar e perguntar. Testes de arquitetura e uma varredura de segredos, no gancho de pré-commit e no CI, transformam essas regras em verificações automáticas.
 
-Um agente que lê o sistema em execução usa um servidor MCP com quatro ferramentas somente leitura. Os tokens têm escopo, duram no máximo 60 minutos e carregam o tenant, então nenhuma ferramenta recebe tenant como argumento.
+Já o agente que lê o sistema em execução usa um servidor MCP com quatro ferramentas somente leitura. Os tokens têm escopo, duram no máximo 60 minutos e carregam o tenant, por isso nenhuma ferramenta recebe tenant como argumento.
 
-Toda chamada vai para um registro de auditoria encadeado por hash: quem, qual ferramenta e qual desfecho. O resultado em si não é guardado.
+Cada chamada entra num registro de auditoria encadeado por hash, com quem chamou, qual ferramenta e qual foi o desfecho. O resultado em si não é guardado.

@@ -1,7 +1,7 @@
 ---
 title: O que é isto
 short: O que é isto
-lead: Uma plataforma de dinheiro multi-tenant em que toda mudança é um evento, feita em .NET 9, com razão em partidas dobradas, uma saga para transferências e um console em React.
+lead: Uma plataforma de dinheiro multi-tenant em .NET 9 em que toda mudança é um evento, com razão em partidas dobradas, uma saga para transferências e um console em React.
 icon: aggregate
 image: live-console
 sources:
@@ -14,8 +14,8 @@ links:
   - Visão geral da arquitetura | architecture
   - Escopo e limites | step:9
 ---
-Clientes têm contas. Toda mudança numa conta é guardada como evento, e o saldo é a soma desses eventos, nunca uma coluna editada.
+Cada cliente tem contas, e toda mudança numa conta é guardada como evento. O saldo, portanto, é a soma desses eventos, e não uma coluna que alguém edita.
 
-O dinheiro vive num razão em partidas dobradas no Postgres. Tudo o que é externo (banco central de contas, rede de cartão, KYC, barramento de mensagens) é simulado atrás de portas, e cada página diz onde a simulação deixa de ser verdade.
+O dinheiro fica num razão em partidas dobradas no Postgres. Tudo o que é externo (core bancário, rede de cartão, KYC, barramento de mensagens) é simulado atrás de portas, e cada página mostra até onde a simulação vale.
 
-A plataforma tem 11 serviços com contratos OpenAPI. O console que você vê aqui é o mesmo app React que roda na demo ao vivo, e a referência da API permite entrar nela e chamar os endpoints dos serviços que a demo roda (Identity, Accounts e Transfers).
+São 11 serviços com contratos OpenAPI. O console que você vê aqui é o mesmo app React da demo ao vivo, e pela referência da API você entra na demo e chama os endpoints dos serviços que ela roda (Identity, Accounts e Transfers).

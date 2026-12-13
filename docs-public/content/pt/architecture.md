@@ -1,12 +1,12 @@
 ---
 title: Arquitetura
-lead: Oito módulos que são donos dos seus dados, com uma página cada para fundamentos, implementação, eventos, erros e limites.
+lead: Oito módulos, cada um dono dos próprios dados, com páginas sobre fundamentos, implementação, eventos, erros e limites.
 sources:
   - docs/en/ARCHITECTURE.md
   - README.md
 ---
 ## Por onde começar
 
-É a primeira vez aqui? Leia o tour em ordem e depois abra o módulo que lhe interessa. Cada conjunto de páginas de módulo segue as mesmas cinco seções, então o segundo é mais rápido que o primeiro.
+Se é sua primeira vez aqui, leia o tour em ordem e depois abra o módulo que mais te interessa. Todo módulo segue as mesmas cinco seções, então o segundo que você ler já vai mais rápido que o primeiro.
 
-Os diagramas abaixo são desenhados a partir das mesmas fontes da documentação do código e são verificados no CI.
+Os diagramas abaixo saem das mesmas fontes da documentação do código, e o CI confere se continuam batendo com elas.

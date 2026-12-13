@@ -12,8 +12,8 @@ links:
   - BFF | area:bff
   - Decisão: BFF em vez de tokens no navegador | decision:bff
 ---
-O console conversa com um gateway na própria origem, o BFF. O login acontece ali. Os tokens de acesso e de renovação ficam no servidor, cifrados, e o navegador recebe um cookie `HttpOnly` e `SameSite=Strict` com um id opaco.
+O console conversa com um gateway na própria origem, o BFF, e é nele que o login acontece. Os tokens de acesso e de renovação ficam cifrados no servidor, enquanto o navegador recebe só um cookie `HttpOnly` e `SameSite=Strict` com um id opaco.
 
-Toda requisição que altera estado precisa do cabeçalho `X-Lab-Csrf` e de um `Origin` permitido, senão a resposta é 403. As sessões expiram com 15 minutos de inatividade ou 8 horas no total.
+Toda requisição que altera estado precisa do cabeçalho `X-Lab-Csrf` e de um `Origin` permitido; sem isso, a resposta é 403. As sessões expiram depois de 15 minutos de inatividade ou de 8 horas no total.
 
-Se o armazenamento de sessões cair, o BFF falha fechado com 503. O limite está dito no diagrama: isto impede o roubo de token, não ações feitas por um script enquanto a página está aberta.
+Se o armazenamento de sessões cair, o BFF falha fechado com 503. O diagrama deixa o limite explícito: esse desenho impede o roubo de token, mas não impede um script de agir enquanto a página está aberta.

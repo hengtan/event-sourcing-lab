@@ -13,10 +13,12 @@ links:
   - Erros da API | area:accounts/errors
   - Decisão: alertas de queima do SLO | decision:slo
 ---
-Toda escrita leva uma `Idempotency-Key`, então o cliente pode repetir uma chamada depois de um timeout e receber o mesmo resultado.
+Toda escrita leva uma `Idempotency-Key`, por isso o cliente pode repetir uma chamada depois de um timeout e receber o mesmo resultado.
 
-Cada chamador tem um limite de taxa: 600 chamadas em 60 segundos no total e 120 escritas em 60 segundos. Acima disso a resposta é 429 `rate_limited` com `Retry-After`. Além disso, na pilha local, Accounts e Transfers dão a cada tenant uma cota de escrita compartilhada por todos os chamadores e todas as réplicas, guardada no Redis (a demo pública não a liga): 3.000 escritas por minuto, a menos que o catálogo de tenants defina outro valor. Acima dela a resposta é 429 `tenant_quota_exceeded`, com o nome do tenant e a sua cota, e outro tenant não é afetado. Quando todas as vagas de escrita estão ocupadas, uma escrita nova espera no máximo um segundo e recebe 503.
+Cada chamador tem dois limites de taxa: 600 chamadas em 60 segundos no total e 120 escritas em 60 segundos. Passou disso, a resposta é 429 `rate_limited` com `Retry-After`.
 
-Com o Redis fora do ar, a cota falha aberta: as escritas seguem, ainda limitadas pelo limite por chamador e pelas vagas de escrita, e uma métrica conta cada escrita decidida sem o Redis. A correção do dinheiro nunca dependeu do Redis, então uma queda do cache não para os pagamentos. Um serviço pode ser configurado para falhar fechado, com 503.
+Na pilha local, Accounts e Transfers somam a isso uma cota de escrita por tenant, guardada no Redis e compartilhada por todos os chamadores e todas as réplicas (a demo pública não a liga). A cota é de 3.000 escritas por minuto, a menos que o catálogo de tenants defina outro valor. Acima dela, a resposta é 429 `tenant_quota_exceeded`, com o nome do tenant e a cota dele, e os outros tenants seguem normais. Já quando todas as vagas de escrita estão ocupadas, uma escrita nova espera no máximo um segundo e recebe 503.
 
-O SLO é 99,5% de disponibilidade e 95% das requisições abaixo de 500 ms em 30 dias. Os alertas disparam pela velocidade de queima: 14,4 vezes para a página rápida, 6 e 3 vezes para as mais lentas. Com o Redis fora do ar, as leituras caem para o MongoDB.
+Se o Redis cai, a cota falha aberta: as escritas continuam, ainda contidas pelo limite por chamador e pelas vagas de escrita, e uma métrica conta cada escrita decidida sem o Redis. Como a correção do dinheiro nunca dependeu do Redis, uma queda do cache não para os pagamentos. Quem preferir pode configurar o serviço para falhar fechado, com 503.
+
+O SLO é de 99,5% de disponibilidade e de 95% das requisições abaixo de 500 ms em 30 dias. Os alertas disparam pela velocidade de queima: 14,4 vezes para o aviso rápido e 6 e 3 vezes para os mais lentos. E, com o Redis fora do ar, as leituras passam a vir do MongoDB.

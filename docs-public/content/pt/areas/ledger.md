@@ -1,6 +1,6 @@
 ---
 title: Razão
-lead: Um razão em partidas dobradas no Postgres, onde todo lançamento soma zero.
+lead: Um razão em partidas dobradas no Postgres, em que todo lançamento soma zero.
 sources:
   - docs/en/LEDGER.md
   - docs/RAZAO.md
@@ -9,30 +9,40 @@ sources:
 ---
 ## Fundamentos
 
-O dinheiro vive em lançamentos feitos de partidas. Débitos e créditos de cada lançamento são iguais, e as tabelas recusam UPDATE e DELETE. Uma correção é um lançamento novo, nunca uma edição.
+O dinheiro fica em lançamentos formados por partidas. Em cada lançamento, débitos e créditos são iguais, e as tabelas recusam UPDATE e DELETE. Por isso, corrigir um erro significa fazer um lançamento novo, nunca editar um antigo.
 
-Um job de conciliação compara os livros com os extratos do banco, e o balancete soma zero. Depósitos a prazo, pagamentos de cartão e reservas de fundos são máquinas de estado sobre os mesmos lançamentos.
+Um job de conciliação compara os livros com os extratos do banco, e o balancete sempre soma zero. Depósitos a prazo, pagamentos de cartão e reservas de fundos são máquinas de estado construídas sobre esses mesmos lançamentos.
 
 ## Guia de implementação
 
-Toda partida precisa de uma `reference`, e a referência é a chave de idempotência do movimento de dinheiro. Um saque segue `Requested`, `Submitted` e depois `Settled` ou `Failed`. Pedir um saque segura o dinheiro primeiro e só então fala com o banco.
+Toda partida precisa de uma `reference`, que funciona como chave de idempotência do movimento de dinheiro. Um saque passa por `Requested`, `Submitted` e termina em `Settled` ou `Failed`. Quando você pede um saque, o razão primeiro segura o dinheiro e só depois fala com o banco.
 
-O razão só roda para um tenant que o catálogo de tenants conhece e mantém ligado. Toda rota confere o tenant do token antes de rodar, e financiar carteira, abrir depósito, autorizar cartão e pedir saque conferem também se a moeda é uma em que o tenant pode lançar. Um tenant nunca lê carteira, extrato, depósito, pagamento de cartão, saque nem balancete de outro.
+O razão só atende um tenant que o catálogo de tenants conhece e mantém ligado. Toda rota confere o tenant do token antes de rodar, e as rotas de financiar carteira, abrir depósito, autorizar cartão e pedir saque conferem também se o tenant pode lançar naquela moeda. Um tenant nunca lê carteira, extrato, depósito, pagamento de cartão, saque nem balancete de outro.
 
-Uma reserva de fundos separa dinheiro da carteira até um prazo, como uma autorização de cartão. O saldo da carteira é o saldo disponível e a conta `hold` é o que está reservado, então uma reserva nunca deixa o disponível abaixo de zero. Ela pode ser capturada toda ou em parte antes do prazo, com o resto voltando à carteira, ou liberada. Depois do prazo um worker devolve o dinheiro: a hora de vencimento é uma linha no Postgres gravada antes de qualquer dinheiro se mover, lida por toda réplica depois de todo reinício, nunca um timer em memória nem um TTL do Redis. Capturar, liberar e expirar lançam numa referência de fechamento só, então quando dois correm exatamente um move o dinheiro.
+Uma reserva de fundos separa dinheiro da carteira até um prazo, mais ou menos como uma autorização de cartão. O saldo da carteira é o saldo disponível e a conta `hold` guarda o que está reservado, por isso uma reserva nunca deixa o disponível abaixo de zero. Antes do prazo, você pode capturar a reserva inteira ou só uma parte, e o resto volta para a carteira, ou então liberá-la.
 
-Os lançamentos podem ser divididos em células. Cada célula é um banco ou schema Postgres próprio, com pool e bulkhead de escrita próprios, e o catálogo de tenants põe cada tenant numa delas, `shared` por padrão. Quando uma célula trava, as escritas dela ocupam só as vagas dela e as seguintes recebem 503 `ledger.cell_saturated` na hora, enquanto os tenants das outras células continuam escrevendo. O comando `cells move TENANT CELULA` do binário do Ledger muda um tenant de célula: congela as escritas dele, copia os lançamentos e só vira a alocação quando as duas células dão o mesmo checksum, as mesmas somas por conta e moeda e balancete zero. A latência e os erros dos lançamentos saem por célula.
+Depois do prazo, um worker devolve o dinheiro. A hora de vencimento é uma linha no Postgres gravada antes de qualquer dinheiro se mover e lida por toda réplica depois de todo reinício, nunca um timer em memória nem um TTL do Redis. Capturar, liberar e expirar lançam todos numa mesma referência de fechamento, ou seja, quando dois deles disputam, exatamente um move o dinheiro.
+
+Os lançamentos também podem ser divididos em células. Cada célula é um banco ou schema Postgres próprio, com pool e bulkhead de escrita próprios, e o catálogo de tenants coloca cada tenant numa delas (`shared` por padrão). Quando uma célula trava, as escritas presas ocupam só as vagas dela e as seguintes recebem 503 `ledger.cell_saturated` na hora, enquanto os tenants das outras células seguem escrevendo normalmente.
+
+Para mudar um tenant de célula, use o comando `cells move TENANT CELULA` do binário do Ledger. Ele congela as escritas do tenant, copia os lançamentos e só troca a alocação quando as duas células batem no mesmo checksum, nas mesmas somas por conta e moeda e no balancete zero. A latência e os erros dos lançamentos são medidos por célula.
 
 @operations
 
 ## Eventos
 
-O razão publica seus eventos no Kafka ou no Service Bus simulado, atrás do mesmo contrato. Os webhooks do banco voltam assinados e são aplicados uma única vez, mesmo quando chegam duas vezes ou fora de ordem.
+O razão publica os seus eventos no Kafka ou no Service Bus simulado, atrás do mesmo contrato. Os webhooks do banco voltam assinados e são aplicados uma única vez, mesmo quando chegam repetidos ou fora de ordem.
 
 ## Erros e solução de problemas
 
-As recusas usam códigos como `ledger.unbalanced`, `ledger.reference_required`, `ledger.reference_reused`, `ledger.insufficient_funds`, `ledger.invalid_currency` (um código fora da tabela ISO 4217, cujo expoente não se conhece) e `payout.amount_mismatch`. Uma captura na hora do prazo ou depois é 422 `fund_hold.expired`, mesmo antes de o worker rodar, e uma reserva que outra requisição fechou antes é 409 `fund_hold.already_closed` ou `fund_hold.wrong_state`. Token de tenant desconhecido recebe 403 `tenant.unknown`, tenant desligado 403 `tenant.disabled`, e moeda fora da lista do tenant 422 `tenant.currency_not_allowed`, sempre em problem+json. Escrita de tenant que está mudando de célula recebe 503 `ledger.tenant_migrating` com `Retry-After`; nada foi lançado, então repetir a mesma `Idempotency-Key` é seguro. Uma célula mal configurada, ou um tenant alocado numa célula que não existe, impede o serviço de subir. Um webhook que contradiz um estado final não move dinheiro e fica para a conciliação.
+As recusas usam códigos como `ledger.unbalanced`, `ledger.reference_required`, `ledger.reference_reused`, `ledger.insufficient_funds`, `ledger.invalid_currency` (um código fora da tabela ISO 4217, cujo expoente não se conhece) e `payout.amount_mismatch`. Uma captura feita no prazo ou depois dele recebe 422 `fund_hold.expired`, mesmo que o worker ainda não tenha rodado, e uma reserva que outra requisição fechou antes recebe 409 `fund_hold.already_closed` ou `fund_hold.wrong_state`. Um token de tenant desconhecido recebe 403 `tenant.unknown`, um tenant desligado recebe 403 `tenant.disabled` e uma moeda fora da lista do tenant recebe 422 `tenant.currency_not_allowed`, sempre em problem+json.
+
+Se o tenant está mudando de célula, as escritas dele recebem 503 `ledger.tenant_migrating` com `Retry-After`. Como nada foi lançado, repetir a mesma `Idempotency-Key` é seguro. Uma célula mal configurada, ou um tenant alocado numa célula que não existe, impede o serviço de subir. E um webhook que contradiz um estado final não move dinheiro e fica para a conciliação resolver.
 
 ## Escopo e limites
 
-O razão guarda as chaves de idempotência em memória, então um reinício perde a marca de repetição, embora a referência continue protegendo o dinheiro. Um saque preso em `Requested` espera uma chamada `advance` ou a conciliação. O limite por operação e a exigência de KYC do catálogo ainda não são aplicados pelo razão. As células cobrem só os lançamentos, foram testadas como bancos de um mesmo servidor Postgres e não estão ligadas na demo; uma mudança de célula congela o tenant durante a cópia inteira e não foi medida com um tenant grande. A expiração das reservas foi testada com duas instâncias num mesmo processo contra EventStoreDB e Postgres reais, não com réplicas em máquinas diferentes, relógios atrasados nem carga. Uma corrida entre capturar e estornar o mesmo pagamento de cartão pode liberar outra reserva do mesmo cliente; as reservas de fundos evitam isso com uma referência de fechamento só, o cartão ainda não. Volumes de produção não estão provados.
+O razão guarda as chaves de idempotência em memória, por isso um reinício perde a marca de repetição, embora a referência continue protegendo o dinheiro. Um saque preso em `Requested` espera uma chamada `advance` ou a conciliação. O limite por operação e a exigência de KYC do catálogo ainda não são aplicados pelo razão.
+
+As células cobrem só os lançamentos, foram testadas como bancos de um mesmo servidor Postgres e não estão ligadas na demo. Além disso, uma mudança de célula congela o tenant durante toda a cópia e ainda não foi medida com um tenant grande.
+
+A expiração das reservas foi testada com duas instâncias num mesmo processo, contra EventStoreDB e Postgres reais, e não com réplicas em máquinas diferentes, relógios atrasados ou carga. Uma corrida entre capturar e estornar o mesmo pagamento de cartão pode liberar outra reserva do mesmo cliente: as reservas de fundos evitam isso com uma referência de fechamento única, mas o cartão ainda não. Volumes de produção não estão provados.

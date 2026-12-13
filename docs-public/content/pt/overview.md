@@ -1,10 +1,10 @@
 ---
 title: Comece o tour
-lead: Nove passos em três fases, do sistema inteiro até o que não está provado. Cada passo tem um diagrama e poucas linhas.
+lead: Nove passos em três fases, que vão do sistema inteiro até o que ainda não está provado. Cada passo traz um diagrama e um texto curto.
 sources:
   - README.md
   - docs/ARQUITETURA.md
 ---
-Siga os passos em ordem, ou vá direto a qualquer um pela barra lateral. As setas do teclado, ou J e K, mudam de passo, então quem apresenta e quem assiste ficam sincronizados.
+Você pode seguir os passos em ordem ou pular direto para qualquer um pela barra lateral. As setas do teclado, ou J e K, trocam de passo, o que mantém quem apresenta e quem assiste no mesmo ponto.
 
-Cada passo termina com links para aprofundar: as páginas dos módulos, as decisões e a referência da API.
+No fim de cada passo há links para ir mais fundo: as páginas dos módulos, as decisões e a referência da API.
