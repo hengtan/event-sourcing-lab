@@ -50,7 +50,7 @@ Diagram: [login, 5-minute access token, rotating refresh and BFF session](../ima
 
 ## 2. Threat model (from SEGURANCA-IDENTIDADE.md)
 
-The Portuguese document states that nothing in it promises "unbreakable". It says what is guaranteed, what a test proves, and what stays open.
+The Portuguese document makes no promise that anything is "unbreakable". Instead, it tells you what is guaranteed, what a test proves and what is still open, starting from the threats below.
 
 | Threat | Attacker | Target |
 |---|---|---|
@@ -69,129 +69,151 @@ The Portuguese document states that nothing in it promises "unbreakable". It say
 
 What exists:
 
-- `DELETE /sessions/current` (operation `logout`) requires a valid token, writes the `jti` of the token used into a revocation list, and returns 204. Repeating the call with the same token still returns 204 (idempotent). The `jti` comes from the authenticated token, never from the body, so nobody can revoke someone else's session.
-- Every bearer validation (Identity, Accounts, Transfers, Ledger, Orders and the others that use `AddLabWeb`) checks the same list in the `OnTokenValidated` event. The code is in one place: `Lab.Auth/TokenRevocation.cs`. A revoked token becomes 401.
-- The list is an interface (`ITokenRevocationStore`) with two implementations: in memory (`Lab.Auth`) and Mongo (`Lab.Auth.Mongo`, database `auth`, collection `revoked_tokens`). Mongo stores `_id = jti` and `expiresAt = token exp + 30 s` with a TTL index, so Mongo deletes the entry itself once the token would have expired anyway. Reads filter `expiresAt > now`, so an expired entry never counts as revoked even before the TTL monitor (about every 60 s) removes it.
-- The access token lifetime is configurable (`Auth:SessionMinutes`, default 5). It was 30 before the refresh token existed, so the window of a stolen token dropped to one sixth.
+- `DELETE /sessions/current` (operation `logout`) requires a valid token, writes the `jti` of the token you used into a revocation list and returns 204. Calling it again with the same token still returns 204, so it's idempotent. Because the `jti` comes from the authenticated token and never from the body, nobody can revoke someone else's session.
+- Every bearer validation (Identity, Accounts, Transfers, Ledger, Orders and the others that use `AddLabWeb`) checks the same list in the `OnTokenValidated` event, and that code lives in one place, `Lab.Auth/TokenRevocation.cs`. A revoked token gets 401.
+- The list is an interface (`ITokenRevocationStore`) with two implementations: in memory (`Lab.Auth`) and Mongo (`Lab.Auth.Mongo`, database `auth`, collection `revoked_tokens`). Mongo stores `_id = jti` and `expiresAt = token exp + 30 s` with a TTL index, so Mongo deletes the entry on its own once the token would have expired anyway. Reads filter on `expiresAt > now`, which means an expired entry never counts as revoked, even before the TTL monitor (about every 60 s) removes it.
+- The access token lifetime is configurable (`Auth:SessionMinutes`, default 5). It was 30 before the refresh token existed, so the window for a stolen token shrank to one sixth.
 
 What is guaranteed (proven by test):
 
-- After logout the token is refused by Identity (`GET /me` returns 401).
-- If Identity and Accounts share the same list, the revoked token is also refused by Accounts.
-- On the real stack (`make smoke`, operation `logout`): before logout the customer token is accepted by Transfers, Ledger, Orders and Accounts; after logout all four answer 401.
-- Logout revokes only the token used. Another login of the same customer stays valid.
-- Tenant isolation: one customer's logout in one bank does not affect another's.
-- Tokens with the `service` role skip the check. They are issued per internal call, last 5 minutes, and checking the list on every internal call would be cost without gain.
-- Fail closed: if the list cannot be read (Mongo down), the token is not trusted and the answer is 401.
+- After logout, Identity refuses the token (`GET /me` returns 401).
+- If Identity and Accounts share the same list, Accounts refuses the revoked token too.
+- On the real stack (`make smoke`, operation `logout`), Transfers, Ledger, Orders and Accounts accept the customer token before logout, and all four answer 401 after it.
+- Logout revokes only the token you used, so another login of the same customer stays valid.
+- Tenants stay isolated: one customer's logout in one bank doesn't affect another's.
+- Tokens with the `service` role skip the check. They're issued per internal call and last 5 minutes, so checking the list on every internal call would cost something and gain nothing.
+- It fails closed: if the list can't be read (Mongo down), the token isn't trusted and the answer is 401.
 - Expired entries are cleaned up.
 
 What is NOT guaranteed:
 
-1. **Reach depends on who shares the list.** In `docker-compose`, Identity and Accounts use the Mongo `auth` database, and Transfers, Ledger and the six checkout services receive `Auth__Revocation__ConnectionString` pointing at the same Mongo, on by default. Because of fail closed, a Mongo outage becomes 401 in all of them. Outside Compose, whoever runs the service must set the same variable, otherwise the list is per process. `make audit` fails a Compose service that validates tokens and has no shared list.
-2. Without Mongo configured the list is per process.
-3. **Keycloak tokens** go through the same check (they have a `jti`), but logout here only revokes validity on the services side. The Keycloak session stays alive at the IdP.
-4. **There is no "sign out of all devices".** Logout revokes one access token and, when the body carries the refresh token, one family (one login). Revoking everything for a customer would need a per-customer "revoked before" marker, not implemented.
-5. A token without `jti` or `exp` cannot be revoked (`422 session.not_revocable`). Identity's own tokens always have both.
+1. Reach depends on who shares the list. In `docker-compose`, Identity and Accounts use the Mongo `auth` database, and Transfers, Ledger and the six checkout services get `Auth__Revocation__ConnectionString` pointing at the same Mongo, on by default. Because the check fails closed, a Mongo outage turns into 401 in all of them. Outside Compose, whoever runs the service has to set the same variable, otherwise the list is per process, and `make audit` fails any Compose service that validates tokens without a shared list.
+2. Without Mongo configured, the list is per process.
+3. Keycloak tokens go through the same check (they have a `jti`), but logout here only revokes their validity on the services side, and the Keycloak session stays alive at the IdP.
+4. There's no "sign out of all devices". Logout revokes one access token and, when the body carries the refresh token, one family (one login). Revoking everything for a customer would need a per-customer "revoked before" marker, which isn't implemented.
+5. A token without `jti` or `exp` can't be revoked (`422 session.not_revocable`). Identity's own tokens always have both.
 6. Logout with an already expired token returns 401.
-7. **A stolen access token stays valid until logout or expiry (5 minutes by default).** Whoever stole and used it before that is not undone.
-8. **Latency.** Each authenticated customer request does one indexed read by `_id` in Mongo. There is deliberately no cache, because a cache would delay revocation.
+7. A stolen access token stays valid until logout or expiry (5 minutes by default), and whatever the thief did with it before then isn't undone.
+8. Each authenticated customer request pays some latency for one indexed read by `_id` in Mongo. There's deliberately no cache, since a cache would delay revocation.
 
 ## 4. Rate limit and non-enumerable login
 
-What exists (the ASP.NET Core limiter in Identity, per client address; the global part is shared by all services and described in [LIMITES-E-DEGRADACAO.md](../LIMITES-E-DEGRADACAO.md)):
+Identity runs the ASP.NET Core limiter per client address. The global part is shared by all services and described in [LIMITES-E-DEGRADACAO.md](../LIMITES-E-DEGRADACAO.md). These are the limits that exist:
 
 - global: sliding window, `RateLimit:Global` (code default 600 per 60 s, the Identity compose uses 300), except `/health`, `/metrics`, `/openapi` and streams;
 - `POST /sessions`: fixed window, `RateLimit:Login` (default 10 per 60 s);
 - `POST /customers`: `RateLimit:Register` (default 5 per 60 s);
-- `POST /sessions/refresh`: `RateLimit:Refresh` (default 30 per 60 s), its own budget that does not spend the login one;
+- `POST /sessions/refresh`: `RateLimit:Refresh` (default 30 per 60 s), a budget of its own that doesn't spend the login one;
 - `POST /customers/confirmation`: `RateLimit:Resend` (default 3 per 60 s); `POST /customers/confirm`: `RateLimit:Confirm` (default 10 per 60 s).
 
-Overflow returns 429 with a `Retry-After` header (seconds, at least 1) and an `application/problem+json` body with `title = rate_limited`. A value below 1 stops the service from starting.
+Going over a limit returns 429 with a `Retry-After` header (seconds, at least 1) and an `application/problem+json` body with `title = rate_limited`. A configured value below 1 stops the service from starting.
 
-Behind a proxy, `X-Forwarded-For` counts only when the connection comes from a proxy configured in `Proxy:TrustedProxies` (IPs) or `Proxy:TrustedNetworks` (CIDR). With no configuration the header is ignored. With a trusted proxy the rightmost entry is read (`Proxy:Hops`, default 1), so a fake entry on the left is discarded. IPv6 is grouped by /64 prefix, so rotating the tail of the address does not renew the budget.
+Behind a proxy, `X-Forwarded-For` only counts when the connection comes from a proxy configured in `Proxy:TrustedProxies` (IPs) or `Proxy:TrustedNetworks` (CIDR), and with no configuration the header is ignored. With a trusted proxy, the rightmost entry is read (`Proxy:Hops`, default 1), so a fake entry on the left is discarded. IPv6 is grouped by /64 prefix, which means rotating the tail of the address doesn't renew the budget.
 
-Non-enumerable login: an unknown e-mail and a wrong password return the same status and body, and the unknown one runs a dummy PBKDF2 check to spend comparable time. Lockout also applies to e-mails with no account: after 5 failures the unknown e-mail answers `429 identity.locked`, like a real locked account.
+Login is also non-enumerable. An unknown e-mail and a wrong password return the same status and body, and the unknown branch runs a dummy PBKDF2 check so it spends comparable time. Lockout applies to e-mails with no account as well: after 5 failures the unknown e-mail answers `429 identity.locked`, just like a real locked account.
 
-Proven by test: 429 after the limit with `Retry-After`; the window restarts; independent addresses (IPv6 included); global limit; `/health` free; `X-Forwarded-For` ignored without a trusted proxy and honored with one; same answer for unknown and wrong password; same timing order of magnitude.
+Tests prove 429 after the limit with `Retry-After`, the window restarting, independent addresses (IPv6 included), the global limit, `/health` staying free, `X-Forwarded-For` ignored without a trusted proxy and honored with one, the same answer for an unknown e-mail and a wrong password, and the same timing order of magnitude.
 
 What is NOT guaranteed:
 
-1. **Denial of access to one account is still possible.** Failing the password 5 times locks the account for 15 minutes. The per-IP limit makes it costlier, but an attacker with many addresses can still do it. A real fix (progressive lock per account and IP, CAPTCHA, device check) is not implemented.
-2. **Sign-up enumeration was closed by e-mail confirmation** (section 5). See there.
-3. The counter of unknown e-mails is in memory and per process, capped at 50 thousand entries. With more than one Identity replica, each counts separately.
-4. **The limiter is per process too.** With N replicas the effective limit is N times larger, unless the load balancer uses IP affinity.
-5. Behind a corporate NAT many users share one IP. Adjust the limits by environment variable.
-6. **The timing test is statistical** (median of 5 samples, ratio between 0.4 and 2.5). It catches gross regressions, it does not prove the absence of a timing channel.
-7. In the local `docker-compose` every client reaches the container with the Docker network gateway IP, so all share one budget.
+1. Denial of access to one account is still possible. Failing the password 5 times locks the account for 15 minutes, and while the per-IP limit makes that costlier, an attacker with many addresses can still do it. A real fix (progressive lock per account and IP, CAPTCHA, device check) isn't implemented.
+2. Sign-up enumeration was closed by e-mail confirmation, covered in section 5.
+3. The counter of unknown e-mails lives in memory, per process, capped at 50 thousand entries. With more than one Identity replica, each one counts separately.
+4. The limiter is per process too, so with N replicas the effective limit is N times larger, unless the load balancer uses IP affinity.
+5. Behind a corporate NAT many users share one IP, so adjust the limits by environment variable.
+6. The timing test is statistical (median of 5 samples, ratio between 0.4 and 2.5). It catches gross regressions, but it doesn't prove there's no timing channel.
+7. In the local `docker-compose`, every client reaches the container with the Docker network gateway IP, so they all share one budget.
 
 ## 5. E-mail validation and e-mail confirmation
 
 ### E-mail validation
 
-`Lab.SharedKernel/EmailAddress.cs` is the single rule for all services: trim and lowercase (invariant culture); at most 254 characters total and 64 in the local part; one `@`; local part only `a-z 0-9 . _ - +`, no leading, trailing or double dot; domain with at least two labels, TLD of at least 2 characters and not numeric (this blocks `127.0.0.1`); it rejects `<`, `>`, quotes, backtick, apostrophe, slash, equals, parentheses, comma, semicolon, backslash, space, control characters, anything outside ASCII, and the `[ip]` form. It is stricter than RFC 5322 on purpose. Consequence: accented addresses and Unicode IDN are refused; use punycode (`xn--...`).
+`Lab.SharedKernel/EmailAddress.cs` is the single rule for all services. It trims and lowercases (invariant culture), allows at most 254 characters in total and 64 in the local part, and requires exactly one `@`. The local part accepts only `a-z 0-9 . _ - +`, with no leading, trailing or double dot, and the domain needs at least two labels and a TLD of at least 2 characters that isn't numeric (this blocks `127.0.0.1`). It rejects `<`, `>`, quotes, backtick, apostrophe, slash, equals, parentheses, comma, semicolon, backslash, space, control characters, anything outside ASCII, and the `[ip]` form. It's stricter than RFC 5322 on purpose, which means accented addresses and Unicode IDN are refused, so use punycode (`xn--...`).
 
-In Identity an invalid e-mail returns **422** `identity.invalid_email` and creates no account. Orders (`customerEmail` on `POST /orders`) uses the same rule, with 400 `order.invalid_customer_email`. No other service receives an e-mail as input.
+In Identity, an invalid e-mail returns **422** `identity.invalid_email` and creates no account. Orders (`customerEmail` on `POST /orders`) uses the same rule and answers 400 `order.invalid_customer_email`. No other service takes an e-mail as input.
 
-Not guaranteed: shape validation confirms syntax, not existence or ownership (ownership is proven by confirmation). Existing accounts stored outside this rule are not migrated.
+What this doesn't guarantee: shape validation confirms syntax, not existence or ownership (confirmation is what proves ownership). Existing accounts stored outside this rule aren't migrated.
 
 ### Confirmation flow
 
-An account is born **pending** and becomes active only when the address owner opens the e-mailed link. Diagram: [e-mail confirmation](../imagens/diagramas/email-confirmation.png).
+An account is born **pending** and only becomes active when the owner of the address opens the link in the e-mail. Diagram: [e-mail confirmation](../imagens/diagramas/email-confirmation.png).
 
-- **Pending account.** `POST /customers` stores the customer with `Pending = true` (old accounts without the field count as confirmed) and sends the confirmation e-mail. Registering a pending e-mail again replaces the password and bank of the pending account, invalidates the previous link and sends a new one. Registering an e-mail that has an active account changes nothing and sends the owner a "you already have an account" notice (no link).
-- **Token** (`Lab.Identity/ConfirmationTokens.cs`): 32 bytes from `RandomNumberGenerator`, base64url (43 characters). Only the SHA-256 is stored (`IConfirmationTokenStore`, memory or Mongo collection `email_confirmations`, unique index on `hash`, TTL on `expiresAt`). Single use through an atomic swap. Lifetime `Auth:EmailConfirmationHours` (default 24, 1 to 168; outside that the service does not start). Issuing a new token deletes the previous ones. After the swap, the recomputed hash is compared with the stored one in constant time.
-- **Link** in the URL fragment: `{Auth:ConsoleUrl}/#/confirm-email?token=...`. The fragment is never sent in an HTTP request, so the token does not appear in proxy logs, server logs or `Referer`. The console reads the token, clears the fragment from the address bar and calls `POST /customers/confirm`.
-- **`POST /customers/confirm`**: 204 on success. An unknown, empty, huge, expired or used token always gives `400 identity.invalid_confirmation_token`, same `application/problem+json` body.
-- **Login of a pending account** follows the "unknown e-mail" branch (dummy PBKDF2, same failure counter, same 5-failure lockout, same 401 `identity.invalid_credentials`). It does not matter whether the password is right.
-- **`POST /customers/confirmation`** (`resendConfirmation`): the same 202 for pending (new link), active (notice) and unknown (nothing sent) addresses; 422 for invalid format; 429 with `Retry-After` past the per-address cap.
-- **Per-address cap** (`SendBudget`): at most `Auth:EmailMaxPerHour` e-mails (default 5) per address per hour, counting sign-up and resend, also for addresses with no account, so the resend 429 is the same for any address.
-- **Sending is off the request path** (`QueuedEmailSender`): a bounded queue (1000), three attempts with waits, no address, body or token in logs, metric `lab.identity.email{kind,outcome}`. A slow or failing provider never changes the sign-up response.
-- **Providers.** `Email:Provider` is mandatory (no default). `smtp` uses `System.Net.Mail` (`Email:Smtp:Host`, `Port`, `StartTls`, `User`, `Password`, `Email:From`); the password comes only from an environment variable and is never logged. `fake` keeps messages in memory, **refuses to start in Production** and only exposes `GET`/`DELETE /dev/outbox` with `Email:DevOutbox=true` outside Production; that endpoint is not even mapped otherwise and is not in the contract. The environment is read from `ASPNETCORE_ENVIRONMENT`; with no value it counts as Production.
-- **Compose:** Mailpit (`axllent/mailpit`) receives the local SMTP; its inbox is at `http://localhost:8025`. Seed, demo, load, smoke and e2e read the token from the Mailpit API.
+- `POST /customers` stores the customer as a pending account, with `Pending = true` (old accounts without the field count as confirmed), and sends the confirmation e-mail. Registering a pending e-mail again replaces the password and bank of the pending account, invalidates the previous link and sends a new one. Registering an e-mail that already has an active account changes nothing and sends the owner a "you already have an account" notice, with no link.
+- The token (`Lab.Identity/ConfirmationTokens.cs`) is 32 bytes from `RandomNumberGenerator`, base64url (43 characters). Only its SHA-256 is stored (`IConfirmationTokenStore`, memory or Mongo collection `email_confirmations`, unique index on `hash`, TTL on `expiresAt`), and an atomic swap makes it single use. Its lifetime is `Auth:EmailConfirmationHours` (default 24, 1 to 168; outside that range the service doesn't start). Issuing a new token deletes the previous ones, and after the swap the recomputed hash is compared with the stored one in constant time.
+- The link carries the token in the URL fragment: `{Auth:ConsoleUrl}/#/confirm-email?token=...`. A fragment is never sent in an HTTP request, so the token doesn't show up in proxy logs, server logs or `Referer`. The console reads the token, clears the fragment from the address bar and calls `POST /customers/confirm`.
+- `POST /customers/confirm` returns 204 on success. An unknown, empty, huge, expired or used token always gets `400 identity.invalid_confirmation_token`, with the same `application/problem+json` body.
+- Logging in to a pending account follows the "unknown e-mail" branch (dummy PBKDF2, same failure counter, same 5-failure lockout, same 401 `identity.invalid_credentials`), whether or not the password is right.
+- `POST /customers/confirmation` (`resendConfirmation`) returns the same 202 for pending (new link), active (notice) and unknown (nothing sent) addresses, 422 for an invalid format, and 429 with `Retry-After` past the per-address cap.
+- The per-address cap (`SendBudget`) allows at most `Auth:EmailMaxPerHour` e-mails (default 5) per address per hour, counting sign-up and resend. It applies to addresses with no account too, so the resend 429 looks the same for any address.
+- Sending happens off the request path (`QueuedEmailSender`): a bounded queue (1000), three attempts with waits, no address, body or token in logs, and the metric `lab.identity.email{kind,outcome}`. A slow or failing provider never changes the sign-up response.
+- `Email:Provider` is mandatory (there's no default). `smtp` uses `System.Net.Mail` (`Email:Smtp:Host`, `Port`, `StartTls`, `User`, `Password`, `Email:From`), and the password comes only from an environment variable and is never logged. `fake` keeps messages in memory, **refuses to start in Production** and only exposes `GET`/`DELETE /dev/outbox` with `Email:DevOutbox=true` outside Production. Otherwise that endpoint isn't even mapped, and it isn't in the contract. The environment is read from `ASPNETCORE_ENVIRONMENT`, and no value counts as Production.
+- In Compose, Mailpit (`axllent/mailpit`) receives the local SMTP and shows its inbox at `http://localhost:8025`. Seed, demo, load, smoke and e2e read the token from the Mailpit API.
 
-Proven by test (unit and HTTP pipeline): token shape and hash-only storage; confirming activates the account and login works (before that login returns the same problem as an unknown e-mail, including the 5-failure lock); repeating the token gives 400; wrong, expired, used, empty, null and 50-thousand-character tokens all return the same answer; 16 simultaneous confirmations with one token have exactly one winner; sign-up of a new, pending and active e-mail returns the same status, body, headers and `Location`; resend is the same 202 for pending, active and unknown; the per-address cap returns 429 with the same shape for an existing and a non-existing address; a failing provider does not change the response; SMTP delivery works against a test server; invalid configuration stops the service from starting; the contract lists `confirmEmail` and `resendConfirmation` and not `/dev/outbox`. On the real stack (`make smoke`, `make seed`, console e2e) the e-mail reaches Mailpit by SMTP, its token confirms, repeating gives 400, resend answers the same 202, and the seed user logs in.
+Unit and HTTP pipeline tests prove the following:
+
+- The token has the expected shape and only its hash is stored.
+- Confirming activates the account and login works. Before that, login returns the same problem as an unknown e-mail, including the 5-failure lock.
+- Repeating the token gives 400, and wrong, expired, used, empty, null and 50-thousand-character tokens all return the same answer.
+- 16 simultaneous confirmations with one token have exactly one winner.
+- Sign-up of a new, pending and active e-mail returns the same status, body, headers and `Location`, and resend is the same 202 for pending, active and unknown.
+- The per-address cap returns 429 with the same shape for an existing and a non-existing address.
+- A failing provider doesn't change the response, and SMTP delivery works against a test server.
+- Invalid configuration stops the service from starting.
+- The contract lists `confirmEmail` and `resendConfirmation` and not `/dev/outbox`.
+- On the real stack (`make smoke`, `make seed`, console e2e), the e-mail reaches Mailpit by SMTP, its token confirms, repeating gives 400, resend answers the same 202, and the seed user logs in.
 
 What is NOT guaranteed:
 
-1. **Pre-hijack by repeated sign-up.** Someone who registers the victim's e-mail with a password they know leaves a pending account. If the victim registers later, the victim's password replaces the attacker's. If the attacker registers again after the victim and before the victim confirms, the attacker's password wins, and a victim who opens the newest e-mail activates an account with the attacker's password. Mitigations: the hourly e-mail cap, the per-IP limit and the e-mail text ("if you did not ask, ignore it"). What would close it: asking for the password on the confirmation screen, or tying activation to the device that registered. Not implemented.
-2. **Timing is not identical between branches.** PBKDF2 dominates and runs in all, and sending is off the request, but the new-e-mail branch still writes the account and token. Tested only by a ratio of medians at sign-up, not at resend or confirmation.
-3. **Pending accounts do not expire.** The e-mail stays reserved until the owner registers again or asks for a new link. There is no cleanup of never-confirmed accounts.
-4. **The per-address cap is per process and in memory** (50 thousand addresses). With N replicas the effective cap is N times larger. Restarting zeroes it.
-5. **Lost message.** The queue is in memory: if the process dies with e-mails queued, they are lost and the user asks for a resend.
-6. **Real deliverability was not proven.** Only SMTP delivery to a test server and to Mailpit. With a real provider SPF, DKIM, DMARC, bounce handling and `StartTls` acceptance still need checking.
-7. Confirmation consumes the token before activating the account. If the process dies between the two writes, the token is spent and the account pending; the user asks for a new link. It fails to the safe side.
-8. The per-IP limit and per-address cap can be used to deny a resend to someone else's address (exhaust their cap for an hour).
-9. **Whoever controls the inbox controls the account.** There is no second channel; the link is the only proof of ownership.
-10. The `localhost` link is not proven over HTTPS. In production `Auth:ConsoleUrl` must be `https`; validation only requires http or https.
-11. **There is no password recovery** (the same token mechanism would serve; not done).
+1. Pre-hijack by repeated sign-up is still possible. Someone who registers the victim's e-mail with a password they know leaves a pending account behind. If the victim registers later, the victim's password replaces the attacker's. But if the attacker registers again after the victim and before the victim confirms, the attacker's password wins, and a victim who opens the newest e-mail activates an account with the attacker's password. The hourly e-mail cap, the per-IP limit and the e-mail text ("if you did not ask, ignore it") mitigate this. Asking for the password on the confirmation screen, or tying activation to the device that registered, would close it, but neither is implemented.
+2. Timing isn't identical between branches. PBKDF2 dominates and runs in all of them, and sending is off the request, but the new-e-mail branch still writes the account and token. This is tested only by a ratio of medians at sign-up, not at resend or confirmation.
+3. Pending accounts don't expire. The e-mail stays reserved until the owner registers again or asks for a new link, and there's no cleanup of accounts that were never confirmed.
+4. The per-address cap is per process and in memory (50 thousand addresses). With N replicas the effective cap is N times larger, and a restart zeroes it.
+5. A message can be lost. The queue is in memory, so if the process dies with e-mails queued, they're gone and the user has to ask for a resend.
+6. Real deliverability wasn't proven, only SMTP delivery to a test server and to Mailpit. With a real provider, SPF, DKIM, DMARC, bounce handling and `StartTls` acceptance still need checking.
+7. Confirmation consumes the token before activating the account. If the process dies between the two writes, the token is spent and the account stays pending, so the user asks for a new link. It fails to the safe side.
+8. The per-IP limit and the per-address cap can be used to deny a resend to someone else's address, by exhausting their cap for an hour.
+9. Whoever controls the inbox controls the account. There's no second channel, and the link is the only proof of ownership.
+10. The `localhost` link isn't proven over HTTPS. In production `Auth:ConsoleUrl` must be `https`, but validation only requires http or https.
+11. There's no password recovery. The same token mechanism would serve, but it isn't done.
 
 ## 6. Rotating refresh token
 
 What exists:
 
-- **Login** (`POST /sessions`) also returns `refreshToken` and `refreshExpiresInSeconds`. The token is opaque: 32 bytes from `RandomNumberGenerator`, base64url (43 characters), with no structure that can be read or forged.
-- **Storage** behind `IRefreshTokenStore` (`Lab.Identity/RefreshTokens.cs`), in memory or Mongo (`MongoRefreshTokenStore`, collection `refresh_tokens`). Only the hexadecimal SHA-256 is stored, plus `family`, `customer`, `tenant`, `issuedAt`, `expiresAt`, `usedAt` and `replacedBy`. The token value exists in no document and no log. Unique index on `hash`, TTL index on `expiresAt`.
-- **Rotation** (`POST /sessions/refresh`, operation `refreshSession`): consumes the token with an atomic operation (`FindOneAndUpdate` filtering `hash` + `usedAt = null` + `expiresAt > now`; in memory, `TryUpdate`), writes `usedAt` and `replacedBy`, and issues a new access token and a new refresh token of the same family. The deadline is absolute: the new token inherits the old `expiresAt`, so rotating forever never passes `Auth:RefreshHours` (default 8, 1 to 720) after login.
-- **Reuse detection:** if the token exists, has not expired and was already used, the whole family is deleted, the counter `lab.identity.refresh{outcome="reused"}` goes up, and a warning is logged with the family id (never the token or hash). The answer is the same 401 as an invalid token. Whoever holds the stolen token and whoever holds the legitimate one lose the session at the same moment.
-- **One answer only:** unknown, empty, too large (over 256 characters is treated as empty before hashing), expired, reused, blocked customer or removed customer: always `401 identity.invalid_refresh_token`, same body. On failure branches the service does a dummy customer read so the work is of the same order as the success branch.
-- **Metric** `lab.identity.refresh` with tag `outcome`: `rotated`, `rejected`, `reused`, `denied`.
-- **Logout:** `DELETE /sessions/current` still revokes the access token `jti`. If the body carries `refreshToken` (optional) and it belongs to the bearer's customer, the whole family is deleted. A token from another customer, unknown or absent: logout still answers 204 and nothing else happens.
-- Its own rate limit (section 4), documented in the contract with 200, 401 and 429 with `Retry-After`.
+- Login (`POST /sessions`) also returns `refreshToken` and `refreshExpiresInSeconds`. The token is opaque: 32 bytes from `RandomNumberGenerator`, base64url (43 characters), with no structure anyone can read or forge.
+- Storage sits behind `IRefreshTokenStore` (`Lab.Identity/RefreshTokens.cs`), in memory or Mongo (`MongoRefreshTokenStore`, collection `refresh_tokens`). Only the hexadecimal SHA-256 is stored, plus `family`, `customer`, `tenant`, `issuedAt`, `expiresAt`, `usedAt` and `replacedBy`, so the token value appears in no document and no log. There's a unique index on `hash` and a TTL index on `expiresAt`.
+- Rotation (`POST /sessions/refresh`, operation `refreshSession`) consumes the token atomically (`FindOneAndUpdate` filtering `hash` + `usedAt = null` + `expiresAt > now`; in memory, `TryUpdate`), writes `usedAt` and `replacedBy`, and issues a new access token and a new refresh token in the same family. The deadline is absolute, because the new token inherits the old `expiresAt`, which means rotating forever never gets past `Auth:RefreshHours` (default 8, 1 to 720) after login.
+- Reuse is detected. If the token exists, hasn't expired and was already used, the whole family is deleted, the counter `lab.identity.refresh{outcome="reused"}` goes up, and a warning is logged with the family id (never the token or hash). The answer is the same 401 as an invalid token, so whoever holds the stolen token and whoever holds the legitimate one lose the session at the same moment.
+- There's only one answer for failure. Unknown, empty, too large (over 256 characters is treated as empty before hashing), expired, reused, blocked customer or removed customer always get `401 identity.invalid_refresh_token`, with the same body. On failure branches the service does a dummy customer read, so the work is of the same order as on the success branch.
+- The metric `lab.identity.refresh` carries the tag `outcome`: `rotated`, `rejected`, `reused`, `denied`.
+- Logout (`DELETE /sessions/current`) still revokes the access token `jti`. If the body carries `refreshToken` (optional) and it belongs to the bearer's customer, the whole family is deleted. If the token is another customer's, unknown or absent, logout still answers 204 and nothing else happens.
+- Refresh has its own rate limit (section 4), documented in the contract with 200, 401 and 429 with `Retry-After`.
 
-Proven by test (unit `RefreshTokenTests`, HTTP integration `RefreshTests`, real Mongo `MongoRefreshTokenStoreTests`, skipped without Mongo on `localhost:27017`): token shape and lifetime; hash-only storage; rotation returns a new pair, marks the old as used, points `replacedBy`, and keeps family and absolute deadline (90 rotations in a row do not extend it); reuse deletes the whole family including the newest token and does not touch the same customer's other login; 16 simultaneous swaps with the same token in memory, 12 over HTTP and 16 on real Mongo: exactly one wins; unknown, empty, huge, reused and expired produce identical status, media type, title, detail and `type`; blocked and removed customers get 401; logout with the refresh token in the body drops access token and family; with only the bearer it stays 204 and the refresh token keeps working; someone else's refresh token revokes nothing; the reuse warning carries the family id and no token or hash; `Auth:RefreshHours` outside 1 to 720 stops the service; on Mongo the unique and TTL indexes exist and the full flow survives a service restart; on the real stack `make smoke` logs in, rotates, proves the spent token gives 401, proves reuse kills the newest token, and proves logout with the refresh token revokes the family.
+The tests are the unit `RefreshTokenTests`, the HTTP integration `RefreshTests` and the real Mongo `MongoRefreshTokenStoreTests`, which is skipped without Mongo on `localhost:27017`. They prove the following:
+
+- The token has the expected shape and lifetime, and only its hash is stored.
+- Rotation returns a new pair, marks the old token as used, points `replacedBy`, and keeps the family and the absolute deadline (90 rotations in a row don't extend it).
+- Reuse deletes the whole family, including the newest token, and doesn't touch another login of the same customer.
+- With 16 simultaneous swaps of the same token in memory, 12 over HTTP and 16 on real Mongo, exactly one wins.
+- Unknown, empty, huge, reused and expired tokens produce identical status, media type, title, detail and `type`, and blocked and removed customers get 401.
+- Logout with the refresh token in the body drops the access token and the family. With only the bearer it stays 204 and the refresh token keeps working, and someone else's refresh token revokes nothing.
+- The reuse warning carries the family id and no token or hash.
+- `Auth:RefreshHours` outside 1 to 720 stops the service.
+- On Mongo, the unique and TTL indexes exist and the full flow survives a service restart.
+- On the real stack, `make smoke` logs in, rotates, proves the spent token gives 401, proves reuse kills the newest token, and proves logout with the refresh token revokes the family.
 
 What is NOT guaranteed:
 
-1. **A lost response becomes a logout.** If the server runs the swap and the response is lost on the network, the client still holds the old token; resending it is reuse for the server, and the family is revoked. There is no tolerance window (a common defense is to accept the same spent token for a few seconds). The console retries for up to 10 seconds when the swap fails with no server answer, and in that specific case the retry lands on reuse and the person logs in again. Not proven in a real environment, only by design.
-2. **Consume-then-write is not a transaction.** The old token is marked used before the new one is inserted. If the process dies between the two writes, the family has no live token and the person logs in again. It fails to the safe side, but it is a real window.
-3. **Logout with only the bearer does not revoke the refresh token.** The access token does not carry the family id, so only the logout body identifies the family. The refresh token stays alive until `Auth:RefreshHours`.
-4. **Reuse is detected only if the spent token shows up before it expires.** After absolute expiry the record is gone (TTL) and the token becomes "unknown": same 401 but no revocation and no reuse metric. There is also no reuse alert: the counter exists, no alert rule was written.
-5. **Theft without reuse is not detected.** If the attacker uses the token and the owner never returns, nothing fires. A thief who rotates before the owner only makes the owner lose the session (the owner triggers the reuse).
-6. **Timing is not identical across branches.** The work is of the same order, but the reuse branch also deletes the family. There is no statistical timing test for refresh as there is for login.
-7. **Several Identity instances.** On Mongo rotation is atomic in the database, proven with 16 concurrent tasks in one process against real Mongo, not with separate replicas. In memory (no `Mongo:ConnectionString`) state is per process.
-8. **Mongo down.** There is no Mongo outage test for refresh. By the code the exception bubbles and ASP.NET answers 500; there is no silent degradation to "accept" or to "reject with 401".
-9. **A refresh token stolen from the browser** is no longer a risk of the console, because the BFF stores it encrypted on the server. It still applies to any other client that keeps the token outside a server. Identity alone decides reuse, which is why the BFF refreshes behind a lock across replicas.
-10. There is no "sign out of all devices", no list of a customer's sessions, and no binding of the refresh token to a device or address.
+1. A lost response becomes a logout. If the server runs the swap and the response is lost on the network, the client still holds the old token, resending it counts as reuse, and the family is revoked. There's no tolerance window (a common defense is to accept the same spent token for a few seconds). The console retries for up to 10 seconds when the swap fails with no server answer, and in that specific case the retry lands on reuse and the person logs in again. This follows from the design and wasn't proven in a real environment.
+2. Consume-then-write isn't a transaction. The old token is marked used before the new one is inserted, so if the process dies between the two writes, the family has no live token and the person logs in again. It fails to the safe side, but the window is real.
+3. Logout with only the bearer doesn't revoke the refresh token. The access token doesn't carry the family id, so only the logout body identifies the family, and the refresh token stays alive until `Auth:RefreshHours`.
+4. Reuse is only detected if the spent token shows up before it expires. After absolute expiry the record is gone (TTL) and the token becomes "unknown", which gets the same 401 but no revocation and no reuse metric. There's also no reuse alert: the counter exists, but no alert rule was written.
+5. Theft without reuse isn't detected. If the attacker uses the token and the owner never comes back, nothing fires. A thief who rotates before the owner only makes the owner lose the session, because the owner is the one who triggers the reuse.
+6. Timing isn't identical across branches. The work is of the same order, but the reuse branch also deletes the family, and there's no statistical timing test for refresh like the one for login.
+7. With several Identity instances on Mongo, rotation is atomic in the database. That was proven with 16 concurrent tasks in one process against real Mongo, not with separate replicas. In memory (no `Mongo:ConnectionString`), state is per process.
+8. There's no Mongo outage test for refresh. Going by the code, the exception bubbles up and ASP.NET answers 500, so there's no silent degradation to "accept" or to "reject with 401".
+9. A refresh token stolen from the browser is no longer a risk for the console, because the BFF stores it encrypted on the server. It still applies to any other client that keeps the token outside a server. Identity alone decides on reuse, which is why the BFF refreshes behind a lock across replicas.
+10. There's no "sign out of all devices", no list of a customer's sessions, and no binding of the refresh token to a device or address.
 
 ## 7. How the browser gets in: the BFF
 
@@ -379,21 +401,21 @@ Keycloak is the second token issuer. These details come from `docs/MULTITENANCY.
 
 ## 10. What is not proven or not done (summary)
 
-From the four Portuguese documents:
+This summary pulls together the open items from the four Portuguese documents:
 
-- The signing key is symmetric and shared: whoever validates could also sign. The next step is ES256 with a JWKS endpoint.
-- Revocation exists per access token and per refresh-token family, with reach limited to those who share the list. Logout with only the bearer does not find the refresh-token family.
-- Besides the per-account lockout there is a per-IP rate limit in Identity; there is no CAPTCHA.
-- The read-only checkout services (inventory, payments, invoices, notifications, antifraud) remain open: they are internal and should not be exposed outside a private network.
-- There is no password recovery.
-- Pending accounts that never confirm stay in the database (no cleanup).
-- **An XSS still acts as the user while the page is open.** The defense against reaching that point remains the CSP.
-- The in-memory session store serves one replica. With several replicas use Redis.
-- If the BFF dies between Identity's answer to a refresh and the write to the store, the new refresh token is lost and the old one is already used: the next refresh reads as reuse, the family is revoked, and the person logs in again.
-- There is no rotation of `Bff:SessionKey`: changing the key invalidates all sessions.
-- The server idle timer counts requests. Someone who only reads the screen needs the console keepalive (a `GET /bff/session` every 4 minutes while there is activity); without it the server would end the session at 15 minutes.
-- The client IP in `X-Forwarded-For` only holds if Identity accepts traffic only from the BFF network. Compose publishes the Identity port on the host, so someone with direct access to it and to the trusted network could forge the header. In production Identity must not be reachable from outside.
-- The BFF was not exercised behind a real TLS proxy or with the `__Host-` prefix in a browser (the local environment is HTTP). The `Caddyfile` was validated with `caddy validate`; `nginx.conf` was not.
-- The route `GET /admin/reconciliation` was not audited for state change.
+- The signing key is symmetric and shared, so anyone who validates could also sign. The next step is ES256 with a JWKS endpoint.
+- Revocation exists per access token and per refresh-token family, but its reach is limited to those who share the list, and logout with only the bearer doesn't find the refresh-token family.
+- Besides the per-account lockout there's a per-IP rate limit in Identity, but no CAPTCHA.
+- The read-only checkout services (inventory, payments, invoices, notifications, antifraud) remain open. They're internal and shouldn't be exposed outside a private network.
+- There's no password recovery.
+- Pending accounts that never confirm stay in the database, with no cleanup.
+- An XSS still acts as the user while the page is open, and the CSP remains the defense against getting to that point.
+- The in-memory session store serves one replica, so with several replicas use Redis.
+- If the BFF dies between Identity's answer to a refresh and the write to the store, the new refresh token is lost and the old one is already used. The next refresh then reads as reuse, the family is revoked, and the person logs in again.
+- There's no rotation of `Bff:SessionKey`, so changing the key invalidates all sessions.
+- The server idle timer counts requests. Someone who only reads the screen relies on the console keepalive (a `GET /bff/session` every 4 minutes while there is activity), because without it the server would end the session at 15 minutes.
+- The client IP in `X-Forwarded-For` only holds if Identity accepts traffic from the BFF network alone. Compose publishes the Identity port on the host, so someone with direct access to it and to the trusted network could forge the header, which is why Identity must not be reachable from outside in production.
+- The BFF wasn't exercised behind a real TLS proxy or with the `__Host-` prefix in a browser, since the local environment is HTTP. The `Caddyfile` was validated with `caddy validate`, but `nginx.conf` wasn't.
+- The route `GET /admin/reconciliation` wasn't audited for state change.
 - A service 401 caused by a wrong `X-Admin-Key` is deliberately not repeated.
-- Open owner decisions listed in the Portuguese document: another store (Redis) for the revocation list if Mongo is not acceptable for those services; a tolerance window for a lost response, a reuse alert; per (account, IP) lock or CAPTCHA against denial of access; the pre-hijack by repeated sign-up, cleanup of pending accounts, a real SMTP provider with SPF and DKIM, and password recovery; a distributed limiter if Identity gets more than one replica.
+- The Portuguese document also lists open decisions for the owner: another store (Redis) for the revocation list if Mongo isn't acceptable for those services; a tolerance window for a lost response and a reuse alert; a per (account, IP) lock or CAPTCHA against denial of access; the pre-hijack by repeated sign-up, cleanup of pending accounts, a real SMTP provider with SPF and DKIM, and password recovery; and a distributed limiter if Identity gets more than one replica.
