@@ -50,6 +50,22 @@ Cada instância assina o canal de uma conta só enquanto tem ao menos um cliente
 
 Se o Redis cai, a publicação não bloqueia a projeção (`FireAndForget`) e os clientes da mesma instância continuam recebendo. Já os clientes em outras instâncias deixam de receber o push, e o console cai no polling que já existia. O endpoint do stream continua descartando revisões repetidas, por isso uma entrega duplicada é inofensiva.
 
+## Ler a própria escrita com X-Min-Revision
+
+Toda escrita do Accounts já devolve `version`, a revisão do stream depois do comando. Quem acabou de depositar e quer ver o saldo novo no read model manda esse número em `X-Min-Revision` no `GET /accounts/{id}` ou no `GET /accounts/{id}/statement`, e a leitura espera a projeção chegar lá antes de responder. Sem o cabeçalho, nada muda: a leitura continua passando pelo cache quente, com a defasagem descrita acima.
+
+Com o cabeçalho, o caminho é este:
+
+1. Um valor que não é um inteiro não negativo responde 400 `read.invalid_min_revision`.
+2. A leitura confere o stream no EventStoreDB. Conta inexistente é 404, e uma revisão que o stream nunca alcançou responde 400 `read.revision_not_written` na hora, sem esperar, já que esperar não resolveria.
+3. A leitura assina o notificador da conta antes de ler o Mongo, por isso uma mudança que chega entre a leitura e a espera não se perde. Se o read model já está na revisão pedida, a resposta sai na hora.
+4. Caso contrário, a leitura espera o sinal que a projeção já publica depois de gravar no Mongo. Não há polling: cada leitura faz uma consulta ao Mongo antes e outra depois da espera, e a espera dura no máximo `ReadYourWrites:MaxWaitMilliseconds` (1000 ms por padrão).
+5. Se a projeção chegou, a resposta é 200 com o documento relido do Mongo, sem passar pelo cache. Se não chegou, a resposta é 409 `projection.behind`, com `Retry-After: 1` e os campos `minRevision` e `currentRevision` no corpo.
+
+O 409 foi escolhido de propósito. O 425 Too Early existe para requisições repetidas de TLS early data (RFC 8470), e um cliente HTTP pode tratá-lo de um jeito que não tem nada a ver com projeção. Um 503 diria que o serviço caiu, contaria contra o orçamento de erro e dispararia alerta, quando a leitura está certa e só chegou cedo demais. Já o 409 diz que o estado atual do recurso ainda não satisfaz o que o pedido exige, e o `Retry-After` deixa claro que é passageiro. Quem não pode esperar tem `GET /accounts/{id}/ledger`, que lê o stream.
+
+A espera é limitada nas duas pontas: o teto de tempo vale para qualquer causa, inclusive Redis fora do ar ou uma projeção parada, e o cliente que desiste cancela a espera junto com a requisição. O custo por leitura com cabeçalho é uma leitura do stream (com snapshot), uma ou duas consultas ao Mongo e uma assinatura no notificador enquanto espera.
+
 ## Como foi provado
 
 | O quê | Teste |
@@ -65,6 +81,10 @@ Se o Redis cai, a publicação não bloqueia a projeção (`FireAndForget`) e os
 | API em processo com Redis: saldo cacheado depois da projeção e o stream entrega a mudança | `RedisHotPathTests` |
 | Contra os containers com o `accounts-api` ligado ao Redis: `make smoke` 59/59, e `e2e/realtime.spec.ts` 5/5 | executado |
 | Com o Redis parado: `make smoke` 59/59, com os avisos `Hot read cache ... failed` no log | executado |
+| `X-Min-Revision`: resposta imediata quando o read model já chegou, espera que termina no sinal da revisão pedida, desistência no teto com a revisão atual, conta ainda não projetada, cancelamento pelo cliente | `FreshReadsTests` (unidade) |
+| Com EventStoreDB e Mongo reais e 600 ms de atraso injetado na projeção da conta: sem o cabeçalho o saldo ainda é o antigo, com o cabeçalho a resposta é 200 com o saldo novo, e o extrato mostra o saque logo depois dele | `ReadYourWritesTests` (integração) |
+| Projeção da conta parada: 409 `projection.behind` com `Retry-After: 1` depois de 0,8 s de espera, também no extrato, e 200 assim que a projeção volta | `ReadYourWritesTests` |
+| Revisão nunca escrita e cabeçalho inválido respondem 400 sem esperar; conta desconhecida é 404 | `ReadYourWritesTests` |
 
 ## Latência medida
 
@@ -91,4 +111,5 @@ Leia esses números com cuidado:
 - Duas instâncias do `accounts-api` rodando projeções ao mesmo tempo contra o mesmo Mongo não foram testadas. A prova de entrega entre instâncias é feita no nível do notificador, com dois objetos e um Redis, e não com dois processos da API.
 - A ordem entre eventos de uma mesma conta no Pub/Sub é a do Redis para uma conexão. Entre `PUBLISH` de instâncias diferentes não há ordem global, e o endpoint trata isso descartando revisões que não são maiores que a última enviada.
 - A conexão com o Redis no Compose não tem autenticação nem TLS, e ele escuta só em `127.0.0.1` do host e na rede do Compose.
+- A espera do `X-Min-Revision` foi provada num processo só. Com o notificador em Redis ligado, o teste passa, mas o sinal chega pelo caminho local da mesma instância; o caso de a projeção rodar numa réplica e a leitura em outra não foi testado. Também não há métrica para quantas leituras terminam em 409.
 - A métrica `lab_cache_reads_total{outcome}` (`hit`, `miss`, `error`, `bypassed`) existe, mas não tem painel nem alerta.

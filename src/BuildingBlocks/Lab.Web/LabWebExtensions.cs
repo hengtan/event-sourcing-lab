@@ -95,6 +95,20 @@ public static class LabWebExtensions
     public static string CorrelationId(this HttpContext context) =>
         context.Items[CorrelationIdHeader] as string ?? string.Empty;
 
+    /// <summary>Null when the header is absent. A present header that is not a non-negative integer is a 400 for the caller to fix.</summary>
+    public static Result<long?> MinRevision(this HttpRequest request)
+    {
+        var values = request.Headers[OpenApiConventions.MinRevisionHeader];
+        if (values.Count == 0)
+        {
+            return (long?)null;
+        }
+
+        return values.Count == 1 && long.TryParse(values[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var revision)
+            ? revision
+            : Error.Validation("read.invalid_min_revision", $"{OpenApiConventions.MinRevisionHeader} must be a single non-negative integer.");
+    }
+
     public static bool TryGetIdempotencyKey(this HttpRequest request, out string key)
     {
         key = request.Headers[IdempotencyKeyHeader].FirstOrDefault() ?? string.Empty;

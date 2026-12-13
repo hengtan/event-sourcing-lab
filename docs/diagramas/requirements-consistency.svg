@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1400" height="1084" viewBox="0 0 1400 1084" role="img" aria-labelledby="title-requirements-consistency desc-requirements-consistency">
   <title id="title-requirements-consistency">Money never moves twice, and the books always close</title>
-  <desc id="desc-requirements-consistency">Six steps: every money write carries an Idempotency-Key; an account stream accepts an append only at the expected revision; the saga debits the source first and refuses insufficient funds there; then it credits the destination; a failure compensates with a new event instead of editing; and every ledger journal is one Postgres transaction that sums to zero. Not proven: read-your-writes, and the header error for a transfer without a key.</desc>
+  <desc id="desc-requirements-consistency">Six steps: every money write carries an Idempotency-Key; an account stream accepts an append only at the expected revision; the saga debits the source first and refuses insufficient funds there; then it credits the destination; a failure compensates with a new event instead of editing; and every ledger journal is one Postgres transaction that sums to zero. Not proven: read-your-writes across replicas, and the header error for a transfer without a key.</desc>
   <style>
     text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
     .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
@@ -170,7 +170,7 @@
   <rect class="note" x="40" y="868" width="1320" height="136" rx="16"/>
   <rect class="f-badge-warn" x="40" y="880" width="6" height="112" rx="3"/>
   <text x="72" y="908" class="f-call-title" data-max="1256">Not proven yet</text>
-  <text x="72" y="940" class="f-call" data-max="1256">Read-your-writes with X-Min-Revision is design only, and a balance read through the cache can be up to 5 s stale.</text>
+  <text x="72" y="940" class="f-call" data-max="1256">X-Min-Revision waits a bounded time for the projection, proven in one process only; without it, a cached balance can be up to 5 s stale.</text>
   <text x="72" y="968" class="f-call" data-max="1256">POST /transfers without an Idempotency-Key answers 401 instead of the header error the contract declares.</text>
   <text x="40" y="1044" class="src mono">Derived from: src/Services/Transfers, src/Services/Accounts, src/Services/Ledger, docs/ARQUITETURA.md, docs/REQUISITOS.md</text>
 </svg>

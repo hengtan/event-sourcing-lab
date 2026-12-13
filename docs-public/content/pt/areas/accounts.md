@@ -5,6 +5,7 @@ sources:
   - docs/en/ARCHITECTURE.md
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
+  - docs/CACHE-QUENTE.md
   - docs-site/openapi-examples/accounts.json
   - src/Services/Accounts
 ---
@@ -12,7 +13,9 @@ sources:
 
 Uma conta é um agregado guardado como stream no EventStoreDB. O agregado decide, e o append só dá certo se o stream ainda estiver na revisão que o agregado leu. Se duas escritas disputam a mesma conta, a que chega depois recebe um conflito e tenta de novo.
 
-As leituras nunca tocam o stream: uma subscription monta um modelo de leitura no MongoDB, com um cache quente na frente. A moeda da conta precisa ser a do tenant e um código ISO 4217 suportado, e todo valor precisa ser exato nessa moeda. Fração de centavo, ou casa decimal em ienes, é recusada antes de qualquer evento ser gravado.
+As leituras nunca tocam o stream: uma subscription monta um modelo de leitura no MongoDB, com um cache quente na frente. Toda escrita devolve a `version` a que o stream chegou, e, se você mandar esse número em `X-Min-Revision` ao ler o saldo ou o extrato, a leitura espera a projeção por até um segundo. Se ela não chegar, a resposta é 409 `projection.behind` com `Retry-After`, nunca um dado velho.
+
+A moeda da conta precisa ser a do tenant e um código ISO 4217 suportado, e todo valor precisa ser exato nessa moeda. Fração de centavo, ou casa decimal em ienes, é recusada antes de qualquer evento ser gravado.
 
 ## Guia de implementação
 

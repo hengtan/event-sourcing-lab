@@ -63,6 +63,10 @@ public static class ServiceCollectionExtensions
         }
 
         services.AddAccountsHotPath(configuration);
+        services.Replace(ServiceDescriptor.Singleton(ReadYourWritesOptions.Default with
+        {
+            MaxWait = TimeSpan.FromMilliseconds(configuration.GetValue("ReadYourWrites:MaxWaitMilliseconds", ReadYourWritesOptions.Default.MaxWait.TotalMilliseconds)),
+        }));
 
         var kafka = configuration["Kafka:BootstrapServers"];
         if (!string.IsNullOrWhiteSpace(kafka))

@@ -15,8 +15,16 @@ public sealed record WritesOnUnsafeMethods;
 /// <summary>Marks an operation guarded by the X-Admin-Key header, so the contract tells a client to send it and that a wrong key is a 401.</summary>
 public sealed record AdminKeyRequired;
 
+/// <summary>Marks a projection read that honours X-Min-Revision, so the contract advertises the header and the 409 with Retry-After.</summary>
+public sealed record MinRevisionAccepted;
+
 public static class OpenApiConventions
 {
+    public const string MinRevisionHeader = "X-Min-Revision";
+
+    public static TBuilder AcceptsMinRevision<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
+        builder.WithMetadata(new MinRevisionAccepted());
+
     public static TBuilder RequiresIdempotencyKey<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(new IdempotencyKeyRequired());
 
@@ -71,6 +79,16 @@ public static class OpenApiConventions
                             Schema = new OpenApiSchema { Type = "string" },
                         };
                     }
+                }
+
+                if (context.Description.ActionDescriptor.EndpointMetadata.OfType<MinRevisionAccepted>().Any())
+                {
+                    operation.Parameters.Add(Header(
+                        MinRevisionHeader, required: false,
+                        "Optional. The version a write of yours returned. The read waits a short, bounded time for the projection to reach it, then answers with data at least that fresh or a 409."));
+                    var behind = Throttled("The projection did not reach X-Min-Revision within the wait bound. The title is projection.behind and the body names minRevision and currentRevision. Retry after the time in Retry-After, or read /ledger for the current value.");
+                    behind.Headers["Retry-After"].Description = "Seconds to wait before reading again.";
+                    operation.Responses["409"] = behind;
                 }
 
                 if (context.Description.ActionDescriptor.EndpointMetadata.OfType<AdminKeyRequired>().Any())

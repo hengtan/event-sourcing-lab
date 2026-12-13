@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | accounts | Read the balance you just wrote
+
+Send the `version` a write returned in `X-Min-Revision` on the balance or the statement, and the read waits up to a second for the projection to reach it. If the projection is behind for longer, you get a 409 `projection.behind` with `Retry-After` instead of an old balance. Tests against real EventStoreDB and Mongo inject lag into the projection, see the new balance come back, and see a clean 409 when the projection is stopped.
+
+Read the [Accounts module](area:accounts).
+
 ## 2026-12-13 | accounts | Fetch your tenant's events again
 
 `GET /v1/events?after=<cursor>&limit=<n>` pages through every event of your tenant, oldest first, so an integrator can recover deliveries it missed. Each item is the same envelope Accounts publishes to Kafka, with a stable `eventId` for deduplication and a cursor that a token from another tenant can't use. Tests against real EventStoreDB and Mongo page through the feed while deposits keep landing in two tenants, and every event comes back once, in write order, and only to its own tenant.

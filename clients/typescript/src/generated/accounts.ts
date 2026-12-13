@@ -744,6 +744,8 @@ export interface operations {
             header?: {
                 /** @description Optional. Ties this call to everything it causes. The same id is returned on the response. */
                 "X-Correlation-Id"?: string;
+                /** @description Optional. The version a write of yours returned. The read waits a short, bounded time for the projection to reach it, then answers with data at least that fresh or a 409. */
+                "X-Min-Revision"?: string;
             };
             path: {
                 id: string;
@@ -759,6 +761,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Missing, expired or invalid access token. */
@@ -782,6 +793,43 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The projection did not reach X-Min-Revision within the wait bound. The title is projection.behind and the body names minRevision and currentRevision. Retry after the time in Retry-After, or read /ledger for the current value. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before reading again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
                 };
             };
             /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
@@ -1731,6 +1779,8 @@ export interface operations {
             header?: {
                 /** @description Optional. Ties this call to everything it causes. The same id is returned on the response. */
                 "X-Correlation-Id"?: string;
+                /** @description Optional. The version a write of yours returned. The read waits a short, bounded time for the projection to reach it, then answers with data at least that fresh or a 409. */
+                "X-Min-Revision"?: string;
             };
             path: {
                 id: string;
@@ -1746,6 +1796,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatementResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Missing, expired or invalid access token. */
@@ -1769,6 +1828,43 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description The projection did not reach X-Min-Revision within the wait bound. The title is projection.behind and the body names minRevision and currentRevision. Retry after the time in Retry-After, or read /ledger for the current value. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before reading again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
                 };
             };
             /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */

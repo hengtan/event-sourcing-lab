@@ -1,6 +1,6 @@
 ---
 title: Decisions
-lead: Fourteen trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
+lead: Fifteen trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -13,6 +13,7 @@ sources:
   - docs/LIMITES-E-DEGRADACAO.md
   - docs/en/MONEY.md
   - docs/en/LEDGER.md
+  - docs/CACHE-QUENTE.md
 ---
 Each decision below is short on purpose: what pushed us, what we chose and what we pay for it. The linked pages hold the detail and the tests that check it.
 
@@ -127,3 +128,11 @@ An integrator that missed broker deliveries needs to fetch its tenant's events a
 So a projection copies each integration event into a Mongo collection keyed by tenant and stream position, with an index on both. A page is one range scan over the caller's tenant, the cursor is that position behind an opaque wrapper that refuses another tenant's cursor, and a rebuild writes the same entries with the same cursors.
 
 The price is one more write per event and a copy of every event kept with no retention yet. The feed covers Accounts only.
+
+## A read that arrives too early gets a 409 {#read-your-writes}
+
+Right after a deposit, the balance read from the projection can still be the old one, and a client that shows it makes the customer think the money is gone. Reading the stream every time would fix that, but it would give up the cheap reads the projection exists for.
+
+So a read can name the revision its write produced in `X-Min-Revision`. It waits for the change signal the projection already publishes, bounded at about a second and with no polling, and then answers with fresh data or a 409 `projection.behind` with `Retry-After`. We chose 409 because 425 is reserved for TLS early data and a 503 would count a healthy, early read as an outage.
+
+The price is a stream read and a short wait on reads that ask for it, and a client that has to handle one more status. It was proven in one process; a projection on one replica and a read on another was not tested.

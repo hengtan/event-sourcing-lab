@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | accounts | Leia o saldo que você acabou de escrever
+
+Mande em `X-Min-Revision`, no saldo ou no extrato, a `version` que a escrita devolveu, e a leitura espera a projeção chegar lá por até um segundo. Se a projeção ficar atrasada por mais tempo, a resposta é 409 `projection.behind` com `Retry-After`, em vez de um saldo velho. Os testes contra EventStoreDB e Mongo reais injetam atraso na projeção e veem o saldo novo voltar, e veem um 409 limpo quando a projeção está parada.
+
+Leia o [módulo Contas](area:accounts).
+
 ## 2026-12-13 | accounts | Busque de novo os eventos do seu tenant
 
 `GET /v1/events?after=<cursor>&limit=<n>` percorre todos os eventos do seu tenant, do mais antigo para o mais novo, para o integrador recuperar entregas que perdeu. Cada item é o mesmo envelope que o Accounts publica no Kafka, com um `eventId` estável para descartar repetidos e um cursor que o token de outro tenant não consegue usar. Os testes contra EventStoreDB e Mongo reais percorrem o feed enquanto depósitos continuam chegando em dois tenants, e cada evento volta uma vez, na ordem em que foi escrito, e só para o próprio tenant.

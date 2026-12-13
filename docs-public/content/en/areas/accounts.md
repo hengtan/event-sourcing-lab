@@ -5,6 +5,7 @@ sources:
   - docs/en/ARCHITECTURE.md
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
+  - docs/CACHE-QUENTE.md
   - docs-site/openapi-examples/accounts.json
   - src/Services/Accounts
 ---
@@ -12,7 +13,9 @@ sources:
 
 An account is an aggregate stored as a stream in EventStoreDB. The aggregate makes the decision, and the append succeeds only if the stream is still at the revision the aggregate read, so a concurrent writer gets a conflict and retries.
 
-Reads never touch the stream. Instead, a subscription builds a MongoDB read model with a hot cache in front of it. The account currency has to be its tenant's currency and a supported ISO 4217 code, and every amount has to be exact in that currency, which means a fraction of a cent or a decimal in yen is refused before any event is written.
+Reads never touch the stream. Instead, a subscription builds a MongoDB read model with a hot cache in front of it. Every write returns the stream `version` it reached, and if you send that number in `X-Min-Revision` when you read the balance or the statement, the read waits up to a second for the projection to catch up. If it doesn't, you get a 409 `projection.behind` with `Retry-After`, never a stale answer.
+
+The account currency has to be its tenant's currency and a supported ISO 4217 code, and every amount has to be exact in that currency, which means a fraction of a cent or a decimal in yen is refused before any event is written.
 
 ## Implementation guide
 

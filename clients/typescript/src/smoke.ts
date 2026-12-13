@@ -271,8 +271,26 @@ async function accounts() {
   const rebuild = await call("rebuildProjection", () =>
     lab.accounts.POST("/admin/projections/{name}/rebuild", { params: { path: { name: "accounts-monthly-spending" }, header: { "X-Admin-Key": adminKey } } }));
   expect(rebuild.response.status === 202, "rebuildProjection");
+  await readYourWrites(id!);
   await tenantFeed(id!);
   return { from: id, to: other.data!.accountId };
+}
+
+async function readYourWrites(id: string) {
+  const path = { id };
+  const deposit = await lab.accounts.POST("/accounts/{id}/deposits", {
+    params: { path, header: { "Idempotency-Key": newIdempotencyKey() } }, body: { amount: 60 } });
+  const version = String(deposit.data!.version);
+  let fresh = await lab.accounts.GET("/accounts/{id}", { params: { path, header: { "X-Min-Revision": version } } });
+  for (let attempt = 0; fresh.response.status === 409 && attempt < 5; attempt++) {
+    await new Promise((r) => setTimeout(r, Number(fresh.response.headers.get("Retry-After") ?? "1") * 1000));
+    fresh = await lab.accounts.GET("/accounts/{id}", { params: { path, header: { "X-Min-Revision": version } } });
+  }
+  expect(fresh.response.status === 200 && fresh.data?.balance === 900, "X-Min-Revision returns the balance the deposit just wrote");
+  const statement = await lab.accounts.GET("/accounts/{id}/statement", { params: { path, header: { "X-Min-Revision": version } } });
+  expect(statement.response.status === 200 && statement.data!.lines.at(-1)?.amount === 60, "X-Min-Revision on the statement shows the deposit");
+  const future = await lab.accounts.GET("/accounts/{id}", { params: { path, header: { "X-Min-Revision": "999999" } } });
+  expect(future.response.status === 400 && errorCode(future.error) === "read.revision_not_written", "a revision never written is a 400");
 }
 
 async function tenantFeed(id: string) {

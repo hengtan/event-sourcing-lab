@@ -29,6 +29,8 @@ public static class ServiceCollectionExtensions
             .AddScoped<IAccountQueries, AccountQueries>()
             .AddScoped<IAccountLedger, AccountLedger>()
             .AddScoped<IJournalQueries, JournalQueries>()
+            .AddSingleton(ReadYourWritesOptions.Default)
+            .AddSingleton<FreshReads>()
             .AddSingleton<ITenantEventFeedStore, InMemoryTenantEventFeedStore>()
             .AddSingleton<TenantEventFeed>()
             .AddProjectionHost()

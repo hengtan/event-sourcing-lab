@@ -19,7 +19,7 @@
     },
     "getAccount": {
       "summary": "Consultar uma conta (leitura rápida)",
-      "description": "Devolve id, titular, moeda, saldo, versão e tenant a partir do read model, passando por um cache quente de vida curta, portanto com consistência eventual. Use `/accounts/{id}/ledger` quando precisar do valor atual. Exige token Bearer; conta de outro cliente responde `403 account.forbidden` e conta de outro tenant `404 aggregate.not_found`."
+      "description": "Devolve id, titular, moeda, saldo, versão e tenant a partir do read model, passando por um cache quente de vida curta, portanto com consistência eventual. Para ler a própria escrita, mande em `X-Min-Revision` a `version` que a escrita devolveu: a leitura pula o cache e espera a projeção por cerca de um segundo, no máximo, e responde `200` ou `409 projection.behind` com `Retry-After`. Uma revisão que a conta nunca alcançou é `400 read.revision_not_written`, e um cabeçalho inválido, `400 read.invalid_min_revision`. Use `/accounts/{id}/ledger` quando precisar do valor atual sem esperar. Exige token Bearer; conta de outro cliente responde `403 account.forbidden` e conta de outro tenant `404 aggregate.not_found`."
     },
     "getBalanceAt": {
       "summary": "Consultar o saldo em um momento passado",
@@ -47,7 +47,7 @@
     },
     "getStatement": {
       "summary": "Consultar o extrato da conta",
-      "description": "Devolve o saldo atual e uma linha por movimentação, em ordem, com valores sinalizados (depósitos positivos; saques, transferências de saída e compras no cartão negativos), referência, estabelecimento, contraparte e id de correlação. A leitura vem de uma projeção, com consistência eventual. Exige token Bearer; `404 aggregate.not_found` se a conta não existir."
+      "description": "Devolve o saldo atual e uma linha por movimentação, em ordem, com valores sinalizados (depósitos positivos; saques, transferências de saída e compras no cartão negativos), referência, estabelecimento, contraparte e id de correlação. A leitura vem de uma projeção, com consistência eventual; mande `X-Min-Revision` com a `version` que uma escrita devolveu para esperar, por um tempo limitado, até o extrato incluí-la (`409 projection.behind` com `Retry-After` se ela não chegar a tempo). Exige token Bearer; `404 aggregate.not_found` se a conta não existir."
     },
     "streamAccount": {
       "summary": "Acompanhar mudanças de saldo (SSE)",

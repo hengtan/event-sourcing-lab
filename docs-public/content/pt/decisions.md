@@ -1,6 +1,6 @@
 ---
 title: Decisões
-lead: Catorze trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
+lead: Quinze trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -13,6 +13,7 @@ sources:
   - docs/LIMITES-E-DEGRADACAO.md
   - docs/en/MONEY.md
   - docs/en/LEDGER.md
+  - docs/CACHE-QUENTE.md
 ---
 Decisão de arquitetura sempre cobra um preço, e cada uma aqui é curta de propósito: diz o problema, a escolha e o que ela custa. O detalhe e os testes que a verificam ficam nas páginas ligadas.
 
@@ -129,3 +130,11 @@ O integrador que perdeu entregas do broker precisa buscar de novo os eventos do 
 Por isso uma projeção copia cada evento de integração para uma coleção no Mongo, com chave por tenant e posição no stream e um índice nos dois. Uma página é uma varredura de faixa no tenant de quem chama, o cursor é essa posição dentro de um envelope opaco que recusa o cursor de outro tenant, e reconstruir a projeção grava as mesmas entradas com os mesmos cursores.
 
 O custo é uma escrita a mais por evento e uma cópia de cada evento guardada, ainda sem retenção. O feed cobre só o Accounts.
+
+## Leitura que chega cedo demais recebe 409 {#read-your-writes}
+
+Logo depois de um depósito, o saldo lido da projeção ainda pode ser o antigo, e o cliente que mostra esse valor faz o correntista achar que o dinheiro sumiu. Ler o stream toda vez resolveria, mas jogaria fora a leitura barata que é a razão de a projeção existir.
+
+Por isso a leitura pode dizer em `X-Min-Revision` a revisão que a escrita produziu. Ela espera o sinal de mudança que a projeção já publica, por no máximo cerca de um segundo e sem polling, e responde com o dado novo ou com 409 `projection.behind` e `Retry-After`. O 409 foi escolhido porque o 425 é reservado para TLS early data e um 503 contaria uma leitura saudável, só adiantada, como queda.
+
+O custo é uma leitura do stream e uma espera curta nas leituras que pedem isso, além de um status a mais para o cliente tratar. Foi provado num processo só; a projeção numa réplica e a leitura em outra não foram testadas.

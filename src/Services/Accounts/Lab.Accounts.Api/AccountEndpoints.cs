@@ -36,9 +36,11 @@ public static class AccountEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         accounts.MapGet("/", ListAsync).WithName("listAccounts").Produces<AccountListResponse>();
-        accounts.MapGet("/{id:guid}", GetAsync).WithName("getAccount").Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        accounts.MapGet("/{id:guid}", GetAsync).WithName("getAccount").Produces<AccountResponse>().ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound).AcceptsMinRevision();
         accounts.MapGet("/{id:guid}/ledger", GetLedgerAsync).WithName("getLedger").Produces<AccountResponse>().ProducesProblem(StatusCodes.Status404NotFound);
-        accounts.MapGet("/{id:guid}/statement", GetStatementAsync).WithName("getStatement").Produces<StatementResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        accounts.MapGet("/{id:guid}/statement", GetStatementAsync).WithName("getStatement").Produces<StatementResponse>().ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound).AcceptsMinRevision();
         accounts.MapGet("/{id:guid}/spending/{month}", GetSpendingAsync).WithName("getSpending").Produces<SpendingResponse>().ProducesProblem(StatusCodes.Status400BadRequest);
         accounts.MapGet("/{id:guid}/balance-at", GetBalanceAtAsync).WithName("getBalanceAt").Produces<BalanceAtResponse>().ProducesProblem(StatusCodes.Status404NotFound);
 
@@ -173,10 +175,57 @@ public static class AccountEndpoints
         return Results.Ok(new AccountListResponse([.. visible]));
     }
 
-    private static async Task<IResult> GetAsync(Guid id, IAccountQueries queries, CancellationToken ct)
+    private static async Task<IResult> GetAsync(
+        Guid id, HttpRequest request, HttpResponse response, IAccountQueries queries, IAccountLedger ledger, FreshReads fresh, CancellationToken ct)
     {
+        var min = request.MinRevision();
+        if (min.IsFailure)
+        {
+            return min.Error.ToProblem();
+        }
+
+        if (min.Value is { } revision)
+        {
+            var read = await ReadAtLeastAsync(id, revision, response, ledger, fresh, ct);
+            return read.Model is { } model ? Results.Ok(ToResponse(AccountReadModelViews.Of(model))) : read.Problem!;
+        }
+
         var view = await queries.GetAsync(id, ct);
         return view is null ? NotFound(id) : Results.Ok(ToResponse(view));
+    }
+
+    /// <summary>
+    /// Waits, bounded, for the projection to reach the revision the caller wrote. A revision the stream never reached is the
+    /// caller's mistake (400) and is answered at once, without waiting. Running out of time is a 409 with Retry-After, because
+    /// the read is fine and only early: it is not the TLS early data 425 is defined for, and not an outage worth a 503.
+    /// </summary>
+    private static async Task<(AccountReadModel? Model, IResult? Problem)> ReadAtLeastAsync(
+        Guid id, long revision, HttpResponse response, IAccountLedger ledger, FreshReads fresh, CancellationToken ct)
+    {
+        var truth = await ledger.GetAsync(id, ct);
+        if (truth is null)
+        {
+            return (null, NotFound(id));
+        }
+
+        if (truth.Version < revision)
+        {
+            return (null, Error.Validation("read.revision_not_written", $"Account '{id}' is at version {truth.Version}; version {revision} was never written.").ToProblem());
+        }
+
+        var read = await fresh.WaitForAsync(id, revision, ct);
+        if (read.CaughtUp)
+        {
+            return (read.Model, null);
+        }
+
+        var seconds = (int)Math.Ceiling(fresh.Options.RetryAfter.TotalSeconds);
+        response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+        return (null, Results.Problem(
+            title: "projection.behind",
+            detail: $"The read model of account '{id}' has not reached version {revision} yet. Retry after {seconds}s or read /ledger.",
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?> { ["minRevision"] = revision, ["currentRevision"] = read.Model?.Version }));
     }
 
     private static async Task<IResult> StreamAsync(
@@ -237,9 +286,31 @@ public static class AccountEndpoints
         return view is null ? NotFound(id) : Results.Ok(ToResponse(view));
     }
 
-    private static async Task<IResult> GetStatementAsync(Guid id, IAccountQueries queries, CancellationToken ct)
+    private static async Task<IResult> GetStatementAsync(
+        Guid id, HttpRequest request, HttpResponse response, IAccountQueries queries, IAccountLedger ledger, FreshReads fresh, CancellationToken ct)
     {
-        var model = await queries.GetStatementAsync(id, ct);
+        var min = request.MinRevision();
+        if (min.IsFailure)
+        {
+            return min.Error.ToProblem();
+        }
+
+        AccountReadModel? model;
+        if (min.Value is { } revision)
+        {
+            var read = await ReadAtLeastAsync(id, revision, response, ledger, fresh, ct);
+            if (read.Problem is not null)
+            {
+                return read.Problem;
+            }
+
+            model = read.Model;
+        }
+        else
+        {
+            model = await queries.GetStatementAsync(id, ct);
+        }
+
         return model is null
             ? NotFound(id)
             : Results.Ok(new StatementResponse(

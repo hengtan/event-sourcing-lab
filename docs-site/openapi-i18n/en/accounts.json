@@ -19,7 +19,7 @@
     },
     "getAccount": {
       "summary": "Get an account (fast read)",
-      "description": "Returns the account id, holder, currency, balance, version and tenant from the read model through a short-lived hot cache, so it is eventually consistent. Use `/accounts/{id}/ledger` when you need the current value. Needs a Bearer token; another customer's account answers `403 account.forbidden`, another tenant's `404 aggregate.not_found`."
+      "description": "Returns the account id, holder, currency, balance, version and tenant from the read model through a short-lived hot cache, so it is eventually consistent. To read your own write, send the `version` the write returned in `X-Min-Revision`: the read skips the cache and waits up to about a second for the projection, then answers `200` or `409 projection.behind` with `Retry-After`. A revision the account never reached is `400 read.revision_not_written`, a malformed header `400 read.invalid_min_revision`. Use `/accounts/{id}/ledger` when you need the current value without waiting. Needs a Bearer token; another customer's account answers `403 account.forbidden`, another tenant's `404 aggregate.not_found`."
     },
     "getBalanceAt": {
       "summary": "Get the balance at a past moment",
@@ -47,7 +47,7 @@
     },
     "getStatement": {
       "summary": "Get the account statement",
-      "description": "Returns the current balance and one line per money movement, in order, with signed amounts (deposits positive, withdrawals, transfers out and card purchases negative), reference, merchant, counterparty and correlation id. Read from a projection, so it is eventually consistent. Needs a Bearer token; `404 aggregate.not_found` if the account is unknown."
+      "description": "Returns the current balance and one line per money movement, in order, with signed amounts (deposits positive, withdrawals, transfers out and card purchases negative), reference, merchant, counterparty and correlation id. Read from a projection, so it is eventually consistent; send `X-Min-Revision` with the `version` a write returned to wait, bounded, until the statement includes it (`409 projection.behind` with `Retry-After` if it does not catch up in time). Needs a Bearer token; `404 aggregate.not_found` if the account is unknown."
     },
     "streamAccount": {
       "summary": "Stream balance changes (SSE)",

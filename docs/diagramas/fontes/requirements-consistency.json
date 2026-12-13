@@ -2,7 +2,7 @@
   "type": "flow",
   "title": "Money never moves twice, and the books always close",
   "subtitle": "How a transfer stays correct when a request repeats, two writers race or a step fails halfway.",
-  "description": "Six steps: every money write carries an Idempotency-Key; an account stream accepts an append only at the expected revision; the saga debits the source first and refuses insufficient funds there; then it credits the destination; a failure compensates with a new event instead of editing; and every ledger journal is one Postgres transaction that sums to zero. Not proven: read-your-writes, and the header error for a transfer without a key.",
+  "description": "Six steps: every money write carries an Idempotency-Key; an account stream accepts an append only at the expected revision; the saga debits the source first and refuses insufficient funds there; then it credits the destination; a failure compensates with a new event instead of editing; and every ledger journal is one Postgres transaction that sums to zero. Not proven: read-your-writes across replicas, and the header error for a transfer without a key.",
   "width": 1400,
   "columns": 3,
   "steps": [
@@ -56,7 +56,7 @@
     "tone": "warn",
     "title": "Not proven yet",
     "lines": [
-      "Read-your-writes with X-Min-Revision is design only, and a balance read through the cache can be up to 5 s stale.",
+      "X-Min-Revision waits a bounded time for the projection, proven in one process only; without it, a cached balance can be up to 5 s stale.",
       "POST /transfers without an Idempotency-Key answers 401 instead of the header error the contract declares."
     ]
   },
@@ -70,7 +70,6 @@
   "pt": {
     "Money never moves twice, and the books always close": "Dinheiro não anda duas vezes, e a conta sempre fecha",
     "How a transfer stays correct when a request repeats, two writers race or a step fails halfway.": "Como uma transferência continua certa quando a requisição se repete, dois escritores disputam a conta ou um passo falha no meio.",
-    "Six steps: every money write carries an Idempotency-Key; an account stream accepts an append only at the expected revision; the saga debits the source first and refuses insufficient funds there; then it credits the destination; a failure compensates with a new event instead of editing; and every ledger journal is one Postgres transaction that sums to zero. Not proven: read-your-writes, and the header error for a transfer without a key.": "Seis passos: toda escrita que move dinheiro leva uma Idempotency-Key; o stream da conta só aceita append na revisão esperada; a saga debita a origem primeiro e recusa ali o saldo insuficiente; depois credita o destino; uma falha compensa com um evento novo em vez de editar; e todo lançamento do razão é uma transação Postgres que soma zero. Não provado: ler o que acabou de escrever e o erro de cabeçalho para uma transferência sem chave.",
     "Every money write carries a key": "Toda escrita de dinheiro leva uma chave",
     "IDEMPOTENCY": "IDEMPOTÊNCIA",
     "A replay with the same Idempotency-Key returns the first answer. The same key with another body is a 422.": "Repetir com a mesma Idempotency-Key devolve a primeira resposta. A mesma chave com outro corpo é 422.",
@@ -88,7 +87,8 @@
     "DOUBLE ENTRY": "PARTIDAS DOBRADAS",
     "In the ledger, a journal is one Postgres transaction that balances or is refused, and the trial balance is zero.": "No razão, um lançamento é uma transação Postgres que fecha ou é recusada, e o balancete dá zero.",
     "Not proven yet": "Ainda não provado",
-    "Read-your-writes with X-Min-Revision is design only, and a balance read through the cache can be up to 5 s stale.": "Ler o que acabou de escrever com X-Min-Revision é só desenho, e o saldo lido pelo cache pode estar até 5 s atrasado.",
-    "POST /transfers without an Idempotency-Key answers 401 instead of the header error the contract declares.": "POST /transfers sem Idempotency-Key responde 401 em vez do erro de cabeçalho que o contrato declara."
+    "POST /transfers without an Idempotency-Key answers 401 instead of the header error the contract declares.": "POST /transfers sem Idempotency-Key responde 401 em vez do erro de cabeçalho que o contrato declara.",
+    "X-Min-Revision waits a bounded time for the projection, proven in one process only; without it, a cached balance can be up to 5 s stale.": "O X-Min-Revision espera a projeção por tempo limitado, provado num processo só; sem ele, o saldo do cache pode estar até 5 s atrasado.",
+    "Six steps: every money write carries an Idempotency-Key; an account stream accepts an append only at the expected revision; the saga debits the source first and refuses insufficient funds there; then it credits the destination; a failure compensates with a new event instead of editing; and every ledger journal is one Postgres transaction that sums to zero. Not proven: read-your-writes across replicas, and the header error for a transfer without a key.": "Seis passos: toda escrita que move dinheiro leva uma Idempotency-Key; o stream da conta só aceita append na revisão esperada; a saga debita a origem primeiro e recusa ali o saldo insuficiente; depois credita o destino; uma falha compensa com um evento novo em vez de editar; e todo lançamento do razão é uma transação Postgres que soma zero. Não provado: ler o que acabou de escrever entre réplicas e o erro de cabeçalho para uma transferência sem chave."
   }
 }
