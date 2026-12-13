@@ -1,12 +1,12 @@
 # Requirements: functional, non-functional and scope
 
-This is the document a system design opens with: what the system does, at what quality, what is left out and what comes next. Every requirement points to the file that proves it. Every number has a source in the repository or is marked as a **target** (a reasonable goal for a small fintech, not a measurement) or an **estimate** (an order of magnitude calculation, not a measurement).
+Use this document to see what the system does, how well it does it, what it leaves out and what comes next. Every requirement links to the file that proves it, and every number either has a source in the repository or is marked as a **target** (a reasonable goal for a small fintech, not a measurement) or an **estimate** (an order-of-magnitude calculation, also not a measurement).
 
-> **How to read it.** "Today" is what exists and was measured or tested, with the file that proves it. "Target" is a goal, never a claim. "Evolution" is the path from one to the other, and its items are in the backlog of section 5. Where something was not measured, it says "not measured".
+> The tables split each topic into three columns. "Today" is what exists and has been measured or tested, always with the file that proves it. "Target" is a goal, never a claim. "Evolution" is the path between the two, and every step of it lives in the backlog in section 5. When something hasn't been measured, the text says "not measured".
 
 ## 1. Context and problem
 
-The lab is an event-sourced, multi-tenant banking core on .NET 9. It exists to study and demonstrate, with tests, the hard parts of a system that moves money: concurrent writes without losing an event, transfers between accounts without a double debit, bookkeeping that always balances, reconciliation with a bank that fails, and isolation between institutional customers.
+The lab is an event-sourced, multi-tenant banking core built on .NET 9. Its job is to study and demonstrate, with tests, the hard parts of a system that moves money: concurrent writes that never lose an event, transfers between accounts that never debit twice, bookkeeping that always balances, reconciliation with a bank that fails, and isolation between institutional customers. The table shows the pieces that do this.
 
 | Piece | What it does | Where |
 |---|---|---|
@@ -19,7 +19,9 @@ The lab is an event-sourced, multi-tenant banking core on .NET 9. It exists to s
 | Checkout | Six services in choreography over Kafka, with outbox and inbox | `src/Services/Checkout` |
 | AgentTools | Read-only MCP server over the ledger, with a hash-chained audit log | `src/Services/AgentTools` |
 
-**Who uses it.**
+### Who uses it
+
+Five kinds of actor use the platform, and each one comes in through a different door.
 
 | Actor | What they need | How they get in |
 |---|---|---|
@@ -31,37 +33,37 @@ The lab is an event-sourced, multi-tenant banking core on .NET 9. It exists to s
 
 ## 2. Functional requirements
 
-Each requirement comes from the contracts in `contracts/openapi/*.json`, the code of the services and the tests. Nothing here is a planned feature; planned work is in section 5.
+These requirements come straight from the contracts in `contracts/openapi/*.json`, the service code and the tests, so nothing here is a planned feature. Planned work lives in section 5.
 
 | Id | Actor | Behaviour | Acceptance criteria | Evidence |
 |---|---|---|---|---|
-| RF-01 | Customer | Sign up and confirm the e-mail before signing in (`POST /customers`, `POST /customers/confirm`, `POST /customers/confirmation`) | Sign-up answers the same 202 for a new, a pending and an existing e-mail. Signing in before confirming looks like an unknown e-mail. The confirmation token is single use | `tests/Integration/Lab.Identity.IntegrationTests/EmailConfirmationHttpTests.cs` |
-| RF-02 | Customer | Sign in, refresh and sign out (`POST /sessions`, `POST /sessions/refresh`, `DELETE /sessions/current`), with a TOTP second factor (`POST /me/totp`, `POST /me/totp/confirm`) | Five-minute access token. Rotating refresh: reusing a spent refresh token revokes the family. Concurrent refreshes have one winner | `tests/Integration/Lab.Identity.IntegrationTests/RefreshTests.cs`, `tests/Unit/Lab.Identity.Tests/IdentityTests.cs` |
-| RF-03 | Customer (browser) | Cookie session in the BFF (`POST`, `GET` and `DELETE /bff/session`) and the `/api/{service}` proxy | The login body never carries a token. A write without the CSRF header and an allowed origin is refused. Logout kills the old cookie | `tests/Integration/Lab.Bff.IntegrationTests/SessionFlowTests.cs`, `tests/Integration/Lab.Bff.IntegrationTests/CsrfTests.cs` |
+| RF-01 | Customer | Sign up and confirm the e-mail before signing in (`POST /customers`, `POST /customers/confirm`, `POST /customers/confirmation`) | Sign-up returns the same 202 for a new, pending or existing e-mail, and signing in before confirming looks exactly like an unknown e-mail. The confirmation token works once | `tests/Integration/Lab.Identity.IntegrationTests/EmailConfirmationHttpTests.cs` |
+| RF-02 | Customer | Sign in, refresh and sign out (`POST /sessions`, `POST /sessions/refresh`, `DELETE /sessions/current`), with a TOTP second factor (`POST /me/totp`, `POST /me/totp/confirm`) | The access token lasts five minutes and the refresh token rotates, which means reusing a spent one revokes the whole family. When refreshes race, only one wins | `tests/Integration/Lab.Identity.IntegrationTests/RefreshTests.cs`, `tests/Unit/Lab.Identity.Tests/IdentityTests.cs` |
+| RF-03 | Customer (browser) | Cookie session in the BFF (`POST`, `GET` and `DELETE /bff/session`) and the `/api/{service}` proxy | The login body never carries a token, and a write without the CSRF header and an allowed origin is refused. After logout the old cookie stops working | `tests/Integration/Lab.Bff.IntegrationTests/SessionFlowTests.cs`, `tests/Integration/Lab.Bff.IntegrationTests/CsrfTests.cs` |
 | RF-04 | Customer | Open and list accounts (`POST /accounts`, `GET /accounts`) | The currency must be the tenant's (422 `account.currency_not_allowed`). An account of another tenant answers the same 404 as a missing one | `tests/Integration/Lab.Accounts.IntegrationTests/AccountsApiTests.cs`, `tests/Integration/Lab.Accounts.IntegrationTests/TenantIsolationTests.cs` |
-| RF-05 | Customer | Deposit, withdraw and buy by card (`POST /accounts/{id}/deposits`, `/withdrawals`, `/card-purchases`) | A withdrawal above the balance answers 422 with problem details. Repeating with the same `Idempotency-Key` does not repeat the effect. The same key with another body answers 422 | `AccountsApiTests.cs` (`Overdraft_is_422_with_a_problem_document`, `Replaying_a_write_with_the_same_idempotency_key_has_no_second_effect`) |
+| RF-05 | Customer | Deposit, withdraw and buy by card (`POST /accounts/{id}/deposits`, `/withdrawals`, `/card-purchases`) | A withdrawal above the balance returns 422 with problem details. Retrying with the same `Idempotency-Key` doesn't repeat the effect, but the same key with a different body returns 422 | `AccountsApiTests.cs` (`Overdraft_is_422_with_a_problem_document`, `Replaying_a_write_with_the_same_idempotency_key_has_no_second_effect`) |
 | RF-06 | Customer | Read balance, statement, monthly spending, balance at a date and journal (`GET /accounts/{id}`, `/statement`, `/spending/{month}`, `/balance-at`, `/journal`, `/ledger`) | Everything is read from the events. Statement and journal carry counterparty, event type and correlation with the same stable id. On the public demo, the balance matched the sum of the statement lines and `balance-at` matched the sum up to that instant, for all eight accounts | `AccountsApiTests.cs` (`Statement_spending_and_time_travel_are_served`), `tests/Unit/Lab.Accounts.Tests/StatementTraceabilityTests.cs`, [DEPLOY.md](DEPLOY.md) |
-| RF-07 | Customer | Follow balance and transfer in real time (`GET /accounts/{id}/stream`, `GET /transfers/{id}/stream`) | The current state arrives first, then each change with the revision as the id. Reconnect with `Last-Event-ID`. A cap of streams per customer with 429, and the console falls back to polling | `tests/Integration/Lab.Accounts.IntegrationTests/AccountStreamTests.cs`, `tests/Integration/Lab.Transfers.IntegrationTests/TransferStreamTests.cs` |
-| RF-08 | Customer | Transfer between accounts (`POST /transfers`, `GET /transfers/{id}`) | Debit at the source and credit at the destination. Insufficient funds is refused at the first step. A missing destination compensates the debit. Restarting the service mid-saga does not debit twice | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs`, `tests/Unit/Lab.Transfers.Tests/TransferSagaTests.cs` |
+| RF-07 | Customer | Follow balance and transfer in real time (`GET /accounts/{id}/stream`, `GET /transfers/{id}/stream`) | You get the current state first, then each change with the revision as its id, and a reconnect resumes from `Last-Event-ID`. Past the per-customer stream cap you get a 429, and the console falls back to polling | `tests/Integration/Lab.Accounts.IntegrationTests/AccountStreamTests.cs`, `tests/Integration/Lab.Transfers.IntegrationTests/TransferStreamTests.cs` |
+| RF-08 | Customer | Transfer between accounts (`POST /transfers`, `GET /transfers/{id}`) | The source is debited and the destination credited. Insufficient funds are refused at the first step, a missing destination compensates the debit, and restarting the service mid-saga never debits twice | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs`, `tests/Unit/Lab.Transfers.Tests/TransferSagaTests.cs` |
 | RF-09 | Bank and customer | Fund a wallet (`POST /wallets/fund`, bank only), read a wallet and its statement (`GET /wallets/{customerId}/{currency}`, `/statement`) | A customer cannot credit their own wallet or read another's. A resource of another bank answers 404. A tenant that is unknown or disabled in the catalog gets 403 (`tenant.unknown`, `tenant.disabled`); a currency outside the tenant's list, 422 `tenant.currency_not_allowed` | `tests/Integration/Lab.Ledger.IntegrationTests/LedgerApiTests.cs`, `LedgerTenantCatalogTests.cs` |
 | RF-10 | Operator | Read the tenant's trial balance (`GET /ledger/trial-balance`) | Staff only. The sum of every posting is zero | `LedgerApiTests.cs` (`The_trial_balance_is_staff_only_and_balanced`), `tests/Unit/Lab.Ledger.Tests/LedgerPropertyTests.cs` |
 | RF-11 | Customer | Term deposit (`POST /deposits`, `/{id}/advance`, `/{id}/redeem`, `/{id}/cancel`) | A state machine from funding to redemption, with the merchant reward paid upfront. Every transition is a balanced journal | `LedgerApiTests.cs` (`A_deposit_runs_from_fund_to_redeem_over_http`), `tests/Unit/Lab.Ledger.Tests/DepositTests.cs` |
 | RF-12 | Customer, card network | Card payment (`POST /card-payments`, `/{id}/capture`, `/settle`, `/reverse`, `/refund`) and fund holds with a deadline (`POST /fund-holds`, `/{id}/capture`, `/{id}/release`) | Authorizing reserves without spending. Only the bank or the network capture, settle and refund. The settled amount may differ from the authorized one and the ledger still balances. An expired hold goes back to the wallet on its own and can no longer be captured | `LedgerApiTests.cs`, `tests/Unit/Lab.Ledger.Tests/CardTests.cs`, `tests/Unit/Lab.Ledger.Tests/CardNetworkTests.cs`, `tests/Unit/Lab.Ledger.Tests/FundHoldTests.cs`, `tests/Integration/Lab.Ledger.IntegrationTests/FundHoldTests.cs` |
 | RF-13 | Customer, bank | Payout out of the platform and the bank webhook (`POST /payouts`, `/{id}/advance`, `/webhooks/bank`) | With every bank fault on, no money vanishes and none is paid twice. A webhook without a valid signature is refused | `tests/Integration/Lab.Ledger.IntegrationTests/BankChaosTests.cs`, `tests/Unit/Lab.Ledger.Tests/PayoutTests.cs`, `tests/Integration/Lab.Ledger.IntegrationTests/TenantBankTests.cs` |
 | RF-14 | Operator | Reconcile with the bank and work the queue (`POST /ops/reconciliations`, `GET /ops/items`, `/assign`, `/resolve`, `GET /ops/summary`) | A lost webhook becomes an item, gets an owner and closes on its own when it arrives. A bank that is down answers 503 and opens no item | `tests/Integration/Lab.Ledger.IntegrationTests/ReconciliationApiTests.cs`, `tests/Integration/Lab.Ledger.IntegrationTests/OpsInfraTests.cs`, `clients/web/e2e/operations.spec.ts` |
-| RF-15 | Customer | Place a checkout order (`POST /orders`, `GET /orders/{id}` and the stock, payment, invoice, notification and antifraud reads) | The happy flow reaches a completed order. Out of stock cancels without charging. A declined payment compensates the reservation. Two orders racing for the last unit: only one completes | `tests/Integration/Lab.Checkout.IntegrationTests/CheckoutChoreographyTests.cs` |
+| RF-15 | Customer | Place a checkout order (`POST /orders`, `GET /orders/{id}` and the stock, payment, invoice, notification and antifraud reads) | The happy path ends with a completed order. Out of stock cancels without charging, and a declined payment compensates the reservation. When two orders race for the last unit, only one completes | `tests/Integration/Lab.Checkout.IntegrationTests/CheckoutChoreographyTests.cs` |
 | RF-16 | Customer | Erase personal data (`DELETE /customers/{customerId}/personal-data`) | The e-mail becomes unreadable in the topic, the tables and the API, because the customer's key is destroyed | `CheckoutChoreographyTests.cs` (`Erasing_a_customer_makes_the_email_unreadable_in_the_topic_the_tables_and_the_api`), `tests/Integration/Lab.Messaging.IntegrationTests/PersonalDataTests.cs` |
-| RF-17 | AI agent, staff | Read the ledger over MCP (`POST /mcp`), issue an agent token (`POST /agent-tokens`) and read the audit log (`GET /agent-audit`) | The tools only issue GET. An agent without the scope is refused before the ledger is called. An agent of another tenant does not see this tenant's money. Every call is in the audit log | `tests/Integration/Lab.AgentTools.IntegrationTests/AgentToolsApiTests.cs`, `tests/Unit/Lab.AgentTools.Tests/AuditAndTokenTests.cs` |
+| RF-17 | AI agent, staff | Read the ledger over MCP (`POST /mcp`), issue an agent token (`POST /agent-tokens`) and read the audit log (`GET /agent-audit`) | The tools only issue GET, and an agent without the scope is refused before the ledger is ever called. An agent from another tenant can't see this tenant's money, and every call lands in the audit log | `tests/Integration/Lab.AgentTools.IntegrationTests/AgentToolsApiTests.cs`, `tests/Unit/Lab.AgentTools.Tests/AuditAndTokenTests.cs` |
 | RF-18 | Staff, customer | Read the tenant settings and the list of banks (`GET /tenants/{id}/settings`, `GET /banks`) | Settings are staff only (401 without a token, 403 for a customer). An operator reads only its own tenant; another tenant answers 404 `tenant.not_found` | `tests/Integration/Lab.Identity.IntegrationTests/KeycloakStaffTests.cs` (skips without Keycloak), `TenantSettingsAccessTests.cs`, [MULTITENANCY.md](en/MULTITENANCY.md) |
 | RF-19 | Platform operator | Rebuild a projection and reconcile accounts with the stream (`POST /admin/projections/{name}/rebuild`, `GET /admin/reconciliation`) | Without a configured admin key, the endpoint is off | `AccountsApiTests.cs` (`Admin_rebuild_is_disabled_without_a_configured_key`) |
 | RF-20 | Customer, operator | Use the web console in pt-BR and en, with navigation by role | Account, transfer and operations flows pass end to end with axe | `clients/web/e2e/console.spec.ts`, `clients/web/e2e/operations.spec.ts` |
 | RF-21 | Platform | KYC and KYB onboarding as a state machine behind a port | Approved, rejected and pending outcomes, with manual review. No HTTP endpoint: it exists as a library and tests | `tests/Unit/Lab.Providers.Tests/OnboardingTests.cs` |
 
-Known differences between contract and code are in `docs-site/CONTRACT-FINDINGS.md` (for example, the stock, payment, invoice, notification and antifraud reads require no token). They also appear as debt in section 5.
+Known gaps between contract and code are tracked in `docs-site/CONTRACT-FINDINGS.md`. For example, the stock, payment, invoice, notification and antifraud reads require no token. Those gaps also show up as debt in section 5.
 
 ## 3. Non-functional requirements
 
-The "Today" numbers that come from the load test were measured **once, on a local machine, one node, Docker, with the generator on the same machine** ([CARGA.md](CARGA.md)). They are for finding bottlenecks and comparing before and after, not for predicting production.
+The "Today" numbers from the load test were measured **once, on a local machine, with one node, Docker and the generator on the same machine** ([CARGA.md](CARGA.md)). That makes them useful for finding bottlenecks and comparing before and after, not for predicting production.
 
 ### 3.1 Volume, latency and availability
 
@@ -84,7 +86,9 @@ The "Today" numbers that come from the load test were measured **once, on a loca
 | RNF-10 | Cache and Redis | Hot balance cache with a 5 s TTL, written only when the revision is greater (a Lua script), a 250 ms timeout and a breaker of 3 failures for 5 s; Redis down falls back to Mongo with no error. BFF sessions in Redis fail closed (503) ([CACHE-QUENTE.md](CACHE-QUENTE.md), [LIMITES-E-DEGRADACAO.md](LIMITES-E-DEGRADACAO.md)) | Target: hit rate above 90% on balance reads, Redis with a replica for sessions | A replicated or managed Redis; a Redis just for the per-tenant quota, with `noeviction` |
 | RNF-11 | Vector database | It does not exist and is not needed today: no functional requirement asks for similarity search. The agent tools read structured ledger data over GET | Target: adopt it only for a requirement that asks for it (for example semantic search in support) | If it shows up, start with `pgvector` in the Postgres that already exists before a dedicated service |
 
-**SQL or NoSQL, and why.** The ledger is in Postgres because money needs transactions, constraints and relational queries: a journal writes several lines that sum to zero, or none. The account events are in EventStoreDB because the model is a log per aggregate with native optimistic concurrency (expected revision) and a subscription to project from. The projections are in Mongo because they are disposable read documents shaped like the screen, and can be rebuilt. Kafka carries events between services with ordering by key. None of these choices was compared under load with an alternative; they follow the data model, not a benchmark.
+#### SQL or NoSQL, and why
+
+The ledger lives in Postgres because money needs transactions, constraints and relational queries: a journal writes several lines that sum to zero, or it writes none. Account events live in EventStoreDB because the model is a log per aggregate, with native optimistic concurrency (expected revision) and a subscription that feeds the projections. Those projections sit in Mongo because they're disposable read documents shaped like the screen, so you can rebuild them at any time. Between services, Kafka carries the events with ordering by key. None of these choices was compared under load with an alternative; they follow the data model, not a benchmark.
 
 ### 3.3 Messaging, scale and overload protection
 
@@ -96,7 +100,17 @@ The "Today" numbers that come from the load test were measured **once, on a loca
 | RNF-15 | Rate limiting and quotas | Per caller, sliding window: 600 per minute global and 120 per minute for writes; in Identity, per address: login 10, sign-up 5, refresh 30 per minute. The demo is tighter (login 6, writes 60). The state lives in each instance's memory, so with N replicas the per-caller limit is N times larger ([LIMITES-E-DEGRADACAO.md](LIMITES-E-DEGRADACAO.md), [DEPLOY.md](DEPLOY.md)). Measured: the budget is exact per client, 598 of 600 reads and 120 of 120 writes ([CARGA.md](CARGA.md)). Per tenant: a write quota in a token bucket in Redis (an atomic Lua script), with the limit in the tenant catalog and a default of 3,000 per minute; two instances draw from the same budget and a tenant out of quota does not affect another (`TenantQuotaTests`). Redis down: fails open, by decision | Target: quota per tenant and per plan, shared across replicas, with remaining-quota headers | Remaining-quota headers; quota per plan; a shared per-caller limit; a shared per-e-mail limit (debt) |
 | RNF-16 | Overload protection and a virtual waiting room | It exists: 429 with `Retry-After`, a cap on concurrent writes (128 by default, a fast 503 within 1 s), transfer admission (503 above 5,000 sagas in flight) and read degradation ([LIMITES-E-DEGRADACAO.md](LIMITES-E-DEGRADACAO.md)). There is no virtual waiting room | Target: at a predictable peak (payroll day, a campaign), absorb the queue at the edge instead of refusing, without losing the order of arrival | See the waiting room design under the table. Design only |
 
-**Virtual waiting room (design only, not built).** It is the entry queue that ticketing sites use for big sales: instead of a 503 for everyone at the peak, the edge puts the excess in a queue and lets it in at a rate the system can take. How it would work here: (1) the BFF measures the admission rate per tenant against a target (for example the sustained saga throughput); (2) above it, the session gets a signed ticket with a position and a short validity, kept in Redis, and the console shows the position; (3) every second the BFF admits the N oldest tickets; (4) the `Idempotency-Key` still holds, so whoever leaves the queue repeats the same intent without duplicating it; (5) service calls and reads never enter the queue. What already exists and would be reused: the 503 with `Retry-After`, the per-tenant cap and the sessions in Redis.
+#### Virtual waiting room (design only, not built)
+
+This is the entry queue ticketing sites use for big sales. Instead of returning a 503 to everyone at the peak, the edge parks the excess in a queue and lets people in at a rate the system can handle. Here's how it would work:
+
+1. The BFF measures the admission rate per tenant against a target, for example the sustained saga throughput.
+2. Above that target, the session gets a signed ticket with a position and a short expiry, stored in Redis, and the console shows the position.
+3. Every second, the BFF admits the N oldest tickets.
+4. The `Idempotency-Key` still applies, so whoever leaves the queue replays the same intent without duplicating anything.
+5. Service calls and reads never enter the queue.
+
+Much of this already exists and would be reused: the 503 with `Retry-After`, the per-tenant cap and the sessions in Redis.
 
 ### 3.4 Region, security, operations and cost
 
@@ -111,11 +125,11 @@ The "Today" numbers that come from the load test were measured **once, on a loca
 
 ## 4. Scope
 
-**In scope.** The functional requirements of section 2: event-sourced accounts, transfers by saga, a double-entry ledger, term deposits, cards, payouts, reconciliation and the operations queue, checkout by choreography, identity with the BFF, multi-tenancy and read-only agent tools.
+The scope is exactly the functional requirements in section 2: event-sourced accounts, transfers by saga, a double-entry ledger, term deposits, cards, payouts, reconciliation and the operations queue, checkout by choreography, identity with the BFF, multi-tenancy and read-only agent tools.
 
-**Out of scope.** A real bank and real settlement, a real card network and scheme certification, real KYC, regulatory approval and strong customer authentication, high availability, several nodes, several regions, password recovery, a deployed cloud.
+Out of scope are a real bank and real settlement, a real card network and scheme certification, real KYC, regulatory approval and strong customer authentication. There's also no high availability, no multiple nodes or regions, no password recovery and no deployed cloud.
 
-**Assumptions and constraints.**
+The document rests on these assumptions and constraints:
 
 - One region and one node of each thing. The public demo is a single VPS, with part of the stack ([DEPLOY.md](DEPLOY.md)).
 - Everything external is simulated behind ports: FakeBank, the card network, Service Bus, KYC and the Plaid-style and Stripe-style adapters.
@@ -124,7 +138,7 @@ The "Today" numbers that come from the load test were measured **once, on a loca
 
 ## 5. Backlog and evolution roadmap
 
-Effort: S (a few days), M (about a week), L (more than a week), on the same scale as [ROADMAP-PRODUTO.md](ROADMAP-PRODUTO.md). State: **built**, **partially** or **design only**.
+The backlog lists, in order, what moves each requirement from target to today. Effort uses the same scale as [ROADMAP-PRODUTO.md](ROADMAP-PRODUTO.md): S (a few days), M (about a week) and L (more than a week). Each item's state is **built**, **partially** or **design only**.
 
 | Order | Item | Requirement it moves | Effort | State |
 |---|---|---|---|---|
@@ -142,7 +156,9 @@ Effort: S (a few days), M (about a week), L (more than a week), on the same scal
 | 12 | Read-your-writes with `X-Min-Revision` | RNF-06 | M | Design only (`version` already comes in the response) |
 | 13 | Asynchronous statement export with MinIO | RF-06, RNF-08 | M | Design only |
 
-**Known debts.**
+### Known debts
+
+Beyond the backlog, these are the debts we already know about, with where each is documented and the effort to close it.
 
 | Debt | Where it is documented | Effort | State |
 |---|---|---|---|
@@ -153,6 +169,6 @@ Effort: S (a few days), M (about a week), L (more than a week), on the same scal
 
 ## What this document does not prove
 
-- The targets and the demand estimates were not measured. They are goals to guide the evolution.
-- The "Today" numbers come from one local run, one node, with no repetition. None of them is production capacity.
-- No backlog item marked "design only" has code or tests.
+- The targets and demand estimates weren't measured; they're goals that guide the evolution.
+- The "Today" numbers come from a single local run on one node, so none of them says anything about production capacity.
+- Backlog items marked "design only" have no code and no tests.
