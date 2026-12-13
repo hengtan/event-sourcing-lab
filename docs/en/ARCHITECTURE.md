@@ -11,17 +11,17 @@ Portuguese original: [../ARQUITETURA.md](../ARQUITETURA.md)
 > - Two ways to coordinate a multi-step process exist side by side: one central coordinator (orchestration) and services reacting to each other (choreography). The lab keeps both so they can be compared.
 > - Dependencies between code layers are one-directional, and architecture tests enforce that.
 
-Backend in **microservices**, each one owning its own data, talking through **events** (choreography). Orchestration exists as a reusable engine, used where a flow needs central control, and serves as a comparison. The React front end is a separate project and consumes the OpenAPI contracts.
+Read on for how the backend is split up, which rules hold that design together, and where writes, reads and messages flow. The backend is made of **microservices**, each owning its own data and talking to the others through **events** (choreography). Orchestration exists too, as a reusable engine: you'll find it where a flow needs central control, and it doubles as a point of comparison. The React front end is a separate project that consumes the OpenAPI contracts.
 
 ## Principles
 
-1. **Dependencies point inward.** Domain knows nothing. Application knows Domain. Infrastructure and Api know Application. The architecture tests enforce this.
-2. **Building blocks do not know services.** Everything that repeats (event store, idempotency, outbox, saga, web) lives in `BuildingBlocks` and serves every service.
-3. **Ports and adapters.** Event store, reads, messaging and gateways are interfaces. InMemory for fast tests, EventStoreDB and Kafka for the real thing.
-4. **One write per unit of work.** Everything else derives from it (see [Dual write](../DUAL-WRITE.md), Portuguese).
-5. **Idempotency everywhere.** The `Idempotency-Key` header at the edge, `reference` inside the aggregate, `eventId` in the consumer.
-6. **ACID where it matters.** Inside one stream, the append is atomic with an expected revision. Between services, eventual consistency with compensation.
-7. **Separate contracts.** Each service publishes a `Contracts` project with no dependencies, which the front end and the other services use.
+1. Dependencies **point inward**: Domain knows nothing, Application knows Domain, and Infrastructure and Api know Application. The architecture tests enforce this.
+2. The **building blocks don't know about services**. Everything that repeats (event store, idempotency, outbox, saga, web) lives in `BuildingBlocks` and serves every service.
+3. Everything external comes in through **ports and adapters**: the event store, reads, messaging and gateways are interfaces. The InMemory adapter is for fast tests, and EventStoreDB and Kafka are the real thing.
+4. Each unit of work makes **one write**, and everything else derives from it (see [Dual write](../DUAL-WRITE.md), Portuguese).
+5. **Idempotency applies everywhere**: the `Idempotency-Key` header at the edge, `reference` inside the aggregate and `eventId` in the consumer.
+6. You get **ACID where it matters**. Inside one stream, the append is atomic with an expected revision; between services, consistency is eventual, with compensation.
+7. **Contracts stay separate**: each service publishes a `Contracts` project with no dependencies, which the front end and the other services use.
 
 ![System overview](../imagens/diagramas/system-overview.png)
 
@@ -63,7 +63,7 @@ tests/
 
 ## Event sourcing and CQRS
 
-Plain words first: instead of storing "the balance is 70", the system stores the list of things that happened ("deposited 100", "withdrew 30") and can replay them. Writes go to that list (the EventStoreDB stream). A separate, faster copy for reading (MongoDB) is built from the events.
+Plain words first: instead of storing "the balance is 70", the system stores the list of things that happened ("deposited 100", "withdrew 30"), so it can replay them at any time. Writes go to that list, the EventStoreDB stream, and a separate, faster copy for reading (MongoDB) is built from the events.
 
 ```mermaid
 flowchart LR
@@ -75,7 +75,7 @@ flowchart LR
     A -.->|validates rule: reads stream| ES
 ```
 
-Rule: displaying reads Mongo. Validating a rule reads EventStoreDB.
+The rule is simple: to display data you read Mongo, and to validate a rule you read EventStoreDB.
 
 ![Writing to an account with event sourcing](../imagens/diagramas/account-write-path.png)
 
@@ -87,7 +87,7 @@ Rule: displaying reads Mongo. Validating a rule reads EventStoreDB.
 
 ## Checkout choreography (the system's default pattern)
 
-Plain words first: in choreography there is no boss. Each service listens for events, does its own part, and emits the next event.
+Plain words first: in choreography there's no boss. Each service listens for events, does its own part and emits the next event.
 
 ```mermaid
 flowchart TB
@@ -102,11 +102,11 @@ flowchart TB
     K --> F[Antifraud]
 ```
 
-Each service writes its own data and the event in the same transaction (outbox) and reacts to the events of the others. No service calls another directly.
+Each service writes its own data and the event in the same transaction (outbox) and reacts to the other services' events, so no service ever calls another directly.
 
 ## Transfer saga (orchestrated, comparison)
 
-Plain words first: a saga is a multi-step process where each step can be undone by a compensating step. Here one orchestrator drives the steps in order.
+Plain words first: a saga is a multi-step process in which a compensating step can undo each step. Here a single orchestrator drives the steps in order.
 
 ```mermaid
 sequenceDiagram
@@ -123,7 +123,7 @@ sequenceDiagram
     end
 ```
 
-The saga state is persisted at every step. If the orchestrator goes down, it resumes where it stopped. The steps are idempotent because they carry the key `sagaId:step`.
+The saga state is persisted at every step, so if the orchestrator goes down, it resumes where it stopped. The steps are idempotent too, because each one carries the key `sagaId:step`.
 
 ![Transfer saga with compensation](../imagens/diagramas/transfer-saga.png)
 
@@ -131,7 +131,7 @@ The saga state is persisted at every step. If the orchestrator goes down, it res
 
 ## Outbox with CDC
 
-Plain words first: the service saves its business data and the "event to publish" in the same database transaction. A separate tool (Debezium) then reads that outbox table and publishes the events to Kafka.
+Plain words first: the service saves its business data and the "event to publish" in the same database transaction, and a separate tool (Debezium) then reads that outbox table and publishes the events to Kafka.
 
 ```mermaid
 flowchart LR
@@ -155,8 +155,8 @@ flowchart LR
 | Risk | God service | Dual write, hard to debug |
 | Requires | Persisting the saga state | Documenting the saga, outbox |
 
-See the longer comparison in [ORCHESTRATION-VS-CHOREOGRAPHY.md](ORCHESTRATION-VS-CHOREOGRAPHY.md).
+For the longer comparison, see [ORCHESTRATION-VS-CHOREOGRAPHY.md](ORCHESTRATION-VS-CHOREOGRAPHY.md).
 
 ## Stack
 
-.NET 9, EventStoreDB, MongoDB (replica set), Postgres 16, Kafka (KRaft), Debezium, Docker Compose.
+The stack is .NET 9, EventStoreDB, MongoDB (replica set), Postgres 16, Kafka (KRaft), Debezium, Docker Compose.

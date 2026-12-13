@@ -2,17 +2,17 @@
 
 <img src="../assets/icons/eventstore.svg" width="56" align="right" alt="">
 
-A **microservices** backend where each service owns its data and communicates through **events** (choreography). Orchestration exists as a reusable engine, used where a flow needs central control, and serves as a point of comparison. The React front end is a separate project and consumes the OpenAPI contracts.
+This page shows how the backend is split up, which rules hold that design together, and where writes, reads and messages flow. The backend is made of **microservices**, each owning its own data and talking to the others through **events** (choreography). Orchestration exists too, as a reusable engine: you'll find it where a flow needs central control, and it doubles as a point of comparison with choreography. The React front end is a separate project that consumes the OpenAPI contracts.
 
 ## Principles
 
-1. **Dependencies point inward.** Domain knows nothing. Application knows Domain. Infrastructure and Api know Application. The architecture tests enforce this.
-2. **Building blocks know nothing about services.** Everything that repeats (event store, idempotency, outbox, saga, web) lives in `BuildingBlocks` and serves every service.
-3. **Ports and adapters.** Event store, reads, messaging, and gateways are interfaces. InMemory for fast tests, EventStoreDB and Kafka for the real thing.
-4. **One write per unit of work.** Everything else derives from it (see [Dual write](DUAL-WRITE.md)).
-5. **Idempotency everywhere.** The `Idempotency-Key` header at the edge, `reference` inside the aggregate, `eventId` in the consumer.
-6. **ACID where it matters.** Within a stream, the append is atomic with an expected revision. Across services, eventual consistency with compensation.
-7. **Separate contracts.** Each service publishes a dependency-free `Contracts` project, which the front end and the other services consume.
+1. Dependencies **point inward**: Domain knows nothing, Application knows Domain, and Infrastructure and Api know Application. The architecture tests enforce this.
+2. The **building blocks know nothing about services**. Everything that repeats (event store, idempotency, outbox, saga, web) lives in `BuildingBlocks` and serves every service.
+3. Everything external comes in through **ports and adapters**: the event store, reads, messaging and gateways are interfaces. The InMemory adapter is for fast tests, and EventStoreDB and Kafka are the real thing.
+4. Each unit of work makes **one write**, and everything else derives from it (see [Dual write](DUAL-WRITE.md)).
+5. **Idempotency applies everywhere**: the `Idempotency-Key` header at the edge, `reference` inside the aggregate and `eventId` in the consumer.
+6. You get **ACID where it matters**. Within a stream, the append is atomic with an expected revision; across services, consistency is eventual, with compensation.
+7. **Contracts stay separate**: each service publishes a dependency-free `Contracts` project, which the front end and the other services consume.
 
 ![System overview](imagens/diagramas/system-overview.png)
 
@@ -64,7 +64,7 @@ flowchart LR
     A -.->|valida regra: le stream| ES
 ```
 
-Rule: displaying data reads from Mongo. Validating a business rule reads from EventStoreDB.
+The rule is simple: to display data you read from Mongo, and to validate a business rule you read from EventStoreDB.
 
 ![Writing to an account with event sourcing](imagens/diagramas/account-write-path.png)
 
@@ -89,7 +89,7 @@ flowchart TB
     K --> F[Antifraude]
 ```
 
-Each service writes its own data and the event in the same transaction (outbox) and reacts to the events of the others. No service calls another directly.
+Each service writes its own data and the event in the same transaction (outbox) and reacts to the other services' events, so no service ever calls another directly.
 
 ## Transfer saga (orchestrated, for comparison)
 
@@ -108,7 +108,7 @@ sequenceDiagram
     end
 ```
 
-The saga state is persisted at every step. If the orchestrator crashes, it resumes where it left off. The steps are idempotent because they carry the key `sagaId:step`.
+The saga state is persisted at every step, so if the orchestrator crashes, it resumes where it left off. The steps are idempotent too, because each one carries the key `sagaId:step`.
 
 ![Transfer saga with compensation](imagens/diagramas/transfer-saga.png)
 
@@ -139,4 +139,5 @@ flowchart LR
 | Requires | Persisting the saga state | Documenting the saga, outbox |
 
 ## Stack
-.NET 9, EventStoreDB, MongoDB (replica set), Postgres 16, Kafka (KRaft), Debezium, Docker Compose.
+
+The stack is .NET 9, EventStoreDB, MongoDB (replica set), Postgres 16, Kafka (KRaft), Debezium, Docker Compose.

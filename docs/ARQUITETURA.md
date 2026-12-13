@@ -2,17 +2,17 @@
 
 # Arquitetura
 
-Backend em **microsserviços**, cada um dono do seu dado, conversando por **eventos** (coreografia). A orquestração existe como motor reutilizável, usada onde o fluxo precisa de controle central, e serve de comparação. O front em React é outro projeto e consome os contratos OpenAPI.
+Esta página mostra como o backend está dividido, que regras sustentam esse desenho e por onde passam a escrita, a leitura e as mensagens. O backend é feito de **microsserviços**, cada um dono do próprio dado, que conversam por **eventos** (coreografia). A orquestração também existe, como um motor reutilizável: entra onde o fluxo precisa de controle central e serve de comparação com a coreografia. O front em React é outro projeto e consome os contratos OpenAPI.
 
 ## Princípios
 
-1. **Dependência aponta para dentro.** Domain não conhece nada. Application conhece Domain. Infrastructure e Api conhecem Application. Os testes de arquitetura garantem isso.
-2. **Building blocks não conhecem serviços.** Tudo o que se repete (event store, idempotência, outbox, saga, web) mora em `BuildingBlocks` e serve a todos os serviços.
-3. **Portas e adapters.** Event store, leitura, mensageria e gateways são interfaces. InMemory para teste rápido, EventStoreDB e Kafka para valer.
-4. **Um write por unidade de trabalho.** O resto deriva dele (ver [Dual write](DUAL-WRITE.md)).
-5. **Idempotência em todo lugar.** Header `Idempotency-Key` na borda, `reference` dentro do agregado, `eventId` no consumidor.
-6. **ACID onde importa.** Dentro de um stream, o append é atômico com expected revision. Entre serviços, consistência eventual com compensação.
-7. **Contratos separados.** Cada serviço publica um projeto `Contracts` sem dependências, que o front e os outros serviços usam.
+1. A dependência **aponta para dentro**: Domain não conhece nada, Application conhece Domain, e Infrastructure e Api conhecem Application. Os testes de arquitetura garantem isso.
+2. Os **building blocks não conhecem serviços**. Tudo o que se repete (event store, idempotência, outbox, saga, web) mora em `BuildingBlocks` e serve a todos os serviços.
+3. Tudo o que é externo entra por **portas e adapters**: event store, leitura, mensageria e gateways são interfaces. O adapter InMemory serve para teste rápido, e EventStoreDB e Kafka são os de verdade.
+4. Cada unidade de trabalho faz **um write só**, e o resto deriva dele (ver [Dual write](DUAL-WRITE.md)).
+5. A **idempotência vale em todo lugar**: o header `Idempotency-Key` na borda, a `reference` dentro do agregado e o `eventId` no consumidor.
+6. Há **ACID onde importa**. Dentro de um stream, o append é atômico com expected revision; entre serviços, a consistência é eventual, com compensação.
+7. Os **contratos ficam separados**: cada serviço publica um projeto `Contracts` sem dependências, que o front e os outros serviços usam.
 
 ![Visão geral do sistema](imagens/diagramas/system-overview.pt.png)
 
@@ -64,7 +64,7 @@ flowchart LR
     A -.->|valida regra: le stream| ES
 ```
 
-Regra: exibir lê o Mongo. Validar regra lê o EventStoreDB.
+A regra é simples: para exibir, lê-se o Mongo; para validar uma regra de negócio, lê-se o EventStoreDB.
 
 ![Escrita de uma conta com event sourcing](imagens/diagramas/account-write-path.pt.png)
 
@@ -89,7 +89,7 @@ flowchart TB
     K --> F[Antifraude]
 ```
 
-Cada serviço grava o próprio dado e o evento na mesma transação (outbox) e reage aos eventos dos outros. Nenhum serviço chama outro diretamente.
+Cada serviço grava o próprio dado e o evento na mesma transação (outbox) e reage aos eventos dos outros, sem nunca chamar outro serviço diretamente.
 
 ## Saga de transferência (orquestrada, comparação)
 
@@ -108,7 +108,7 @@ sequenceDiagram
     end
 ```
 
-O estado da saga é persistido a cada passo. Se o orquestrador cair, retoma de onde parou. Os passos são idempotentes porque carregam a chave `sagaId:passo`.
+O estado da saga é persistido a cada passo, por isso, se o orquestrador cair, ele retoma de onde parou. E os passos são idempotentes, já que carregam a chave `sagaId:passo`.
 
 ![Saga de transferência com compensação](imagens/diagramas/transfer-saga.pt.png)
 
@@ -139,4 +139,5 @@ flowchart LR
 | Exige | Persistir estado da saga | Documentar a saga, outbox |
 
 ## Stack
-.NET 9, EventStoreDB, MongoDB (replica set), Postgres 16, Kafka (KRaft), Debezium, Docker Compose.
+
+A base é .NET 9, EventStoreDB, MongoDB (replica set), Postgres 16, Kafka (KRaft), Debezium, Docker Compose.

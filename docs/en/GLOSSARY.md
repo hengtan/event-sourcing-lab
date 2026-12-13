@@ -1,10 +1,10 @@
 # Glossary: English and Português
 
-Every domain and pattern term used in the repository documents, in English and in Portuguese, with a one-line plain explanation in each language and the document where the term is used. Paths in the last column are Portuguese documents under `docs/` (they exist today); English versions, where they exist, are in `docs/en/`.
+Use this page to look up any domain or pattern term from the repository documents. Each term appears in English and in Portuguese, with a one-line plain explanation in each language and the document where it's used. The paths in the last column point to Portuguese documents under `docs/` (they exist today), and the English versions, where there are any, live in `docs/en/`.
 
-How to use it: say the English term, and if the other person asks, the plain explanation is the one-line answer. The Portuguese columns are for revision in Portuguese.
+To use it, say the English term, and if the other person asks what it means, give the plain explanation as your one-line answer. The Portuguese columns are there for revising in Portuguese.
 
-The table columns are: English term, Termo em português, Plain explanation (EN), Explicação simples (PT), Where in the repo.
+Every table has the same columns: English term, Termo em português, Plain explanation (EN), Explicação simples (PT) and Where in the repo.
 
 ## 1. Event sourcing and CQRS
 
@@ -178,9 +178,9 @@ The table columns are: English term, Termo em português, Plain explanation (EN)
 
 ## Terms that sound alike (quick reminders)
 
-- **Orchestration vs choreography:** one conductor tells everyone what to do, or each musician listens and reacts. See `docs/ORQUESTRACAO-VS-COREOGRAFIA.md`.
-- **Outbox vs inbox:** the outbox is on the sending side (write the message with the data), the inbox is on the receiving side (remember which ids were already handled).
+- **Orchestration vs choreography:** either one conductor tells everyone what to do, or each musician listens and reacts. See `docs/ORQUESTRACAO-VS-COREOGRAFIA.md`.
+- **Outbox vs inbox:** the outbox sits on the sending side (write the message with the data), while the inbox sits on the receiving side (remember which ids were already handled).
 - **Idempotency key vs correlation id:** the first stops a repeated write from repeating its effect; the second only lets you follow one request across services.
 - **Rate limit vs bulkhead:** the first limits how often one caller may ask (429); the second limits how much work the service takes at once (503).
-- **Access token vs refresh token:** the first proves who you are for 5 minutes; the second only exists to get a new pair and works once.
+- **Access token vs refresh token:** the first proves who you are for 5 minutes, and the second exists only to get a new pair and works once.
 - **Compensation vs rollback:** a rollback erases a transaction that was never committed; a compensation is a new, visible action that cancels an earlier committed one.
