@@ -13,7 +13,7 @@
 > English summary: [en/AUTH-AND-SECURITY.md](en/AUTH-AND-SECURITY.md).
 
 
-O console web conversa com um servidor da mesma origem, o BFF (`src/Services/Bff`, porta 5094). A sessão do navegador é um cookie `HttpOnly` com um id opaco. O token de acesso e o refresh token ficam no servidor, cifrados, e o BFF os repassa aos serviços. Nenhum JavaScript da página, nem de um XSS, consegue ler esses tokens, porque eles nunca chegam lá.
+Aqui você vê como o console web autentica sem que o navegador jamais tenha um token na mão. O console conversa com um servidor da mesma origem, o BFF (`src/Services/Bff`, porta 5094), e a sessão do navegador é só um cookie `HttpOnly` com um id opaco. O token de acesso e o refresh token ficam no servidor, cifrados, e é o BFF que os repassa aos serviços. Por isso nenhum JavaScript da página, nem mesmo o de um XSS, consegue ler esses tokens: eles nunca chegam lá.
 
 ## Arquitetura
 
@@ -25,20 +25,20 @@ flowchart LR
   X <-->|sessão cifrada| R[(Redis)]
 ```
 
-- `POST /bff/session` recebe e-mail, senha e código TOTP, chama o Identity, guarda os tokens e responde só o perfil (`customerId`, `tenantId`, `email`, `roles`, `expiresAt`). Define o cookie.
-- `GET /bff/session` devolve o mesmo perfil e conta como atividade. O console usa essa rota ao abrir a página (é o que mantém a pessoa logada depois de recarregar) e como keepalive.
-- Rotas do Identity sem sessão (a lista é fixa em `ProxyRules`): `POST /customers`, `POST /customers/confirm`, `POST /customers/confirmation` e `GET /banks`. Todo o resto de `/api/identity` exige sessão, e `/sessions*` nunca passa pelo proxy.
-- `DELETE /bff/session` revoga a sessão no Identity, apaga do store e limpa o cookie. É idempotente (204 também sem sessão).
-- `/api/{service}/{**path}` é o proxy reverso. `service` vem de uma lista fixa (identity, accounts, transfers, ledger, orders, inventory, payments, invoices, notifications, antifraud) e as URLs internas vêm de `Bff:Upstreams:*`. Serviço desconhecido responde 404 `bff.unknown_route`. O caminho não aceita `..`, `//`, `\`, `%` nem caracteres de controle.
+- `POST /bff/session` recebe e-mail, senha e código TOTP, chama o Identity, guarda os tokens e responde só com o perfil (`customerId`, `tenantId`, `email`, `roles`, `expiresAt`), além de definir o cookie.
+- `GET /bff/session` devolve o mesmo perfil e conta como atividade. O console chama essa rota ao abrir a página, que é o que mantém a pessoa logada depois de recarregar, e também a usa como keepalive.
+- Só quatro rotas do Identity funcionam sem sessão, numa lista fixa em `ProxyRules`: `POST /customers`, `POST /customers/confirm`, `POST /customers/confirmation` e `GET /banks`. Todo o resto de `/api/identity` exige sessão, e `/sessions*` nunca passa pelo proxy.
+- `DELETE /bff/session` revoga a sessão no Identity, apaga do store e limpa o cookie. A chamada é idempotente, ou seja, responde 204 mesmo sem sessão.
+- `/api/{service}/{**path}` é o proxy reverso. O `service` sai de uma lista fixa (identity, accounts, transfers, ledger, orders, inventory, payments, invoices, notifications, antifraud) e as URLs internas vêm de `Bff:Upstreams:*`, então um serviço desconhecido responde 404 `bff.unknown_route`. O caminho também não aceita `..`, `//`, `\`, `%` nem caracteres de controle.
 
-O proxy:
+No caminho até o serviço, o proxy:
 
-- Põe `Authorization: Bearer` a partir da sessão. O `Cookie` e o `Authorization` do cliente nunca seguem adiante.
-- Repassa só uma lista de cabeçalhos de requisição (`Accept`, `Content-Type`, `Idempotency-Key`, `traceparent`, `Last-Event-ID`, `X-Correlation-Id`, `If-Match` e poucos mais) e uma lista de cabeçalhos de resposta. Cabeçalhos hop-by-hop saem.
-- Devolve o status e o `application/problem+json` do serviço sem tocar. Um `Location` relativo ganha o prefixo `/api/{service}`.
+- Monta o `Authorization: Bearer` a partir da sessão, e o `Cookie` e o `Authorization` do cliente nunca seguem adiante.
+- Repassa só uma lista de cabeçalhos de requisição (`Accept`, `Content-Type`, `Idempotency-Key`, `traceparent`, `Last-Event-ID`, `X-Correlation-Id`, `If-Match` e poucos mais) e uma lista de cabeçalhos de resposta, descartando os cabeçalhos hop-by-hop.
+- Devolve o status e o `application/problem+json` do serviço sem tocar neles. A única mudança é que um `Location` relativo ganha o prefixo `/api/{service}`.
 - Repassa o IP do cliente em `X-Forwarded-For`, para o limite por IP do Identity continuar valendo (o Identity confia nesse cabeçalho só vindo da rede do compose, `Proxy:TrustedNetworks`).
-- Passa SSE sem buffer: `ResponseHeadersRead`, flush a cada pedaço, cancelamento propagado, `Last-Event-ID` e o heartbeat de 15 s do serviço intactos.
-- Continua o trace: `traceparent` segue para o serviço, então o Jaeger mostra o BFF e o serviço na mesma árvore.
+- Passa SSE sem buffer: usa `ResponseHeadersRead`, faz flush a cada pedaço, propaga o cancelamento e mantém intactos o `Last-Event-ID` e o heartbeat de 15 s do serviço.
+- Continua o trace, já que o `traceparent` segue para o serviço. Assim o Jaeger mostra o BFF e o serviço na mesma árvore.
 
 ## Sequência
 
@@ -68,25 +68,25 @@ sequenceDiagram
 
 ![Login, refresh rotativo e sessão do BFF](imagens/diagramas/auth-session.pt.png)
 
-*Figura: o navegador só tem o cookie. Os tokens ficam no servidor.*
+*Figura: o navegador só tem o cookie, e os tokens ficam no servidor.*
 
 ## Sessão no servidor
 
-- **Id:** 256 bits de um gerador criptográfico, base64url, 43 caracteres. Formato errado é recusado sem ir ao store.
-- **Store:** interface `ISessionStore` com duas implementações: memória (testes e execução avulsa, uma réplica só) e Redis (`Redis:ConnectionString`). O Redis usa um hash por sessão e scripts Lua para criar, trocar com comparação de versão, tocar e liberar a trava.
-- **Falha fechada:** se o store não responde, a requisição vira 503 `bff.session_store_unavailable` com `Retry-After`. Nunca há fallback para "deixa passar" nem para a memória.
-- **Prazos:** 15 minutos de inatividade (`Bff:IdleMinutes`) e 8 horas absolutas (`Bff:AbsoluteHours`), o que vencer antes. O prazo absoluto também é limitado pelo refresh token do Identity.
-- **Cifra em repouso:** AES-256-GCM. A chave vem de `Bff:SessionKey` (`BFF_SESSION_KEY` no compose e no `.env.example`, no mínimo 32 bytes, `openssl rand -base64 48`) por HKDF-SHA256. O id da sessão entra como dado associado (AAD): copiar um registro cifrado para outro id não abre. O BFF se recusa a subir sem a chave. Os tokens e o e-mail vão cifrados; o resto (papéis, prazos) fica em claro.
-- **Rotação do id:** o id muda no login e na mudança de privilégio (confirmar o TOTP). O id antigo deixa de valer na hora, o que fecha session fixation.
+- O id tem 256 bits de um gerador criptográfico, em base64url, com 43 caracteres. Um id em formato errado é recusado sem nem ir ao store.
+- O store é a interface `ISessionStore`, com duas implementações: memória, para testes e execução avulsa com uma réplica só, e Redis (`Redis:ConnectionString`). No Redis, cada sessão é um hash, e scripts Lua cuidam de criar, trocar com comparação de versão, tocar e liberar a trava.
+- A falha é fechada: se o store não responde, a requisição vira 503 `bff.session_store_unavailable` com `Retry-After`. Nunca existe fallback para "deixa passar" nem para a memória.
+- A sessão vence com 15 minutos de inatividade (`Bff:IdleMinutes`) ou 8 horas absolutas (`Bff:AbsoluteHours`), o que vier primeiro. O prazo absoluto também fica limitado pelo refresh token do Identity.
+- Em repouso, a sessão é cifrada com AES-256-GCM. A chave deriva de `Bff:SessionKey` (`BFF_SESSION_KEY` no compose e no `.env.example`, no mínimo 32 bytes, `openssl rand -base64 48`) por HKDF-SHA256, e o BFF se recusa a subir sem ela. O id da sessão entra como dado associado (AAD), por isso copiar um registro cifrado para outro id não o abre. Os tokens e o e-mail vão cifrados, enquanto o resto (papéis, prazos) fica em claro.
+- O id muda no login e na mudança de privilégio (ao confirmar o TOTP), e o antigo deixa de valer na hora. É isso que fecha a porta para session fixation.
 
 ## Renovação silenciosa
 
-Quando o token de acesso vence em menos de 30 s (`Bff:RefreshLeadSeconds`), o BFF renova antes de repassar a chamada. Pontos que importam:
+Quando o token de acesso vence em menos de 30 s (`Bff:RefreshLeadSeconds`), o BFF renova o token antes de repassar a chamada. Alguns pontos importam aqui:
 
-- **Single-flight:** na mesma réplica, chamadas simultâneas esperam a mesma renovação. Entre réplicas há uma trava no Redis (`SET NX PX`) e, depois de obtê-la, a sessão é lida de novo: quem perdeu a corrida usa o resultado de quem ganhou. Isso existe porque o Identity trata um refresh token já usado como roubo e revoga a família inteira; duas réplicas renovando com o mesmo token derrubariam o usuário.
-- **Rejeição:** se o Identity recusa o refresh token, o BFF apaga a sessão e responde 401 `session.expired`. O console sai com o motivo `expired`.
-- **401 do serviço:** o BFF força uma renovação e repete a chamada uma vez. Um segundo 401 volta ao cliente. Uma chamada com `X-Admin-Key` não é repetida.
-- **Identity fora do ar:** com o token ainda válido a chamada segue; com o token vencido o resultado é 503 `bff.identity_unavailable`, não uma sessão apagada.
+- A renovação é single-flight. Na mesma réplica, chamadas simultâneas esperam a mesma renovação; entre réplicas, há uma trava no Redis (`SET NX PX`) e, depois de obtê-la, a sessão é lida de novo, de modo que quem perdeu a corrida usa o resultado de quem ganhou. Isso existe porque o Identity trata um refresh token já usado como roubo e revoga a família inteira, então duas réplicas renovando com o mesmo token derrubariam o usuário.
+- Se o Identity recusa o refresh token, o BFF apaga a sessão e responde 401 `session.expired`, e o console sai com o motivo `expired`.
+- Quando o serviço responde 401, o BFF força uma renovação e repete a chamada uma vez. Se vier um segundo 401, ele volta ao cliente. Uma chamada com `X-Admin-Key` não é repetida.
+- Com o Identity fora do ar, a chamada segue enquanto o token ainda vale. Com o token vencido, o resultado é 503 `bff.identity_unavailable`, e não uma sessão apagada.
 
 ## Cookie
 
@@ -100,7 +100,7 @@ Quando o token de acesso vence em menos de 30 s (`Bff:RefreshLeadSeconds`), o BF
 | Nome | `__Host-lab_session` em HTTPS, `lab_session` em HTTP local | o prefixo `__Host-` exige `Secure`, que o navegador não aceita em `http://localhost` |
 | Validade | cookie de sessão (sem `Max-Age`) | fechar o navegador encerra; o prazo real é do servidor |
 
-**Por que `SameSite=Strict`:** o console é um app de uma origem só e o login é um formulário próprio, sem redirecionamento de um provedor de identidade que precise devolver a pessoa com o cookie (o caso que obriga a `Lax`). Com `Strict`, uma página de outro site não consegue nem mandar o cookie numa requisição forjada. O custo é que um link de fora para o console abre a página sem cookie, mas o console é uma SPA: ele carrega os arquivos estáticos e depois chama `GET /bff/session` por `fetch` do próprio site, que leva o cookie. Se o login passar a usar OIDC com redirecionamento, a escolha precisa ser revista (`Lax`).
+O `SameSite=Strict` foi escolhido porque o console é um app de uma origem só e o login é um formulário próprio, sem redirecionamento de um provedor de identidade que precise devolver a pessoa com o cookie (o caso que obriga a `Lax`). Com `Strict`, uma página de outro site não consegue nem mandar o cookie numa requisição forjada. O custo é que um link de fora para o console abre a página sem cookie, mas o console é uma SPA: ele carrega os arquivos estáticos e depois chama `GET /bff/session` por `fetch` do próprio site, que leva o cookie. Se o login passar a usar OIDC com redirecionamento, a escolha precisa ser revista (`Lax`).
 
 ## CSRF
 
@@ -109,19 +109,19 @@ Toda requisição de método não seguro (tudo que não é GET, HEAD ou OPTIONS)
 1. o cabeçalho `X-Lab-Csrf: 1`; e
 2. um `Origin` permitido (`Bff:AllowedOrigins`); sem `Origin`, o `Referer` serve de reserva.
 
-Qualquer falha é 403 `csrf.rejected`. Os dois juntos porque se cobrem: um site de outra origem não consegue mandar o cabeçalho customizado sem um preflight, e o preflight falha porque o CORS está desligado (`Cors:Disabled`); e o navegador define `Origin` sozinho, o JavaScript não consegue forjá-lo. GET não muda estado, então não precisa. `Bff:AllowedOrigins` alimenta só essa checagem: o BFF não responde a nenhum preflight e não emite `Access-Control-Allow-*`.
+Qualquer falha resulta em 403 `csrf.rejected`. As duas checagens andam juntas porque uma cobre a outra. Um site de outra origem não consegue mandar o cabeçalho customizado sem um preflight, e o preflight falha porque o CORS está desligado (`Cors:Disabled`). Já o `Origin` é o navegador que define sozinho, e o JavaScript não consegue forjá-lo. GET não muda estado, por isso dispensa a checagem. `Bff:AllowedOrigins` alimenta só essa checagem: o BFF não responde a nenhum preflight e não emite `Access-Control-Allow-*`.
 
 ## Limites, métricas e logs
 
 - O limitador de taxa e o `WriteCapacity` são os de `Lab.Web`. Para o BFF, métodos não seguros contam como escrita (`WritesOnUnsafeMethods`), então a janela de escrita vale sem exigir `Idempotency-Key` no próprio BFF.
-- Métricas no estilo do `LabMetrics`: `lab.bff.sessions` (evento e motivo), `lab.bff.refresh` (resultado), `lab.bff.csrf_rejections` (motivo), `lab.bff.upstream.duration` (por serviço e classe de status) e `lab.bff.upstream.failures`.
-- Os logs não trazem token, cookie, corpo nem cabeçalho de autorização. Há um teste que captura a saída do logger durante login, proxy, renovação e logout e procura os valores.
-- O corpo da requisição é lido para memória até 1 MiB (`Bff:MaxRequestBodyBytes`); acima disso, 413 `bff.body_too_large`. Isso simplifica a repetição depois de um 401.
-- Erros do proxy: 502 `bff.upstream_unreachable`, 504 `bff.upstream_timeout`.
+- As métricas seguem o estilo do `LabMetrics`: `lab.bff.sessions` (evento e motivo), `lab.bff.refresh` (resultado), `lab.bff.csrf_rejections` (motivo), `lab.bff.upstream.duration` (por serviço e classe de status) e `lab.bff.upstream.failures`.
+- Os logs não trazem token, cookie, corpo nem cabeçalho de autorização. Um teste captura a saída do logger durante login, proxy, renovação e logout e procura esses valores nela.
+- O corpo da requisição é lido para memória até 1 MiB (`Bff:MaxRequestBodyBytes`); acima disso, a resposta é 413 `bff.body_too_large`. Ler o corpo inteiro simplifica a repetição depois de um 401.
+- Os erros do próprio proxy são 502 `bff.upstream_unreachable` e 504 `bff.upstream_timeout`.
 
 ## O que foi provado e como
 
-Rodado nesta fase, com os números do relatório final:
+Tudo abaixo rodou nesta fase, com os números do relatório final:
 
 | O quê | Como |
 |---|---|
@@ -135,12 +135,12 @@ Rodado nesta fase, com os números do relatório final:
 
 ## O que não está provado ou não existe
 
-- **XSS ainda age como o usuário enquanto a página está aberta.** Um script injetado consegue chamar `/api/*` com o cookie e o cabeçalho certos, porque roda na origem. O que ele não consegue mais é levar um token embora: não há token para ler, e o cookie é `HttpOnly`. O ataque deixa de sobreviver à aba aberta. A defesa contra chegar lá continua sendo a CSP.
-- A store em memória serve a uma réplica. Com várias réplicas, use Redis.
-- Se o BFF cair entre a resposta do Identity a um refresh e a gravação no store, o refresh token novo se perde e o antigo já foi usado: o próximo refresh é lido como reuso, a família é revogada e a pessoa entra de novo.
-- Não há rotação de `Bff:SessionKey`: trocar a chave invalida todas as sessões (as pessoas entram de novo).
-- O timer de inatividade do servidor conta requisições. Quem só lê a tela precisa do keepalive do console (um `GET /bff/session` a cada 4 minutos enquanto há atividade); sem ele o servidor encerraria a sessão aos 15 minutos.
-- O IP do cliente em `X-Forwarded-For` só vale se o Identity só aceitar tráfego da rede do BFF. O compose publica a porta do Identity no host, então alguém com acesso direto a ela e à rede confiada poderia forjar o cabeçalho. Em produção, o Identity não deve ser alcançável de fora.
-- O BFF não foi exercitado atrás de um proxy TLS real nem com o prefixo `__Host-` no navegador (o ambiente local é HTTP). O `Caddyfile` foi validado com `caddy validate`; o `nginx.conf` não foi validado porque o nginx não está instalado aqui.
+- Um XSS ainda age como o usuário enquanto a página está aberta. Como roda na origem, um script injetado consegue chamar `/api/*` com o cookie e o cabeçalho certos. O que ele não consegue mais é levar um token embora, porque não há token para ler e o cookie é `HttpOnly`, ou seja, o ataque não sobrevive à aba aberta. A defesa contra chegar até aí continua sendo a CSP.
+- O store em memória serve para uma réplica só. Com várias réplicas, use Redis.
+- Se o BFF cair entre a resposta do Identity a um refresh e a gravação no store, o refresh token novo se perde e o antigo já foi usado. O próximo refresh é lido como reuso, a família é revogada e a pessoa precisa entrar de novo.
+- Não há rotação de `Bff:SessionKey`, então trocar a chave invalida todas as sessões e as pessoas precisam entrar de novo.
+- O timer de inatividade do servidor conta requisições, por isso quem só lê a tela depende do keepalive do console (um `GET /bff/session` a cada 4 minutos enquanto há atividade); sem ele o servidor encerraria a sessão aos 15 minutos.
+- O IP do cliente em `X-Forwarded-For` só vale se o Identity só aceitar tráfego da rede do BFF. Como o compose publica a porta do Identity no host, alguém com acesso direto a ela e à rede confiada poderia forjar o cabeçalho. Em produção, o Identity não deve ser alcançável de fora.
+- O BFF não foi exercitado atrás de um proxy TLS real nem com o prefixo `__Host-` no navegador (o ambiente local é HTTP). O `Caddyfile` foi validado com `caddy validate`, mas o `nginx.conf` não, porque o nginx não está instalado aqui.
 - A rota `GET /admin/reconciliation` não foi auditada para mudança de estado.
 - Um 401 de serviço por `X-Admin-Key` errada não é repetido, de propósito.

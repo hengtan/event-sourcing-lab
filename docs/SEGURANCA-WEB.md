@@ -13,7 +13,7 @@
 > English summary: [en/AUTH-AND-SECURITY.md](en/AUTH-AND-SECURITY.md).
 
 
-Auditoria e endurecimento do SPA em `clients/web`. Nada aqui promete "inviolável": o texto diz o que foi feito, o que foi provado por teste e o que continua aberto.
+Esta página reúne a auditoria e o endurecimento do SPA em `clients/web`: o que foi feito, o que um teste prova e o que continua aberto. Nada aqui promete "inviolável".
 
 ## O que protege e o que não protege
 
@@ -48,47 +48,47 @@ Sem `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, `javascript:
 
 ## Limite honesto: o que o BFF fecha e o que não fecha
 
-O que fechou: o token não existe mais no navegador. Antes, um XSS lia o token e o refresh token da memória, ou do `sessionStorage` durante a recarga, e os levava para usar de outro lugar por até 8 horas. Agora a sessão é um cookie `HttpOnly`, que o JavaScript não lê, e os tokens ficam no servidor, cifrados. Um XSS não leva nada embora que sirva fora da aba.
+O que o BFF fechou foi a presença do token no navegador. Antes, um XSS lia o token e o refresh token da memória, ou do `sessionStorage` durante a recarga, e podia usá-los de outro lugar por até 8 horas. Agora a sessão é um cookie `HttpOnly`, que o JavaScript não lê, e os tokens ficam cifrados no servidor. Ou seja, um XSS não consegue levar embora nada que sirva fora da aba.
 
-O que não fechou: **um XSS ainda consegue agir como o usuário enquanto a página está aberta.** O script roda na origem, então chama `/api/*` com o cookie que o navegador anexa e com o cabeçalho `X-Lab-Csrf` que ele mesmo põe. A CSP estrita (sem script inline, sem `eval`, sem script de outra origem) continua sendo a defesa principal contra chegar a esse ponto, e a janela de dano passa a ser a da aba aberta, não a de um token roubado. Nada aqui diz que o XSS foi neutralizado.
+O que continua aberto é que um XSS ainda consegue agir como o usuário enquanto a página está aberta. O script roda na origem, então chama `/api/*` com o cookie que o navegador anexa e com o cabeçalho `X-Lab-Csrf` que ele mesmo põe. A CSP estrita (sem script inline, sem `eval`, sem script de outra origem) continua sendo a defesa principal contra chegar a esse ponto, e a janela de dano passa a ser a da aba aberta, não a de um token roubado. Nada aqui diz que o XSS foi neutralizado.
 
-Detalhes e provas em [BFF.md](BFF.md).
+Os detalhes e as provas estão em [BFF.md](BFF.md).
 
-Outros limites:
+Há ainda outros limites:
 
-- A CSP de desenvolvimento permite `'unsafe-inline'` em estilos (o Vite injeta `<style>`) e um hash para o preâmbulo do React Refresh. Produção não permite `'unsafe-inline'`. A biblioteca `sonner` 2.0.8 cria um `<style>` em runtime; por isso `style-src` de produção traz dois hashes fixos (`src/lib/security/styleHashes.ts`: o do elemento vazio e o do CSS do sonner). Atualizar o `sonner` muda o hash e o teste de CSP contra o build de produção acusa; recalcule e atualize os três lugares (`styleHashes.ts`, `Caddyfile`, `security-headers.conf`). Estilos de atributo escritos pelo React usam a API CSSOM, que a CSP não bloqueia.
-- A CSP de produção foi exercitada com `vite build` e `vite preview` nas rotas carregadas pelo teste, não com cada diálogo ou seletor aberto. Se outra biblioteca injetar estilo ao abrir um componente, o console acusa violação.
-- `vite.config.ts` importa arquivos `.ts` sem extensão e o Vite avisa que o `configLoader: 'native' ` (futuro padrão) não aceita isso. O `tsconfig` não permite extensão `.ts` em import.
-- **Recarregar a página mantém a sessão.** O console pergunta ao BFF (`GET /bff/session`) quem é o dono do cookie ao abrir. O problema antigo de a recarga derrubar a renovação desapareceu junto com o token no navegador.
-- O idle timeout da página é de conveniência: um script malicioso pode ignorá-lo. O limite que vale é o do servidor (15 minutos sem requisição, 8 horas no total).
+- A CSP de desenvolvimento permite `'unsafe-inline'` em estilos (o Vite injeta `<style>`) e um hash para o preâmbulo do React Refresh. Em produção, `'unsafe-inline'` não é permitido. Como a biblioteca `sonner` 2.0.8 cria um `<style>` em runtime, o `style-src` de produção traz dois hashes fixos (`src/lib/security/styleHashes.ts`: o do elemento vazio e o do CSS do sonner). Atualizar o `sonner` muda o hash e o teste de CSP contra o build de produção acusa a diferença; nesse caso, recalcule e atualize os três lugares (`styleHashes.ts`, `Caddyfile`, `security-headers.conf`). Já os estilos de atributo escritos pelo React usam a API CSSOM, que a CSP não bloqueia.
+- A CSP de produção foi exercitada com `vite build` e `vite preview` nas rotas carregadas pelo teste, e não com cada diálogo ou seletor aberto. Se outra biblioteca injetar estilo ao abrir um componente, o console vai acusar a violação.
+- `vite.config.ts` importa arquivos `.ts` sem extensão e o Vite avisa que o `configLoader: 'native' ` (futuro padrão) não aceita isso, só que o `tsconfig` não permite extensão `.ts` em import.
+- Recarregar a página mantém a sessão, porque ao abrir o console pergunta ao BFF (`GET /bff/session`) quem é o dono do cookie. O problema antigo, em que a recarga derrubava a renovação, sumiu junto com o token no navegador.
+- O idle timeout da página é só uma conveniência, já que um script malicioso pode ignorá-lo. O limite que vale é o do servidor (15 minutos sem requisição, 8 horas no total).
 - O cookie é um só por navegador, então as abas compartilham a sessão; sair em uma aba derruba as outras no próximo pedido.
-- O console só chama a própria origem. Em desenvolvimento o Vite faz proxy de `/bff` e `/api` para o BFF (`BFF_URL`, padrão `http://localhost:5094`), com a resposta SSE sem buffer.
-- `COEP` não foi ativado: não há ganho sem isolamento de origem cruzada e quebraria chamadas sem CORP.
+- O console só chama a própria origem, e em desenvolvimento o Vite faz proxy de `/bff` e `/api` para o BFF (`BFF_URL`, padrão `http://localhost:5094`), com a resposta SSE sem buffer.
+- O `COEP` não foi ativado, porque não traz ganho sem isolamento de origem cruzada e quebraria chamadas sem CORP.
 
 ## Produção
 
-- `deploy/Caddyfile`, `deploy/nginx.conf` e `deploy/security-headers.conf` (snippet incluído pelo nginx). Troque `lab.example.com` e o `LAB_BFF_UPSTREAM` pelos reais. Os dois arquivos fazem proxy de `/bff/*` e `/api/*` para o BFF sem buffer (`flush_interval -1` no Caddy, `proxy_buffering off` no nginx) e sem compressão nessas rotas, o que o SSE exige. Um teste (`security.test.ts`) compara a CSP desses arquivos com `buildCsp`, então mudar uma sem a outra quebra o build. O Caddyfile foi validado com `caddy validate`. O nginx não estava instalado para validar a sintaxe.
+- `deploy/Caddyfile`, `deploy/nginx.conf` e `deploy/security-headers.conf` (snippet incluído pelo nginx) trazem a configuração de borda; troque `lab.example.com` e o `LAB_BFF_UPSTREAM` pelos valores reais. Os dois arquivos fazem proxy de `/bff/*` e `/api/*` para o BFF sem buffer (`flush_interval -1` no Caddy, `proxy_buffering off` no nginx) e sem compressão nessas rotas, o que o SSE exige. Um teste (`security.test.ts`) compara a CSP desses arquivos com `buildCsp`, então mudar uma sem a outra quebra o build. O Caddyfile foi validado com `caddy validate`, mas o nginx não estava instalado para validar a sintaxe.
 - `upgrade-insecure-requests` e HSTS só fazem sentido em HTTPS e estão apenas nos arquivos de deploy.
-- Não há `<meta>` CSP: os cabeçalhos podem ser definidos, e a meta não suporta `frame-ancestors`.
-- O BFF não usa CORS (`Cors:Disabled`): o console e o BFF têm a mesma origem. Os serviços internos não precisam de `Cors:Origins` quando só o BFF os chama. Em HTTPS ligue `BFF_SECURE_COOKIES=true`, para o cookie virar `__Host-lab_session` com `Secure`.
-- CI: use `npm ci` (respeita o lockfile e falha se divergir), `npm audit --omit=dev` e `gitleaks`.
+- Não há `<meta>` CSP, porque os cabeçalhos podem ser definidos e a meta não suporta `frame-ancestors`.
+- O BFF não usa CORS (`Cors:Disabled`), já que o console e o BFF têm a mesma origem, e os serviços internos não precisam de `Cors:Origins` quando só o BFF os chama. Em HTTPS, ligue `BFF_SECURE_COOKIES=true`, para o cookie virar `__Host-lab_session` com `Secure`.
+- No CI, use `npm ci` (respeita o lockfile e falha se divergir), `npm audit --omit=dev` e `gitleaks`.
 
 ## Relógio do seed da demo pública
 
-A demo pública tem histórico de cerca de 60 dias, e para isso o serviço Accounts aceita, num modo de seed, a hora do evento vinda do chamador. Isso é uma capacidade perigosa (escolher a hora de um lançamento financeiro), então ela é cercada:
+A demo pública tem histórico de cerca de 60 dias, e para isso o serviço Accounts aceita, num modo de seed, a hora do evento vinda do chamador. Escolher a hora de um lançamento financeiro é uma capacidade perigosa, por isso ela é cercada assim:
 
 - `Seed:ClockEnabled` é falso por padrão, e falso significa que o cabeçalho `X-Seed-Clock` nem é lido.
 - Em Production, ligá-lo exige `Seed:DemoMode=true` explícito; sem isso o host não sobe (testes `SeedClockTests`).
 - O cabeçalho é recusado com 400 `seed_clock.rejected` se vier com `X-Forwarded-For`, de endereço fora de loopback e das faixas privadas, no futuro ou antes do último lançamento da mesma conta (a ordem dos eventos continua coerente com o tempo).
-- O BFF só repassa cabeçalhos de uma lista fixa (`X-Seed-Clock` está coberto por teste) e o proxy da borda o remove, então um navegador não chega a ele. O serviço também não é publicado fora da rede interna.
+- O BFF só repassa cabeçalhos de uma lista fixa (`X-Seed-Clock` está coberto por teste) e o proxy da borda remove o cabeçalho, então um navegador não chega a ele. Além disso, o serviço não é publicado fora da rede interna.
 - O deploy liga o modo só durante o seed e o desliga depois, e o `smoke-public` prova pela URL pública que o cabeçalho enviado de fora não muda a hora do evento.
 
-Limite honesto: durante o seed, quem alcançar o Accounts pela rede interna com um token válido poderia escolher horas. Nada além do container de seed alcança o serviço nessa janela, e a janela é de poucos minutos. O histórico resultante é sintético e a documentação da demo diz isso.
+O limite honesto é que, durante o seed, quem alcançar o Accounts pela rede interna com um token válido poderia escolher horas. Nessa janela, que dura poucos minutos, nada além do container de seed alcança o serviço. O histórico resultante é sintético, e a documentação da demo deixa isso claro.
 
 ## Onde o time de UI precisa agir
 
-1. `App.tsx` deve usar `useSignOutReason()` de `lib/session` para mostrar o aviso certo (`idle`, `expired`, `unauthorized`). Hoje usa `wasSignedIn`, que some após recarga.
-2. `parseRoute` já valida UUID com `isAccountId`. Qualquer rota nova com id deve passar pelo mesmo validador (`isUuid` em `lib/security/ids`).
+1. `App.tsx` deve usar `useSignOutReason()` de `lib/session` para mostrar o aviso certo (`idle`, `expired`, `unauthorized`). Hoje ele usa `wasSignedIn`, que some depois de uma recarga.
+2. O `parseRoute` já valida UUID com `isAccountId`, e qualquer rota nova com id deve passar pelo mesmo validador (`isUuid` em `lib/security/ids`).
 3. `strictIds` está **ligado por padrão** em `lib/lab.ts`: todo parâmetro de caminho `id` ou `*Id` precisa ser UUID, com `/tenants/{id}/settings` como única exceção declarada (o id é um slug como `uk`). O teste de `features/auth/auth.test.tsx` que usava `id: "x"` passou a usar um UUID.
 
 ## Como reproduzir
