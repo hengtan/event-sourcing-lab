@@ -62,7 +62,7 @@
         "pt": "e58717c6aac04bce"
       },
       "sources": {
-        "AGENTS.md": "4e2e2451f1fe4ba7caa2daa1af5bda29416296ceb1451a82f001c2bdc1cc9833",
+        "AGENTS.md": "49b9929299d8ef72e4acc067e0c0af1306f20139888a73ec3f24c2bfb41b2bde",
         "docs/DOCUMENTACAO-VISUAL.md": "ecd6c6bc82d6bf940dbb18fbfa75135ac14511b50103cfd72827043956a377b6"
       }
     },
@@ -186,7 +186,7 @@
         "pt": "bb51643e8798963e"
       },
       "sources": {
-        "AGENTS.md": "4e2e2451f1fe4ba7caa2daa1af5bda29416296ceb1451a82f001c2bdc1cc9833",
+        "AGENTS.md": "49b9929299d8ef72e4acc067e0c0af1306f20139888a73ec3f24c2bfb41b2bde",
         "docs/AGENTES.md": "348c0de24dab2e788b8985636366407d9e449b212f1a7f142ffb08e0e7002f58",
         "docs/diagramas/fontes/agent-guardrails.json": "c80d109f6f1d0e0acc2f1361e2d328831e705c15f69bd2339be1294586e85f76",
         "docs/REVIEW-RULES.md": "b840500f43ca47a3f9f9303caeb34f401504b8b78723a79ead12c5cbd7dc92fa"
@@ -283,7 +283,7 @@
         "pt": "e6d8594fcde8122c"
       },
       "sources": {
-        "AGENTS.md": "4e2e2451f1fe4ba7caa2daa1af5bda29416296ceb1451a82f001c2bdc1cc9833",
+        "AGENTS.md": "49b9929299d8ef72e4acc067e0c0af1306f20139888a73ec3f24c2bfb41b2bde",
         "docs/AGENTES.md": "348c0de24dab2e788b8985636366407d9e449b212f1a7f142ffb08e0e7002f58",
         "src/Services/AgentTools": "1a1980dba5516a675e75415f0e5ab357b80b65402d4f9dc0267c2af8fe2104cf"
       }
