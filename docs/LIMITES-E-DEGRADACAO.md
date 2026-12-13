@@ -1,12 +1,12 @@
 # Limites de requisição e degradação graciosa
 
-Três defesas, todas em `Lab.Web`, ligadas pelo mesmo `AddLabWeb` e `UseLabWeb`, nesta ordem no pipeline:
+Aqui você entende como o sistema se protege de excesso de tráfego sem perder dinheiro e o que acontece, para quem chama, quando uma dependência cai. São três defesas, todas em `Lab.Web`, ligadas pelo mesmo `AddLabWeb` e `UseLabWeb` e aplicadas nesta ordem no pipeline:
 
-1. **Limite de taxa** (`RateLimiting.cs`): quanto cada chamador pode pedir por minuto. Estouro devolve **429** `rate_limited`. Vale em todo serviço, com o estado na memória de cada instância.
-2. **Cota de escrita por tenant** (`TenantQuota.cs`): quantas escritas o tenant inteiro pode fazer por janela, somando todos os chamadores e todas as réplicas, com o estado no Redis. Estouro devolve **429** `tenant_quota_exceeded`. Ligada só onde `TenantQuota:Enabled` é verdadeiro (no Compose, Accounts e Transfers).
-3. **Teto de escritas simultâneas** (`WriteCapacity.cs`): quantas escritas o serviço aceita ao mesmo tempo. Sem vaga em até 1 s, devolve **503**, rápido, em vez de deixar a requisição esperar até estourar o timeout.
+1. O **limite de taxa** (`RateLimiting.cs`) define quanto cada chamador pode pedir por minuto. Quem passa recebe **429** `rate_limited`. Ele vale em todo serviço, com o estado na memória de cada instância.
+2. A **cota de escrita por tenant** (`TenantQuota.cs`) define quantas escritas o tenant inteiro pode fazer por janela, somando todos os chamadores e todas as réplicas, com o estado no Redis. Quem passa recebe **429** `tenant_quota_exceeded`. Ela só fica ligada onde `TenantQuota:Enabled` é verdadeiro (no Compose, em Accounts e Transfers).
+3. O **teto de escritas simultâneas** (`WriteCapacity.cs`) define quantas escritas o serviço aceita ao mesmo tempo. Se não aparece vaga em até 1 s, a resposta é um **503** rápido, em vez de deixar a requisição esperando até estourar o timeout.
 
-Não existe framework novo aqui. É o `Microsoft.AspNetCore.RateLimiting`, um script Lua no Redis e um `SemaphoreSlim`.
+Nada disso exige framework novo: é o `Microsoft.AspNetCore.RateLimiting`, um script Lua no Redis e um `SemaphoreSlim`.
 
 ## Limite de taxa
 
@@ -16,17 +16,17 @@ Não existe framework novo aqui. É o `Microsoft.AspNetCore.RateLimiting`, um sc
 | `RateLimit:Write` | operações que exigem `Idempotency-Key` (depósito, saque, cartão, transferência, pedido, payout, etc.), somada à global | por chamador | 120 por 60 s |
 | `RateLimit:Login`, `RateLimit:Register`, `RateLimit:Refresh`, `RateLimit:Confirm` e `RateLimit:Resend` | só o Identity, janela fixa por endereço | por endereço | 10, 5, 30, 10 e 3 por 60 s |
 
-A regra de escrita é descoberta pelo próprio contrato: o marcador que já gera o cabeçalho `Idempotency-Key` no OpenAPI (`RequiresIdempotencyKey`) é o que liga a janela mais estrita. Uma operação nova de escrita herda o limite sem ninguém lembrar de configurar.
+A regra de escrita é descoberta pelo próprio contrato. O marcador que já gera o cabeçalho `Idempotency-Key` no OpenAPI (`RequiresIdempotencyKey`) é o mesmo que liga a janela mais estrita, então uma operação nova de escrita herda o limite sem ninguém precisar lembrar de configurar.
 
-**Quem é o chamador.** O `sub` do token quando há um cliente autenticado (`customer:{sub}`), senão o endereço do cliente (`ip:{endereço}`), com a mesma `ClientAddress` do Identity: o `X-Forwarded-For` só vale quando a conexão vem de um proxy configurado em `Proxy:TrustedProxies` ou `Proxy:TrustedNetworks`. O limitador roda depois da autenticação, por isso enxerga o `sub`.
+O chamador é identificado pelo `sub` do token quando há um cliente autenticado (`customer:{sub}`); sem isso, vale o endereço do cliente (`ip:{endereço}`), calculado pela mesma `ClientAddress` do Identity. Ou seja, o `X-Forwarded-For` só conta quando a conexão vem de um proxy configurado em `Proxy:TrustedProxies` ou `Proxy:TrustedNetworks`. O limitador roda depois da autenticação, e é por isso que ele enxerga o `sub`.
 
-**Nunca limitados por esta regra:**
+Três tipos de chamada nunca passam por essa regra:
 
-- tokens com o papel `service` (as chamadas entre serviços, como a saga de transferência chamando Accounts). Sem isso uma rajada de clientes faria a saga levar 429 e travar;
-- `/health`, `/metrics`, `/openapi`;
-- fluxos SSE (`/stream` ou `Accept: text/event-stream`). Eles têm teto próprio, `Streams:MaxPerCustomer`, que devolve 429 com o seu próprio corpo.
+- tokens com o papel `service`, usados nas chamadas entre serviços, como a saga de transferência chamando Accounts. Sem essa exceção, uma rajada de clientes faria a saga levar 429 e travar;
+- `/health`, `/metrics` e `/openapi`;
+- fluxos SSE (`/stream` ou `Accept: text/event-stream`), que já têm um teto próprio, `Streams:MaxPerCustomer`, com um 429 de corpo próprio.
 
-**Configuração** (a chave `__` vira `:`). Valor menor que 1 impede o serviço de subir.
+Na configuração, a chave com `__` vira `:`, e um valor menor que 1 impede o serviço de subir.
 
 | Variável do Compose | Chave | Padrão |
 |---|---|---|
@@ -36,21 +36,29 @@ A regra de escrita é descoberta pelo próprio contrato: o marcador que já gera
 | `CAPACITY_WRITE_CONCURRENCY` | `Capacity:WriteConcurrency` | 128 |
 | `CAPACITY_QUEUE_WAIT_MS` | `Capacity:QueueWaitMs` | 1000 |
 
-O Identity mantém 300 por minuto na regra global pelo Compose (login e cadastro são o alvo de abuso).
+No Compose, o Identity fica com 300 por minuto na regra global, já que login e cadastro são o alvo preferido de abuso.
 
 ## Cota de escrita por tenant
 
-O limite por chamador não protege um tenant do outro: mil clientes de um banco parceiro, cada um dentro dos seus 120 por minuto, ainda podem ocupar todas as vagas de escrita, e com N réplicas cada limite vale N vezes. A cota por tenant fecha essas duas brechas para as escritas.
+O limite por chamador não protege um tenant do outro. Mil clientes de um banco parceiro, cada um dentro dos seus 120 por minuto, ainda conseguem ocupar todas as vagas de escrita, e com N réplicas cada limite vale N vezes. A cota por tenant fecha essas duas brechas para as escritas.
 
-**O que conta.** As mesmas operações da regra de escrita (`IsWrite`: as que exigem `Idempotency-Key` e, no BFF, os métodos não seguros). No Compose a cota está ligada em Accounts (abrir conta, depósito, saque, cartão) e em Transfers (`POST /transfers`). Não está ligada no BFF, de propósito: uma escrita que passa pelo BFF e depois por Accounts contaria duas vezes no mesmo balde.
+### O que conta
 
-**Quem é o tenant.** O `tenant` do token. Sem token não há cota de tenant (a escrita leva 401 antes, ou cai no limite por endereço). Com a autenticação desligada (testes, `dotnet run` sem chave) o tenant é `default`. Tokens com o papel `service` ficam fora, como no limite por chamador: a saga chamando Accounts não gasta a cota do tenant uma segunda vez, porque o `POST /transfers` já gastou.
+Contam as mesmas operações da regra de escrita (`IsWrite`), ou seja, as que exigem `Idempotency-Key` e, no BFF, os métodos não seguros. No Compose, a cota está ligada em Accounts (abrir conta, depósito, saque, cartão) e em Transfers (`POST /transfers`). No BFF ela fica desligada de propósito, porque uma escrita que passa pelo BFF e depois por Accounts contaria duas vezes no mesmo balde.
 
-**O algoritmo.** Um balde de fichas por tenant (`lab:quota:write:{tenant}` no Redis), que se enche inteiro uma vez por janela. Um único script Lua lê, reabastece e tira uma ficha, com o relógio do próprio Redis (`TIME`), então duas réplicas com relógios diferentes tiram do mesmo orçamento sem corrida. A conta é toda em inteiros: o nível fica em fichas vezes milissegundos, um balde cheio vale `cota × janela_ms`, cada escrita custa `janela_ms` e cada milissegundo devolve `cota`. A mesma aritmética existe em C# (`TokenBucket.Take`), usada pela loja em memória e pelos testes de unidade. A chave expira depois de uma janela, quando o balde já estaria cheio de novo.
+### Quem é o tenant
 
-Comparado com a janela deslizante do limite por chamador, o balde permite uma rajada de até a cota inteira depois de um período ocioso e depois segura a taxa média. Para um tenant (muitos chamadores somados) esse é o comportamento desejado; para um chamador sozinho, a janela deslizante continua.
+O tenant é o `tenant` do token. Sem token não existe cota de tenant: a escrita leva 401 antes ou cai no limite por endereço. Com a autenticação desligada (testes, `dotnet run` sem chave), o tenant é `default`. Tokens com o papel `service` ficam de fora, como no limite por chamador, assim a saga chamando Accounts não gasta a cota do tenant uma segunda vez, já que o `POST /transfers` já gastou.
 
-**De onde vem o limite.** Do catálogo de tenants: `Tenants:{id}:Settings:WriteQuota`. Quem não define herda `TenantQuota:DefaultWriteQuota`, 3.000 por janela de 60 s (50 por segundo, contra 120 por minuto de um chamador). Um tenant fora do catálogo usa o padrão. Cota menor que 1 ou maior que 1.000.000, janela fora de 1 a 3.600 s ou modo de falha desconhecido impedem o serviço de subir.
+### O algoritmo
+
+Cada tenant tem um balde de fichas (`lab:quota:write:{tenant}` no Redis) que se enche por inteiro uma vez por janela. Um único script Lua lê, reabastece e tira uma ficha usando o relógio do próprio Redis (`TIME`), por isso duas réplicas com relógios diferentes tiram do mesmo orçamento sem corrida. A conta é toda em inteiros: o nível fica em fichas vezes milissegundos, um balde cheio vale `cota × janela_ms`, cada escrita custa `janela_ms` e cada milissegundo devolve `cota`. A mesma aritmética existe em C# (`TokenBucket.Take`), usada pela loja em memória e pelos testes de unidade. A chave expira depois de uma janela, momento em que o balde já estaria cheio de novo.
+
+Em comparação com a janela deslizante do limite por chamador, o balde deixa passar uma rajada de até a cota inteira depois de um período ocioso e, em seguida, segura a taxa média. É o comportamento que se quer para um tenant, que soma muitos chamadores; para um chamador sozinho, continua valendo a janela deslizante.
+
+### De onde vem o limite
+
+O limite vem do catálogo de tenants, em `Tenants:{id}:Settings:WriteQuota`. Quem não define herda `TenantQuota:DefaultWriteQuota`, que é de 3.000 por janela de 60 s (50 por segundo, contra 120 por minuto de um chamador), e um tenant fora do catálogo também usa o padrão. Cota menor que 1 ou maior que 1.000.000, janela fora de 1 a 3.600 s ou modo de falha desconhecido impedem o serviço de subir.
 
 | Variável do Compose | Chave | Padrão |
 |---|---|---|
@@ -61,21 +69,25 @@ Comparado com a janela deslizante do limite por chamador, o balde permite uma ra
 | `TENANT_QUOTA_WHEN_STORE_UNAVAILABLE` | `TenantQuota:WhenStoreUnavailable` | `open` |
 | (sem variável) | `TenantQuota:StoreTimeoutMs`, `TenantQuota:BreakSeconds` | 250, 5 |
 
-Ligada e sem nenhum Redis configurado, a cota usa uma loja em memória: vale por processo, como o limite por chamador.
+Se a cota estiver ligada sem nenhum Redis configurado, ela usa uma loja em memória e passa a valer por processo, como o limite por chamador.
 
-**Redis fora do ar: falha aberta, por decisão.** Se o Redis não responde em 250 ms, ou dá erro, a escrita segue sem a cota e um disjuntor pula o Redis por 5 s (o mesmo desenho do cache quente). O motivo, para escritas que movem dinheiro:
+### Redis fora do ar: falha aberta, por decisão
 
-- A cota protege a justiça entre tenants e a capacidade, não a correção do dinheiro. A correção não depende do Redis: `Idempotency-Key`, revisão esperada no stream, lançamento que soma zero e checagem de saldo continuam valendo com o Redis caído.
-- Falhar fechado faria do Redis, que neste lab não tem réplica, um ponto único de parada para todo depósito, saque e transferência. Uma queda do cache viraria uma queda de pagamentos.
-- Sem a cota, um tenant barulhento ainda esbarra no limite por chamador (por réplica), no teto de 128 escritas simultâneas por réplica e no teto de 2.000 transferências em andamento por tenant, que fica no Postgres.
+Se o Redis não responde em 250 ms, ou devolve erro, a escrita segue sem a cota e um disjuntor pula o Redis por 5 s, o mesmo desenho do cache quente. Para escritas que movem dinheiro, os motivos são estes:
 
-O risco aceito: durante a queda, um tenant pode passar da sua cota em até o que os limites por chamador de todas as réplicas deixam. A queda aparece na métrica `lab.tenant_quota.store_unavailable{mode="open"}` e num aviso no log. Quem preferir o contrário escolhe `TenantQuota:WhenStoreUnavailable=closed`: a escrita recebe 503 `tenant_quota_unavailable` com `Retry-After: 1` e nada é feito, então a mesma `Idempotency-Key` pode ser reenviada.
+- A cota protege a justiça entre tenants e a capacidade, não a correção do dinheiro. A correção não depende do Redis, porque `Idempotency-Key`, revisão esperada no stream, lançamento que soma zero e checagem de saldo continuam valendo com o Redis caído.
+- Falhar fechado transformaria o Redis, que neste lab não tem réplica, num ponto único de parada para todo depósito, saque e transferência. Uma queda do cache viraria uma queda de pagamentos.
+- Mesmo sem a cota, um tenant barulhento ainda esbarra no limite por chamador (por réplica), no teto de 128 escritas simultâneas por réplica e no teto de 2.000 transferências em andamento por tenant, que fica no Postgres.
 
-**Métricas.** `lab.tenant_quota.rejections` (no Prometheus, `lab_tenant_quota_rejections_total`) conta os 429 por `tenant`; um id fora do catálogo vira `other`, para a cardinalidade ficar limitada. `lab.tenant_quota.store_unavailable` conta as decisões tomadas sem o Redis, por `mode`.
+O risco aceito é que, durante a queda, um tenant pode passar da sua cota em até o que os limites por chamador de todas as réplicas deixam. A queda aparece na métrica `lab.tenant_quota.store_unavailable{mode="open"}` e num aviso no log. Quem preferir o contrário escolhe `TenantQuota:WhenStoreUnavailable=closed`: aí a escrita recebe 503 `tenant_quota_unavailable` com `Retry-After: 1` e nada é feito, de modo que a mesma `Idempotency-Key` pode ser reenviada.
+
+### Métricas
+
+`lab.tenant_quota.rejections` (no Prometheus, `lab_tenant_quota_rejections_total`) conta os 429 por `tenant`, e um id fora do catálogo vira `other` para manter a cardinalidade limitada. Já `lab.tenant_quota.store_unavailable` conta, por `mode`, as decisões tomadas sem o Redis.
 
 ## O contrato das respostas
 
-Igual em todos os serviços.
+O contrato é o mesmo em todos os serviços.
 
 | Status | `title` (código estável) | Cabeçalho | Corpo |
 |---|---|---|---|
@@ -84,43 +96,43 @@ Igual em todos os serviços.
 | 503 | `service_saturated` | `Retry-After: 1` | `application/problem+json` com `retryAfterSeconds` |
 | 503 | `tenant_quota_unavailable` (só com a falha fechada) | `Retry-After: 1` | `application/problem+json` com `retryAfterSeconds` |
 
-O `title` separa os dois 429: `rate_limited` diz que este chamador passou do seu limite; `tenant_quota_exceeded` diz que o tenant inteiro gastou a cota, mesmo que este chamador tenha feito pouco. Nos dois, nada foi feito. A cota é checada antes da idempotência, então até a repetição de uma chave já aceita leva 429 enquanto o tenant estiver sem fichas, como já acontece com o limite por chamador.
+É o `title` que separa os dois 429. `rate_limited` diz que este chamador passou do seu limite, enquanto `tenant_quota_exceeded` diz que o tenant inteiro gastou a cota, mesmo que este chamador tenha feito pouco. Nos dois casos nada foi feito. Como a cota é checada antes da idempotência, até a repetição de uma chave já aceita leva 429 enquanto o tenant estiver sem fichas, exatamente como já acontece com o limite por chamador.
 
-O 503 só sai de operação de escrita, e quando sai **nada foi feito**: a mesma `Idempotency-Key` pode ser reenviada depois do `Retry-After`. O console faz exatamente isso (guarda a chave da intenção até a escrita dar certo).
+O 503 só sai de operação de escrita e, quando sai, **nada foi feito**, então a mesma `Idempotency-Key` pode ser reenviada depois do `Retry-After`. O console faz exatamente isso: guarda a chave da intenção até a escrita dar certo.
 
-No OpenAPI, toda operação (menos `/health`) documenta o 429 com `Retry-After`, e toda escrita documenta também o 503. Nas escritas, a descrição do 429 cita os dois títulos. `make audit` falha se faltar. `retryAfterSeconds`, `tenant`, `quota` e `windowSeconds` estão no esquema de problema.
+No OpenAPI, toda operação (menos `/health`) documenta o 429 com `Retry-After`, e toda escrita documenta também o 503; nas escritas, a descrição do 429 cita os dois títulos. Se faltar algum, `make audit` falha. `retryAfterSeconds`, `tenant`, `quota` e `windowSeconds` fazem parte do esquema de problema.
 
-O 503 conta contra a disponibilidade do SLO (`docs/SLO.md` conta todo 5xx). É de propósito: um teto estourando é um sinal que o alerta deve mostrar. O 429 não conta, como todo 4xx.
+O 503 conta contra a disponibilidade do SLO (`docs/SLO.md` conta todo 5xx), e isso é de propósito: um teto estourando é um sinal que o alerta precisa mostrar. O 429, como todo 4xx, não conta.
 
 ## Degradação graciosa
 
-A regra é: perder uma dependência de **leitura** nunca vira erro para quem lê; perder capacidade de **escrita** vira uma recusa rápida, honesta e segura de repetir.
+A regra é simples. Perder uma dependência de **leitura** nunca vira erro para quem lê, e perder capacidade de **escrita** vira uma recusa rápida, honesta e segura de repetir.
 
 | Situação | O que o sistema faz | Onde está provado |
 |---|---|---|
-| Redis (cache quente) fora do ar ou lento | A leitura cai para o read model no Mongo. A escrita no cache é descartada. Timeout de 250 ms e disjuntor de 3 falhas por 5 s. Detalhes em [CACHE-QUENTE.md](CACHE-QUENTE.md) | `RedisHotPathTests.With_redis_unreachable_reads_fall_back_to_the_read_model_and_notifications_stay_local`, `HotReadCacheTests` |
+| Redis (cache quente) fora do ar ou lento | A leitura cai para o read model no Mongo e a escrita no cache é descartada, com timeout de 250 ms e disjuntor de 3 falhas por 5 s. Detalhes em [CACHE-QUENTE.md](CACHE-QUENTE.md) | `RedisHotPathTests.With_redis_unreachable_reads_fall_back_to_the_read_model_and_notifications_stay_local`, `HotReadCacheTests` |
 | Stream SSE recusado (teto de 5 por cliente, 429) ou runtime sem suporte | O console cai para polling e continua mostrando o saldo e a transferência | `useStream.test.tsx` ("falls back to polling ... when streaming is refused outright", "falls back for too many streams"), `TransferStream.test.tsx` ("keeps plain polling when streaming is refused"), `AccountStreamTests` e `TransferStreamTests` (o 429 do teto) |
-| Todas as vagas de escrita ocupadas (EventStoreDB ou Postgres lentos seguram as vagas) | A escrita nova espera no máximo `QueueWaitMs` e recebe 503 com `Retry-After`. Leituras e streams seguem respondendo | `ThrottlingTests.When_every_write_slot_is_taken_the_next_write_is_a_fast_503_and_reads_still_answer` |
-| Cliente passa do limite de taxa | 429 com o tempo de espera; outros clientes não sentem; chamadas de serviço não são afetadas | `ThrottlingTests` (Accounts) e `RateLimitTests` (Identity) |
-| Um tenant gasta a sua cota de escrita | 429 `tenant_quota_exceeded` para qualquer chamador daquele tenant, em qualquer réplica; outro tenant segue escrevendo; chamadas de serviço não são afetadas | `TenantQuotaTests.Two_instances_draw_from_one_tenant_budget_and_a_tenant_that_exhausts_it_leaves_another_untouched` (duas instâncias de Accounts e um Redis real), `TransferTenantQuotaTests` (`POST /transfers`, nenhuma saga criada na recusa) |
-| Redis da cota fora do ar | Falha aberta: a escrita segue e a métrica conta `mode="open"`. Com `closed`, 503 `tenant_quota_unavailable` e nada é feito | `TenantQuotaTests.With_the_store_unreachable_and_fail_open_writes_go_through_and_the_metric_says_so` e `TenantQuotaTests.With_the_store_unreachable_and_fail_closed_a_write_is_a_503_that_did_nothing` |
+| Todas as vagas de escrita ocupadas (EventStoreDB ou Postgres lentos seguram as vagas) | A escrita nova espera no máximo `QueueWaitMs` e recebe 503 com `Retry-After`, enquanto leituras e streams seguem respondendo | `ThrottlingTests.When_every_write_slot_is_taken_the_next_write_is_a_fast_503_and_reads_still_answer` |
+| Cliente passa do limite de taxa | 429 com o tempo de espera, sem que outros clientes sintam e sem afetar chamadas de serviço | `ThrottlingTests` (Accounts) e `RateLimitTests` (Identity) |
+| Um tenant gasta a sua cota de escrita | 429 `tenant_quota_exceeded` para qualquer chamador daquele tenant, em qualquer réplica, enquanto outro tenant segue escrevendo e as chamadas de serviço não são afetadas | `TenantQuotaTests.Two_instances_draw_from_one_tenant_budget_and_a_tenant_that_exhausts_it_leaves_another_untouched` (duas instâncias de Accounts e um Redis real), `TransferTenantQuotaTests` (`POST /transfers`, nenhuma saga criada na recusa) |
+| Redis da cota fora do ar | Falha aberta: a escrita segue e a métrica conta `mode="open"`. Com `closed`, sai um 503 `tenant_quota_unavailable` e nada é feito | `TenantQuotaTests.With_the_store_unreachable_and_fail_open_writes_go_through_and_the_metric_says_so` e `TenantQuotaTests.With_the_store_unreachable_and_fail_closed_a_write_is_a_503_that_did_nothing` |
 | Console recebe 429 ou 503 | Uma mensagem calma, no lugar de sempre (sem toast), em pt-BR e en, com o tempo de espera. A tentativa seguinte reusa a `Idempotency-Key` | `lib.test.ts` (vitest) e `e2e/throttle.spec.ts` (Playwright, com axe) |
-| Redis das sessões (BFF) fora do ar | **Falha fechada**: 503 `bff.session_store_unavailable` com `Retry-After`, sem repassar a chamada e sem cair para memória. É o contrário do cache quente, de propósito: sem sessão não há como saber de quem é a chamada | `SessionFlowTests` e `RedisSessionStoreTests`, em `Lab.Bff.IntegrationTests` |
+| Redis das sessões (BFF) fora do ar | **Falha fechada**: 503 `bff.session_store_unavailable` com `Retry-After`, sem repassar a chamada e sem cair para memória. É o contrário do cache quente, de propósito, porque sem sessão não há como saber de quem é a chamada | `SessionFlowTests` e `RedisSessionStoreTests`, em `Lab.Bff.IntegrationTests` |
 
-A saga de transferência trata 5xx e 429 de Accounts como falha transitória e repete com a mesma chave (`HttpAccountsGateway`), então um 503 do teto de escritas de Accounts vira uma nova tentativa da saga, não uma transferência perdida. Isso foi lido no código, não há teste que force um 503 no meio de uma saga.
+A saga de transferência trata 5xx e 429 de Accounts como falha transitória e repete com a mesma chave (`HttpAccountsGateway`). Assim, um 503 do teto de escritas de Accounts vira uma nova tentativa da saga, não uma transferência perdida. Isso foi lido no código: não há teste que force um 503 no meio de uma saga.
 
 ## Admissão de transferências (teto de sagas em andamento)
 
-`POST /transfers` recusa com 503, `Retry-After` e título `service_saturated` quando o número de sagas não terminais passa de `TRANSFERS_MAX_IN_FLIGHT` (global, padrão 5000) ou de `TRANSFERS_MAX_IN_FLIGHT_PER_TENANT` (por tenant, padrão 2000); 0 desliga o teto. Nada é gravado na recusa, e uma `Idempotency-Key` já aceita nunca recebe 503. Causa, números antes e depois e limites da medida: [CARGA.md](CARGA.md).
+`POST /transfers` recusa com 503, `Retry-After` e título `service_saturated` quando o número de sagas não terminais passa de `TRANSFERS_MAX_IN_FLIGHT` (global, padrão 5000) ou de `TRANSFERS_MAX_IN_FLIGHT_PER_TENANT` (por tenant, padrão 2000), e o valor 0 desliga o teto. Nada é gravado na recusa, e uma `Idempotency-Key` já aceita nunca recebe 503. A causa, os números de antes e depois e os limites da medida estão em [CARGA.md](CARGA.md).
 
 ## O que isto não faz
 
-- O BFF usa os mesmos limitadores, e métodos não seguros em `/api/*` contam como escrita (`WritesOnUnsafeMethods`), não só os que exigem `Idempotency-Key`. Os serviços atrás do BFF enxergam o BFF como chamador; o Identity recebe o IP real em `X-Forwarded-For` (só confia nele vindo da rede do BFF) e por isso o limite por IP de login continua valendo por pessoa. Detalhes em [BFF.md](BFF.md).
-- O limite por chamador continua na memória de cada instância: com N réplicas ele vale N vezes. O que é compartilhado entre réplicas é a cota por tenant, e só para escritas. Leituras não têm cota de tenant.
-- A cota não manda cabeçalhos de cota restante nas respostas aceitas; só a recusa diz quanto esperar.
-- O Redis do Compose roda com `allkeys-lru` e 128 MB. Sob pressão de memória ele pode despejar a chave de um balde, que volta cheio. Isso afrouxa a cota, nunca recusa a mais. Um Redis só para a cota, com `noeviction`, evitaria.
-- O teste das duas instâncias roda as duas no mesmo processo, apontando para o mesmo Redis. Não foi medido com réplicas em máquinas diferentes nem sob carga.
-- A demo pública (`deploy/vps`) e os manifestos de Kubernetes não ligam a cota; ela vale no Compose local e no CI.
-- O teto de escritas limita a concorrência, não detecta dependência lenta por tempo de resposta. Ele protege porque as vagas se esgotam quando a dependência demora; não há disjuntor nem timeout novos aqui.
-- Os valores padrão não saíram de um estudo de capacidade. Veja [CARGA.md](CARGA.md) para o que a máquina local mostrou.
-- A rajada que prova o 429 roda dentro do processo, com limites baixos, em `ThrottlingTests`. O `make smoke` roda contra a pilha com limites relaxados (`.env`) e não faz rajada.
+- O BFF usa os mesmos limitadores, mas lá os métodos não seguros em `/api/*` contam como escrita (`WritesOnUnsafeMethods`), não só os que exigem `Idempotency-Key`. Os serviços atrás do BFF enxergam o BFF como chamador. O Identity, por sua vez, recebe o IP real em `X-Forwarded-For` (e só confia nele quando vem da rede do BFF), por isso o limite por IP de login continua valendo por pessoa. Detalhes em [BFF.md](BFF.md).
+- O limite por chamador continua na memória de cada instância, então com N réplicas ele vale N vezes. O que é compartilhado entre réplicas é a cota por tenant, e só para escritas; leituras não têm cota de tenant.
+- A cota não manda cabeçalhos de cota restante nas respostas aceitas. Só a recusa diz quanto esperar.
+- O Redis do Compose roda com `allkeys-lru` e 128 MB. Sob pressão de memória, ele pode despejar a chave de um balde, que volta cheio; isso afrouxa a cota, mas nunca recusa a mais. Um Redis só para a cota, com `noeviction`, evitaria o problema.
+- O teste das duas instâncias roda as duas no mesmo processo, apontando para o mesmo Redis. Ainda não foi medido com réplicas em máquinas diferentes nem sob carga.
+- A demo pública (`deploy/vps`) e os manifestos de Kubernetes não ligam a cota, que vale apenas no Compose local e no CI.
+- O teto de escritas limita a concorrência, mas não detecta dependência lenta pelo tempo de resposta. Ele protege porque as vagas se esgotam quando a dependência demora; não há disjuntor nem timeout novos aqui.
+- Os valores padrão não saíram de um estudo de capacidade. Para ver o que a máquina local mostrou, leia [CARGA.md](CARGA.md).
+- A rajada que prova o 429 roda dentro do processo, com limites baixos, em `ThrottlingTests`. O `make smoke` roda contra a pilha com limites relaxados (`.env`) e não dispara rajada.
