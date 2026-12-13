@@ -30,9 +30,11 @@ The stream holds `AccountOpened`, `MoneyDeposited`, `MoneyWithdrawn`, `MoneyTran
 
 Projections consume the stream to build the read model and the account journal, and you can delete either one and rebuild it by replay.
 
+If you integrate with a tenant, `GET /v1/events` pages through every event of your tenant, oldest first, so you can recover deliveries you missed. Each item is the envelope Accounts publishes to Kafka plus a cursor; send `next` back as `after`, and drop duplicates by `eventId`, because delivery is at least once. Only a service token bound to the tenant, or staff of that tenant, can read it.
+
 ## Errors and troubleshooting
 
-Business refusals use stable codes: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed`, `account.invalid_currency`, `account.currency_mismatch` (a transfer between two currencies) and `account.same_account`. Opening an account with a token from an unknown or disabled tenant gets 403 `tenant.unknown` or `tenant.disabled`. The amount checks shared with the ledger use `money.too_many_decimals` and `money.out_of_range`.
+Business refusals use stable codes: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed`, `account.invalid_currency`, `account.currency_mismatch` (a transfer between two currencies) and `account.same_account`. Opening an account with a token from an unknown or disabled tenant gets 403 `tenant.unknown` or `tenant.disabled`. The amount checks shared with the ledger use `money.too_many_decimals` and `money.out_of_range`. On the event feed, a customer token gets 403 `events.forbidden`, and a malformed cursor, or one issued to another tenant, gets 400 `events.invalid_cursor`.
 
 Asking for another tenant's account returns `account.not_found`, the same answer as for an account that does not exist. Every 429 carries `Retry-After`, and its title tells you who hit the limit: `rate_limited` when this caller went over its own limit, `tenant_quota_exceeded` when the whole tenant spent its shared write quota. A 503 `service_saturated` means every write slot stayed busy for a full second.
 

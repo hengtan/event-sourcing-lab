@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | accounts | Busque de novo os eventos do seu tenant
+
+`GET /v1/events?after=<cursor>&limit=<n>` percorre todos os eventos do seu tenant, do mais antigo para o mais novo, para o integrador recuperar entregas que perdeu. Cada item é o mesmo envelope que o Accounts publica no Kafka, com um `eventId` estável para descartar repetidos e um cursor que o token de outro tenant não consegue usar. Os testes contra EventStoreDB e Mongo reais percorrem o feed enquanto depósitos continuam chegando em dois tenants, e cada evento volta uma vez, na ordem em que foi escrito, e só para o próprio tenant.
+
+Leia o [módulo Contas](area:accounts).
+
 ## 2026-12-13 | ledger | Captura e estorno de cartão não movem mais dinheiro os dois
 
 Capturar e estornar o mesmo pagamento de cartão ao mesmo tempo postava os dois lançamentos quando o cliente tinha uma segunda autorização na mesma conta de reserva, e o dinheiro dessa outra autorização ia parar na carteira. Agora os dois passos lançam numa referência de fechamento só, por isso o livro aceita o primeiro e recusa o segundo com 409 `card.already_closed`. Em 300 corridas em memória e 300 contra EventStoreDB e Postgres reais, o código antigo vazou em 5 e em 300 delas, e o novo em nenhuma. Os eventos do cartão não mudaram, então os pagamentos que já existem fazem replay como antes.

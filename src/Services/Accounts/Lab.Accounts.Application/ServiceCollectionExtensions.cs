@@ -29,9 +29,12 @@ public static class ServiceCollectionExtensions
             .AddScoped<IAccountQueries, AccountQueries>()
             .AddScoped<IAccountLedger, AccountLedger>()
             .AddScoped<IJournalQueries, JournalQueries>()
+            .AddSingleton<ITenantEventFeedStore, InMemoryTenantEventFeedStore>()
+            .AddSingleton<TenantEventFeed>()
             .AddProjectionHost()
             .AddProjection<AccountReadModelProjection>(StreamCategory)
             .AddProjection<MonthlySpendingProjection>(StreamCategory)
             .AddProjection<HolderAccountsProjection>(StreamCategory)
-            .AddProjection<JournalProjection>(StreamCategory);
+            .AddProjection<JournalProjection>(StreamCategory)
+            .AddProjection<TenantEventFeedProjection>(StreamCategory);
 }

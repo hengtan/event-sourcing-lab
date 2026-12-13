@@ -66,6 +66,28 @@ Isolar na aplicação não resolve o vizinho barulhento. Se todos os tenants gra
 
 Abortar, seja por diferença, por cópia recusada ou por `cells abort`, descongela o tenant na origem e o deixa lá sem mudança nenhuma. As cópias que ficaram no destino não podem ser apagadas (o livro só cresce), então ficam cercadas e sem uso, e uma nova tentativa só acrescenta o que falta. Rodar a migração de novo continua uma migração interrompida ou responde que o tenant já está na célula.
 
+## Feed de eventos por tenant
+
+Um integrador que perdeu entregas do broker, ou que acabou de chegar, precisa de um jeito de buscar de novo o que aconteceu no tenant dele. Para isso existe `GET /v1/events?after=<cursor>&limit=<n>` no Accounts, que devolve os eventos de todas as contas do tenant em ordem, uma página por vez.
+
+- Quem lê é um token de serviço preso ao tenant ou alguém da equipe do tenant. Um cliente recebe 403 `events.forbidden`, porque veria o dinheiro dos outros clientes, e um token de plataforma também, já que não diz de que tenant é o feed. Tenant desconhecido ou desligado recebe o 403 do catálogo.
+- Cada item é o mesmo envelope que o Accounts publica no tópico `accounts.events`, montado pelo mesmo `AccountIntegrationMapper`, com o `cursor` dele ao lado. O `eventId` é o id do evento de domínio, estável entre entregas, e é ele que o integrador usa para descartar repetidos. O feed não acrescenta nenhum campo ao que o broker já leva, e o payload do evento continua com os campos escolhidos a dedo (`holderId` e `currency` na abertura; valor, referência e estabelecimento nas movimentações).
+- A entrega é pelo menos uma vez. Retomar de um cursor antigo traz de novo os eventos seguintes, com os mesmos ids, e uma página vazia devolve o mesmo cursor, por isso o integrador pode perguntar de novo dali.
+- `limit` vai de 1 a 500, com 100 por padrão; fora disso a resposta é 400 `events.invalid_limit`. A resposta traz `next` e `hasMore`.
+- O cursor é opaco: base64url de uma versão, um hash curto do tenant e a última posição vista. Um cursor malformado e um cursor emitido para outro tenant recebem o mesmo 400 `events.invalid_cursor`, e o cursor não carrega o nome do tenant em claro.
+
+### De onde o feed lê
+
+Havia três fontes possíveis, e a escolhida foi uma projeção própria no Mongo.
+
+1. Ler o `$ce-account` do EventStoreDB e filtrar pelo tenant na hora. O problema é que só `AccountOpened` carrega o tenant, então cada evento exigiria descobrir de quem é a conta, e uma página do tenant pequeno pagaria pela leitura de todos os eventos dos tenants grandes que vieram antes. O custo cresce com o tráfego total, não com o do tenant, que é o caso clássico de vizinho barulhento.
+2. Uma tabela de outbox. O Accounts não tem uma, porque o próprio EventStoreDB faz esse papel (veja [DUAL-WRITE.md](DUAL-WRITE.md)), e criar uma só para o feed seria uma segunda escrita para manter em dia.
+3. Uma projeção, `TenantEventFeedProjection`, que assina o `$ce-account` como as outras e grava cada evento integrado na coleção `event_feed`, com chave `{tenant}:{posição}` e índice único em `(TenantId, Position)`. Como só `AccountOpened` diz o tenant, a projeção guarda o mapa conta para tenant em `event_feed_accounts`, e o mapa, a entrada e o checkpoint entram na mesma transação do Mongo.
+
+Com a terceira opção, uma página custa uma varredura de faixa no índice, limitada ao tenant de quem pede, seja qual for o volume dos outros. A posição do evento no `$ce-account` nunca muda, então reaplicar ou reconstruir a projeção regrava as mesmas entradas com os mesmos cursores, em vez de criar novas. A ordem é a do `$ce-account`, e a projeção aplica em ordem, por isso uma página nunca pula um evento que apareceria depois com posição menor.
+
+O preço aparece na escrita e no espaço. Cada evento custa mais uma transação no Mongo, além das quatro projeções que já existiam, e mais uma consulta ao mapa de contas. O feed também guarda uma cópia de cada evento integrado para sempre, já que nada o apaga. Em escala, o próximo passo seria um prazo de retenção e uma coleção, ou um banco, por tenant grande, como as células do razão. Nenhum dos dois existe.
+
 ## Keycloak
 
 `make up-identity` sobe o Keycloak 26 com o realm `lab` importado de `infra/keycloak/lab-realm.json`.
@@ -90,12 +112,15 @@ Abortar, seja por diferença, por cópia recusada ou por `cells abort`, desconge
   - Uma cópia que não fecha aborta e deixa o tenant na origem com o mesmo digest, e uma migração interrompida no meio da cópia continua copiando só o que falta.
   - Uma alocação gravada numa célula removida impede a subida, e duas células como dois schemas do mesmo banco também ficam separadas.
 - `CellPlacementTests` (unitário, 16 casos) cobre as configurações que impedem a subida, o tenant sem célula indo para a `shared`, o roteamento por célula, a recusa de escrita em migração com a leitura mantida, a métrica com a célula e as regras de dinheiro intactas rodando sobre células.
+- O feed de eventos por tenant foi provado em `TenantEventFeedTests`, com 20 casos de unidade e 4 testes de integração contra EventStoreDB e Mongo reais. Lendo de 5 em 5 enquanto 60 depósitos entram no tenant A e 60 no tenant B, o leitor do A recebe os 62 eventos do A exatamente na ordem em que foram escritos, sem repetir nenhum, e nada do B. Retomar do décimo cursor devolve o resto igual, e depois de reconstruir a projeção os cursores e os ids continuam os mesmos. Cursor de outro tenant e cursor malformado recebem 400 `events.invalid_cursor`, `limit` 0 e 501 recebem 400, cliente e token de plataforma recebem 403, e o item traz só os campos do envelope do broker.
 - Há 5 testes contra o Keycloak real (`KeycloakTests`) e 1 de papéis de equipe (`KeycloakStaffTests`), ativados por `LAB_KEYCLOAK_URL`.
 - Nos containers, um token do Keycloak abre uma conta GBP (201) e um token lixo recebe 401.
 
 ## O que não está provado
 
 - Checkout e Orders continuam isolados pelo dono do cliente, não por tenant.
+- O feed de eventos cobre só o Accounts. Transfers, Ledger e Checkout não publicam nada nele, e não há envio de webhook para o integrador: o feed é a forma de buscar, não de receber.
+- O feed não tem retenção nem teste de volume. As páginas foram provadas com algumas centenas de eventos por tenant, não com milhões, e duas réplicas do Accounts projetando no mesmo Mongo não foram testadas.
 - Não há stream por tenant. Fora do razão, o isolamento é de aplicação e de read model, não de armazenamento.
 - As células isolam só os lançamentos do razão. Os streams de depósito, cartão e pagamento, a fila de operações, a idempotência e o diretório de alocações continuam compartilhados, por isso um tenant movido ainda depende do banco de controle e do EventStoreDB comuns.
 - O Compose, o Kubernetes e a demo pública rodam sem `Ledger:Cells`, com um armazenamento só. As células foram provadas em teste, com bancos no mesmo servidor Postgres, e ainda não foram testados servidores separados, credenciais separadas por célula nem réplicas em máquinas diferentes.

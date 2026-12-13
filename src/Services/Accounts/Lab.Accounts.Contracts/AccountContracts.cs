@@ -41,3 +41,9 @@ public sealed record ReconciliationResponse(
     IReadOnlyList<TrialLineResponse> Trial, IReadOnlyList<DivergenceResponse> Divergences);
 
 public sealed record AccountChangedEvent(decimal Balance, string Currency, long Revision, DateTimeOffset OccurredAt);
+
+/// <summary>One event of the tenant feed: the integration envelope the broker carries, plus the cursor that resumes right after it.</summary>
+public sealed record TenantEventResponse(
+    string Cursor, Guid EventId, string Type, Guid AccountId, long Version, DateTimeOffset OccurredAt, System.Text.Json.JsonElement Data);
+
+public sealed record TenantEventPageResponse(IReadOnlyList<TenantEventResponse> Events, string? Next, bool HasMore);

@@ -5,7 +5,8 @@
   },
   "tags": {
     "Accounts": "Open accounts, post money movements and read balances, statements, the journal and the live stream.",
-    "Admin": "Operator-only routes guarded by the X-Admin-Key header: reconciliation and projection rebuild."
+    "Admin": "Operator-only routes guarded by the X-Admin-Key header: reconciliation and projection rebuild.",
+    "Events": "The tenant event feed: every integration event of the caller's tenant, paged by an opaque cursor."
   },
   "operations": {
     "listAccounts": {
@@ -67,6 +68,10 @@
     "reconcile": {
       "summary": "Reconcile the journal",
       "description": "Operator route: checks that the double-entry journal balances and that each account's read-model balance matches the journal, returning the trial balance, totals and any divergences. Needs the `X-Admin-Key` header (wrong or missing key is `401`) and no Bearer token; `404` when no admin key is configured. Safe to call repeatedly, it only reads."
+    },
+    "listTenantEvents": {
+      "summary": "Read the tenant event feed",
+      "description": "Pages through every integration event of the caller's tenant, oldest first, so an integrator can recover deliveries it missed. Each item is the envelope Accounts publishes to `accounts.events` (`eventId`, `type`, `accountId`, `version`, `occurredAt`, `data`) plus a `cursor`; pass `next` back as `after` to continue. Delivery is at least once, so deduplicate on `eventId`. `limit` is 1 to 500 (default 100). Needs a service token bound to a tenant, or staff of that tenant: a customer or a platform token gets `403 events.forbidden`. A malformed cursor or one issued to another tenant is `400 events.invalid_cursor`, a bad limit `400 events.invalid_limit`."
     }
   }
 }

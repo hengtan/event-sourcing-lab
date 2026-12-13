@@ -1,6 +1,6 @@
 ---
 title: Decisions
-lead: Thirteen trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
+lead: Fourteen trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -119,3 +119,11 @@ A hold must end exactly once: captured before its deadline, released, or expired
 So holds live in the ledger, where the wallet balance already is the available balance. The due time is a Postgres row written before any money moves, and a worker in every replica takes due rows with `FOR UPDATE SKIP LOCKED` and a lease. Capture, release and expiry post under the same close reference, which means the book's unique reference picks exactly one winner and the stream's expected revision settles the event.
 
 The price is that expiry lags by up to one polling interval, and a replica whose clock runs behind can accept a capture that late. The schedule is also one more table to keep, and after a crash in the middle the worker must rebuild a hold, or record a capture, from the book.
+
+## The tenant event feed reads its own projection {#tenant-feed}
+
+An integrator that missed broker deliveries needs to fetch its tenant's events again, in order, without ever seeing another tenant's. Only the opening event names the tenant, so filtering the event store on every request would make a small tenant's page pay for every event the large tenants wrote before it.
+
+So a projection copies each integration event into a Mongo collection keyed by tenant and stream position, with an index on both. A page is one range scan over the caller's tenant, the cursor is that position behind an opaque wrapper that refuses another tenant's cursor, and a rebuild writes the same entries with the same cursors.
+
+The price is one more write per event and a copy of every event kept with no retention yet. The feed covers Accounts only.

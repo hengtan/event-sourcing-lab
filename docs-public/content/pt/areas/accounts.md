@@ -30,9 +30,11 @@ O stream guarda `AccountOpened`, `MoneyDeposited`, `MoneyWithdrawn`, `MoneyTrans
 
 As projeções consomem o stream para montar o modelo de leitura e o diário da conta, e os dois podem ser apagados e reconstruídos por replay.
 
+Quem integra com um tenant tem `GET /v1/events`, que percorre todos os eventos do tenant do mais antigo para o mais novo, para recuperar entregas perdidas. Cada item é o envelope que o Accounts publica no Kafka mais um cursor; mande o `next` de volta em `after` e descarte repetidos pelo `eventId`, já que a entrega é pelo menos uma vez. Só um token de serviço preso ao tenant, ou alguém da equipe dele, consegue ler.
+
 ## Erros e solução de problemas
 
-As recusas de negócio usam códigos estáveis: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed`, `account.invalid_currency`, `account.currency_mismatch` (uma transferência entre duas moedas) e `account.same_account`. Tentar abrir conta com token de tenant desconhecido ou desligado devolve 403 `tenant.unknown` ou `tenant.disabled`. Já as conferências de valor, que o razão também usa, respondem `money.too_many_decimals` e `money.out_of_range`.
+As recusas de negócio usam códigos estáveis: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed`, `account.invalid_currency`, `account.currency_mismatch` (uma transferência entre duas moedas) e `account.same_account`. Tentar abrir conta com token de tenant desconhecido ou desligado devolve 403 `tenant.unknown` ou `tenant.disabled`. Já as conferências de valor, que o razão também usa, respondem `money.too_many_decimals` e `money.out_of_range`. No feed de eventos, token de cliente recebe 403 `events.forbidden`, e um cursor malformado, ou emitido para outro tenant, recebe 400 `events.invalid_cursor`.
 
 Uma conta de outro tenant devolve `account.not_found`, igual a uma conta que não existe. Todo 429 traz `Retry-After`, e o título diz a causa: `rate_limited` quando o próprio chamador passou do limite e `tenant_quota_exceeded` quando o tenant inteiro gastou a cota de escrita compartilhada. Um 503 `service_saturated` quer dizer que todas as vagas de escrita ficaram ocupadas por um segundo.
 

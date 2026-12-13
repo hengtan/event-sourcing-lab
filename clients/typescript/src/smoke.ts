@@ -271,7 +271,34 @@ async function accounts() {
   const rebuild = await call("rebuildProjection", () =>
     lab.accounts.POST("/admin/projections/{name}/rebuild", { params: { path: { name: "accounts-monthly-spending" }, header: { "X-Admin-Key": adminKey } } }));
   expect(rebuild.response.status === 202, "rebuildProjection");
+  await tenantFeed(id!);
   return { from: id, to: other.data!.accountId };
+}
+
+async function tenantFeed(id: string) {
+  const tenant = JSON.parse(Buffer.from(session.token!.split(".")[1]!, "base64url").toString()).tenant as string;
+  const integrator = { Authorization: `Bearer ${serviceToken("integrator", "service", tenant)}` };
+  const seen = new Set<string>();
+  const mine: { version: number; type: string }[] = [];
+  let after: string | undefined;
+  for (let page = 0; page < 1000; page++) {
+    const r = await call("listTenantEvents", () =>
+      lab.accounts.GET("/v1/events", { params: { query: { after, limit: 500 }, header: {} }, headers: integrator }));
+    expect(r.response.status === 200, "listTenantEvents");
+    for (const e of r.data!.events) {
+      expect(!seen.has(e.eventId), "the feed never repeats an event across pages");
+      seen.add(e.eventId);
+      if (e.accountId === id) mine.push({ version: e.version, type: e.type });
+    }
+    after = r.data!.next ?? undefined;
+    if (!r.data!.hasMore) break;
+  }
+  expect(mine.length > 0 && mine.every((e, i) => e.version === i), "the feed carries the events of the account in version order, with no gap");
+  expect(mine[0]!.type === "account.opened.v1", "the feed starts the account with its opening");
+  const customer = await lab.accounts.GET("/v1/events", { params: { query: {}, header: {} } });
+  expect(customer.response.status === 403 && errorCode(customer.error) === "events.forbidden", "a customer cannot read the tenant feed");
+  const bad = await lab.accounts.GET("/v1/events", { params: { query: { after: "not-a-cursor" }, header: {} }, headers: integrator });
+  expect(bad.response.status === 400 && errorCode(bad.error) === "events.invalid_cursor", "a malformed cursor is a 400");
 }
 
 async function checkout() {

@@ -5,7 +5,8 @@
   },
   "tags": {
     "Accounts": "Abrir contas, lançar movimentações e consultar saldo, extrato, diário e o stream ao vivo.",
-    "Admin": "Rotas exclusivas de operador, protegidas pelo header X-Admin-Key: conciliação e reconstrução de projeção."
+    "Admin": "Rotas exclusivas de operador, protegidas pelo header X-Admin-Key: conciliação e reconstrução de projeção.",
+    "Events": "O feed de eventos do tenant: todos os eventos de integração do tenant de quem chama, paginados por um cursor opaco."
   },
   "operations": {
     "listAccounts": {
@@ -67,6 +68,10 @@
     "reconcile": {
       "summary": "Conciliar o diário",
       "description": "Rota de operador: confere se o diário de partidas dobradas fecha e se o saldo do read model de cada conta bate com o diário, devolvendo o balancete, os totais e as divergências. Exige o header `X-Admin-Key` (chave ausente ou errada é `401`) e dispensa token Bearer; `404` quando não há chave de admin configurada. Pode ser chamada à vontade, só lê."
+    },
+    "listTenantEvents": {
+      "summary": "Ler o feed de eventos do tenant",
+      "description": "Percorre, do mais antigo para o mais novo, todos os eventos de integração do tenant de quem chama, para o integrador recuperar entregas que perdeu. Cada item é o envelope que o Accounts publica em `accounts.events` (`eventId`, `type`, `accountId`, `version`, `occurredAt`, `data`) mais um `cursor`; devolva o `next` em `after` para continuar. A entrega é pelo menos uma vez, por isso descarte repetidos pelo `eventId`. `limit` vai de 1 a 500 (100 por padrão). Exige token de serviço preso a um tenant, ou alguém da equipe desse tenant: cliente e token de plataforma recebem `403 events.forbidden`. Cursor malformado ou emitido para outro tenant é `400 events.invalid_cursor`, e limite fora da faixa, `400 events.invalid_limit`."
     }
   }
 }

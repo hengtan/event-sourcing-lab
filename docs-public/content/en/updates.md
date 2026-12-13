@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | accounts | Fetch your tenant's events again
+
+`GET /v1/events?after=<cursor>&limit=<n>` pages through every event of your tenant, oldest first, so an integrator can recover deliveries it missed. Each item is the same envelope Accounts publishes to Kafka, with a stable `eventId` for deduplication and a cursor that a token from another tenant can't use. Tests against real EventStoreDB and Mongo page through the feed while deposits keep landing in two tenants, and every event comes back once, in write order, and only to its own tenant.
+
+Read the [Accounts module](area:accounts).
+
 ## 2026-12-13 | ledger | Card capture and reversal can no longer both move money
 
 Capturing and reversing the same card payment at the same time used to post both journals when the customer had a second authorization on the same hold account, and that other authorization's money ended up in the wallet. Both steps now book under one close reference, so the book takes the first and refuses the second with 409 `card.already_closed`. In 300 races in memory and 300 against real EventStoreDB and Postgres, the old code leaked in 5 and in 300 of them, and the new code in none. Card events didn't change, so existing payments replay as before.

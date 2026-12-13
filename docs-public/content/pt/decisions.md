@@ -1,6 +1,6 @@
 ---
 title: Decisões
-lead: Treze trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
+lead: Catorze trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -121,3 +121,11 @@ Uma reserva precisa terminar uma vez só: capturada antes do prazo, liberada ou 
 Por isso as reservas moram no razão, onde o saldo da carteira já é o saldo disponível. A hora de vencimento é uma linha no Postgres gravada antes de qualquer dinheiro se mover, e um worker em cada réplica pega as linhas vencidas com `FOR UPDATE SKIP LOCKED` e um lease. Capturar, liberar e expirar lançam na mesma referência de fechamento, ou seja, a referência única do livro escolhe exatamente um vencedor e a revisão esperada do stream resolve o evento.
 
 O custo é que a expiração atrasa até um intervalo de leitura, e uma réplica com o relógio atrasado pode aceitar uma captura com esse atraso. A agenda também é mais uma tabela para manter, e depois de uma queda no meio do caminho o worker precisa reconstruir a reserva, ou gravar a captura, a partir do livro.
+
+## O feed de eventos do tenant lê uma projeção própria {#tenant-feed}
+
+O integrador que perdeu entregas do broker precisa buscar de novo os eventos do tenant dele, em ordem, sem nunca ver os de outro tenant. Só o evento de abertura diz o tenant, então filtrar o event store a cada pedido faria a página de um tenant pequeno pagar por todos os eventos que os tenants grandes escreveram antes.
+
+Por isso uma projeção copia cada evento de integração para uma coleção no Mongo, com chave por tenant e posição no stream e um índice nos dois. Uma página é uma varredura de faixa no tenant de quem chama, o cursor é essa posição dentro de um envelope opaco que recusa o cursor de outro tenant, e reconstruir a projeção grava as mesmas entradas com os mesmos cursores.
+
+O custo é uma escrita a mais por evento e uma cópia de cada evento guardada, ainda sem retenção. O feed cobre só o Accounts.

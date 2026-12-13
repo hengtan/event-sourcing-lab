@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="848" height="1232" viewBox="0 0 848 1232" role="img" aria-labelledby="title-requirements-roadmap.pt desc-requirements-roadmap.pt">
   <title id="title-requirements-roadmap.pt">Para onde o backlog vai</title>
-  <desc id="desc-requirements-roadmap.pt">Agora, com código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável e a ordem por conta. Depois, só desenho: a conta quente com subcontas, o feed de eventos por tenant e a escala por KEDA pelo atraso do Kafka. Mais tarde, só desenho: ler o que escreveu com X-Min-Revision e a exportação assíncrona de extrato.</desc>
+  <desc id="desc-requirements-roadmap.pt">Agora, com código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável, a ordem por conta e o feed de eventos por tenant. Depois, só desenho: a conta quente com subcontas e a escala por KEDA pelo atraso do Kafka. Mais tarde, só desenho: ler o que escreveu com X-Min-Revision e a exportação assíncrona de extrato.</desc>
   <style>
     text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
     .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
@@ -143,10 +143,10 @@
   <rect width="848" height="1232" fill="#ffffff"/>
   <text x="40" y="64" class="title" data-max="768">Para onde o backlog vai</text>
   <text x="40" y="92" class="subtitle" data-max="768">Treze itens na ordem do backlog. A faixa de cima já tem código; as duas de baixo ainda estão no papel.</text>
-  <rect class="zone" x="40" y="128" width="768" height="416" rx="16"/>
+  <rect class="zone" x="40" y="128" width="768" height="504" rx="16"/>
   <text x="64" y="156" class="zone-label">AGORA: JÁ TEM CÓDIGO</text>
-  <rect class="zone" x="40" y="584" width="768" height="240" rx="16"/>
-  <text x="64" y="612" class="zone-label">DEPOIS: SÓ DESENHO</text>
+  <rect class="zone" x="40" y="672" width="768" height="152" rx="16"/>
+  <text x="64" y="700" class="zone-label">DEPOIS: SÓ DESENHO</text>
   <rect class="zone" x="40" y="864" width="768" height="152" rx="16"/>
   <text x="64" y="892" class="zone-label">MAIS TARDE: SÓ DESENHO</text>
   <rect class="box" data-id="money" x="64" y="184" width="352" height="72" rx="12"/>
@@ -189,32 +189,32 @@
   <text x="496" y="479.5" class="node-title" data-max="276">Ordem por conta</text>
   <text x="496" y="499.5" class="node-detail" data-max="276">rebalance nunca ensaiado</text>
   <text x="772" y="468" class="tag" text-anchor="end">EM PARTE</text>
-  <rect class="box-planned" data-id="hot" x="64" y="640" width="352" height="72" rx="12"/>
-  <use href="#i-aggregate" x="80" y="660" width="32" height="32" class="icon"/>
-  <text x="128" y="671.5" class="node-title" data-max="276">Conta quente</text>
-  <text x="128" y="691.5" class="node-detail" data-max="276">subcontas para espalhar a contenção</text>
-  <text x="404" y="660" class="tag" text-anchor="end">SÓ DESENHO</text>
-  <rect class="box-planned" data-id="feed" x="432" y="640" width="352" height="72" rx="12"/>
-  <use href="#i-stream" x="448" y="660" width="32" height="32" class="icon"/>
-  <text x="496" y="671.5" class="node-title" data-max="276">Feed de eventos por tenant</text>
-  <text x="496" y="691.5" class="node-code" data-max="276">/v1/events?after=cursor</text>
-  <text x="772" y="660" class="tag" text-anchor="end">SÓ DESENHO</text>
-  <rect class="box-planned" data-id="keda" x="64" y="728" width="352" height="72" rx="12"/>
-  <use href="#i-kubernetes" x="80" y="748" width="32" height="32" class="icon"/>
-  <text x="128" y="759.5" class="node-title" data-max="276">KEDA pelo atraso do Kafka</text>
-  <text x="128" y="779.5" class="node-detail" data-max="276">escalar consumidores pelo atraso</text>
-  <text x="404" y="748" class="tag" text-anchor="end">SÓ DESENHO</text>
+  <rect class="box" data-id="feed" x="64" y="536" width="352" height="72" rx="12"/>
+  <use href="#i-stream" x="80" y="556" width="32" height="32" class="icon"/>
+  <text x="128" y="567.5" class="node-title" data-max="276">Feed de eventos por tenant</text>
+  <text x="128" y="587.5" class="node-code" data-max="276">/v1/events?after=cursor</text>
+  <text x="404" y="556" class="tag" text-anchor="end">EM PARTE</text>
   <rect class="box-planned" data-id="ryw" x="64" y="920" width="352" height="72" rx="12"/>
   <use href="#i-projection" x="80" y="940" width="32" height="32" class="icon"/>
   <text x="128" y="951.5" class="node-title" data-max="276">Ler o que escreveu</text>
   <text x="128" y="971.5" class="node-detail" data-max="276">X-Min-Revision na leitura</text>
   <text x="404" y="940" class="tag" text-anchor="end">SÓ DESENHO</text>
+  <rect class="box-planned" data-id="hot" x="64" y="728" width="352" height="72" rx="12"/>
+  <use href="#i-aggregate" x="80" y="748" width="32" height="32" class="icon"/>
+  <text x="128" y="759.5" class="node-title" data-max="276">Conta quente</text>
+  <text x="128" y="779.5" class="node-detail" data-max="276">subcontas para espalhar a contenção</text>
+  <text x="404" y="748" class="tag" text-anchor="end">SÓ DESENHO</text>
+  <rect class="box-planned" data-id="keda" x="432" y="728" width="352" height="72" rx="12"/>
+  <use href="#i-kubernetes" x="448" y="748" width="32" height="32" class="icon"/>
+  <text x="496" y="759.5" class="node-title" data-max="276">KEDA pelo atraso do Kafka</text>
+  <text x="496" y="779.5" class="node-detail" data-max="276">escalar consumidores pelo atraso</text>
+  <text x="772" y="748" class="tag" text-anchor="end">SÓ DESENHO</text>
   <rect class="box-planned" data-id="export" x="432" y="920" width="352" height="72" rx="12"/>
   <use href="#i-logs" x="448" y="940" width="32" height="32" class="icon"/>
   <text x="496" y="951.5" class="node-title" data-max="276">Exportação de extrato</text>
   <text x="496" y="971.5" class="node-detail" data-max="276">assíncrona, com MinIO</text>
   <text x="772" y="940" class="tag" text-anchor="end">SÓ DESENHO</text>
-  <path class="edge" stroke="#0a6e94" d="M424 544L424 584" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M424 632L424 672" marker-end="url(#m-accent)"/>
   <path class="edge" stroke="#0a6e94" d="M424 824L424 864" marker-end="url(#m-accent)"/>
   <rect class="box" x="40" y="1048" width="373" height="112" rx="12"/>
   <text x="64" y="1080" class="zone-label">LEGENDA</text>

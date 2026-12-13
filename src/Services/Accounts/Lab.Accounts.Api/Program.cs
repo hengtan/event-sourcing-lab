@@ -15,6 +15,7 @@ var app = builder.Build();
 app.UseLabWeb();
 app.UseSeedClock();
 app.MapAccountEndpoints();
+app.MapEventFeedEndpoints();
 
 app.Run();
 

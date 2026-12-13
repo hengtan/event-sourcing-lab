@@ -48,6 +48,8 @@ public static class ServiceCollectionExtensions
                 .AddMongoReadModel<MonthlySpending>(database, "monthly_spending")
                 .AddMongoReadModel<HolderAccount>(database, "holder_accounts")
                 .AddMongoReadModel<JournalEntry>(database, "journal");
+            services.Replace(ServiceDescriptor.Singleton<ITenantEventFeedStore>(sp =>
+                new MongoTenantEventFeedStore(sp.GetRequiredService<MongoDB.Driver.IMongoClient>(), database)));
         }
         else
         {
