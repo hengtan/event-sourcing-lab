@@ -52,8 +52,80 @@ PLAID_CLIENT_ID=... PLAID_SECRET=... dotnet test tests/Unit/Lab.Providers.Tests
 STRIPE_TEST_SECRET_KEY=sk_test_... dotnet test tests/Unit/Lab.Providers.Tests
 ```
 
+## Bank per tenant
+
+Money leaves through the `IBankingProvider` port (in `Lab.Banking`). Each tenant can talk to a different partner bank: tenant `uk` to one bank, tenant `us` to another, each with its own protocol. The Ledger asks `IBankingProviderRegistry` which bank the tenant has and from then on only talks to the port. The domain (`Lab.Ledger.Domain`) did not change.
+
+### Three ways to configure, and nothing in between
+
+| Configuration | Behavior |
+|---|---|
+| Nothing under `Bank` | No bank. The payout is accepted, the money stays held and waits for a bank (as before) |
+| Only `Bank:BaseUrl` | One bank for every tenant, chosen on purpose (as before) |
+| `Bank:Providers:{name}` and `Bank:Tenants:{tenant}={name}` | One bank per tenant. A tenant without a route has no bank |
+
+```
+Bank__Providers__bank-a__Adapter=transfers-v1
+Bank__Providers__bank-a__BaseUrl=https://bank-a.example
+Bank__Providers__bank-a__ApiKey=...
+Bank__Providers__bank-a__WebhookSecret=...
+Bank__Providers__bank-a__TimeoutSeconds=10
+Bank__Providers__bank-a__RetryAttempts=4
+Bank__Providers__bank-a__RetryBaseMs=200
+Bank__Providers__bank-a__BreakAfter=5
+Bank__Providers__bank-a__BreakSeconds=30
+Bank__Providers__bank-a__MaxConcurrency=64
+Bank__Providers__bank-b__Adapter=payments-v2
+Bank__Providers__bank-b__BaseUrl=https://bank-b.example
+Bank__Tenants__uk=bank-a
+Bank__Tenants__us=bank-b
+```
+
+- **Each provider has its own HTTP client, timeout, retry, circuit breaker and bulkhead.** The breaker is named `bank:{name}` and the bulkhead caps how many calls to that provider are in flight (`MaxConcurrency`). When it is full it refuses at once instead of queueing. The bulkhead wraps the adapter from outside, so that refusal never reaches the breaker.
+- **Fail closed.** A tenant without a route gets `422 payout.bank_not_configured` before any money is held, and nothing is sent to any bank. A payout that already existed and lost its route gets the same error on `advance` and the money stays held. Reconciliation for that tenant answers `422 bank.not_configured`. There is no default route: a tenant never uses another tenant's bank.
+- **A configuration error stops startup.** A route to a provider that does not exist, an unknown adapter, a `BaseUrl` that is not http or https, an empty `ApiKey`, a number that is not a positive whole number, a tenant missing from the tenant catalog, or `Bank:BaseUrl` mixed with `Bank:Providers`: the Ledger does not start and the message names the wrong key.
+- **Webhook per provider.** Each bank posts to `POST /webhooks/bank/{name}`, signed with that provider's secret. The event only applies to a payout whose tenant is routed to that provider; otherwise the answer is 200 with `applied: false` and `payout.wrong_bank`, and no money moves. The event's idempotency key carries the provider name, so two banks with the same event id are not confused. The old `POST /webhooks/bank` route stays for the single-bank mode.
+
+### Two adapters
+
+| Adapter | Protocol |
+|---|---|
+| `transfers-v1` (`HttpBankingProvider`) | `POST /transfers`, `X-Api-Key`, status `pending`, `settled`, `failed`, error `{ "code": "bank.x" }` |
+| `payments-v2` (`PaymentsV2BankingProvider`) | `POST /v2/payments`, `Authorization: Bearer`, amount as `{ "minor", "currency" }`, states `accepted`, `booked`, `rejected`, error `{ "error": { "reason": "x" } }` |
+
+FakeBank speaks both protocols over the same engine, with the same programmable faults. The two adapters share `BankHttp`: a dropped connection, a timeout, 5xx, 408 and 429 become `BankUnavailableException`; so does an open breaker.
+
+### How to add a new bank
+
+1. **Adapter.** A class in `src/Services/Ledger/Lab.Ledger.Infrastructure` that implements `IBankingProvider` and translates the bank's protocol: create a transfer with our reference as the idempotency key, look it up by reference (unknown returns `null`), and the statement in minor units. A final refusal becomes `BankRejectedException` with a `bank.*` code; anything that may have been processed becomes `BankUnavailableException`. Use `BankHttp.GuardAsync` and `BankHttp.SendAsync` to inherit retry, breaker and error classification.
+2. **Adapter name.** An `Adapter` constant on the class, added to `BankConfiguration.Adapters` and to the `switch` in `BankProviderRuntime.Create`. If authentication is not `X-Api-Key`, set up the client in `AddRoutedBanks`.
+3. **Configuration.** A `Bank:Providers:{name}` block with `Adapter`, `BaseUrl`, `ApiKey`, `WebhookSecret` and the policies, and `Bank:Tenants:{tenant}={name}` for every tenant that moves to that bank. The tenant must exist in the tenant catalog.
+4. **Contract.** Add the tenant and the provider to the configuration in `TenantBankLab.Settings` in `tests/Integration/Lab.Ledger.IntegrationTests/TenantBankTests.cs`. The `BankingContractTests` suite runs the 7 promises of the port against every configured tenant, through the same registration the Ledger uses.
+5. **Webhook.** If the bank signs like FakeBank, pointing it at `/webhooks/bank/{name}` is enough. If its webhook has another format, a webhook translator is needed too (see what is not proven).
+
+What does not change: domain, commands, handlers, saga, ledger and HTTP contracts.
+
+### How it is proven
+
+```bash
+dotnet test tests/Unit/Lab.Ledger.Tests --filter BankRoutingTests                         # 23 pass
+dotnet test tests/Integration/Lab.Ledger.IntegrationTests --filter "TenantBankTests|BankingContractTests"   # 21 pass
+```
+
+- **Resolution (unit):** the map takes each tenant to its provider regardless of case; a tenant without a route, empty or blank, throws `BankNotConfiguredException`; 10 wrong configurations stop startup and name the key; each provider reads its own timeout, retry, breaker and bulkhead; two tenants resolve to two instances with distinct breakers and bulkheads.
+- **Isolation (unit):** with bank A answering 503, A's breaker opens after 2 calls and B's stays closed and answering. With A hanging, A's bulkhead fills (2 of 2), the third call is refused at once, B answers, and A's breaker does not open.
+- **Two real hosts over HTTP (integration):** two FakeBanks and one Ledger. The `uk` payout reaches only bank A in GBP, the `us` payout only bank B in USD, and each settles through its own webhook. With bank A always answering 503, `uk` makes 3 calls and stops (breaker open, money held) while 4 `us` payouts settle at bank B. Tenant `br`, with no bank, gets 422 with its balance intact, nothing held and zero calls to either bank. A webhook signed by bank A for a `us` payout settles nothing; signed with A's secret on B's route it gets 401. Reconciliation for each tenant reads its own bank's statement. A route to a provider that does not exist keeps the Ledger from starting.
+- **Contract (integration):** the same 7 checks on `transfers-v1` and `payments-v2`: the transfer echoes the request in minor units, the same reference returns the same transfer, the same reference with another amount is refused, a closed destination is a final refusal, lookup by reference and an unknown reference as `null`, a statement line with amount and currency, and 5xx as unavailable. Plus one check that both adapters are covered.
+- **Mutation:** making a tenant without a route fall back to the first provider broke 4 unit tests and 1 integration test. A breaker shared between providers broke 3 unit tests and 1 integration test. I put the code back afterwards.
+
 ## What is not proven
 
+- **Bank per tenant with a real bank.** Both protocols are FakeBank's. `payments-v2` was designed to differ from `transfers-v1`, not copied from an existing bank.
+- **Webhook in another format.** Both providers send the webhook in the same format and with the same signature scheme. A bank with another webhook format needs a translator that does not exist yet.
+- **Moving a tenant to another bank with payouts in flight.** If `Bank:Tenants:uk` changes provider, the old bank's webhook for a payout already sent there is refused as `payout.wrong_bank`, and reconciliation reads the new bank's statement. There is no migration and no test of it.
+- **Configuration at run time.** Routes and providers are read at startup. Changing them needs a Ledger restart.
+- **Metrics per provider.** There is no metric or alert for an open breaker or a full bulkhead per provider.
+- **Demo and containers.** `docker-compose` and k8s stay in single-bank mode. The per-tenant mode only runs in the tests.
 - **The sandboxes never ran.** The 10 sandbox tests are skipped for lack of a key. The Plaid and Stripe adapters were written from the public documentation and checked only against responses in the documented shape. If the provider changed the format or one of my assumptions is wrong, it will only show up on the first run with a key.
 - **No real KYC provider.** The verification contract exists only for the fake. Persona, Onfido and similar have their own formats and timelines.
 - **No API and no screen.** The state machine and the ports are libraries. There is no onboarding endpoint, no KYC review screen and no persistence. The state lives in the memory of the tests.
@@ -115,4 +187,4 @@ A destination that starts with `closed` is refused for good (422), which is how 
 - **In-memory idempotency:** the Ledger's idempotency key disappears if it restarts. The entry reference and the aggregate state hold the money anyway, but `Idempotency-Replayed` does not.
 - **Stuck payout:** there is no sweeper. A payout that stayed `Requested` waits for an `advance` (from the customer or staff) or for the Phase 16 reconciliation (see [OPERACOES](../OPERACOES.md), Portuguese), which already shows what the bank settled and the ledger does not know.
 - **No metrics or alert** for the open breaker or for refused webhooks.
-- **One bank per tenant does not exist yet:** the Ledger talks to a single configured provider.
+- **Bank per tenant exists, but only in the tests:** the Ledger already chooses the provider by tenant (`Bank:Providers` and `Bank:Tenants`, see "Bank per tenant" above), and FakeBank speaks a second protocol (`/v2/payments`). `docker-compose` and k8s still run one bank.

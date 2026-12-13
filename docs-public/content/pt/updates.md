@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | fakebank | Um provedor de banco por tenant
+
+Cada tenant pode ser roteado para o seu próprio banco, com cliente, timeout, retry, disjuntor e bulkhead próprios. Um tenant sem rota é recusado antes de reter qualquer dinheiro. Um segundo protocolo e o seu adaptador provam que um banco novo é configuração mais um adaptador. Isso roda nos testes; a demo mantém um banco só.
+
+Leia o [módulo FakeBank](area:fakebank).
+
 ## 2026-12-11 | platform | Demo ao vivo e documentação no ar
 
 O console, os serviços e esta documentação rodam num único servidor. A demo tem dados sintéticos e é zerada de tempos em tempos.
@@ -73,10 +79,6 @@ Leia o [passo de tenants e porta do banco](step:5).
 Contas como streams de eventos, transferências orquestradas, checkout por coreografia, e o outbox e o inbox entre serviços.
 
 Leia o [sistema num relance](step:2).
-
-## planned | fakebank | Um adaptador de banco por tenant
-
-O razão fala com um único provedor configurado. Escolher o adaptador por tenant não foi iniciado.
 
 ## planned | platform | Adaptadores de provedores contra os sandboxes
 

@@ -12,14 +12,14 @@ public sealed record ReconciliationReport(
 /// slot and a deadline. Running it again is safe: the same difference never opens twice, and one that has healed closes itself.
 /// </summary>
 public sealed class ReconciliationService(
-    IBankingProvider bank, IJournalStore journals, IAggregateRepository<Payout, Guid> payouts, OpsService ops, TimeProvider time)
+    IBankingProviderRegistry banks, IJournalStore journals, IAggregateRepository<Payout, Guid> payouts, OpsService ops, TimeProvider time)
 {
     private static readonly IReadOnlySet<string> Kinds =
         new HashSet<string>(Enum.GetNames<DivergenceKind>(), StringComparer.Ordinal);
 
     public async Task<ReconciliationReport> RunAsync(string tenantId, string currency, CancellationToken ct)
     {
-        var statement = (await bank.GetStatementAsync(ct)).Where(l => string.Equals(l.Currency, currency, StringComparison.OrdinalIgnoreCase)).ToList();
+        var statement = (await banks.For(tenantId).Provider.GetStatementAsync(ct)).Where(l => string.Equals(l.Currency, currency, StringComparison.OrdinalIgnoreCase)).ToList();
         var book = await BookAsync(tenantId, currency, ct);
 
         var knownPayouts = new HashSet<string>(StringComparer.Ordinal);

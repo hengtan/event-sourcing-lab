@@ -76,7 +76,7 @@ A tela **Operações** (só para a equipe) mostra quatro contadores, o botão **
 ## O que não está provado
 
 - **O banco é falso.** O extrato real traz atraso de liquidação, fusos, tarifas e lançamentos de outras naturezas. O formato aqui é o mínimo para provar o desenho.
-- **Um banco por implantação.** O extrato não distingue tenants. Com vários parceiros, cada um seria um provedor configurado para o seu tenant.
+- **Banco por tenant só nos testes.** Com `Bank:Providers` e `Bank:Tenants` a conciliação de cada tenant lê o extrato do banco desse tenant ([PROVEDORES](PROVEDORES.md)). No modo de um banco só, o extrato não distingue tenants, e a demo continua nesse modo.
 - **Sem agendamento.** A conciliação roda quando alguém clica ou chama a API. Um job periódico é trivial de acrescentar, e o que precisa de decisão é a frequência.
 - **Sem notificação.** Um item atrasado aparece no contador, mas ninguém é avisado fora do console.
 - **Só pagamentos (payouts).** Depósitos e cartões ainda não têm contrapartida externa para conciliar.

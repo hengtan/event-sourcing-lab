@@ -32,6 +32,9 @@ public sealed record RequestPayoutCommand(string TenantId, Guid CustomerId, stri
 
 public sealed record AdvancePayoutCommand(Guid PayoutId, string IdempotencyKey) : ICommand<Unit>, IIdempotentCommand;
 
-/// <summary>A webhook from the bank. The provider's event id is the idempotency key, so the same event twice is applied once.</summary>
-public sealed record ApplyBankEventCommand(string Type, string Reference, string TransferId, long AmountMinor, string Currency, string IdempotencyKey)
+/// <summary>
+/// A webhook from the bank. The provider's event id is the idempotency key, so the same event twice is applied once.
+/// When <paramref name="Provider"/> is set, the event only applies to a payout whose tenant is routed to that provider.
+/// </summary>
+public sealed record ApplyBankEventCommand(string Type, string Reference, string TransferId, long AmountMinor, string Currency, string IdempotencyKey, string? Provider = null)
     : ICommand<Unit>, IIdempotentCommand;

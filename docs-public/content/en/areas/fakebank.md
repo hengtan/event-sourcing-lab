@@ -8,7 +8,7 @@ sources:
 ---
 ## Fundamentals
 
-FakeBank sits behind the `IBankingProvider` port, which has two operations: create a transfer and look it up by our reference. Creating twice with the same reference returns the same transfer. The goal is not to imitate a bank. It is to prove that our side survives one.
+FakeBank sits behind the `IBankingProvider` port, which has two operations: create a transfer and look it up by our reference. Creating twice with the same reference returns the same transfer. The goal is not to imitate a bank. It is to prove that our side survives one. FakeBank speaks two wire protocols over the same engine and the same faults: `/transfers` with an `X-Api-Key`, and `/v2/payments` with a bearer key, money as an object and its own state names. Each is read by its own adapter, so the ledger can route each tenant to a different bank.
 
 ## Implementation guide
 
@@ -16,7 +16,7 @@ Failures are switched on with `POST /_chaos` and a fixed seed, so a failure can 
 
 ## Events
 
-The bank reports by webhook. The header `Bank-Signature: t=<unix>,v1=<hmac>` carries an HMAC-SHA256 over the timestamp and the body, so a captured webhook cannot be replayed after 5 minutes. During secret rotation the header can carry several `v1` values.
+The bank reports by webhook. The header `Bank-Signature: t=<unix>,v1=<hmac>` carries an HMAC-SHA256 over the timestamp and the body, so a captured webhook cannot be replayed after 5 minutes. During secret rotation the header can carry several `v1` values. With a bank per tenant, each bank posts to `/webhooks/bank/{provider}` with its own secret, and an event only moves a payout of a tenant routed to that bank.
 
 ## Errors and troubleshooting
 
@@ -24,4 +24,4 @@ A missing, wrong, old or altered signature answers 401. No configured secret ans
 
 ## Scope and limits
 
-No real bank was involved. Settlement times, cut-off windows, reconciliation file formats and rate limits are invented. There is one provider for the whole ledger, not one per tenant. There are no metrics or alerts for an open breaker.
+No real bank was involved. Settlement times, cut-off windows, reconciliation file formats and rate limits are invented. The bank per tenant runs in the tests, not on the demo, which keeps one provider. Both protocols are invented, and a bank whose webhook has another format would need a translator that does not exist. There are no metrics or alerts for an open breaker or a full bulkhead.

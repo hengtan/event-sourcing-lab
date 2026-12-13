@@ -53,7 +53,7 @@ Cada decisão é curta de propósito. As páginas ligadas trazem o detalhe e os 
 
 **Decisão.** O dinheiro sai por `IBankingProvider`. O adaptador fala com o FakeBank, que pode falhar de propósito. A nossa referência é a chave de idempotência no provedor.
 
-**Custo.** O simulador inventa prazos de liquidação e formatos de arquivo. Escolher o adaptador por tenant não está construído.
+**Custo.** O simulador inventa prazos de liquidação e formatos de arquivo. O adaptador é escolhido por tenant pela configuração, e um tenant sem rota falha fechado. Isso roda nos testes; a demo continua com um banco só.
 
 ## Dado de outro tenant responde 404 {#tenant-404}
 

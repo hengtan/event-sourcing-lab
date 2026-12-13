@@ -6,6 +6,7 @@ using Lab.EventSourcing.EventStoreDb;
 using Lab.InMemory;
 using Lab.Ledger.Application;
 using Lab.Resilience;
+using Lab.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -74,27 +75,67 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Bank:BaseUrl and Bank:ApiKey point the ledger at a bank. Without them payouts are still accepted and held, and wait for a bank.
-    /// Bank:RetryAttempts, Bank:BreakAfter and Bank:BreakSeconds tune the retry and the breaker.
+    /// One of three shapes (see <see cref="BankConfiguration"/>). Bank:BaseUrl and Bank:ApiKey point the ledger at one bank for every tenant.
+    /// Bank:Providers:{name} and Bank:Tenants:{tenant}={name} give each tenant its own bank, each with its own client, timeout, retry,
+    /// breaker and bulkhead. With neither, payouts are still accepted and held, and wait for a bank. A configuration in between fails at startup.
     /// </summary>
     public static IServiceCollection AddBank(this IServiceCollection services, IConfiguration configuration)
     {
-        var baseUrl = configuration["Bank:BaseUrl"];
-        if (string.IsNullOrWhiteSpace(baseUrl))
+        var bank = BankConfiguration.Read(configuration, TenantCatalog.From(configuration).Ids);
+        services.AddSingleton(bank);
+        switch (bank.Mode)
         {
-            return services.AddSingleton<IBankingProvider, UnconfiguredBankingProvider>();
+            case BankTopology.Unconfigured:
+                services.AddSingleton<IBankingProvider, UnconfiguredBankingProvider>();
+                services.AddSingleton<IBankingProviderRegistry>(sp => new SingleBankRegistry(sp.GetRequiredService<IBankingProvider>()));
+                return services;
+            case BankTopology.OneBank:
+                return services.AddSingleBank(bank.Providers[0]);
+            default:
+                return services.AddRoutedBanks(bank);
         }
+    }
 
+    private static IServiceCollection AddSingleBank(this IServiceCollection services, BankProviderSettings settings)
+    {
         services.AddSingleton(sp => new ResiliencePipeline(
-            new RetryPolicy(new RetryOptions(configuration.GetValue("Bank:RetryAttempts", 4), TimeSpan.FromMilliseconds(configuration.GetValue("Bank:RetryBaseMs", 200)))),
-            new CircuitBreaker("bank", configuration.GetValue("Bank:BreakAfter", 5), TimeSpan.FromSeconds(configuration.GetValue("Bank:BreakSeconds", 30)), sp.GetRequiredService<TimeProvider>()),
+            new RetryPolicy(new RetryOptions(settings.RetryAttempts, settings.RetryBase)),
+            new CircuitBreaker("bank", settings.BreakAfter, settings.BreakFor, sp.GetRequiredService<TimeProvider>()),
             HttpBankingProvider.IsTransient));
         services.AddHttpClient<IBankingProvider, HttpBankingProvider>(client =>
         {
-            client.BaseAddress = new Uri(baseUrl);
-            client.Timeout = TimeSpan.FromSeconds(configuration.GetValue("Bank:TimeoutSeconds", 10));
-            client.DefaultRequestHeaders.Add("X-Api-Key", configuration["Bank:ApiKey"] ?? string.Empty);
+            client.BaseAddress = settings.BaseUrl;
+            client.Timeout = settings.Timeout;
+            client.DefaultRequestHeaders.Add("X-Api-Key", settings.ApiKey);
         });
+        services.AddScoped<IBankingProviderRegistry>(sp => new SingleBankRegistry(sp.GetRequiredService<IBankingProvider>()));
+        return services;
+    }
+
+    private static IServiceCollection AddRoutedBanks(this IServiceCollection services, BankConfiguration bank)
+    {
+        foreach (var settings in bank.Providers)
+        {
+            services.AddHttpClient(BankRegistry.ClientName(settings.Name), client =>
+            {
+                client.BaseAddress = settings.BaseUrl;
+                client.Timeout = settings.Timeout;
+                if (settings.Adapter == PaymentsV2BankingProvider.Adapter)
+                {
+                    PaymentsV2BankingProvider.Authorize(client, settings.ApiKey);
+                }
+                else
+                {
+                    client.DefaultRequestHeaders.Add("X-Api-Key", settings.ApiKey);
+                }
+            });
+        }
+
+        services.AddSingleton(sp => new BankRegistry(
+            bank.Tenants!,
+            bank.Providers.ToDictionary(s => s.Name, s => new BankProviderRuntime(s, sp.GetRequiredService<TimeProvider>()), StringComparer.OrdinalIgnoreCase),
+            sp.GetRequiredService<IHttpClientFactory>()));
+        services.AddSingleton<IBankingProviderRegistry>(sp => sp.GetRequiredService<BankRegistry>());
         return services;
     }
 }

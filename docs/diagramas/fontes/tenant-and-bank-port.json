@@ -2,7 +2,7 @@
   "type": "flow",
   "title": "One tenant on every request, one port to the bank",
   "subtitle": "The tenant travels from the token to the ledger account. Money leaves through a port, so a bank is an adapter and not a rewrite.",
-  "description": "Four steps: the tenant comes from the token and is carried by every command, event, read model row and ledger account; another tenant's data answers 404 like data that does not exist; money leaves through the IBankingProvider port; the HTTP adapter talks to a simulated bank with programmable faults. Not built: choosing the adapter per tenant, and physical isolation.",
+  "description": "Four steps: the tenant comes from the token and is carried by every command, event, read model row and ledger account; another tenant's data answers 404 like data that does not exist; money leaves through the IBankingProvider port; each tenant is routed to its own adapter, which talks to a simulated bank with programmable faults. Not built: a real bank, and physical isolation.",
   "width": 1240,
   "columns": 2,
   "steps": [
@@ -32,7 +32,7 @@
       "icon": "server",
       "title": "An adapter sits behind it",
       "arrow": "main",
-      "detail": "The HTTP adapter retries and breaks the circuit. It talks to FakeBank, which duplicates and reorders webhooks, answers 5xx and times out. The ledger still balances.",
+      "detail": "Each tenant is routed to its own adapter, with its own retry, breaker and bulkhead. They talk to FakeBank, which duplicates and reorders webhooks, answers 5xx and times out.",
       "tone": "ok"
     }
   ],
@@ -40,20 +40,20 @@
     "tone": "warn",
     "title": "Not built yet",
     "lines": [
-      "One provider is configured for the whole process. Choosing the adapter per tenant is the next piece, and no adapter for a real bank exists.",
+      "No adapter for a real bank exists, and the demo still runs one bank for every tenant.",
       "Isolation is logical, in code and in the read model. There is no stream or database per tenant."
     ]
   },
   "sources": [
     "src/BuildingBlocks/Lab.Banking/BankingPort.cs",
-    "src/Services/Ledger/Lab.Ledger.Infrastructure/HttpBankingProvider.cs",
+    "src/Services/Ledger/Lab.Ledger.Infrastructure/BankProviders.cs",
     "docs/MULTITENANCY.md",
     "docs/BANCO-SIMULADO.md"
   ],
   "pt": {
     "One tenant on every request, one port to the bank": "Um tenant em cada requisição, uma porta para o banco",
     "The tenant travels from the token to the ledger account. Money leaves through a port, so a bank is an adapter and not a rewrite.": "O tenant viaja do token até a conta do razão. O dinheiro sai por uma porta, então trocar de banco é escrever um adaptador, não reescrever o sistema.",
-    "Four steps: the tenant comes from the token and is carried by every command, event, read model row and ledger account; another tenant's data answers 404 like data that does not exist; money leaves through the IBankingProvider port; the HTTP adapter talks to a simulated bank with programmable faults. Not built: choosing the adapter per tenant, and physical isolation.": "Quatro passos: o tenant vem do token e acompanha cada comando, evento, linha do read model e conta do razão; dado de outro tenant responde 404 como dado que não existe; o dinheiro sai pela porta IBankingProvider; o adaptador HTTP fala com um banco simulado com falhas programáveis. Não construído: escolher o adaptador por tenant e o isolamento físico.",
+    "Four steps: the tenant comes from the token and is carried by every command, event, read model row and ledger account; another tenant's data answers 404 like data that does not exist; money leaves through the IBankingProvider port; each tenant is routed to its own adapter, which talks to a simulated bank with programmable faults. Not built: a real bank, and physical isolation.": "Quatro passos: o tenant vem do token e acompanha cada comando, evento, linha do read model e conta do razão; dado de outro tenant responde 404 como dado que não existe; o dinheiro sai pela porta IBankingProvider; cada tenant vai para o seu adaptador, que fala com um banco simulado com falhas programáveis. Não construído: um banco real e o isolamento físico.",
     "The tenant comes from the token": "O tenant vem do token",
     "ISOLATION": "ISOLAMENTO",
     "It travels on every command, event, read model row and ledger account name. Currency and time zone come from the tenant settings.": "Ele viaja em cada comando, evento, linha do read model e nome de conta do razão. Moeda e fuso vêm da configuração do tenant.",
@@ -62,9 +62,9 @@
     "The bank is a port": "O banco é uma porta",
     "Create a transfer, read it by reference, read the statement. The reference is ours and doubles as the idempotency key.": "Criar uma transferência, consultá-la pela referência, ler o extrato. A referência é nossa e serve de chave de idempotência.",
     "An adapter sits behind it": "Um adaptador fica atrás dela",
-    "The HTTP adapter retries and breaks the circuit. It talks to FakeBank, which duplicates and reorders webhooks, answers 5xx and times out. The ledger still balances.": "O adaptador HTTP repete a chamada e abre o circuito. Ele fala com o FakeBank, que duplica e embaralha webhooks, responde 5xx e estoura o tempo. O razão continua fechando.",
+    "Each tenant is routed to its own adapter, with its own retry, breaker and bulkhead. They talk to FakeBank, which duplicates and reorders webhooks, answers 5xx and times out.": "Cada tenant vai para o seu adaptador, com retry, disjuntor e bulkhead próprios. Eles falam com o FakeBank, que duplica e embaralha webhooks, responde 5xx e estoura o tempo.",
     "Not built yet": "Ainda não construído",
-    "One provider is configured for the whole process. Choosing the adapter per tenant is the next piece, and no adapter for a real bank exists.": "Há um só provedor configurado para o processo inteiro. Escolher o adaptador por tenant é a próxima peça, e não existe adaptador para um banco real.",
+    "No adapter for a real bank exists, and the demo still runs one bank for every tenant.": "Não existe adaptador para um banco real, e a demo ainda roda com um banco só para todos os tenants.",
     "Isolation is logical, in code and in the read model. There is no stream or database per tenant.": "O isolamento é lógico, no código e no read model. Não há stream nem banco por tenant.",
     "IBankingProvider": "IBankingProvider"
   }

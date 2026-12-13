@@ -4,6 +4,7 @@ using Lab.Auth;
 using Lab.Banking;
 using Lab.Ledger.Application;
 using Lab.Ledger.Contracts;
+using Lab.Ledger.Infrastructure;
 using Lab.SharedKernel;
 using Lab.Web;
 
@@ -21,9 +22,10 @@ public static partial class LedgerEndpoints
             .Produces<PayoutResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         payouts.MapPost("/{id:guid}/advance", AdvancePayoutAsync).WithName("advancePayout").RequiresIdempotencyKey()
             .Produces<PayoutResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         app.MapPost("/webhooks/bank", BankWebhookAsync).AllowAnonymous().ExcludeFromDescription();
+        app.MapPost("/webhooks/bank/{provider}", ProviderWebhookAsync).AllowAnonymous().ExcludeFromDescription();
     }
 
     private static async Task<IResult> RequestPayoutAsync(
@@ -77,11 +79,29 @@ public static partial class LedgerEndpoints
     /// The bank's webhook. It is anonymous because the signature is the credential: the secret signs the body together with its timestamp.
     /// An unknown payout or a contradicting report is acknowledged (so the bank stops retrying) and left for reconciliation; only a transient fault asks for a retry.
     /// </summary>
-    private static async Task<IResult> BankWebhookAsync(
-        HttpContext http, ICommandHandler<ApplyBankEventCommand, Unit> handler, IConfiguration configuration, TimeProvider time, CancellationToken ct)
+    private static Task<IResult> BankWebhookAsync(
+        HttpContext http, ICommandHandler<ApplyBankEventCommand, Unit> handler, IConfiguration configuration, TimeProvider time, CancellationToken ct) =>
+        ApplyWebhookAsync(
+            http, handler, [.. new[] { configuration["Bank:WebhookSecret"], configuration["Bank:WebhookSecretPrevious"] }.Where(s => !string.IsNullOrEmpty(s)).Select(s => s!)],
+            provider: null, time, ct);
+
+    /// <summary>
+    /// The webhook of one provider when each tenant has its own bank. It is checked with that provider's own secret, and it can only move
+    /// payouts of tenants routed to that provider: one bank can never settle another bank's payout.
+    /// </summary>
+    private static Task<IResult> ProviderWebhookAsync(
+        string provider, HttpContext http, ICommandHandler<ApplyBankEventCommand, Unit> handler, BankConfiguration banks, TimeProvider time, CancellationToken ct)
     {
-        var secrets = new[] { configuration["Bank:WebhookSecret"], configuration["Bank:WebhookSecretPrevious"] }.Where(s => !string.IsNullOrEmpty(s)).ToArray();
-        if (secrets.Length == 0)
+        var settings = banks.Mode == BankTopology.Routed
+            ? banks.Providers.FirstOrDefault(p => string.Equals(p.Name, provider, StringComparison.OrdinalIgnoreCase))
+            : null;
+        return ApplyWebhookAsync(http, handler, settings?.WebhookSecrets ?? [], settings?.Name, time, ct);
+    }
+
+    private static async Task<IResult> ApplyWebhookAsync(
+        HttpContext http, ICommandHandler<ApplyBankEventCommand, Unit> handler, IReadOnlyList<string> secrets, string? provider, TimeProvider time, CancellationToken ct)
+    {
+        if (secrets.Count == 0)
         {
             return Error.Failure("webhook.not_configured", "Webhooks are not enabled: no secret is configured.").ToProblem(StatusCodes.Status503ServiceUnavailable);
         }
@@ -89,7 +109,7 @@ public static partial class LedgerEndpoints
         using var reader = new StreamReader(http.Request.Body);
         var body = await reader.ReadToEndAsync(ct);
         var header = http.Request.Headers[WebhookSignature.Header].ToString();
-        if (!secrets.Any(secret => WebhookSignature.Verify(secret!, header, body, time.GetUtcNow())))
+        if (!secrets.Any(secret => WebhookSignature.Verify(secret, header, body, time.GetUtcNow())))
         {
             return Error.Unauthorized("webhook.invalid_signature", "The signature is missing, wrong or too old.").ToProblem();
         }
@@ -109,7 +129,8 @@ public static partial class LedgerEndpoints
             return Error.Validation("webhook.invalid_body", "The webhook body is not a bank event.").ToProblem();
         }
 
-        var result = await handler.HandleAsync(new ApplyBankEventCommand(evt.Type, evt.Reference, evt.TransferId, evt.AmountMinor, evt.Currency, evt.EventId), ct);
+        var result = await handler.HandleAsync(new ApplyBankEventCommand(
+            evt.Type, evt.Reference, evt.TransferId, evt.AmountMinor, evt.Currency, provider is null ? evt.EventId : $"{provider}:{evt.EventId}", provider), ct);
         if (result.IsSuccess)
         {
             return Results.Ok(new { received = true });

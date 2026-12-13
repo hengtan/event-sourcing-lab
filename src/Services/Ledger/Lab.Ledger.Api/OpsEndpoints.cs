@@ -13,7 +13,8 @@ public static partial class LedgerEndpoints
     {
         var ops = app.MapGroup("/ops").WithTags("Operations").RequireStaff();
         ops.MapPost("/reconciliations", RunReconciliationAsync).WithName("runReconciliation").RequiresIdempotencyKey()
-            .Produces<ReconciliationResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+            .Produces<ReconciliationResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         ops.MapGet("/summary", OpsSummaryAsync).WithName("getOpsSummary").Produces<OpsSummaryResponse>();
         ops.MapGet("/items", ListOpsItemsAsync).WithName("listOpsItems").Produces<IReadOnlyList<OpsItemResponse>>().ProducesProblem(StatusCodes.Status400BadRequest);
         ops.MapGet("/items/{id:guid}", GetOpsItemAsync).WithName("getOpsItem").Produces<OpsItemResponse>().ProducesProblem(StatusCodes.Status404NotFound);
@@ -46,6 +47,10 @@ public static partial class LedgerEndpoints
             return Results.Ok(new ReconciliationResponse(
                 report.TenantId, report.Currency, report.BankLines, report.BookLines, report.Opened, report.AutoResolved, report.At,
                 [.. report.Divergences.Select(d => new DivergenceResponse(d.Kind.ToString(), d.Subject, d.Detail, d.BookMinor, d.BankMinor))]));
+        }
+        catch (Lab.Banking.BankNotConfiguredException)
+        {
+            return Error.BusinessRule("bank.not_configured", "No bank is configured for this tenant, so there is no statement to compare.").ToProblem();
         }
         catch (Lab.Banking.BankUnavailableException)
         {

@@ -7,6 +7,7 @@ diagram: tenant-and-bank-port
 sources:
   - docs/en/MULTITENANCY.md
   - docs/BANCO-SIMULADO.md
+  - docs/PROVEDORES.md
   - docs/diagramas/fontes/tenant-and-bank-port.json
 links:
   - FakeBank | area:fakebank
@@ -16,4 +17,4 @@ Each partner bank is a tenant with its own currency, time zone and language. The
 
 Data of another tenant answers 404, identical to data that does not exist, so guessing an id confirms nothing.
 
-Money leaves through the `IBankingProvider` port. Today an HTTP adapter talks to FakeBank, a simulator with programmable faults. Choosing the adapter per tenant is not built.
+Money leaves through the `IBankingProvider` port. Each tenant can be routed to its own bank provider by configuration, with its own client, timeout, retry, circuit breaker and bulkhead, so a failing bank for one tenant does not stop the others. A tenant without a route has no bank: the payout is refused before any money is held, never sent to another tenant's bank. Two adapters with different wire protocols run against FakeBank, a simulator with programmable faults. The demo still runs one bank for every tenant, and physical isolation per tenant is not built.

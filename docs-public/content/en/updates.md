@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | fakebank | A bank provider per tenant
+
+Each tenant can be routed to its own bank, with its own client, timeout, retry, circuit breaker and bulkhead. A tenant without a route is refused before any money is held. A second wire protocol and its adapter prove that a new bank is configuration plus one adapter. This runs in the tests; the demo keeps one bank.
+
+Read the [FakeBank module](area:fakebank).
+
 ## 2026-12-11 | platform | Live demo and documentation online
 
 The console, the services and this documentation run on one server. The demo holds synthetic data and resets periodically.
@@ -73,10 +79,6 @@ Read the [tenants and bank port step](step:5).
 Accounts as event streams, orchestrated transfers, checkout by choreography, and the outbox and inbox between services.
 
 Read the [system at a glance](step:2).
-
-## planned | fakebank | One bank adapter per tenant
-
-The ledger talks to a single configured provider. Choosing the adapter per tenant is not started.
 
 ## planned | platform | Provider adapters against their sandboxes
 

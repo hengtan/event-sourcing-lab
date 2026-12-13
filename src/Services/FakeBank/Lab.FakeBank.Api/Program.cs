@@ -75,6 +75,8 @@ app.MapGet("/statement", (HttpContext http, FakeBankEngine bank) =>
         : Results.Ok(bank.Statement());
 });
 
+PaymentsV2.Map(app, apiKey);
+
 app.MapPost("/_chaos", (ChaosSettings settings, HttpContext http, FakeBankEngine bank) =>
 {
     if (!Authorized(http))

@@ -6,7 +6,7 @@ using Lab.SharedKernel;
 
 namespace Lab.Ledger.Application;
 
-public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRepository<Payout, Guid> payouts, IBankingProvider bank, TimeProvider time)
+public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRepository<Payout, Guid> payouts, IBankingProviderRegistry banks, TimeProvider time)
     : ICommandHandler<RequestPayoutCommand, Guid>,
       ICommandHandler<AdvancePayoutCommand, Unit>,
       ICommandHandler<ApplyBankEventCommand, Unit>
@@ -15,6 +15,11 @@ public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRe
 
     public async Task<Result<Guid>> HandleAsync(RequestPayoutCommand c, CancellationToken ct)
     {
+        if (Route(c.TenantId) is null)
+        {
+            return BankRouteErrors.NotConfigured;
+        }
+
         var now = time.GetUtcNow();
         var payout = Payout.Request(Guid.CreateVersion7(), c.CustomerId, c.TenantId, c.Currency, c.AmountMinor, c.Destination, now);
         if (payout.IsFailure)
@@ -51,6 +56,11 @@ public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRe
             return PayoutErrors.UnknownReference;
         }
 
+        if (c.Provider is not null && !string.Equals(Route(payout.TenantId)?.ProviderName, c.Provider, StringComparison.OrdinalIgnoreCase))
+        {
+            return BankRouteErrors.WrongBank;
+        }
+
         if (payout.Amount != c.AmountMinor || !string.Equals(payout.Currency, c.Currency, StringComparison.OrdinalIgnoreCase))
         {
             return PayoutErrors.AmountMismatch;
@@ -79,10 +89,15 @@ public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRe
             return Result.Success();
         }
 
+        if (Route(payout.TenantId) is not { } route)
+        {
+            return BankRouteErrors.NotConfigured;
+        }
+
         BankTransfer transfer;
         try
         {
-            transfer = await bank.CreateTransferAsync(new BankTransferRequest(id.ToString("N"), payout.TenantId, payout.Currency, payout.Amount, payout.Destination), ct);
+            transfer = await route.Provider.CreateTransferAsync(new BankTransferRequest(id.ToString("N"), payout.TenantId, payout.Currency, payout.Amount, payout.Destination), ct);
         }
         catch (BankRejectedException rejected)
         {
@@ -105,6 +120,18 @@ public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRe
             BankTransferStatus.Failed => await FailAsync(id, "bank.failed", ct),
             _ => Result.Success(),
         };
+    }
+
+    private BankRoute? Route(string tenantId)
+    {
+        try
+        {
+            return banks.For(tenantId);
+        }
+        catch (BankNotConfiguredException)
+        {
+            return null;
+        }
     }
 
     private Task<Result> MarkSubmittedAsync(Guid id, string transferId, CancellationToken ct) =>
@@ -135,4 +162,13 @@ public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRe
             var journal = Books.ReleasePayout(p, time.GetUtcNow());
             return journal.IsFailure ? journal.Error : journal.Value;
         }, Meta(), ct);
+}
+
+public static class BankRouteErrors
+{
+    public static readonly Error NotConfigured = Error.BusinessRule(
+        "payout.bank_not_configured", "No bank is configured for this tenant, so nothing was sent to any bank.");
+
+    public static readonly Error WrongBank = Error.Forbidden(
+        "payout.wrong_bank", "This bank is not the bank of the payout's tenant. The event was not applied.");
 }

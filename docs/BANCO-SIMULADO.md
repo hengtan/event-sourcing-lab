@@ -49,4 +49,4 @@ Destino que começa com `closed` é recusado de vez (422), e é assim que se tes
 - **Idempotência em memória:** a chave de idempotência do Ledger some se ele reinicia. A referência do lançamento e o estado do agregado seguram o dinheiro mesmo assim, mas o `Idempotency-Replayed` não.
 - **Saque preso:** não há varredor. Um saque que ficou `Requested` espera um `advance` (do cliente ou da equipe) ou a conciliação da Fase 16 (ver [OPERACOES](OPERACOES.md)), que já mostra o que o banco liquidou e o razão não sabe.
 - **Sem métricas nem alerta** para o breaker aberto ou para webhooks recusados.
-- **Um banco só por tenant ainda não existe:** o Ledger fala com um único provedor configurado.
+- **Banco por tenant existe, mas só nos testes:** o Ledger já escolhe o provedor pelo tenant (`Bank:Providers` e `Bank:Tenants`, ver [PROVEDORES](PROVEDORES.md)), e o FakeBank fala um segundo protocolo (`/v2/payments`). O `docker-compose` e o k8s continuam com um banco só.

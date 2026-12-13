@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1240" height="1044" viewBox="0 0 1240 1044" role="img" aria-labelledby="title-tenant-and-bank-port desc-tenant-and-bank-port">
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1240" height="1020" viewBox="0 0 1240 1020" role="img" aria-labelledby="title-tenant-and-bank-port desc-tenant-and-bank-port">
   <title id="title-tenant-and-bank-port">One tenant on every request, one port to the bank</title>
-  <desc id="desc-tenant-and-bank-port">Four steps: the tenant comes from the token and is carried by every command, event, read model row and ledger account; another tenant's data answers 404 like data that does not exist; money leaves through the IBankingProvider port; the HTTP adapter talks to a simulated bank with programmable faults. Not built: choosing the adapter per tenant, and physical isolation.</desc>
+  <desc id="desc-tenant-and-bank-port">Four steps: the tenant comes from the token and is carried by every command, event, read model row and ledger account; another tenant's data answers 404 like data that does not exist; money leaves through the IBankingProvider port; each tenant is routed to its own adapter, which talks to a simulated bank with programmable faults. Not built: a real bank, and physical isolation.</desc>
   <style>
     text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
     .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
@@ -89,7 +89,7 @@
       <path d="M8.75 12l2.25 2.25L15.25 10" stroke="#0a6e94"/>
     </symbol>
   </defs>
-  <rect width="1240" height="1044" fill="#ffffff"/>
+  <rect width="1240" height="1020" fill="#ffffff"/>
   <path class="edge" stroke="#0a6e94" d="M590 276L650 276" marker-end="url(#m-accent)"/>
   <path class="edge" stroke="#0a6e94" d="M928 418L928 478" marker-end="url(#m-accent)"/>
   <path class="edge" stroke="#0a6e94" d="M650 620L590 620" marker-end="url(#m-accent)"/>
@@ -126,15 +126,14 @@
   <text x="84" y="540" class="f-num">4</text>
   <use href="#i-server" x="124" y="508" width="48" height="48" class="icon"/>
   <text x="64" y="600" class="f-title" data-max="496">An adapter sits behind it</text>
-  <text x="64" y="637" class="f-detail" data-max="496">The HTTP adapter retries and breaks the circuit. It</text>
-  <text x="64" y="664" class="f-detail" data-max="496">talks to FakeBank, which duplicates and reorders</text>
-  <text x="64" y="691" class="f-detail" data-max="496">webhooks, answers 5xx and times out. The ledger still</text>
-  <text x="64" y="718" class="f-detail" data-max="496">balances.</text>
-  <rect class="note" x="40" y="804" width="1160" height="160" rx="16"/>
-  <rect class="f-badge-warn" x="40" y="816" width="6" height="136" rx="3"/>
+  <text x="64" y="637" class="f-detail" data-max="496">Each tenant is routed to its own adapter, with its own</text>
+  <text x="64" y="664" class="f-detail" data-max="496">retry, breaker and bulkhead. They talk to FakeBank,</text>
+  <text x="64" y="691" class="f-detail" data-max="496">which duplicates and reorders webhooks, answers</text>
+  <text x="64" y="718" class="f-detail" data-max="496">5xx and times out.</text>
+  <rect class="note" x="40" y="804" width="1160" height="136" rx="16"/>
+  <rect class="f-badge-warn" x="40" y="816" width="6" height="112" rx="3"/>
   <text x="72" y="844" class="f-call-title" data-max="1096">Not built yet</text>
-  <text x="72" y="876" class="f-call" data-max="1096">One provider is configured for the whole process. Choosing the adapter per tenant is the next piece, and no adapter for a</text>
-  <text x="72" y="904" class="f-call" data-max="1096">real bank exists.</text>
-  <text x="72" y="932" class="f-call" data-max="1096">Isolation is logical, in code and in the read model. There is no stream or database per tenant.</text>
-  <text x="40" y="1004" class="src mono">Derived from: src/BuildingBlocks/Lab.Banking/BankingPort.cs, src/Services/Ledger/Lab.Ledger.Infrastructure/HttpBankingProvider.cs, docs/MULTITENANCY.md, docs/BANCO-SIMULADO.md</text>
+  <text x="72" y="876" class="f-call" data-max="1096">No adapter for a real bank exists, and the demo still runs one bank for every tenant.</text>
+  <text x="72" y="904" class="f-call" data-max="1096">Isolation is logical, in code and in the read model. There is no stream or database per tenant.</text>
+  <text x="40" y="980" class="src mono">Derived from: src/BuildingBlocks/Lab.Banking/BankingPort.cs, src/Services/Ledger/Lab.Ledger.Infrastructure/BankProviders.cs, docs/MULTITENANCY.md, docs/BANCO-SIMULADO.md</text>
 </svg>

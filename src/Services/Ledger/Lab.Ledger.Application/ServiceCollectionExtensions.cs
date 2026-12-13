@@ -1,8 +1,10 @@
 using Lab.Application;
+using Lab.Banking;
 using Lab.EventSourcing;
 using Lab.Ledger.Domain;
 using Lab.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Lab.Ledger.Application;
 
@@ -12,8 +14,10 @@ public static class ServiceCollectionExtensions
     public const string CardCategory = "card-payment";
     public const string PayoutCategory = "payout";
 
-    public static IServiceCollection AddLedgerApplication(this IServiceCollection services) =>
-        services
+    public static IServiceCollection AddLedgerApplication(this IServiceCollection services)
+    {
+        services.TryAddScoped<IBankingProviderRegistry>(sp => new SingleBankRegistry(sp.GetRequiredService<IBankingProvider>()));
+        return services
             .AddEventSourcing(typeof(TermDeposit).Assembly)
             .AddEventSourcedAggregate<TermDeposit, Guid>(DepositCategory)
             .AddEventSourcedAggregate<CardPayment, Guid>(CardCategory)
@@ -43,4 +47,5 @@ public static class ServiceCollectionExtensions
             .AddSingleton<ICardDirectory, InMemoryCardDirectory>()
             .AddScoped<ReconciliationService>()
             .AddScoped<ILedgerQueries, LedgerQueries>();
+    }
 }

@@ -53,7 +53,7 @@ Each decision is short on purpose. The linked pages hold the detail and the test
 
 **Decision.** Money leaves through `IBankingProvider`. The adapter talks to FakeBank, which can fail on purpose. Our reference is the provider's idempotency key.
 
-**Cost.** The simulator invents settlement times and file formats. Choosing the adapter per tenant is not built.
+**Cost.** The simulator invents settlement times and file formats. The adapter is chosen per tenant by configuration, and a tenant without a route fails closed. That runs in the tests; the demo still has one bank.
 
 ## Tenant data answers 404 {#tenant-404}
 
