@@ -13,18 +13,18 @@
     },
     "requirements": {
       "pages": {
-        "en": "fd217d21a7cafa5b",
-        "pt": "fbbc193a9c955278"
+        "en": "cb4a663ff0f23110",
+        "pt": "ee3e50f5894246ef"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "630f513158aefd414c4b9212b6e5c0c21bd21111db788c88bd76dc76513972dc",
+        "docs-site/translations/en/requisitos.md": "ed7648ac7eb4ba5cb590f533bff4ec2278dc49ea4c3a12117e0db4b554eb940a",
         "docs/CARGA.md": "dc45c6a67d7ce66efa2065a1b130b56f21bf886cbbcf664dac862c09c83c6527",
         "docs/diagramas/fontes/requirements-consistency.json": "f857ce227392895e390ca898eae021e551c92821a62f65994de6283d33987d88",
         "docs/diagramas/fontes/requirements-high-level.json": "6baa89fc11e577af37659c4e408c00eb935c2a3187892750564a72870d064708",
-        "docs/diagramas/fontes/requirements-roadmap.json": "a2d79214640ca637f22d7bbacd0bf616aad9e8c825da28e65ab8782079edffa7",
+        "docs/diagramas/fontes/requirements-roadmap.json": "19489186d145b3c11ef3f08a64cbe84038e6a8cd3b3f9dbcc3b46d011f3e16f2",
         "docs/diagramas/fontes/requirements-tenancy.json": "eb57b0b02d6df7c647062904a428b413aa61b02a4aee8c9ad9f3c28b0e53661e",
         "docs/LIMITES-E-DEGRADACAO.md": "71f74ac0f0fdc5c1ab9db51ec98a6315dc2fc377c55404e1882f81a0a4ab042c",
-        "docs/REQUISITOS.md": "f2a059755db5747f378ae096716965d75839d7a8ec4e640eb612637f2c8802ea",
+        "docs/REQUISITOS.md": "18b02965cc2800353c958a337bcbc00920bd138451c58928f2e33e1ff9b912a1",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
         "README.md": "b1a3b65d7b1b4c34e3f10af4f24810ba87a3951f19eb269f90d36fdd1a69241a"
       }

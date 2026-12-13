@@ -1,33 +1,33 @@
 {
   "type": "architecture",
   "title": "Where the backlog goes next",
-  "subtitle": "Thirteen items in backlog order. The first column already has code; the other two are still on paper.",
+  "subtitle": "Thirteen items in backlog order. The top band already has code; the two below are still on paper.",
   "description": "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry and ordering per account. Next, design only: a hot account with sub-accounts, a per-tenant event feed and KEDA scaling on Kafka lag. Later, design only: read-your-writes with X-Min-Revision and an asynchronous statement export.",
-  "width": 1600,
+  "width": 848,
   "zones": [
     {
       "id": "znow",
       "label": "NOW: HAS CODE",
       "x": 40,
       "y": 128,
-      "w": 464,
-      "h": 768
+      "w": 768,
+      "h": 416
     },
     {
       "id": "znext",
       "label": "NEXT: DESIGN ONLY",
-      "x": 568,
-      "y": 128,
-      "w": 464,
-      "h": 768
+      "x": 40,
+      "y": 584,
+      "w": 768,
+      "h": 240
     },
     {
       "id": "zlater",
       "label": "LATER: DESIGN ONLY",
-      "x": 1096,
-      "y": 128,
-      "w": 464,
-      "h": 768
+      "x": 40,
+      "y": 864,
+      "w": 768,
+      "h": 152
     }
   ],
   "nodes": [
@@ -35,7 +35,7 @@
       "id": "money",
       "x": 64,
       "y": 184,
-      "w": 416,
+      "w": 352,
       "icon": "ledger",
       "title": "Money value object",
       "tag": "PARTLY BUILT",
@@ -43,9 +43,9 @@
     },
     {
       "id": "quota",
-      "x": 64,
-      "y": 272,
-      "w": 416,
+      "x": 432,
+      "y": 184,
+      "w": 352,
       "icon": "rate-limiter",
       "title": "Tenant quota in Redis",
       "tag": "BUILT",
@@ -54,8 +54,8 @@
     {
       "id": "bank",
       "x": 64,
-      "y": 360,
-      "w": 416,
+      "y": 272,
+      "w": 352,
       "icon": "bank",
       "title": "Bank per tenant",
       "tag": "PARTLY BUILT",
@@ -63,9 +63,9 @@
     },
     {
       "id": "catalog",
-      "x": 64,
-      "y": 448,
-      "w": 416,
+      "x": 432,
+      "y": 272,
+      "w": 352,
       "icon": "shield",
       "title": "Ledger follows the catalog",
       "tag": "PARTLY BUILT",
@@ -74,8 +74,8 @@
     {
       "id": "bicep",
       "x": 64,
-      "y": 536,
-      "w": 416,
+      "y": 360,
+      "w": 352,
       "icon": "container",
       "title": "Bicep compiled in CI",
       "tag": "BUILT",
@@ -83,9 +83,9 @@
     },
     {
       "id": "cells",
-      "x": 64,
-      "y": 624,
-      "w": 416,
+      "x": 432,
+      "y": 360,
+      "w": 352,
       "icon": "postgres",
       "title": "Ledger cells",
       "tag": "PARTLY BUILT",
@@ -94,8 +94,8 @@
     {
       "id": "holds",
       "x": 64,
-      "y": 712,
-      "w": 416,
+      "y": 448,
+      "w": 352,
       "icon": "clock",
       "title": "Fund holds",
       "tag": "PARTLY BUILT",
@@ -103,9 +103,9 @@
     },
     {
       "id": "order",
-      "x": 64,
-      "y": 800,
-      "w": 416,
+      "x": 432,
+      "y": 448,
+      "w": 352,
       "icon": "kafka-topic",
       "title": "Ordering per account",
       "tag": "PARTLY BUILT",
@@ -113,9 +113,9 @@
     },
     {
       "id": "hot",
-      "x": 592,
-      "y": 184,
-      "w": 416,
+      "x": 64,
+      "y": 640,
+      "w": 352,
       "icon": "aggregate",
       "title": "Hot account",
       "tag": "DESIGN ONLY",
@@ -124,9 +124,9 @@
     },
     {
       "id": "feed",
-      "x": 592,
-      "y": 272,
-      "w": 416,
+      "x": 432,
+      "y": 640,
+      "w": 352,
       "icon": "stream",
       "title": "Event feed per tenant",
       "tag": "DESIGN ONLY",
@@ -135,9 +135,9 @@
     },
     {
       "id": "keda",
-      "x": 592,
-      "y": 360,
-      "w": 416,
+      "x": 64,
+      "y": 728,
+      "w": 352,
       "icon": "kubernetes",
       "title": "KEDA on Kafka lag",
       "tag": "DESIGN ONLY",
@@ -146,9 +146,9 @@
     },
     {
       "id": "ryw",
-      "x": 1120,
-      "y": 184,
-      "w": 416,
+      "x": 64,
+      "y": 920,
+      "w": 352,
       "icon": "projection",
       "title": "Read-your-writes",
       "tag": "DESIGN ONLY",
@@ -157,9 +157,9 @@
     },
     {
       "id": "export",
-      "x": 1120,
-      "y": 272,
-      "w": 416,
+      "x": 432,
+      "y": 920,
+      "w": 352,
       "icon": "logs",
       "title": "Statement export",
       "tag": "DESIGN ONLY",
@@ -171,16 +171,12 @@
     {
       "from": "znow",
       "to": "znext",
-      "kind": "main",
-      "fromAt": 0.08,
-      "toAt": 0.08
+      "kind": "main"
     },
     {
       "from": "znext",
       "to": "zlater",
-      "kind": "main",
-      "fromAt": 0.08,
-      "toAt": 0.08
+      "kind": "main"
     }
   ],
   "sources": [
@@ -189,7 +185,7 @@
   ],
   "pt": {
     "Where the backlog goes next": "Para onde o backlog vai",
-    "Thirteen items in backlog order. The first column already has code; the other two are still on paper.": "Treze itens na ordem do backlog. A primeira coluna já tem código; as outras duas ainda estão no papel.",
+    "Thirteen items in backlog order. The top band already has code; the two below are still on paper.": "Treze itens na ordem do backlog. A faixa de cima já tem código; as duas de baixo ainda estão no papel.",
     "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry and ordering per account. Next, design only: a hot account with sub-accounts, a per-tenant event feed and KEDA scaling on Kafka lag. Later, design only: read-your-writes with X-Min-Revision and an asynchronous statement export.": "Agora, com código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável e a ordem por conta. Depois, só desenho: a conta quente com subcontas, o feed de eventos por tenant e a escala por KEDA pelo atraso do Kafka. Mais tarde, só desenho: ler o que escreveu com X-Min-Revision e a exportação assíncrona de extrato.",
     "NOW: HAS CODE": "AGORA: JÁ TEM CÓDIGO",
     "Money value object": "Objeto de valor Money",
