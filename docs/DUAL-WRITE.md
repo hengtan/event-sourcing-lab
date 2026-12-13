@@ -2,8 +2,10 @@
 
 # Dual write e outbox
 
+Esta página mostra onde o laboratório grava a mesma coisa em dois lugares, por que isso é perigoso e como cada caso foi resolvido no código, com os experimentos que provam a solução.
+
 ## O problema
-Gravar em dois lugares (banco e broker, ou event store e banco de leitura) sem uma transação que cubra os dois. Se o processo cai entre as duas escritas, um lado fica sem o dado e o sistema diverge em silêncio.
+Dual write é gravar em dois lugares (banco e broker, ou event store e banco de leitura) sem uma transação que cubra os dois. Se o processo cai entre as duas escritas, um dos lados fica sem o dado, e o sistema diverge sem que ninguém perceba.
 
 ```
 1. grava o pedido no banco      ok
@@ -14,58 +16,58 @@ Gravar em dois lugares (banco e broker, ou event store e banco de leitura) sem u
 ## Solução do slide: Transactional Outbox + CDC
 1. O serviço grava o dado de negócio **e** uma linha na tabela `outbox`, na **mesma transação** do banco.
 2. Um capturador de mudanças (CDC, Debezium) lê o log do banco e publica no Kafka.
-3. Entrega *at least once*. O consumidor precisa ser idempotente.
+3. A entrega passa a ser *at least once*, por isso o consumidor precisa ser idempotente.
 
-Alternativa ao CDC: um relay que faz polling na tabela `outbox` (linhas `PENDING`) e marca como enviadas.
+No lugar do CDC também dá para usar um relay que faz polling na tabela `outbox` (linhas `PENDING`) e marca cada linha como enviada.
 
 ## Onde o dual write aparece neste laboratório
 
 | # | Ponto | Risco | Solução |
 |---|-------|-------|---------|
-| 1 | Account Service grava no EventStore e publica no Kafka | Evento gravado e não publicado | Não publicar direto. O event store já é o outbox: uma única escrita (append). Quem reage assina o stream com subscription e checkpoint. |
-| 2 | Projection grava no Mongo e guarda o checkpoint | Cai no meio: duplica ou perde evento | Checkpoint no mesmo documento ou na mesma transação do Mongo (replica set). Mais idempotência por posição do evento. |
-| 3 | Orquestrador grava o estado da saga e envia o próximo comando | Estado avançou e o comando se perdeu | Outbox clássico em Postgres: estado e mensagem na mesma transação, relay ou Debezium publica. Consumidor faz dedupe por `eventId` (inbox). |
+| 1 | Account Service grava no EventStore e publica no Kafka | Evento gravado e não publicado | Não publicar direto. O event store já é o outbox, então existe uma única escrita (o append), e quem reage assina o stream com subscription e checkpoint. |
+| 2 | Projection grava no Mongo e guarda o checkpoint | Se cair no meio, duplica ou perde evento | Checkpoint no mesmo documento ou na mesma transação do Mongo (replica set), além de idempotência pela posição do evento. |
+| 3 | Orquestrador grava o estado da saga e envia o próximo comando | O estado avançou e o comando se perdeu | Outbox clássico em Postgres: estado e mensagem na mesma transação, e um relay ou o Debezium publica. O consumidor faz dedupe por `eventId` (inbox). |
 
 ![Outbox e inbox na coreografia do checkout](imagens/diagramas/checkout-outbox.pt.png)
 
 *Figura: a linha e o evento no mesmo commit, entrega ao menos uma vez e inbox idempotente.*
 
 ## Regras de ouro
-- Um único write por unidade de trabalho. O resto deriva dele.
-- Consumidor idempotente sempre: at least once é o contrato.
-- Ordem só é garantida dentro da mesma chave (stream, partição).
+- Uma única escrita por unidade de trabalho; o resto deriva dela.
+- Consumidor sempre idempotente, porque at least once é o contrato.
+- A ordem só é garantida dentro da mesma chave (stream, partição).
 
 ## Como cada ponto está resolvido no código
 
 | # | Onde | Peças |
 |---|------|-------|
-| 1 | Accounts para Kafka | `AccountsIntegrationPublisher` roda como projeção no `ProjectionHost`. Publica a mensagem e só depois move o checkpoint (`ICheckpointStore`, no Mongo). O id da mensagem é o `EventId` do domínio, estável nas reentregas. O contrato público (`AccountIntegrationEvent`) escolhe os campos, não vaza o evento interno. |
+| 1 | Accounts para Kafka | `AccountsIntegrationPublisher` roda como projeção no `ProjectionHost`. Ele publica a mensagem e só depois move o checkpoint (`ICheckpointStore`, no Mongo). O id da mensagem é o `EventId` do domínio, que se mantém estável nas reentregas, e o contrato público (`AccountIntegrationEvent`) escolhe os campos em vez de vazar o evento interno. |
 | 2 | Projection e checkpoint | `MongoReadModelStore.ApplyAsync` grava o modelo e o checkpoint na mesma transação do Mongo. |
-| 3 | Estado e próxima mensagem | `PostgresUnitOfWork` abre a transação, `PostgresOutboxStore` entra nela. O relay (`OutboxRelayService`) ou o Debezium publica. Escrever o outbox fora de uma transação lança exceção, porque isso seria um dual write. |
+| 3 | Estado e próxima mensagem | `PostgresUnitOfWork` abre a transação e o `PostgresOutboxStore` entra nela; depois o relay (`OutboxRelayService`) ou o Debezium publica. Escrever no outbox fora de uma transação lança exceção, porque isso seria justamente um dual write. |
 
-No consumidor, `InboxMessageHandler` deduplica pelo id da mensagem. Para Postgres existe a versão segura, `PostgresInbox.ProcessOnceAsync`: a linha do inbox e o efeito de negócio entram na mesma transação.
+No consumidor, o `InboxMessageHandler` deduplica pelo id da mensagem. Para Postgres existe a versão segura, `PostgresInbox.ProcessOnceAsync`, em que a linha do inbox e o efeito de negócio entram na mesma transação.
 
 ## Experimentos da Fase 3
 
-Todos rodam contra Postgres e Kafka reais (`make up-all`). Sem infra, os testes são pulados.
+Todos rodam contra Postgres e Kafka reais (`make up-all`). Sem a infra de pé, os testes são pulados.
 
 | Experimento | Teste | Resultado |
 |-------------|-------|-----------|
-| Cai entre o INSERT e o publish | `Dual_write_bug_...` | A linha existe, a mensagem se perdeu. |
+| Cai entre o INSERT e o publish | `Dual_write_bug_...` | A linha existe, mas a mensagem se perdeu. |
 | Publica antes e o INSERT falha | `Dual_write_phantom_...` | O broker recebeu um fato que nunca existiu. |
-| Mesma coisa com outbox, cai antes do relay | `Outbox_saves_the_row_and_the_message_...` | Linha e mensagem estão lá. O relay entrega depois. |
-| Falha de negócio depois de gravar o outbox | `Outbox_rolls_the_message_back_...` | Rollback leva as duas. Nada de mensagem fantasma. |
-| Cai entre publicar e marcar como enviada | `A_crash_between_publish_and_mark_...` | A mensagem chega 2 vezes, o efeito acontece 1. |
-| Efeito falha dentro do inbox | `Inbox_registration_and_effect_commit_together_...` | Nada fica registrado, a reentrega é processada. |
-| Mensagem entregue 2 vezes ao consumidor Kafka | `A_message_delivered_twice_...` | Efeito 1 vez. |
+| Mesma coisa com outbox, caindo antes do relay | `Outbox_saves_the_row_and_the_message_...` | Linha e mensagem estão lá, e o relay entrega depois. |
+| Falha de negócio depois de gravar o outbox | `Outbox_rolls_the_message_back_...` | O rollback desfaz as duas, sem mensagem fantasma. |
+| Cai entre publicar e marcar como enviada | `A_crash_between_publish_and_mark_...` | A mensagem chega 2 vezes, mas o efeito acontece 1. |
+| O efeito falha dentro do inbox | `Inbox_registration_and_effect_commit_together_...` | Nada fica registrado, e a reentrega é processada. |
+| Mensagem entregue 2 vezes ao consumidor Kafka | `A_message_delivered_twice_...` | O efeito acontece 1 vez. |
 | Mensagem envenenada | `A_poison_message_goes_to_the_dead_letter_...` | Vai para `tópico.dlq` e a próxima mensagem segue. |
-| Accounts publica sem tabela de outbox | `The_event_store_is_the_outbox_...` | Eventos no Kafka e retomada após restart. |
+| Accounts publica sem tabela de outbox | `The_event_store_is_the_outbox_...` | Os eventos chegam no Kafka e a publicação retoma depois de um restart. |
 
 ## Armadilhas que o laboratório pegou
-- **Inbox que registra antes de trabalhar** descarta a mensagem se o trabalho falhar e ela for reentregue. Por isso `IInbox.ForgetAsync` e, no Postgres, o registro atômico com o efeito.
-- **Relay por polling** entrega *at least once*: a queda entre publicar e marcar reenvia. Com mais de uma instância do relay seria preciso `FOR UPDATE SKIP LOCKED`. Hoje é uma instância por serviço.
-- **Debezium: `created_at` como timestamp do evento falha.** O `timestamptz` chega como string e o EventRouter derruba a task. O conector não mapeia esse campo.
-- **Imagem do Debezium.** `debezium/connect:2.7` não existe mais no Docker Hub. Usa-se `quay.io/debezium/connect:2.7.3.Final`, que tem build arm64.
+- Um inbox que registra a mensagem antes de fazer o trabalho a descarta quando o trabalho falha e ela é reentregue. Por isso existe o `IInbox.ForgetAsync` e, no Postgres, o registro entra de forma atômica com o efeito.
+- O relay por polling entrega *at least once*, ou seja, uma queda entre publicar e marcar reenvia a mensagem. Com mais de uma instância do relay seria preciso `FOR UPDATE SKIP LOCKED`, mas hoje é uma instância por serviço.
+- No Debezium, usar `created_at` como timestamp do evento falha: o `timestamptz` chega como string e o EventRouter derruba a task. Por isso o conector não mapeia esse campo.
+- A imagem `debezium/connect:2.7` não existe mais no Docker Hub. O lab usa `quay.io/debezium/connect:2.7.3.Final`, que tem build arm64.
 
 ## CDC com Debezium
-Validado à mão, não por teste automatizado. Com o conector `outbox-connector` registrado (`make connector`), uma linha inserida em `public.outbox` aparece em `outbox.<type>` com os headers `message-id` e `type` e o payload JSON puro, o mesmo formato que o `KafkaConsumerHost` consome. Uma linha inserida enquanto o conector estava falhando foi entregue quando ele voltou. Para usar CDC, um serviço simplesmente não registra `AddOutboxRelay`.
+Isto foi validado à mão, não por teste automatizado. Com o conector `outbox-connector` registrado (`make connector`), uma linha inserida em `public.outbox` aparece em `outbox.<type>` com os headers `message-id` e `type` e o payload JSON puro, que é o mesmo formato consumido pelo `KafkaConsumerHost`. Uma linha inserida enquanto o conector estava falhando foi entregue quando ele voltou. Para usar CDC, basta o serviço não registrar `AddOutboxRelay`.
