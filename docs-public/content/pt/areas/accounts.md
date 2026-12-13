@@ -6,6 +6,7 @@ sources:
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
   - docs/CACHE-QUENTE.md
+  - docs/en/STATEMENT-EXPORT.md
   - docs-site/openapi-examples/accounts.json
   - src/Services/Accounts
 ---
@@ -35,11 +36,13 @@ As projeções consomem o stream para montar o modelo de leitura e o diário da 
 
 Quem integra com um tenant tem `GET /v1/events`, que percorre todos os eventos do tenant do mais antigo para o mais novo, para recuperar entregas perdidas. Cada item é o envelope que o Accounts publica no Kafka mais um cursor; mande o `next` de volta em `after` e descarte repetidos pelo `eventId`, já que a entrega é pelo menos uma vez. Só um token de serviço preso ao tenant, ou alguém da equipe dele, consegue ler.
 
+Para ter o extrato em arquivo, mande `POST /accounts/{id}/statement-exports` com `Idempotency-Key`, o intervalo em `from` e `to` e `format: csv`. A resposta é um 202 na hora, e um worker monta o CSV em segundo plano e grava num bucket compatível com S3. Consulte `GET /statement-exports/{exportId}` até aparecer `ready` e baixe pelo `downloadUrl`, uma URL pré-assinada que vale 5 minutos; leia o job de novo sempre que precisar de outra. Os valores saem com exatamente as casas da moeda, toda célula de texto que uma planilha leria como fórmula começa com apóstrofo, e o bucket apaga o arquivo depois de 7 dias.
+
 ## Erros e solução de problemas
 
-As recusas de negócio usam códigos estáveis: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed`, `account.invalid_currency`, `account.currency_mismatch` (uma transferência entre duas moedas) e `account.same_account`. Tentar abrir conta com token de tenant desconhecido ou desligado devolve 403 `tenant.unknown` ou `tenant.disabled`. Já as conferências de valor, que o razão também usa, respondem `money.too_many_decimals` e `money.out_of_range`. No feed de eventos, token de cliente recebe 403 `events.forbidden`, e um cursor malformado, ou emitido para outro tenant, recebe 400 `events.invalid_cursor`.
+As recusas de negócio usam códigos estáveis: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed`, `account.invalid_currency`, `account.currency_mismatch` (uma transferência entre duas moedas) e `account.same_account`. Tentar abrir conta com token de tenant desconhecido ou desligado devolve 403 `tenant.unknown` ou `tenant.disabled`. Já as conferências de valor, que o razão também usa, respondem `money.too_many_decimals` e `money.out_of_range`. No feed de eventos, token de cliente recebe 403 `events.forbidden`, e um cursor malformado, ou emitido para outro tenant, recebe 400 `events.invalid_cursor`. Uma exportação de extrato com mais de 10.000 linhas recebe 422 `export.too_many_rows`, qualquer formato que não seja `csv` recebe 400 `export.unsupported_format`, e a mesma `Idempotency-Key` com outro intervalo recebe 409 `export.idempotency_key_reused`. Onde não há armazenamento de objetos, como na demo pública, as duas rotas de exportação respondem 503 `export.unavailable`.
 
-Uma conta de outro tenant devolve `account.not_found`, igual a uma conta que não existe. Todo 429 traz `Retry-After`, e o título diz a causa: `rate_limited` quando o próprio chamador passou do limite e `tenant_quota_exceeded` quando o tenant inteiro gastou a cota de escrita compartilhada. Um 503 `service_saturated` quer dizer que todas as vagas de escrita ficaram ocupadas por um segundo.
+Uma conta de outro tenant devolve `account.not_found`, igual a uma conta que não existe. A exportação vai um passo além: a conta de outro cliente e a exportação de outra pessoa também respondem 404, então um id adivinhado não confirma nada. Todo 429 traz `Retry-After`, e o título diz a causa: `rate_limited` quando o próprio chamador passou do limite e `tenant_quota_exceeded` quando o tenant inteiro gastou a cota de escrita compartilhada. Um 503 `service_saturated` quer dizer que todas as vagas de escrita ficaram ocupadas por um segundo.
 
 ## Escopo e limites
 

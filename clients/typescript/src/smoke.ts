@@ -273,7 +273,32 @@ async function accounts() {
   expect(rebuild.response.status === 202, "rebuildProjection");
   await readYourWrites(id!);
   await tenantFeed(id!);
+  await statementExport(id!);
   return { from: id, to: other.data!.accountId };
+}
+
+async function statementExport(id: string) {
+  const path = { id };
+  const body = { from: new Date(Date.now() - 86_400_000).toISOString(), to: new Date(Date.now() + 60_000).toISOString(), format: "csv" };
+  const key = newIdempotencyKey();
+  const created = await call("createStatementExport", () =>
+    lab.accounts.POST("/accounts/{id}/statement-exports", { params: { path, header: { "Idempotency-Key": key } }, body }));
+  expect(created.response.status === 202 && !!created.data?.exportId, "createStatementExport");
+  const again = await lab.accounts.POST("/accounts/{id}/statement-exports", { params: { path, header: { "Idempotency-Key": key } }, body });
+  expect(again.response.status === 202 && again.data?.exportId === created.data!.exportId, "the same Idempotency-Key returns the same export");
+  const exportId = created.data!.exportId;
+  const ready = await eventually("the statement export", async () => {
+    const r = await call("getStatementExport", () => lab.accounts.GET("/statement-exports/{id}", { params: { path: { id: exportId }, header: {} } }));
+    expect(r.response.status === 200 && r.data!.status !== "failed", "getStatementExport");
+    return r.data!.status === "ready" ? r.data! : undefined;
+  });
+  const file = await fetch(ready.downloadUrl!);
+  const csv = await file.text();
+  expect(file.status === 200 && csv.startsWith("occurred_at,entry_id,kind,"), "the pre-signed URL serves the CSV");
+  expect(csv.split("\r\n").filter(Boolean).length === (ready.rows ?? -1) + 1, "the CSV has a header and one line per statement row");
+  const pdf = await lab.accounts.POST("/accounts/{id}/statement-exports", {
+    params: { path, header: { "Idempotency-Key": newIdempotencyKey() } }, body: { ...body, format: "pdf" } });
+  expect(pdf.response.status === 400 && errorCode(pdf.error) === "export.unsupported_format", "only csv is exported");
 }
 
 async function readYourWrites(id: string) {

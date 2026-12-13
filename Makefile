@@ -19,7 +19,7 @@ logs-bff:
 up-tracing:
 	$(C) --profile observability up -d --build jaeger prometheus alertmanager alertsink grafana
 up-infra:
-	$(C) --profile core --profile saga up -d eventstore mongo postgres kafka redis
+	$(C) --profile core --profile saga up -d eventstore mongo postgres kafka redis minio
 up-services:
 	$(C) --profile core --profile services up -d --build
 up-all:

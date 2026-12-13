@@ -14,7 +14,7 @@ public class DependencyRules
 {
     private static readonly string[] Frameworks =
     [
-        "Microsoft.AspNetCore", "EventStore.Client", "MongoDB", "Npgsql", "Confluent.Kafka", "StackExchange.Redis",
+        "Microsoft.AspNetCore", "EventStore.Client", "MongoDB", "Npgsql", "Confluent.Kafka", "StackExchange.Redis", "Amazon",
     ];
 
     private static void MustNotDependOn(Assembly assembly, params string[] forbidden)

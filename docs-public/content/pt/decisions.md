@@ -1,6 +1,6 @@
 ---
 title: Decisões
-lead: Quinze trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
+lead: Dezesseis trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -14,6 +14,7 @@ sources:
   - docs/en/MONEY.md
   - docs/en/LEDGER.md
   - docs/CACHE-QUENTE.md
+  - docs/en/STATEMENT-EXPORT.md
 ---
 Decisão de arquitetura sempre cobra um preço, e cada uma aqui é curta de propósito: diz o problema, a escolha e o que ela custa. O detalhe e os testes que a verificam ficam nas páginas ligadas.
 
@@ -138,3 +139,11 @@ Logo depois de um depósito, o saldo lido da projeção ainda pode ser o antigo,
 Por isso a leitura pode dizer em `X-Min-Revision` a revisão que a escrita produziu. Ela espera o sinal de mudança que a projeção já publica, por no máximo cerca de um segundo e sem polling, e responde com o dado novo ou com 409 `projection.behind` e `Retry-After`. O 409 foi escolhido porque o 425 é reservado para TLS early data e um 503 contaria uma leitura saudável, só adiantada, como queda.
 
 O custo é uma leitura do stream e uma espera curta nas leituras que pedem isso, além de um status a mais para o cliente tratar. Foi provado num processo só; a projeção numa réplica e a leitura em outra não foram testadas.
+
+## A exportação do extrato roda como job durável {#statement-export}
+
+Um extrato longo demora para ser montado e precisa ir para um armazenamento de objetos que pode estar fora do ar naquela hora. Segurar a requisição aberta enquanto isso prenderia uma conexão e perderia o trabalho num restart. O cliente também precisa baixar o arquivo sem que o serviço faça o streaming.
+
+Por isso o pedido só grava um job no Mongo e responde 202, e um worker em cada réplica pega os jobs com lease, numa atualização atômica só. A chave do objeto vem do id do job e o fim do intervalo é fixado na criação, ou seja, uma nova tentativa depois de uma queda grava o mesmo arquivo na mesma chave. O cliente baixa por uma URL pré-assinada de vida curta, e uma regra de ciclo de vida do bucket apaga o arquivo quando a retenção acaba.
+
+O custo é mais uma peça de infraestrutura para manter, um estado para consultar em vez de uma resposta, e um atraso de até um lease antes de um job preso a um worker morto ser pego de novo. O arquivo é montado em memória, por isso tem teto de tamanho.

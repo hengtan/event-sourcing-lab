@@ -6,6 +6,7 @@ sources:
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
   - docs/CACHE-QUENTE.md
+  - docs/en/STATEMENT-EXPORT.md
   - docs-site/openapi-examples/accounts.json
   - src/Services/Accounts
 ---
@@ -35,11 +36,13 @@ Projections consume the stream to build the read model and the account journal, 
 
 If you integrate with a tenant, `GET /v1/events` pages through every event of your tenant, oldest first, so you can recover deliveries you missed. Each item is the envelope Accounts publishes to Kafka plus a cursor; send `next` back as `after`, and drop duplicates by `eventId`, because delivery is at least once. Only a service token bound to the tenant, or staff of that tenant, can read it.
 
+To get a statement as a file, send `POST /accounts/{id}/statement-exports` with an `Idempotency-Key`, a `from` and `to` range and `format: csv`. You get a 202 right away, and a worker builds the CSV in the background and stores it in an S3-compatible bucket. Poll `GET /statement-exports/{exportId}` until it says `ready`, then download from `downloadUrl`, a pre-signed URL that lives for 5 minutes; read the job again whenever you need a fresh one. Amounts carry exactly the currency's decimals, any text cell a spreadsheet would read as a formula starts with an apostrophe, and the bucket deletes the file after 7 days.
+
 ## Errors and troubleshooting
 
-Business refusals use stable codes: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed`, `account.invalid_currency`, `account.currency_mismatch` (a transfer between two currencies) and `account.same_account`. Opening an account with a token from an unknown or disabled tenant gets 403 `tenant.unknown` or `tenant.disabled`. The amount checks shared with the ledger use `money.too_many_decimals` and `money.out_of_range`. On the event feed, a customer token gets 403 `events.forbidden`, and a malformed cursor, or one issued to another tenant, gets 400 `events.invalid_cursor`.
+Business refusals use stable codes: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed`, `account.invalid_currency`, `account.currency_mismatch` (a transfer between two currencies) and `account.same_account`. Opening an account with a token from an unknown or disabled tenant gets 403 `tenant.unknown` or `tenant.disabled`. The amount checks shared with the ledger use `money.too_many_decimals` and `money.out_of_range`. On the event feed, a customer token gets 403 `events.forbidden`, and a malformed cursor, or one issued to another tenant, gets 400 `events.invalid_cursor`. A statement export over 10,000 lines gets 422 `export.too_many_rows`, any format other than `csv` gets 400 `export.unsupported_format`, and the same `Idempotency-Key` with another range gets 409 `export.idempotency_key_reused`. Where no object store is configured, as on the public demo, both export routes answer 503 `export.unavailable`.
 
-Asking for another tenant's account returns `account.not_found`, the same answer as for an account that does not exist. Every 429 carries `Retry-After`, and its title tells you who hit the limit: `rate_limited` when this caller went over its own limit, `tenant_quota_exceeded` when the whole tenant spent its shared write quota. A 503 `service_saturated` means every write slot stayed busy for a full second.
+Asking for another tenant's account returns `account.not_found`, the same answer as for an account that does not exist. Exports go one step further: another customer's account and someone else's export both answer 404, so a guessed id confirms nothing. Every 429 carries `Retry-After`, and its title tells you who hit the limit: `rate_limited` when this caller went over its own limit, `tenant_quota_exceeded` when the whole tenant spent its shared write quota. A 503 `service_saturated` means every write slot stayed busy for a full second.
 
 ## Scope and limits
 

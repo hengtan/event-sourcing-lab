@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="848" height="1232" viewBox="0 0 848 1232" role="img" aria-labelledby="title-requirements-roadmap desc-requirements-roadmap">
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="848" height="1128" viewBox="0 0 848 1128" role="img" aria-labelledby="title-requirements-roadmap desc-requirements-roadmap">
   <title id="title-requirements-roadmap">Where the backlog goes next</title>
-  <desc id="desc-requirements-roadmap">Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed and read-your-writes with X-Min-Revision. Next, design only: a hot account with sub-accounts and KEDA scaling on Kafka lag. Later, design only: an asynchronous statement export.</desc>
+  <desc id="desc-requirements-roadmap">Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed, read-your-writes with X-Min-Revision and an asynchronous statement export to MinIO. Next, design only: a hot account with sub-accounts and KEDA scaling on Kafka lag.</desc>
   <style>
     text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
     .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
@@ -140,15 +140,13 @@
       <circle cx="21" cy="12" r="1.6" fill="#0a6e94" stroke="none"/>
     </symbol>
   </defs>
-  <rect width="848" height="1232" fill="#ffffff"/>
+  <rect width="848" height="1128" fill="#ffffff"/>
   <text x="40" y="64" class="title" data-max="768">Where the backlog goes next</text>
-  <text x="40" y="92" class="subtitle" data-max="768">Thirteen items in backlog order. The top band already has code; the two below are still on paper.</text>
-  <rect class="zone" x="40" y="128" width="768" height="504" rx="16"/>
+  <text x="40" y="92" class="subtitle" data-max="768">Thirteen items in backlog order. The top band already has code; the one below is still on paper.</text>
+  <rect class="zone" x="40" y="128" width="768" height="592" rx="16"/>
   <text x="64" y="156" class="zone-label">NOW: HAS CODE</text>
-  <rect class="zone" x="40" y="672" width="768" height="152" rx="16"/>
-  <text x="64" y="700" class="zone-label">NEXT: DESIGN ONLY</text>
-  <rect class="zone" x="40" y="864" width="768" height="152" rx="16"/>
-  <text x="64" y="892" class="zone-label">LATER: DESIGN ONLY</text>
+  <rect class="zone" x="40" y="760" width="768" height="152" rx="16"/>
+  <text x="64" y="788" class="zone-label">NEXT: DESIGN ONLY</text>
   <rect class="box" data-id="money" x="64" y="184" width="352" height="72" rx="12"/>
   <use href="#i-ledger" x="80" y="204" width="32" height="32" class="icon"/>
   <text x="128" y="215.5" class="node-title" data-max="276">Money value object</text>
@@ -199,28 +197,27 @@
   <text x="496" y="567.5" class="node-title" data-max="276">Read-your-writes</text>
   <text x="496" y="587.5" class="node-detail" data-max="276">balance and statement, bounded wait</text>
   <text x="772" y="556" class="tag" text-anchor="end">PARTLY BUILT</text>
-  <rect class="box-planned" data-id="hot" x="64" y="728" width="352" height="72" rx="12"/>
-  <use href="#i-aggregate" x="80" y="748" width="32" height="32" class="icon"/>
-  <text x="128" y="759.5" class="node-title" data-max="276">Hot account</text>
-  <text x="128" y="779.5" class="node-detail" data-max="276">sub-accounts to spread contention</text>
-  <text x="404" y="748" class="tag" text-anchor="end">DESIGN ONLY</text>
-  <rect class="box-planned" data-id="keda" x="432" y="728" width="352" height="72" rx="12"/>
-  <use href="#i-kubernetes" x="448" y="748" width="32" height="32" class="icon"/>
-  <text x="496" y="759.5" class="node-title" data-max="276">KEDA on Kafka lag</text>
-  <text x="496" y="779.5" class="node-detail" data-max="276">scale the consumers on lag</text>
-  <text x="772" y="748" class="tag" text-anchor="end">DESIGN ONLY</text>
-  <rect class="box-planned" data-id="export" x="64" y="920" width="352" height="72" rx="12"/>
-  <use href="#i-logs" x="80" y="940" width="32" height="32" class="icon"/>
-  <text x="128" y="951.5" class="node-title" data-max="276">Statement export</text>
-  <text x="128" y="971.5" class="node-detail" data-max="276">asynchronous, with MinIO</text>
-  <text x="404" y="940" class="tag" text-anchor="end">DESIGN ONLY</text>
-  <path class="edge" stroke="#0a6e94" d="M424 632L424 672" marker-end="url(#m-accent)"/>
-  <path class="edge" stroke="#0a6e94" d="M424 824L424 864" marker-end="url(#m-accent)"/>
-  <rect class="box" x="40" y="1048" width="360" height="112" rx="12"/>
-  <text x="64" y="1080" class="zone-label">LEGEND</text>
-  <path class="edge" stroke="#0a6e94" d="M64 1110L112 1110" marker-end="url(#m-accent)"/>
-  <text x="128" y="1114" class="text" data-max="256">request or main path, in order</text>
-  <rect class="box-planned" x="64" y="1130" width="48" height="16" rx="5"/>
-  <text x="128" y="1142" class="text" data-max="256">planned, not deployed yet</text>
-  <text x="40" y="1192" class="src mono">Derived from: docs/REQUISITOS.md, docs/ROADMAP-PRODUTO.md</text>
+  <rect class="box-planned" data-id="hot" x="64" y="816" width="352" height="72" rx="12"/>
+  <use href="#i-aggregate" x="80" y="836" width="32" height="32" class="icon"/>
+  <text x="128" y="847.5" class="node-title" data-max="276">Hot account</text>
+  <text x="128" y="867.5" class="node-detail" data-max="276">sub-accounts to spread contention</text>
+  <text x="404" y="836" class="tag" text-anchor="end">DESIGN ONLY</text>
+  <rect class="box-planned" data-id="keda" x="432" y="816" width="352" height="72" rx="12"/>
+  <use href="#i-kubernetes" x="448" y="836" width="32" height="32" class="icon"/>
+  <text x="496" y="847.5" class="node-title" data-max="276">KEDA on Kafka lag</text>
+  <text x="496" y="867.5" class="node-detail" data-max="276">scale the consumers on lag</text>
+  <text x="772" y="836" class="tag" text-anchor="end">DESIGN ONLY</text>
+  <rect class="box" data-id="export" x="64" y="624" width="352" height="72" rx="12"/>
+  <use href="#i-logs" x="80" y="644" width="32" height="32" class="icon"/>
+  <text x="128" y="655.5" class="node-title" data-max="276">Statement export</text>
+  <text x="128" y="675.5" class="node-detail" data-max="276">CSV to MinIO, not on the demo</text>
+  <text x="404" y="644" class="tag" text-anchor="end">PARTLY BUILT</text>
+  <path class="edge" stroke="#0a6e94" d="M424 720L424 760" marker-end="url(#m-accent)"/>
+  <rect class="box" x="40" y="944" width="360" height="112" rx="12"/>
+  <text x="64" y="976" class="zone-label">LEGEND</text>
+  <path class="edge" stroke="#0a6e94" d="M64 1006L112 1006" marker-end="url(#m-accent)"/>
+  <text x="128" y="1010" class="text" data-max="256">request or main path, in order</text>
+  <rect class="box-planned" x="64" y="1026" width="48" height="16" rx="5"/>
+  <text x="128" y="1038" class="text" data-max="256">planned, not deployed yet</text>
+  <text x="40" y="1088" class="src mono">Derived from: docs/REQUISITOS.md, docs/ROADMAP-PRODUTO.md</text>
 </svg>

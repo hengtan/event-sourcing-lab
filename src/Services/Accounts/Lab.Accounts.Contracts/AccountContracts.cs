@@ -47,3 +47,17 @@ public sealed record TenantEventResponse(
     string Cursor, Guid EventId, string Type, Guid AccountId, long Version, DateTimeOffset OccurredAt, System.Text.Json.JsonElement Data);
 
 public sealed record TenantEventPageResponse(IReadOnlyList<TenantEventResponse> Events, string? Next, bool HasMore);
+
+/// <summary>Asks for the statement lines whose instant falls in [from, to). The only format is csv.</summary>
+public sealed record CreateStatementExportRequest(DateTimeOffset From, DateTimeOffset To, string? Format = "csv");
+
+public sealed record StatementExportErrorResponse(string Code, string Message);
+
+/// <summary>
+/// An export job. Status is pending, running, ready, failed or expired. When ready, DownloadUrl is a pre-signed URL that works until
+/// DownloadExpiresAt; ask again for a fresh one. ExpiresAt is when the bucket deletes the file.
+/// </summary>
+public sealed record StatementExportResponse(
+    Guid ExportId, Guid AccountId, string Status, string Format, DateTimeOffset From, DateTimeOffset To, DateTimeOffset CreatedAt, int Attempts,
+    int? Rows = null, long? Bytes = null, DateTimeOffset? ReadyAt = null, string? DownloadUrl = null, DateTimeOffset? DownloadExpiresAt = null,
+    DateTimeOffset? ExpiresAt = null, StatementExportErrorResponse? Error = null);

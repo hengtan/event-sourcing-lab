@@ -1,8 +1,8 @@
 {
   "type": "architecture",
   "title": "Where the backlog goes next",
-  "subtitle": "Thirteen items in backlog order. The top band already has code; the two below are still on paper.",
-  "description": "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed and read-your-writes with X-Min-Revision. Next, design only: a hot account with sub-accounts and KEDA scaling on Kafka lag. Later, design only: an asynchronous statement export.",
+  "subtitle": "Thirteen items in backlog order. The top band already has code; the one below is still on paper.",
+  "description": "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed, read-your-writes with X-Min-Revision and an asynchronous statement export to MinIO. Next, design only: a hot account with sub-accounts and KEDA scaling on Kafka lag.",
   "width": 848,
   "zones": [
     {
@@ -11,21 +11,13 @@
       "x": 40,
       "y": 128,
       "w": 768,
-      "h": 504
+      "h": 592
     },
     {
       "id": "znext",
       "label": "NEXT: DESIGN ONLY",
       "x": 40,
-      "y": 672,
-      "w": 768,
-      "h": 152
-    },
-    {
-      "id": "zlater",
-      "label": "LATER: DESIGN ONLY",
-      "x": 40,
-      "y": 864,
+      "y": 760,
       "w": 768,
       "h": 152
     }
@@ -134,7 +126,7 @@
     {
       "id": "hot",
       "x": 64,
-      "y": 728,
+      "y": 816,
       "w": 352,
       "icon": "aggregate",
       "title": "Hot account",
@@ -145,7 +137,7 @@
     {
       "id": "keda",
       "x": 432,
-      "y": 728,
+      "y": 816,
       "w": 352,
       "icon": "kubernetes",
       "title": "KEDA on Kafka lag",
@@ -156,24 +148,18 @@
     {
       "id": "export",
       "x": 64,
-      "y": 920,
+      "y": 624,
       "w": 352,
       "icon": "logs",
       "title": "Statement export",
-      "tag": "DESIGN ONLY",
-      "detail": "asynchronous, with MinIO",
-      "planned": true
+      "tag": "PARTLY BUILT",
+      "detail": "CSV to MinIO, not on the demo"
     }
   ],
   "edges": [
     {
       "from": "znow",
       "to": "znext",
-      "kind": "main"
-    },
-    {
-      "from": "znext",
-      "to": "zlater",
       "kind": "main"
     }
   ],
@@ -183,7 +169,6 @@
   ],
   "pt": {
     "Where the backlog goes next": "Para onde o backlog vai",
-    "Thirteen items in backlog order. The top band already has code; the two below are still on paper.": "Treze itens na ordem do backlog. A faixa de cima já tem código; as duas de baixo ainda estão no papel.",
     "NOW: HAS CODE": "AGORA: JÁ TEM CÓDIGO",
     "Money value object": "Objeto de valor Money",
     "minor units at the service edges": "unidade menor nas bordas dos serviços",
@@ -210,11 +195,11 @@
     "Event feed per tenant": "Feed de eventos por tenant",
     "KEDA on Kafka lag": "KEDA pelo atraso do Kafka",
     "scale the consumers on lag": "escalar consumidores pelo atraso",
-    "LATER: DESIGN ONLY": "MAIS TARDE: SÓ DESENHO",
     "Read-your-writes": "Ler o que escreveu",
     "Statement export": "Exportação de extrato",
-    "asynchronous, with MinIO": "assíncrona, com MinIO",
-    "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed and read-your-writes with X-Min-Revision. Next, design only: a hot account with sub-accounts and KEDA scaling on Kafka lag. Later, design only: an asynchronous statement export.": "Agora, com código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável, a ordem por conta, o feed de eventos por tenant e ler o que escreveu com X-Min-Revision. Depois, só desenho: a conta quente com subcontas e a escala por KEDA pelo atraso do Kafka. Mais tarde, só desenho: a exportação assíncrona de extrato.",
-    "balance and statement, bounded wait": "saldo e extrato, espera limitada"
+    "balance and statement, bounded wait": "saldo e extrato, espera limitada",
+    "Thirteen items in backlog order. The top band already has code; the one below is still on paper.": "Treze itens na ordem do backlog. A faixa de cima já tem código; a de baixo ainda está no papel.",
+    "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed, read-your-writes with X-Min-Revision and an asynchronous statement export to MinIO. Next, design only: a hot account with sub-accounts and KEDA scaling on Kafka lag.": "Agora, com código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável, a ordem por conta, o feed de eventos por tenant, ler o que escreveu com X-Min-Revision e a exportação assíncrona de extrato para o MinIO. Depois, só desenho: a conta quente com subcontas e a escala por KEDA pelo atraso do Kafka.",
+    "CSV to MinIO, not on the demo": "CSV no MinIO, fora da demo"
   }
 }

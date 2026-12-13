@@ -16,6 +16,7 @@ app.UseLabWeb();
 app.UseSeedClock();
 app.MapAccountEndpoints();
 app.MapEventFeedEndpoints();
+app.MapStatementExportEndpoints();
 
 app.Run();
 

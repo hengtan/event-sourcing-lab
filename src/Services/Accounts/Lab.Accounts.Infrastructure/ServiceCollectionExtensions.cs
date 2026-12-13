@@ -50,6 +50,8 @@ public static class ServiceCollectionExtensions
                 .AddMongoReadModel<JournalEntry>(database, "journal");
             services.Replace(ServiceDescriptor.Singleton<ITenantEventFeedStore>(sp =>
                 new MongoTenantEventFeedStore(sp.GetRequiredService<MongoDB.Driver.IMongoClient>(), database)));
+            services.Replace(ServiceDescriptor.Singleton<IStatementExportStore>(sp =>
+                new MongoStatementExportStore(sp.GetRequiredService<MongoDB.Driver.IMongoClient>(), database)));
         }
         else
         {
@@ -63,6 +65,7 @@ public static class ServiceCollectionExtensions
         }
 
         services.AddAccountsHotPath(configuration);
+        services.AddStatementExports(configuration);
         services.Replace(ServiceDescriptor.Singleton(ReadYourWritesOptions.Default with
         {
             MaxWait = TimeSpan.FromMilliseconds(configuration.GetValue("ReadYourWrites:MaxWaitMilliseconds", ReadYourWritesOptions.Default.MaxWait.TotalMilliseconds)),
@@ -77,6 +80,42 @@ public static class ServiceCollectionExtensions
         }
 
         return services;
+    }
+
+    /// <summary>
+    /// ObjectStore:Endpoint (with Bucket, AccessKey, SecretKey and optionally PublicEndpoint and Region) turns statement exports on, backed
+    /// by an S3-compatible bucket. Without it the export endpoints answer 503 export.unavailable. Exports:* tunes limits, URL life and retention.
+    /// </summary>
+    public static IServiceCollection AddStatementExports(this IServiceCollection services, IConfiguration configuration)
+    {
+        var d = StatementExportOptions.Default;
+        services.Replace(ServiceDescriptor.Singleton(d with
+        {
+            MaxRows = configuration.GetValue("Exports:MaxRows", d.MaxRows),
+            MaxBytes = configuration.GetValue("Exports:MaxBytes", d.MaxBytes),
+            MaxRangeDays = configuration.GetValue("Exports:MaxRangeDays", d.MaxRangeDays),
+            UrlTtl = TimeSpan.FromSeconds(configuration.GetValue("Exports:UrlTtlSeconds", d.UrlTtl.TotalSeconds)),
+            RetentionDays = configuration.GetValue("Exports:RetentionDays", d.RetentionDays),
+            Lease = TimeSpan.FromSeconds(configuration.GetValue("Exports:LeaseSeconds", d.Lease.TotalSeconds)),
+            MaxAttempts = configuration.GetValue("Exports:MaxAttempts", d.MaxAttempts),
+            PollInterval = TimeSpan.FromMilliseconds(configuration.GetValue("Exports:PollMilliseconds", d.PollInterval.TotalMilliseconds)),
+            WorkerEnabled = configuration.GetValue("Exports:Worker:Enabled", d.WorkerEnabled),
+        }));
+
+        var endpoint = configuration["ObjectStore:Endpoint"];
+        if (string.IsNullOrWhiteSpace(endpoint))
+        {
+            return services;
+        }
+
+        var options = new ObjectStoreOptions(
+            endpoint,
+            configuration["ObjectStore:PublicEndpoint"] is { Length: > 0 } pub ? pub : endpoint,
+            configuration["ObjectStore:Bucket"] ?? "lab-statement-exports",
+            configuration["ObjectStore:AccessKey"] ?? throw new InvalidOperationException("ObjectStore:AccessKey is required with ObjectStore:Endpoint."),
+            configuration["ObjectStore:SecretKey"] ?? throw new InvalidOperationException("ObjectStore:SecretKey is required with ObjectStore:Endpoint."),
+            configuration["ObjectStore:Region"] ?? "us-east-1");
+        return services.Replace(ServiceDescriptor.Singleton<IExportObjectStore>(_ => new S3ExportObjectStore(options)));
     }
 
     /// <summary>

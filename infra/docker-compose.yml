@@ -91,6 +91,14 @@ services:
       TenantQuota__DefaultWriteQuota: ${TENANT_WRITE_QUOTA:-3000}
       TenantQuota__WindowSeconds: ${TENANT_QUOTA_WINDOW_SECONDS:-60}
       TenantQuota__WhenStoreUnavailable: ${TENANT_QUOTA_WHEN_STORE_UNAVAILABLE:-open}
+      ObjectStore__Endpoint: http://minio:9000
+      ObjectStore__PublicEndpoint: ${EXPORTS_PUBLIC_ENDPOINT:-http://localhost:9000}
+      ObjectStore__Bucket: ${EXPORTS_BUCKET:-lab-statement-exports}
+      ObjectStore__AccessKey: ${MINIO_ROOT_USER:-lab-minio}
+      ObjectStore__SecretKey: ${MINIO_ROOT_PASSWORD:-lab-minio-dev}
+      Exports__RetentionDays: ${EXPORTS_RETENTION_DAYS:-7}
+      Exports__UrlTtlSeconds: ${EXPORTS_URL_TTL_SECONDS:-300}
+      Exports__MaxRows: ${EXPORTS_MAX_ROWS:-10000}
     depends_on:
       eventstore:
         condition: service_started
@@ -98,6 +106,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+      minio:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${ACCOUNTS_API_PORT:-5080}:8080"
 
@@ -221,6 +231,23 @@ services:
       interval: 5s
       timeout: 10s
       retries: 20
+
+  minio:
+    profiles: [core]
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-lab-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-lab-minio-dev}
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio-data:/bitnami/minio/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
 
   redis:
     profiles: [core]
@@ -546,6 +573,7 @@ services:
 
 volumes:
   eventstore-data:
+  minio-data:
   mongo-data:
   postgres-data:
   agenttools-audit:

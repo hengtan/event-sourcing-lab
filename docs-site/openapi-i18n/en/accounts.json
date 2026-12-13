@@ -72,6 +72,14 @@
     "listTenantEvents": {
       "summary": "Read the tenant event feed",
       "description": "Pages through every integration event of the caller's tenant, oldest first, so an integrator can recover deliveries it missed. Each item is the envelope Accounts publishes to `accounts.events` (`eventId`, `type`, `accountId`, `version`, `occurredAt`, `data`) plus a `cursor`; pass `next` back as `after` to continue. Delivery is at least once, so deduplicate on `eventId`. `limit` is 1 to 500 (default 100). Needs a service token bound to a tenant, or staff of that tenant: a customer or a platform token gets `403 events.forbidden`. A malformed cursor or one issued to another tenant is `400 events.invalid_cursor`, a bad limit `400 events.invalid_limit`."
+    },
+    "createStatementExport": {
+      "summary": "Ask for a statement export",
+      "description": "Starts an asynchronous CSV export of the account statement for the half-open range `[from, to)`; a `to` in the future is cut at the moment of the request. Answers `202` with the job and `Location: /statement-exports/{exportId}`, then a worker builds the file and stores it in the object store. Requires `Idempotency-Key`: the same key returns the same job, and the same key with another range or format is `409 export.idempotency_key_reused`. The only format is `csv` (`400 export.unsupported_format` otherwise). `from` must be before `to` (`400 export.invalid_range`), the range covers at most 366 days (`400 export.range_too_long`) and may hold at most 10,000 lines (`422 export.too_many_rows`). Another customer's account, or another tenant's, answers `404 aggregate.not_found`. Without an object store configured the route answers `503 export.unavailable`."
+    },
+    "getStatementExport": {
+      "summary": "Read a statement export",
+      "description": "Returns the job: `pending`, `running`, `ready`, `failed` or `expired`. When it is `ready`, `downloadUrl` is a pre-signed URL that downloads the CSV straight from the object store until `downloadExpiresAt` (5 minutes by default, never past the retention); read the job again for a fresh one. `expiresAt` is when the bucket deletes the file (7 days after it is written). A `failed` job carries `error.code`: `export.too_many_rows`, `export.too_large`, `export.projection_behind` or `export.gave_up`. Amounts carry exactly the currency's decimals, and text cells a spreadsheet would read as a formula start with an apostrophe. Someone else's export, or an unknown id, answers `404 export.not_found`."
     }
   }
 }

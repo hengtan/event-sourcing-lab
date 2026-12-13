@@ -1,6 +1,6 @@
 ---
 title: Decisions
-lead: Fifteen trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
+lead: Sixteen trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -14,6 +14,7 @@ sources:
   - docs/en/MONEY.md
   - docs/en/LEDGER.md
   - docs/CACHE-QUENTE.md
+  - docs/en/STATEMENT-EXPORT.md
 ---
 Each decision below is short on purpose: what pushed us, what we chose and what we pay for it. The linked pages hold the detail and the tests that check it.
 
@@ -136,3 +137,11 @@ Right after a deposit, the balance read from the projection can still be the old
 So a read can name the revision its write produced in `X-Min-Revision`. It waits for the change signal the projection already publishes, bounded at about a second and with no polling, and then answers with fresh data or a 409 `projection.behind` with `Retry-After`. We chose 409 because 425 is reserved for TLS early data and a 503 would count a healthy, early read as an outage.
 
 The price is a stream read and a short wait on reads that ask for it, and a client that has to handle one more status. It was proven in one process; a projection on one replica and a read on another was not tested.
+
+## Statement exports run as durable jobs {#statement-export}
+
+A long statement takes a while to build and has to land in an object store that might be down at that moment, so holding the request open for it would tie up a connection and lose the work on a restart. The customer also needs to download the file without the service streaming it.
+
+So the request only stores a job in Mongo and answers 202, and a worker in every replica takes jobs with a lease through one atomic update. The object key comes from the job id and the end of the range is fixed when the job is created, which means a retry after a crash writes the same file over the same key. The customer downloads through a short-lived pre-signed URL, and a bucket lifecycle rule deletes the file once the retention ends.
+
+The price is one more piece of infrastructure to run, a status to poll instead of an answer, and a delay of up to one lease before a job held by a dead worker is picked up again. The file is built in memory, so it has a size cap.

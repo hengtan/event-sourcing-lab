@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | accounts | Exporte o extrato em CSV
+
+`POST /accounts/{id}/statement-exports` recebe um intervalo de datas e responde 202 com o id da exportação, e um worker monta o CSV em segundo plano e grava no MinIO. `GET /statement-exports/{id}` avisa quando ficou pronto e entrega uma URL pré-assinada que expira em 5 minutos, e o bucket apaga o arquivo depois de 7 dias. Os valores mantêm as casas exatas da moeda e as células que virariam fórmula na planilha são neutralizadas. Os testes contra EventStoreDB, Mongo e MinIO reais baixam o arquivo pela URL, veem a URL parar de funcionar quando vence e terminam um job que um worker abandonou pela metade antes de um restart. A demo pública ainda não tem armazenamento de objetos, por isso lá a resposta é 503.
+
+Leia o [módulo Contas](area:accounts).
+
 ## 2026-12-13 | accounts | Leia o saldo que você acabou de escrever
 
 Mande em `X-Min-Revision`, no saldo ou no extrato, a `version` que a escrita devolveu, e a leitura espera a projeção chegar lá por até um segundo. Se a projeção ficar atrasada por mais tempo, a resposta é 409 `projection.behind` com `Retry-After`, em vez de um saldo velho. Os testes contra EventStoreDB e Mongo reais injetam atraso na projeção e veem o saldo novo voltar, e veem um 409 limpo quando a projeção está parada.

@@ -155,6 +155,7 @@ EN means the document exists in English. PT means the original is in Portuguese,
 |---|---|
 | [Realtime](docs/en/REALTIME.md) ([PT](docs/TEMPO-REAL.md)) | Server-Sent Events streams, resume, fallback, limits (the long section that used to live here) |
 | [Hot read cache](docs/CACHE-QUENTE.md) (PT) | Redis and in-memory cache, consistency rule |
+| [Statement export](docs/en/STATEMENT-EXPORT.md) ([PT](docs/EXPORTACAO-EXTRATO.md)) | Asynchronous CSV export to MinIO, durable jobs, pre-signed URLs, retention |
 
 ### Operations and delivery
 

@@ -72,6 +72,14 @@
     "listTenantEvents": {
       "summary": "Ler o feed de eventos do tenant",
       "description": "Percorre, do mais antigo para o mais novo, todos os eventos de integração do tenant de quem chama, para o integrador recuperar entregas que perdeu. Cada item é o envelope que o Accounts publica em `accounts.events` (`eventId`, `type`, `accountId`, `version`, `occurredAt`, `data`) mais um `cursor`; devolva o `next` em `after` para continuar. A entrega é pelo menos uma vez, por isso descarte repetidos pelo `eventId`. `limit` vai de 1 a 500 (100 por padrão). Exige token de serviço preso a um tenant, ou alguém da equipe desse tenant: cliente e token de plataforma recebem `403 events.forbidden`. Cursor malformado ou emitido para outro tenant é `400 events.invalid_cursor`, e limite fora da faixa, `400 events.invalid_limit`."
+    },
+    "createStatementExport": {
+      "summary": "Pedir a exportação do extrato",
+      "description": "Inicia uma exportação assíncrona em CSV do extrato da conta para o intervalo semiaberto `[from, to)`; um `to` no futuro é cortado no momento do pedido. Responde `202` com o job e `Location: /statement-exports/{exportId}`, e depois um worker monta o arquivo e grava no armazenamento de objetos. Exige `Idempotency-Key`: a mesma chave devolve o mesmo job, e a mesma chave com outro intervalo ou formato é `409 export.idempotency_key_reused`. O único formato é `csv` (fora disso, `400 export.unsupported_format`). `from` precisa vir antes de `to` (`400 export.invalid_range`), o intervalo vai até 366 dias (`400 export.range_too_long`) e pode ter no máximo 10.000 linhas (`422 export.too_many_rows`). A conta de outro cliente, ou de outro tenant, responde `404 aggregate.not_found`. Sem armazenamento de objetos configurado, a rota responde `503 export.unavailable`."
+    },
+    "getStatementExport": {
+      "summary": "Ler uma exportação do extrato",
+      "description": "Devolve o job: `pending`, `running`, `ready`, `failed` ou `expired`. Em `ready`, `downloadUrl` é uma URL pré-assinada que baixa o CSV direto do armazenamento de objetos até `downloadExpiresAt` (5 minutos por padrão, nunca além da retenção); leia o job de novo para ganhar outra. `expiresAt` é quando o bucket apaga o arquivo (7 dias depois de gravado). Um job `failed` traz `error.code`: `export.too_many_rows`, `export.too_large`, `export.projection_behind` ou `export.gave_up`. Os valores saem com exatamente as casas da moeda, e as células de texto que uma planilha leria como fórmula começam com apóstrofo. A exportação de outra pessoa, ou um id desconhecido, responde `404 export.not_found`."
     }
   }
 }

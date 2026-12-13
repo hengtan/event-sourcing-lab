@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | accounts | Export a statement as CSV
+
+`POST /accounts/{id}/statement-exports` takes a date range and answers 202 with an export id, and a worker builds the CSV in the background and stores it in MinIO. `GET /statement-exports/{id}` tells you when it's ready and hands you a pre-signed URL that expires after 5 minutes, and the bucket deletes the file after 7 days. Amounts keep the currency's exact decimals and cells that would run as spreadsheet formulas are neutralised. Tests against real EventStoreDB, Mongo and MinIO download the file through the URL, watch the URL stop working once it expires, and finish a job that a worker abandoned halfway before a restart. The public demo has no object store yet, so it answers 503 there.
+
+Read the [Accounts module](area:accounts).
+
 ## 2026-12-13 | accounts | Read the balance you just wrote
 
 Send the `version` a write returned in `X-Min-Revision` on the balance or the statement, and the read waits up to a second for the projection to reach it. If the projection is behind for longer, you get a 409 `projection.behind` with `Retry-After` instead of an old balance. Tests against real EventStoreDB and Mongo inject lag into the projection, see the new balance come back, and see a clean 409 when the projection is stopped.
