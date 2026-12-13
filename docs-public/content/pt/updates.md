@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | ledger | Uma célula própria para um tenant grande
+
+Os lançamentos do razão podem ser divididos em células, cada uma um banco ou schema Postgres próprio, com pool e bulkhead de escrita próprios. Com uma célula travada, os tenants das outras continuam escrevendo. Um tenant só muda de célula depois que os dois lados dão o mesmo checksum e balancete zero; uma diferença aborta e o deixa onde estava. Isso roda nos testes contra um Postgres real; a demo mantém uma célula só.
+
+Leia o [módulo Razão](area:ledger).
+
 ## 2026-12-13 | platform | O desenho para Azure compila no CI
 
 Cada push compila o arquivo Bicep e roda o linter, com todas as regras como erro, menos a idade da versão de API. A primeira compilação achou um erro que teria barrado qualquer implantação. O desenho segue não implantado: sem uma assinatura do Azure, não há what-if.

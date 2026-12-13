@@ -1,6 +1,6 @@
 ---
 title: Decisões
-lead: Onze trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
+lead: Doze trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -12,6 +12,7 @@ sources:
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
   - docs/en/MONEY.md
+  - docs/en/LEDGER.md
 ---
 Cada decisão é curta de propósito. As páginas ligadas trazem o detalhe e os testes que a verificam.
 
@@ -102,3 +103,11 @@ Cada decisão é curta de propósito. As páginas ligadas trazem o detalhe e os 
 **Decisão.** Uma cota de escrita por tenant no Redis, um balde de fichas por tenant atualizado por um único script Lua, com o limite no catálogo de tenants. Quando o Redis não responde, as escritas de dinheiro seguem: a cota protege a justiça e a capacidade, enquanto a idempotência, a revisão esperada e o razão que soma zero protegem o dinheiro, e nenhum deles precisa do Redis.
 
 **Custo.** Durante uma queda do Redis, um tenant pode passar da cota, limitado só pelos limites por chamador e pelas vagas de escrita de cada réplica. Um serviço que prefira um 503 pode ser configurado para falhar fechado.
+
+## Uma célula para o tenant grande, movido só quando o dinheiro bate {#ledger-cells}
+
+**Contexto.** O isolamento lógico deixa todos os tenants no mesmo Postgres. Um tenant grande que trava uma tabela ou enche o pool atrasa todos os outros, e uma cota não segura uma consulta lenta.
+
+**Decisão.** Os lançamentos do razão moram em células: cada célula é um banco ou schema Postgres próprio, com pool e bulkhead de escrita próprios, e o catálogo de tenants diz em que célula cada tenant está. O domínio só vê a porta do armazenamento de lançamentos; um roteador escolhe a célula a cada chamada. Um tenant muda de célula por uma ferramenta que congela as escritas dele (503 com Retry-After), copia os lançamentos com os mesmos ids e só vira a alocação quando as duas células dão o mesmo checksum e balancete zero. Qualquer outra coisa aborta e deixa o tenant onde estava.
+
+**Custo.** O tenant não escreve enquanto é copiado, então a mudança pede um momento calmo. Só os lançamentos são separados: os streams dos agregados, a fila de operações e o diretório de alocações continuam compartilhados. A demo roda com uma célula só.

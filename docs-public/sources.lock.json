@@ -17,10 +17,10 @@
         "pt": "372ee55885e5978a"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "59d0a8c1b567d28b43fae7215077b7653e92aee37bdbe60417ec869a5f80ad84",
+        "docs-site/translations/en/requisitos.md": "0494128836ced2e075c66ba538f1324b5b826192b995278a92029f74956e04fa",
         "docs/CARGA.md": "203fda68aac4d2a7ed403e3a9aee8d189a8b8ab16120dfd4b6998accb9112cbc",
         "docs/LIMITES-E-DEGRADACAO.md": "46814609bb78aa3ba80a4719e87015a0f4d36cc7767a0b7ccc6e7c3ef5150dab",
-        "docs/REQUISITOS.md": "2c1203266788f050e85783ac750901db24287b0c58270af08daf61ed3a595f1e",
+        "docs/REQUISITOS.md": "219e15d800f113ca7b1584cc5f47f8f2478b9dcdb39fd7e48b997f261e0243c6",
         "docs/SLO.md": "1536691a8dbf811b787665ed8f58a0d7fab1b1a94b6284cc776853c532395fb1",
         "README.md": "d0da0dc300a6604848eb20eb3dca2861518611915d5d2fe5c2ab42ce6185c3fe"
       }
@@ -68,8 +68,8 @@
     },
     "updates": {
       "pages": {
-        "en": "021f77659e3aba0d",
-        "pt": "72cf21ba3f6cc5eb"
+        "en": "ea28feab05522875",
+        "pt": "35380f8297e8aca0"
       },
       "sources": {
         "docs/ROADMAP-PRODUTO.md": "6f0e6a90d106490f588b8470c175105ea70c79e787ab3283dffa127fcbc61816",
@@ -79,8 +79,8 @@
     },
     "decisions": {
       "pages": {
-        "en": "d392db24319ed304",
-        "pt": "44026537a34af010"
+        "en": "c29a7e1aedd01671",
+        "pt": "640cfa1435215b04"
       },
       "sources": {
         "docs/AGENTES.md": "348c0de24dab2e788b8985636366407d9e449b212f1a7f142ffb08e0e7002f58",
@@ -88,8 +88,9 @@
         "docs/BFF.md": "7c2881421d930d3afc3b8ead2df4ecfb999913ee8eb8966f5dbe53a3ee5ba1c9",
         "docs/DUAL-WRITE.md": "239b2373026a0cc9f93591bc0dd25aec39616249f3bcd2e4054ad8af7765bd41",
         "docs/en/ARCHITECTURE.md": "da6c339266a6d7693675bd8d33f36e174df8bfae1c78b09621d50431d5b36feb",
+        "docs/en/LEDGER.md": "ba05c17682fe8632892231c36e92b48917739d8cd095fffa5012783dfde556b6",
         "docs/en/MONEY.md": "37800da8322785173a68844b921645fd39f3a23ae4c6816947e51a879927903a",
-        "docs/en/MULTITENANCY.md": "cf1bf4a4c672b624f76b729bcb5adefb02a1dc49b3abab83129f0855dccf5c46",
+        "docs/en/MULTITENANCY.md": "1433df7255a68710958ef075ee795f43b11d33cf86603856d2c5b9f146a5464b",
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "6113ac7fc3569987aebda6bea146a3197b012fb9c9117023aa62b9e1e794a2ce",
         "docs/LIMITES-E-DEGRADACAO.md": "46814609bb78aa3ba80a4719e87015a0f4d36cc7767a0b7ccc6e7c3ef5150dab",
         "docs/SLO.md": "1536691a8dbf811b787665ed8f58a0d7fab1b1a94b6284cc776853c532395fb1"
@@ -145,13 +146,14 @@
     },
     "tour/5-tenants-and-the-bank-port": {
       "pages": {
-        "en": "b80a4b3e73436258",
-        "pt": "09df845296133ab1"
+        "en": "c3e1fc44f25659dc",
+        "pt": "f9b5bbf14a5aa304"
       },
       "sources": {
         "docs/BANCO-SIMULADO.md": "bd8932ba3e47a81b42424eef0d4c2a7c710484530864f250ad4e60f203b016b9",
-        "docs/diagramas/fontes/tenant-and-bank-port.json": "f711ca601087edbc63beba917c9e8b124b799fdac560b8b6d074bfc80f174d6e",
-        "docs/en/MULTITENANCY.md": "cf1bf4a4c672b624f76b729bcb5adefb02a1dc49b3abab83129f0855dccf5c46",
+        "docs/diagramas/fontes/tenant-and-bank-port.json": "fb4e6f80d6c7498ecb69f87c23fa924440b200be318cd774348f7ce06dde3259",
+        "docs/en/LEDGER.md": "ba05c17682fe8632892231c36e92b48917739d8cd095fffa5012783dfde556b6",
+        "docs/en/MULTITENANCY.md": "1433df7255a68710958ef075ee795f43b11d33cf86603856d2c5b9f146a5464b",
         "docs/PROVEDORES.md": "50f7d2a59eb85dc52ef3d1a7dfeb23fd506702ed7e511802b3540201895935c1"
       }
     },
@@ -198,7 +200,7 @@
       "sources": {
         "docs/AGENTES.md": "348c0de24dab2e788b8985636366407d9e449b212f1a7f142ffb08e0e7002f58",
         "docs/BANCO-SIMULADO.md": "bd8932ba3e47a81b42424eef0d4c2a7c710484530864f250ad4e60f203b016b9",
-        "docs/en/MULTITENANCY.md": "cf1bf4a4c672b624f76b729bcb5adefb02a1dc49b3abab83129f0855dccf5c46",
+        "docs/en/MULTITENANCY.md": "1433df7255a68710958ef075ee795f43b11d33cf86603856d2c5b9f146a5464b",
         "docs/ROADMAP-PRODUTO.md": "6f0e6a90d106490f588b8470c175105ea70c79e787ab3283dffa127fcbc61816",
         "README.md": "d0da0dc300a6604848eb20eb3dca2861518611915d5d2fe5c2ab42ce6185c3fe"
       }
@@ -211,7 +213,7 @@
       "sources": {
         "docs-site/openapi-examples/accounts.json": "cfaf76b2ce83a08a705b08ad32bda7b25938d2f43630ec0227fbb2bc4f91c5e7",
         "docs/en/ARCHITECTURE.md": "da6c339266a6d7693675bd8d33f36e174df8bfae1c78b09621d50431d5b36feb",
-        "docs/en/MULTITENANCY.md": "cf1bf4a4c672b624f76b729bcb5adefb02a1dc49b3abab83129f0855dccf5c46",
+        "docs/en/MULTITENANCY.md": "1433df7255a68710958ef075ee795f43b11d33cf86603856d2c5b9f146a5464b",
         "docs/LIMITES-E-DEGRADACAO.md": "46814609bb78aa3ba80a4719e87015a0f4d36cc7767a0b7ccc6e7c3ef5150dab",
         "src/Services/Accounts": "a85f887542bdcabe38daa97f8541bfd59a5a68d4568bf753f56e389ae5b553d0"
       }
@@ -234,7 +236,7 @@
         "pt": "97b36c1d27edc72f"
       },
       "sources": {
-        "docs/en/MULTITENANCY.md": "cf1bf4a4c672b624f76b729bcb5adefb02a1dc49b3abab83129f0855dccf5c46",
+        "docs/en/MULTITENANCY.md": "1433df7255a68710958ef075ee795f43b11d33cf86603856d2c5b9f146a5464b",
         "docs/en/SAGA-CHECKOUT.md": "9d235f65a010e230580c8c31bc133ef14db6b4c2b06adbad40d8cee7eb8895c3",
         "docs/MENSAGERIA.md": "6dfd10d51c616c1796ed7d605e3046b14866a12d5bf4adb91a8c3831d2a55f99",
         "src/Services/Checkout": "b79d4ecf67fafc8ead456290937ac32a2097c886b82c8b048dff8837c4d4c944"
@@ -247,21 +249,21 @@
       },
       "sources": {
         "docs/AUTENTICACAO.md": "52ccb5460acc23b2863b07e38d3811ef6558e7fd041885d411ff851ce7b0d161",
-        "docs/en/MULTITENANCY.md": "cf1bf4a4c672b624f76b729bcb5adefb02a1dc49b3abab83129f0855dccf5c46",
+        "docs/en/MULTITENANCY.md": "1433df7255a68710958ef075ee795f43b11d33cf86603856d2c5b9f146a5464b",
         "docs/LIMITES-E-DEGRADACAO.md": "46814609bb78aa3ba80a4719e87015a0f4d36cc7767a0b7ccc6e7c3ef5150dab",
         "src/Services/Identity": "c0f924d3aac8a07bfb9cb5cf771a726684576c9cb8cfd49c2494de180426b3ca"
       }
     },
     "areas/ledger": {
       "pages": {
-        "en": "94916d92bf0db7e4",
-        "pt": "8a119b0d68aa1f7a"
+        "en": "55597e1b4c010cdf",
+        "pt": "51f66ab1ede98ef4"
       },
       "sources": {
         "docs/BANCO-SIMULADO.md": "bd8932ba3e47a81b42424eef0d4c2a7c710484530864f250ad4e60f203b016b9",
-        "docs/en/LEDGER.md": "a756e68f08393f4f8f4a4169d327f714aa1e146c936501d2f0be58765c25895c",
+        "docs/en/LEDGER.md": "ba05c17682fe8632892231c36e92b48917739d8cd095fffa5012783dfde556b6",
         "docs/RAZAO.md": "79dbdd7f891afbdcbcaafd9325e0b6b8c228fd9fdb0aaf68bab255be44e6de78",
-        "src/Services/Ledger": "604f06dbdae95b4a9807ce4fe1e22d0a1923b3627f963a0c71d3868e69cd858f"
+        "src/Services/Ledger": "0f29796fdc597cfe15e6972a7486f11dc3125449dc43f75b752011d728f38ae3"
       }
     },
     "areas/fakebank": {

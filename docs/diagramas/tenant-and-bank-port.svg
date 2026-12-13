@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1240" height="1020" viewBox="0 0 1240 1020" role="img" aria-labelledby="title-tenant-and-bank-port desc-tenant-and-bank-port">
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1240" height="1060" viewBox="0 0 1240 1060" role="img" aria-labelledby="title-tenant-and-bank-port desc-tenant-and-bank-port">
   <title id="title-tenant-and-bank-port">One tenant on every request, one port to the bank</title>
-  <desc id="desc-tenant-and-bank-port">Four steps: the tenant comes from the token and is carried by every command, event, read model row and ledger account; another tenant's data answers 404 like data that does not exist; money leaves through the IBankingProvider port; each tenant is routed to its own adapter, which talks to a simulated bank with programmable faults. Not built: a real bank, and physical isolation.</desc>
+  <desc id="desc-tenant-and-bank-port">Four steps: the tenant comes from the token and is carried by every command, event, read model row and ledger account; another tenant's data answers 404 like data that does not exist; money leaves through the IBankingProvider port; each tenant is routed to its own adapter, which talks to a simulated bank with programmable faults. Not built: a real bank, and physical isolation outside the ledger journals, which can live in a cell per tenant group.</desc>
   <style>
     text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
     .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
@@ -89,7 +89,7 @@
       <path d="M8.75 12l2.25 2.25L15.25 10" stroke="#0a6e94"/>
     </symbol>
   </defs>
-  <rect width="1240" height="1020" fill="#ffffff"/>
+  <rect width="1240" height="1060" fill="#ffffff"/>
   <path class="edge" stroke="#0a6e94" d="M590 276L650 276" marker-end="url(#m-accent)"/>
   <path class="edge" stroke="#0a6e94" d="M928 418L928 478" marker-end="url(#m-accent)"/>
   <path class="edge" stroke="#0a6e94" d="M650 620L590 620" marker-end="url(#m-accent)"/>
@@ -130,10 +130,12 @@
   <text x="64" y="664" class="f-detail" data-max="496">retry, breaker and bulkhead. They talk to FakeBank,</text>
   <text x="64" y="691" class="f-detail" data-max="496">which duplicates and reorders webhooks, answers</text>
   <text x="64" y="718" class="f-detail" data-max="496">5xx and times out.</text>
-  <rect class="note" x="40" y="804" width="1160" height="136" rx="16"/>
-  <rect class="f-badge-warn" x="40" y="816" width="6" height="112" rx="3"/>
+  <rect class="note" x="40" y="804" width="1160" height="160" rx="16"/>
+  <rect class="f-badge-warn" x="40" y="816" width="6" height="136" rx="3"/>
   <text x="72" y="844" class="f-call-title" data-max="1096">Not built yet</text>
   <text x="72" y="876" class="f-call" data-max="1096">No adapter for a real bank exists, and the demo still runs one bank for every tenant.</text>
-  <text x="72" y="904" class="f-call" data-max="1096">Isolation is logical, in code and in the read model. There is no stream or database per tenant.</text>
-  <text x="40" y="980" class="src mono">Derived from: src/BuildingBlocks/Lab.Banking/BankingPort.cs, src/Services/Ledger/Lab.Ledger.Infrastructure/BankProviders.cs, docs/MULTITENANCY.md, docs/BANCO-SIMULADO.md</text>
+  <text x="72" y="904" class="f-call" data-max="1096">Only the ledger journals can be split into cells, one Postgres each, and the demo runs one cell. Streams and read models</text>
+  <text x="72" y="932" class="f-call" data-max="1096">are shared.</text>
+  <text x="40" y="1004" class="src mono">Derived from: src/BuildingBlocks/Lab.Banking/BankingPort.cs, src/Services/Ledger/Lab.Ledger.Infrastructure/BankProviders.cs, docs/MULTITENANCY.md, docs/BANCO-SIMULADO.md,</text>
+  <text x="40" y="1020" class="src mono">src/Services/Ledger/Lab.Ledger.Infrastructure/LedgerCells.cs</text>
 </svg>

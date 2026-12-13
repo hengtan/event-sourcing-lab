@@ -19,6 +19,12 @@ public sealed record TenantSettings(
     /// <summary>Currencies the tenant may book in. Null means the catalog sets no restriction, so any valid currency is accepted.</summary>
     public IReadOnlyList<string>? AllowedCurrencies { get; init; }
 
+    /// <summary>
+    /// The cell the tenant is placed in: the set of stores that hold its data, apart from every other cell. Null means the shared cell.
+    /// The catalog gives the starting placement; a migration between cells records the move where every replica reads it.
+    /// </summary>
+    public string? Cell { get; init; }
+
     public bool AllowsCurrency(string currency) =>
         AllowedCurrencies is not { Count: > 0 } allowed || allowed.Contains(currency, StringComparer.OrdinalIgnoreCase);
 }
@@ -35,6 +41,7 @@ public sealed record TenantOverrides
     public int? WriteQuota { get; init; }
     public bool? Disabled { get; init; }
     public string[]? AllowedCurrencies { get; init; }
+    public string? Cell { get; init; }
 
     public TenantSettings Apply(TenantSettings baseline) => baseline with
     {
@@ -47,6 +54,7 @@ public sealed record TenantOverrides
         WriteQuota = WriteQuota ?? baseline.WriteQuota,
         Disabled = Disabled ?? baseline.Disabled,
         AllowedCurrencies = AllowedCurrencies is { Length: > 0 } list ? [.. list.Select(c => c.ToUpperInvariant())] : baseline.AllowedCurrencies,
+        Cell = string.IsNullOrWhiteSpace(Cell) ? baseline.Cell : Cell.Trim().ToLowerInvariant(),
     };
 }
 

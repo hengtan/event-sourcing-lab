@@ -44,6 +44,9 @@ public static class LabMetrics
     private static readonly Counter<long> TenantQuotaRejections = Meter.CreateCounter<long>("lab.tenant_quota.rejections", description: "Writes refused with 429 tenant_quota_exceeded because the tenant used its shared quota, by tenant.");
     private static readonly Counter<long> TenantQuotaStoreUnavailable = Meter.CreateCounter<long>("lab.tenant_quota.store_unavailable", description: "Writes decided without the shared quota store (Redis down, slow or skipped by the breaker), by mode (open lets the write through, closed answers 503).");
 
+    private static readonly Histogram<double> LedgerJournalDuration = Meter.CreateHistogram<double>("lab.ledger.journal.duration", unit: "s", description: "Time of one call to a cell's journal store, by cell, operation (post, read) and outcome (posted, duplicate, refused, frozen, error).");
+    private static readonly Counter<long> LedgerJournalErrors = Meter.CreateCounter<long>("lab.ledger.journal.errors", description: "Calls to a cell's journal store that failed with an exception (timeout, lock wait, unreachable database), by cell, operation and reason.");
+
     private static readonly Lock LagGate = new();
     private static readonly Dictionary<(string Group, string Topic), long> ConsumerLags = [];
 
@@ -102,6 +105,12 @@ public static class LabMetrics
         BffUpstreamDuration.Record(Stopwatch.GetElapsedTime(startedAt).TotalSeconds, new TagList { { "service", service }, { "status", $"{status / 100}xx" } });
 
     public static void BffUpstreamFailed(string service, string reason) => BffUpstreamFailures.Add(1, new TagList { { "service", service }, { "reason", reason } });
+
+    public static void LedgerJournal(string cell, string operation, string outcome, long startedAt) =>
+        LedgerJournalDuration.Record(Stopwatch.GetElapsedTime(startedAt).TotalSeconds, new TagList { { "cell", cell }, { "operation", operation }, { "outcome", outcome } });
+
+    public static void LedgerJournalFailed(string cell, string operation, string reason) =>
+        LedgerJournalErrors.Add(1, new TagList { { "cell", cell }, { "operation", operation }, { "reason", reason } });
 
     public static void HotCacheRead(string outcome) => HotCacheReads.Add(1, new TagList { { "outcome", outcome } });
 

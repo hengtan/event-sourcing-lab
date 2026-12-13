@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | ledger | A cell of its own for a large tenant
+
+The ledger journals can be split into cells, each its own Postgres database or schema with its own pool and write bulkhead. With one cell locked, tenants of the other cells keep writing. A tenant moves between cells only after both sides give the same checksum and a zero trial balance; a mismatch aborts and leaves it where it was. This runs in the tests against a real Postgres; the demo keeps one cell.
+
+Read the [Ledger module](area:ledger).
+
 ## 2026-12-13 | platform | The Azure design compiles in CI
 
 Every push compiles the Bicep file and runs its linter, with every rule as an error except the age of an API version. The first compile found an error that would have stopped any deployment. The design is still not deployed: without an Azure subscription there is no what-if.

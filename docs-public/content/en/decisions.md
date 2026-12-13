@@ -1,6 +1,6 @@
 ---
 title: Decisions
-lead: Eleven trade-offs that shape the system, each with the context, the choice and what it costs.
+lead: Twelve trade-offs that shape the system, each with the context, the choice and what it costs.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -12,6 +12,7 @@ sources:
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
   - docs/en/MONEY.md
+  - docs/en/LEDGER.md
 ---
 Each decision is short on purpose. The linked pages hold the detail and the tests that check it.
 
@@ -102,3 +103,11 @@ Each decision is short on purpose. The linked pages hold the detail and the test
 **Decision.** A write quota per tenant in Redis, one token bucket per tenant updated by a single Lua script, with the limit in the tenant catalog. When Redis does not answer, money writes go ahead: the quota guards fairness and capacity, while idempotency, the expected revision and the zero-sum ledger guard the money, and none of them needs Redis.
 
 **Cost.** During a Redis outage a tenant can exceed its quota, bounded only by the per-caller limits and the write slots of each replica. A service that prefers a 503 can be set to fail closed.
+
+## A cell for the large tenant, moved only when the money matches {#ledger-cells}
+
+**Context.** Logical isolation leaves every tenant on the same Postgres. One large tenant that locks a table or fills the pool slows every other tenant, and a quota does not stop one slow query.
+
+**Decision.** The ledger journals live in cells: each cell is its own Postgres database or schema, with its own pool and its own write bulkhead, and the tenant catalog says which cell each tenant is in. The domain only sees the journal store port; a router picks the cell per call. A tenant moves to another cell with a tool that freezes its writes (503 with Retry-After), copies its journals with the same ids, and flips the placement only when both cells give the same checksum and a zero trial balance. Anything else aborts and leaves the tenant where it was.
+
+**Cost.** The tenant cannot write while it is copied, so the move needs a quiet moment. Only the journals are split: the aggregate streams, the ops queue and the placement directory stay shared. The demo runs one cell.

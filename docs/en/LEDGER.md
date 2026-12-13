@@ -76,6 +76,29 @@ The ledger only runs for a tenant that the catalog (`Lab.Tenancy`) knows and kee
 
 The ledger does not yet apply the catalog's `MaxOperation` or `KycRequired`.
 
+### Cells: one journal store per group of tenants
+
+With `Ledger:Cells` configured, each tenant lives in a cell (`Tenants:{id}:Settings:Cell`, default `shared`), and each cell is its own Postgres (database or schema), with its own pool and its own write bulkhead. The full design, the migration and what is missing are in [MULTITENANCY.md](MULTITENANCY.md). What changes in the ledger:
+
+- **Domain and handlers unchanged.** `CellRoutedJournalStore` implements `IJournalStore` and sends every call to the tenant's cell. The guarantees in the table above (sums to zero, append-only, balance never negative) hold inside each cell, because each one has the same tables and triggers. The trigger test with two schemas confirms the trigger is created in each schema.
+- **Tenant fence.** Every post takes a shared advisory lock of the tenant and reads `ledger_tenant_fences` inside its transaction. A `frozen` fence (migration in progress) or a `moved` fence (the tenant lives in another cell) makes the post book nothing and answer 503 `ledger.tenant_migrating` with `Retry-After`. The same idempotency key is retried later.
+- **Migration proven by the sum.** `cells move TENANT CELL` freezes, copies with the same ids, compares both cells by a checksum (journals, lines, sum per account and currency, balances, trial balance per currency and a SHA-256) and only then flips the placement. Any difference aborts and the tenant stays on the source.
+- **Metrics per cell.** `lab.ledger.journal.duration` (histogram in seconds, with `cell`, `operation` = `post` or `read`, and `outcome` = `posted`, `duplicate`, `refused`, `frozen`, `saturated` or `error`) and `lab.ledger.journal.errors` (with `cell`, `operation` and `reason` = `timeout`, `lock`, `database`, `canceled`, `saturated` or `exception`).
+
+Real output of the migration in the test `Moving_a_tenant_copies_every_journal_and_both_cells_add_up_to_the_same_money` (the digest changes every run, because the ids change):
+
+```text
+$ cells move grow whale-1  (exit 0)
+placement of grow: shared -> whale-1, state migrating
+writes frozen in shared and whale-1 (in-flight writes drained)
+shared: journals=7 lines=14 accounts=8 trial balance GBP=0 digest=06224eec238f68de
+copied 7 of 7 journals into whale-1 (0 were already there)
+whale-1: journals=7 lines=14 accounts=8 trial balance GBP=0 digest=06224eec238f68de
+checksums match: same journals, lines, sums per account and currency, balances and trial balance
+placement flipped: grow lives in whale-1, writes open there; shared keeps a fence that refuses the tenant
+outcome: moved
+```
+
 ### What is proven
 
 - 45 unit tests, including 5 random sequences of 300 steps (fixed seeds) that check, at every step, zero balance and no protected account negative.
@@ -83,12 +106,14 @@ The ledger does not yet apply the catalog's `MaxOperation` or `KycRequired`.
 - Tenant catalog in the ledger: `LedgerTenantCatalogTests` (integration, 5 tests, 2 of them with two cases), `TenantCatalogTests` (unit, 4 tests, one with three cases) and `One_tenant_cannot_read_or_advance_another_tenants_payout` in `TenantBankTests`.
 - 4 architecture rules (pure domain, application without infrastructure, contracts without our own dependencies, no reference to another service).
 - All 46 API operations go through the TypeScript client, 15 of them from the Ledger.
+- Cells: `LedgerCellTests` (integration, 13 tests against real Postgres, one database per cell) and `CellPlacementTests` (unit, 16 cases). What each one proves is in [MULTITENANCY.md](MULTITENANCY.md).
 
 ### What is not proven
 
 - **Orphan entry:** if the process dies after posting and before the event, and nobody retries, an entry is left without an event. The Phase 16 reconciliation is what will find this.
 - **In-memory idempotency:** the service's idempotency key is lost if it restarts (the entry itself is safe, because the reference is in Postgres).
-- **A single Postgres**, no replica, no tested backup, no load test.
+- **A single Postgres server**, no replica, no tested backup, no load test. Cells were tested as databases (and schemas) of the same server; the demo and the containers run without cells.
+- **Cells only for journals.** The aggregate streams, the ops queue and idempotency stay shared. The migration freezes the tenant for the whole copy and was not measured with a large volume.
 - **No interest, IOF (Brazilian financial transactions tax), FX or fees.** A tenant may allow more than one currency, but there is no conversion between them. The reward is a fixed value set at opening.
 - **The merchant is only a name on an account.** Who actually pays the reward and when the money arrives is a matter for the simulated bank (Phase 15) and the card network (Phase 19).
 

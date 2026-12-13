@@ -4,9 +4,11 @@ using Lab.Auth;
 using Lab.Ledger.Application;
 using Lab.Ledger.Contracts;
 using Lab.Ledger.Domain;
+using Lab.Ledger.Infrastructure;
 using Lab.SharedKernel;
 using Lab.Tenancy;
 using Lab.Web;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Lab.Ledger.Api;
 
@@ -77,10 +79,36 @@ public static partial class LedgerEndpoints
     /// </summary>
     private static async ValueTask<object?> AdmitCallerTenant(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        var catalog = context.HttpContext.RequestServices.GetRequiredService<TenantCatalog>();
-        var admitted = catalog.Admit(TenantOf(context.HttpContext.User));
-        return admitted.IsFailure ? admitted.Error.ToProblem() : await next(context);
+        var http = context.HttpContext;
+        var tenant = TenantOf(http.User);
+        var admitted = http.RequestServices.GetRequiredService<TenantCatalog>().Admit(tenant);
+        if (admitted.IsFailure)
+        {
+            return admitted.Error.ToProblem();
+        }
+
+        var write = !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method);
+        if (write && http.RequestServices.GetService<TenantPlacements>() is { } placements
+            && await placements.ResolveAsync(tenant, http.RequestAborted) is { State: PlacementState.Migrating })
+        {
+            return Migrating();
+        }
+
+        var result = await next(context);
+        return result switch
+        {
+            ProblemHttpResult { ProblemDetails.Title: CellErrors.MigratingCode } => Migrating(),
+            ProblemHttpResult { ProblemDetails.Title: CellErrors.SaturatedCode } =>
+                LabRateLimiting.Retryable(StatusCodes.Status503ServiceUnavailable, CellErrors.SaturatedCode, CellErrors.CellSaturated.Message, 1),
+            _ => result,
+        };
     }
+
+    private const int MigratingRetryAfterSeconds = 2;
+
+    /// <summary>A tenant moving between cells answers 503 with Retry-After on every write: nothing was booked, so the same key is safe to retry.</summary>
+    private static IResult Migrating() =>
+        LabRateLimiting.Retryable(StatusCodes.Status503ServiceUnavailable, CellErrors.MigratingCode, CellErrors.TenantMigrating.Message, MigratingRetryAfterSeconds);
 
     private static bool Privileged(ClaimsPrincipal user) => user.IsService() || user.IsStaff();
 

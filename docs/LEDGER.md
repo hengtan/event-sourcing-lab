@@ -2,7 +2,7 @@
 
 > **Qual razão é este?** Este é o razão que **vale**: o serviço `Lab.Ledger` em Postgres, a fonte da verdade do dinheiro. O [RAZAO.md](RAZAO.md) descreve o razão derivado anterior (projeção `accounts-journal` no Mongo). Em dúvida, vale este documento. Inglês: [en/LEDGER.md](en/LEDGER.md).
 >
-> Última verificação contra o código: 11 de dezembro de 2026. Os testes de Postgres são pulados sem infraestrutura.
+> Última verificação contra o código: 13 de dezembro de 2026. Os testes de Postgres são pulados sem infraestrutura.
 
 O serviço `Lab.Ledger` guarda o dinheiro. O saldo de uma pessoa nunca é um campo que alguém atualiza: é a soma dos lançamentos que tocam a conta dela.
 
@@ -62,6 +62,29 @@ O razão só roda para um tenant que o catálogo (`Lab.Tenancy`) conhece e mant�
 
 O razão ainda não aplica `MaxOperation` nem `KycRequired` do catálogo.
 
+## Células: um armazenamento de lançamentos por grupo de tenants
+
+Com `Ledger:Cells` configurado, cada tenant mora numa célula (`Tenants:{id}:Settings:Cell`, padrão `shared`), e cada célula é um Postgres próprio (banco ou schema), com pool e bulkhead de escrita próprios. O desenho completo, a migração e o que falta estão em [MULTITENANCY.md](MULTITENANCY.md). O que muda no razão:
+
+- **Domínio e handlers iguais.** `CellRoutedJournalStore` implementa `IJournalStore` e manda cada chamada para a célula do tenant. As garantias da tabela acima (soma zero, só cresce, saldo nunca negativo) valem dentro de cada célula, porque cada uma tem as mesmas tabelas e gatilhos. O teste de gatilho com dois schemas confirma que o gatilho é criado em cada schema.
+- **Cerca do tenant.** Toda postagem pega um advisory lock compartilhado do tenant e lê `ledger_tenant_fences` dentro da transação. Uma cerca `frozen` (migração em curso) ou `moved` (o tenant mora em outra célula) faz a postagem não lançar nada e responder 503 `ledger.tenant_migrating` com `Retry-After`. É a mesma chave de idempotência que se repete depois.
+- **Migração provada pela soma.** `cells move TENANT CELULA` congela, copia com os mesmos ids, compara as duas células por um checksum (lançamentos, linhas, soma por conta e moeda, saldos, balancete por moeda e um SHA-256) e só então vira a alocação. Qualquer diferença aborta e o tenant fica na origem.
+- **Métricas por célula.** `lab.ledger.journal.duration` (histograma em segundos, com `cell`, `operation` = `post` ou `read`, e `outcome` = `posted`, `duplicate`, `refused`, `frozen`, `saturated` ou `error`) e `lab.ledger.journal.errors` (com `cell`, `operation` e `reason` = `timeout`, `lock`, `database`, `canceled`, `saturated` ou `exception`).
+
+Saída real da migração no teste `Moving_a_tenant_copies_every_journal_and_both_cells_add_up_to_the_same_money` (o digest muda a cada rodada, porque os ids mudam):
+
+```text
+$ cells move grow whale-1  (exit 0)
+placement of grow: shared -> whale-1, state migrating
+writes frozen in shared and whale-1 (in-flight writes drained)
+shared: journals=7 lines=14 accounts=8 trial balance GBP=0 digest=06224eec238f68de
+copied 7 of 7 journals into whale-1 (0 were already there)
+whale-1: journals=7 lines=14 accounts=8 trial balance GBP=0 digest=06224eec238f68de
+checksums match: same journals, lines, sums per account and currency, balances and trial balance
+placement flipped: grow lives in whale-1, writes open there; shared keeps a fence that refuses the tenant
+outcome: moved
+```
+
 ## O que está provado
 
 - 45 testes unitários, incluindo 5 sequências aleatórias de 300 passos (sementes fixas) que conferem, a cada passo, balanço zero e nenhuma conta protegida negativa.
@@ -69,11 +92,13 @@ O razão ainda não aplica `MaxOperation` nem `KycRequired` do catálogo.
 - Catálogo de tenants no razão: `LedgerTenantCatalogTests` (integração, 5 testes, 2 deles com dois casos), `TenantCatalogTests` (unitário, 4 testes, um com três casos) e `One_tenant_cannot_read_or_advance_another_tenants_payout` em `TenantBankTests`.
 - 4 regras de arquitetura (domínio puro, aplicação sem infraestrutura, contratos sem dependências nossas, sem referência a outro serviço).
 - As 46 operações da API passam pelo client TypeScript, 15 delas do Ledger.
+- Células: `LedgerCellTests` (integração, 13 testes contra o Postgres real, um banco por célula) e `CellPlacementTests` (unitário, 16 casos). O que cada um prova está em [MULTITENANCY.md](MULTITENANCY.md).
 
 ## O que não está provado
 
 - **Lançamento órfão:** se o processo cai depois de postar e antes do evento, e ninguém tenta de novo, fica um lançamento sem evento. A conciliação da Fase 16 é quem vai achar isso.
 - **Idempotência em memória:** a chave de idempotência do serviço se perde se ele reinicia (o lançamento em si é seguro, porque a referência está no Postgres).
-- **Um Postgres só**, sem réplica, sem backup testado, sem teste de carga.
+- **Um servidor Postgres só**, sem réplica, sem backup testado, sem teste de carga. As células foram testadas como bancos (e schemas) do mesmo servidor; a demo e os contêineres rodam sem células.
+- **Células só para lançamentos.** Os streams dos agregados, a fila de operações e a idempotência continuam compartilhados. A migração congela o tenant durante a cópia inteira e não foi medida com volume grande.
 - **Sem juros, IOF, câmbio ou tarifas.** Um tenant pode ter mais de uma moeda permitida, mas não há conversão entre elas. A recompensa é um valor fixo na abertura.
 - **O comerciante é só um nome numa conta.** Quem de fato paga a recompensa e quando chega o dinheiro é assunto do banco simulado (Fase 15) e da rede de cartão (Fase 19).

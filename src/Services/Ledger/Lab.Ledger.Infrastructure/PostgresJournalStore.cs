@@ -9,8 +9,9 @@ namespace Lab.Ledger.Infrastructure;
 /// The book in Postgres. Three guarantees live in the database itself, so a bug in the service cannot break them:
 /// the tables refuse UPDATE and DELETE, a deferred trigger refuses a journal whose lines do not add up to zero,
 /// and a check constraint refuses a negative balance on a wallet, hold, deposit or merchant account.
+/// A fence row per tenant (see <see cref="FreezeAsync"/>) makes the store itself refuse the tenant's writes while it moves between cells.
 /// </summary>
-public sealed class PostgresJournalStore(NpgsqlDataSource dataSource) : IJournalStore
+public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource) : IJournalStore
 {
     public const string Schema = """
         CREATE TABLE IF NOT EXISTS ledger_journals (
@@ -34,6 +35,11 @@ public sealed class PostgresJournalStore(NpgsqlDataSource dataSource) : IJournal
             tenant_id text NOT NULL,
             balance bigint NOT NULL,
             CONSTRAINT ledger_balance_never_negative CHECK (balance >= 0 OR account !~ '^[^:]+:(wallet|hold|deposit|merchant):'));
+        CREATE TABLE IF NOT EXISTS ledger_tenant_fences (
+            tenant_id text PRIMARY KEY,
+            state text NOT NULL CHECK (state IN ('frozen', 'moved')),
+            moved_to text,
+            at timestamptz NOT NULL DEFAULT now());
         CREATE OR REPLACE FUNCTION ledger_forbid_change() RETURNS trigger AS $$
         BEGIN RAISE EXCEPTION 'the ledger is append-only'; END $$ LANGUAGE plpgsql;
         CREATE OR REPLACE FUNCTION ledger_check_balanced() RETURNS trigger AS $$
@@ -44,7 +50,7 @@ public sealed class PostgresJournalStore(NpgsqlDataSource dataSource) : IJournal
             RETURN NULL;
         END $$ LANGUAGE plpgsql;
         DO $$ BEGIN
-            IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'ledger_journals_append_only') THEN
+            IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'ledger_journals_append_only' AND tgrelid = 'ledger_journals'::regclass) THEN
                 CREATE TRIGGER ledger_journals_append_only BEFORE UPDATE OR DELETE ON ledger_journals FOR EACH ROW EXECUTE FUNCTION ledger_forbid_change();
                 CREATE TRIGGER ledger_postings_append_only BEFORE UPDATE OR DELETE ON ledger_postings FOR EACH ROW EXECUTE FUNCTION ledger_forbid_change();
                 CREATE CONSTRAINT TRIGGER ledger_postings_balanced AFTER INSERT ON ledger_postings DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ledger_check_balanced();
@@ -62,6 +68,12 @@ public sealed class PostgresJournalStore(NpgsqlDataSource dataSource) : IJournal
     {
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
+
+        if (await FenceInsideAsync(connection, transaction, journal.TenantId, ct) is { } fenced)
+        {
+            await transaction.RollbackAsync(ct);
+            return fenced;
+        }
 
         var inserted = await Run(connection, transaction,
             "INSERT INTO ledger_journals (id, reference, tenant_id, currency, memo, at) VALUES (@id, @ref, @tenant, @ccy, @memo, @at) ON CONFLICT (tenant_id, reference) DO NOTHING",

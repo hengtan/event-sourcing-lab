@@ -38,12 +38,21 @@ public static class ServiceCollectionExtensions
         services.AddInMemoryIdempotency();
 
         var postgres = configuration["Postgres:ConnectionString"];
+        var cells = LedgerCellTopology.Read(configuration, TenantCatalog.From(configuration));
         if (!string.IsNullOrWhiteSpace(postgres))
         {
             services.AddSingleton(_ => NpgsqlDataSource.Create(postgres));
-            services.AddSingleton<IJournalStore, PostgresJournalStore>();
+            if (cells is null)
+            {
+                services.AddSingleton<IJournalStore, PostgresJournalStore>();
+            }
+            else
+            {
+                services.AddLedgerCells(cells);
+            }
+
             services.AddSingleton<IOpsStore, PostgresOpsStore>();
-            services.AddHostedService<LedgerSchemaInitializer>();
+            services.AddHostedService(sp => new LedgerSchemaInitializer(sp.GetRequiredService<NpgsqlDataSource>(), sp.GetService<LedgerCells>(), sp.GetService<ITenantPlacementDirectory>()));
         }
         else
         {
@@ -53,6 +62,23 @@ public static class ServiceCollectionExtensions
 
         services.AddDeadLetterWatcher(configuration);
         return services.AddBank(configuration);
+    }
+
+    /// <summary>
+    /// Ledger:Cells gives each cell its own journal store. The book the application sees routes every call to the tenant's cell, and the
+    /// placement directory in the control database (Postgres:ConnectionString) records the moves migrations make.
+    /// </summary>
+    private static IServiceCollection AddLedgerCells(this IServiceCollection services, LedgerCellTopology topology)
+    {
+        services.AddSingleton(topology);
+        services.AddSingleton(_ => new LedgerCells(topology));
+        services.AddSingleton<ITenantPlacementDirectory>(sp => new PostgresTenantPlacementDirectory(sp.GetRequiredService<NpgsqlDataSource>()));
+        services.AddSingleton(sp => new TenantPlacements(sp.GetRequiredService<ITenantPlacementDirectory>(), topology, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IJournalStore>(sp => new CellRoutedJournalStore(
+            sp.GetRequiredService<TenantPlacements>(),
+            sp.GetRequiredService<LedgerCells>().Stores.ToDictionary(s => s.Key, s => (IJournalStore)s.Value, StringComparer.Ordinal),
+            topology.Cells.ToDictionary(c => c.Key, c => c.Value.MaxConcurrentWrites, StringComparer.Ordinal)));
+        return services;
     }
 
     /// <summary>
@@ -140,12 +166,20 @@ public static class ServiceCollectionExtensions
     }
 }
 
-internal sealed class LedgerSchemaInitializer(NpgsqlDataSource dataSource) : IHostedService
+internal sealed class LedgerSchemaInitializer(NpgsqlDataSource dataSource, LedgerCells? cells, ITenantPlacementDirectory? placements) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        await PostgresJournalStore.EnsureAsync(dataSource, cancellationToken);
         await PostgresOpsStore.EnsureAsync(dataSource, cancellationToken);
+        if (cells is null || placements is null)
+        {
+            await PostgresJournalStore.EnsureAsync(dataSource, cancellationToken);
+            return;
+        }
+
+        await PostgresTenantPlacementDirectory.EnsureAsync(dataSource, cancellationToken);
+        await cells.EnsureAsync(cancellationToken);
+        cells.Topology.Validate(await placements.AllAsync(cancellationToken));
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
