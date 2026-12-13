@@ -2,14 +2,14 @@
 
 # Guia de design
 
-Inspirado na filosofia de Jony Ive e do design da Apple: simplicidade como resultado de muito cuidado, não de pouca coisa. Vale para a documentação, os ícones e as imagens.
+Este guia define como a documentação, os ícones e as imagens do repositório devem parecer. A inspiração é a filosofia de Jony Ive e do design da Apple, em que a simplicidade nasce de muito cuidado, e não de pouca coisa.
 
 ## Princípios
-1. **Clareza.** Cada página responde uma pergunta. Se tem duas, são duas páginas.
-2. **Deferência.** O conteúdo é o protagonista. Nada de moldura, sombra pesada ou enfeite que compita com ele.
-3. **Profundidade honesta.** Hierarquia por tamanho, peso e espaço, não por cor berrante.
-4. **Restrição.** Uma cor de destaque, no máximo duas famílias de tipo, um raio de borda.
-5. **Cuidado no detalhe.** Alinhamento, espaçamento e consistência importam mais que quantidade.
+1. Clareza: cada página responde uma pergunta. Se responde duas, são duas páginas.
+2. Deferência: o conteúdo é o protagonista, então nada de moldura, sombra pesada ou enfeite competindo com ele.
+3. Profundidade honesta: a hierarquia vem de tamanho, peso e espaço, não de cor berrante.
+4. Restrição: uma cor de destaque, no máximo duas famílias de tipo e um raio de borda.
+5. Cuidado no detalhe: alinhamento, espaçamento e consistência importam mais que quantidade.
 
 ## Cor
 | Uso | Valor |
@@ -23,17 +23,17 @@ Inspirado na filosofia de Jony Ive e do design da Apple: simplicidade como resul
 | Fundo | `#FFFFFF` e `#F5F5F7` |
 | Fundo escuro | `#000000` e `#1D1D1F` |
 
-Uma cor por ícone. Os ícones usam `currentColor`, então herdam o tema.
+Cada ícone usa uma cor só. Como os ícones usam `currentColor`, eles herdam o tema.
 
 ## Tipografia
-- Sistema primeiro: SF Pro (Apple), com Inter como alternativa fora da Apple. Código em SF Mono ou JetBrains Mono.
-- Títulos em peso 600, corpo em 400. Linha de corpo a 1,5.
-- Sem caixa alta gritada. Sem travessão no texto.
+- O sistema vem primeiro: SF Pro na Apple e Inter como alternativa fora dela. Código vai em SF Mono ou JetBrains Mono.
+- Títulos usam peso 600 e o corpo, 400, com altura de linha de 1,5 no corpo.
+- Nada de caixa alta gritada nem de travessão no texto.
 
 ## Iconografia (`assets/icons/`)
-- Grade de 64 por 64, traço de 3, pontas e junções arredondadas, sem preenchimento.
-- Um conceito por ícone, metáfora literal e reconhecível em 24 px.
-- Mesmo peso visual em todos. Se um ícone parece mais pesado, simplifique.
+- A grade é de 64 por 64, com traço de 3, pontas e junções arredondadas e sem preenchimento.
+- Cada ícone carrega um conceito só, com uma metáfora literal que se reconhece em 24 px.
+- Todos têm o mesmo peso visual. Se um ícone parece mais pesado que os outros, simplifique.
 
 | Arquivo | Conceito |
 |---------|----------|
@@ -53,13 +53,13 @@ Uma cor por ícone. Os ícones usam `currentColor`, então herdam o tema.
 | pivot.svg | Pivot, ponto sem volta |
 | outbox.svg | Outbox |
 
-Visualize todos em `assets/icons/index.html`.
+Para ver todos de uma vez, abra `assets/icons/index.html`.
 
 ## Imagens
-As imagens fotográficas ou ilustradas são geradas por você a partir dos prompts em `assets/prompts/IMAGENS.md`. Regras: fundo limpo, muito espaço vazio, luz suave, um único objeto ou ideia por imagem, paleta acima. Salve em `assets/images/` e referencie nos documentos.
+As imagens fotográficas ou ilustradas são geradas por você a partir dos prompts em `assets/prompts/IMAGENS.md`. Elas seguem a paleta acima, com fundo limpo, bastante espaço vazio, luz suave e um único objeto ou ideia por imagem. Salve cada uma em `assets/images/` e referencie nos documentos.
 
 ## Documentação
-- Título, uma frase de resumo, depois o conteúdo.
-- Tabelas para comparar, listas para sequências, diagramas para fluxo.
-- Parágrafos curtos. Uma ideia por parágrafo.
-- Diagramas em Mermaid dentro do próprio markdown, para versionar junto.
+- Comece pelo título e uma frase de resumo, e só depois venha o conteúdo.
+- Use tabela para comparar, lista para sequência e diagrama para fluxo.
+- Escreva parágrafos curtos, com uma ideia por parágrafo.
+- Faça os diagramas em Mermaid dentro do próprio markdown, para que sejam versionados junto.

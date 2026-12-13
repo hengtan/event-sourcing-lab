@@ -1,6 +1,6 @@
 # Referências de design: banco e pagamentos
 
-Estudo feito olhando as próprias páginas dos bancos em Chrome headless, e não de memória.
+Este estudo explica de onde vêm as escolhas visuais do console. Ele foi feito abrindo as próprias páginas dos bancos em Chrome headless, e não de memória.
 
 ## O que foi possível ver e o que não foi
 
@@ -12,28 +12,28 @@ Estudo feito olhando as próprias páginas dos bancos em Chrome headless, e não
 | Wise | Verde comprometido, numerais enormes, ícones em círculo | Referência de ícone e de dado em destaque |
 | N26 | Verde-petróleo contido, muito respiro | Referência de restrição |
 | Minimal Gallery, filtro Finance | Beacon, Greenlight, Old Tom Capital | Referência de tom editorial |
-| C6 Bank, Revolut | Bloqueados por verificação anti-robô do Cloudflare. Não foram contornados | Sem observação direta |
-| Telas logadas do Nubank, C6, Revolut | Só existem dentro dos apps | Precisam de prints seus ou de um acervo como Mobbin |
+| C6 Bank, Revolut | Bloqueados pela verificação anti-robô do Cloudflare, que não foi contornada | Sem observação direta |
+| Telas logadas do Nubank, C6, Revolut | Só existem dentro dos apps | Dependem de prints seus ou de um acervo como Mobbin |
 
-Honestidade: sites de banco mostram marketing. A tela logada só aparece de verdade no Mercury, então a base é ele.
+Vale ser honesto sobre o limite: site de banco mostra marketing. A tela logada só aparece de verdade no Mercury, por isso a base é ele.
 
 ## O que foi extraído
 
-1. **Saldo é o herói, sem cartão em volta.** Valor grande, centavos menores e em cinza (`R$3.600` e `,70`), rótulo pequeno em maiúsculas.
-2. **Números secundários em linha**, ao lado do saldo, e não em caixas coloridas (Available, Pending deposits, Pending transfers no Mercury).
-3. **Contas e movimentações em lista**, com linha fina entre itens: nome e subtítulo à esquerda, valor alinhado à direita. Cartão com gradiente só para um cartão físico.
-4. **Abas sublinhadas** para trocar de visão (Mercury accounts, Linked accounts). Pílula preenchida só para filtro de lista.
-5. **Um acento só.** Nubank roxo, Wise verde, Monzo coral. Aqui, o azul do sistema para ação e seleção, e nada mais colorido.
-6. **Entrada em verde e saída em vermelho**, sempre com sinal e ícone, nunca só pela cor.
-7. **Escuro com tom**, não preto puro. Mercury usa um azul-grafite. Aqui, `#0b0c10` para o fundo.
-8. **Busca ou comando no topo** ("Search or jump to"). O console tem ⌘K.
-9. **Estado vazio que ensina.** Conta zerada diz o que fazer, e não mostra blocos de "R$ 0,00".
-10. **Tipografia de sistema** (SF Pro). Serifa foi testada e descartada: parece convite, não banco.
+1. O saldo é o herói e não fica dentro de um cartão. O valor vem grande, com os centavos menores e em cinza (`R$3.600` e `,70`), e um rótulo pequeno em maiúsculas.
+2. Os números secundários ficam em linha, ao lado do saldo, e não em caixas coloridas (Available, Pending deposits, Pending transfers no Mercury).
+3. Contas e movimentações aparecem em lista, com uma linha fina entre os itens: nome e subtítulo à esquerda, valor alinhado à direita. Cartão com gradiente fica reservado para um cartão físico.
+4. Abas sublinhadas trocam de visão (Mercury accounts, Linked accounts), e a pílula preenchida serve só para filtro de lista.
+5. Existe um acento só. O Nubank usa roxo, o Wise verde e o Monzo coral. Aqui é o azul do sistema para ação e seleção, e nada mais colorido.
+6. Entrada aparece em verde e saída em vermelho, sempre com sinal e ícone, nunca só pela cor.
+7. O escuro tem tom e não é preto puro. O Mercury usa um azul-grafite, e aqui o fundo é `#0b0c10`.
+8. A busca ou o comando fica no topo ("Search or jump to"), e no console isso é o ⌘K.
+9. O estado vazio ensina. Uma conta zerada diz o que fazer, em vez de mostrar blocos de "R$ 0,00".
+10. A tipografia é a do sistema (SF Pro). A serifa foi testada e descartada, porque parece convite, não banco.
 
 ## Erros que este estudo corrigiu
 
-- Cartão gigante escuro com o saldo (parecia anúncio, não extrato).
-- Barra deslizante de tempo como protagonista (banco usa um seletor de data).
+- Um cartão gigante e escuro com o saldo, que parecia anúncio e não extrato.
+- Uma barra deslizante de tempo como protagonista, quando banco usa um seletor de data.
 - Caixas coloridas para entradas e saídas.
 - Fundo preto puro.
-- Título em serifa e animação de entrada em tela de trabalho.
+- Título em serifa e animação de entrada numa tela de trabalho.
