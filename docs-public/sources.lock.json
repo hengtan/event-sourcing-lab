@@ -13,14 +13,14 @@
     },
     "requirements": {
       "pages": {
-        "en": "b5252ff4fe44d597",
-        "pt": "8b424a5aa3a03f7c"
+        "en": "ff9990652404b6ea",
+        "pt": "ffd99a7e5687940a"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "7bb32a92621e2e35de2335bb095c82da6906dff13481d168290dad3603c2590c",
+        "docs-site/translations/en/requisitos.md": "2d60393c872f8025182fa27636aefd0dc2e348e465ddb40a365796fc3eb29608",
         "docs/CARGA.md": "203fda68aac4d2a7ed403e3a9aee8d189a8b8ab16120dfd4b6998accb9112cbc",
         "docs/LIMITES-E-DEGRADACAO.md": "71f74ac0f0fdc5c1ab9db51ec98a6315dc2fc377c55404e1882f81a0a4ab042c",
-        "docs/REQUISITOS.md": "5e080b9b5d8b849fda95ff94a490e8b128249a57ee036418f4a6bc603d1c570d",
+        "docs/REQUISITOS.md": "d749f61d28af256168e3a4fc1759565000888f1edc35ef020941420a0bb6b0f7",
         "docs/SLO.md": "1536691a8dbf811b787665ed8f58a0d7fab1b1a94b6284cc776853c532395fb1",
         "README.md": "b1a3b65d7b1b4c34e3f10af4f24810ba87a3951f19eb269f90d36fdd1a69241a"
       }
