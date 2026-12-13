@@ -113,6 +113,8 @@ scripts/deploy-vps.sh
 
 O script é idempotente e segue esta ordem: confere a memória disponível (e para se houver menos de 7 GB de folga e a stack ainda não existir), compila o console, sincroniza o código com `rsync`, gera os segredos que faltam, constrói as imagens uma por vez com `nice` e `ionice` (para não competir com os outros apps), sobe a stack, espera os health checks, semeia os usuários (uma vez), adiciona o bloco do proxy e roda `scripts/smoke-public.sh` contra o endereço público. As variáveis são `LAB_SSH` (padrão `darktube`), `LAB_HOST` e `LAB_DIR`.
 
+Na sua máquina você precisa de Node.js com npm, além de `ssh` e `rsync`. O console é compilado localmente por `scripts/vps/build-console.sh`, que roda `npm ci` em `clients/typescript` e em `clients/web` sempre que falta `node_modules` ou o `package-lock.json` mudou desde a última instalação. Isso importa porque o console importa o client tipado direto de `clients/typescript/src`, então um checkout limpo sem as dependências do client quebrava o build com `TS2307` em `openapi-fetch`. Você pode rodar o script sozinho para conferir o build sem tocar no servidor.
+
 ## Zerar e remover
 
 ```bash

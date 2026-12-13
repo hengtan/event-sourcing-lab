@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+lock_hash() { shasum -a 256 "$1/package-lock.json" | cut -d' ' -f1; }
+
+ensure_deps() {
+  local dir="$1" stamp="$1/node_modules/.lab-lock-sha256" want
+  want=$(lock_hash "$dir")
+  if [ -d "$dir/node_modules" ] && [ "$(cat "$stamp" 2>/dev/null || true)" = "$want" ]; then
+    echo "$dir: node_modules matches package-lock.json"
+    return
+  fi
+  echo "$dir: npm ci (node_modules missing or package-lock.json changed)"
+  ( cd "$dir" && npm ci --silent --no-audit --no-fund )
+  printf '%s\n' "$want" > "$stamp"
+}
+
+ensure_deps clients/typescript
+ensure_deps clients/web
+( cd clients/web && VITE_LAB_COMMERCE=off npm run build --silent )
+test -f clients/web/dist/index.html
+echo "console built in clients/web/dist"

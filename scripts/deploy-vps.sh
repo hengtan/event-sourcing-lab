@@ -14,7 +14,7 @@ remote "docker network inspect web >/dev/null && mkdir -p $LAB_DIR/web $LAB_DIR/
 
 if [ -z "${LAB_SKIP_WEB:-}" ]; then
   say "Build the console (commerce screens off, the checkout services are not deployed)"
-  ( cd clients/web && { [ -d node_modules ] || npm ci --silent; } && VITE_LAB_COMMERCE=off npm run build --silent )
+  scripts/vps/build-console.sh
 fi
 
 say "Sync the sources and the console"
