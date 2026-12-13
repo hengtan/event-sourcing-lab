@@ -1,10 +1,10 @@
 {
   "requisitos": "fabb1c1ef5b84b4a784e45f27a442e85ed3d31b4dc4dda745bbb64e1ad5625ee",
   "arquitetura": "73523cba947527f6d0f9ad0a54ded3ef43dd1d649687439014f00362cb73f9ff",
-  "conceitos": "03d63579ff1330633c516626beccafe5d3a3832311cabdbd1db1fbed3d34b3ac",
+  "conceitos": "fd040285348cfb8db6d2a4d7ef3f2eb0695171178d172dee301ff72dae7f066e",
   "demo": "a6f7b04654e5d6b9651d27e057d811a7d2803fd39c072bcdca0fae12de12709a",
   "autenticacao": "ff8aff58a45de38164ac6de460508fc1ac18b14f63d0fae556c04c52883760d0",
-  "seguranca-identidade": "0411d3f375735dd69bb8e274c848e731adc99fa2c942ea4a12867b0a0ef2d2a2",
+  "seguranca-identidade": "ebe9096e2725326b08630e3b97d402a5b4a9ecd7f50dce2f42ea9a051ecd764b",
   "seguranca-web": "270a1cc5f52f958e1b0e6bef39b18aade667f34fb65a1c193a581ac402b50326",
   "bff": "f4d14ba714b792b6ae785a96bb0949aa90ca4031f82b67f69177f33e8d65a07d",
   "tempo-real": "95e3ef9aebc8c907a9e48660ef3ff084a3aeb9f400afd0519f862a4f90ddb6f3",

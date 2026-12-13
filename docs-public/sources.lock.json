@@ -92,7 +92,7 @@
         "docs/BFF.md": "aa10d7ac78c278598f55210be7e41f25e7699c5a7406948fe4d18d275ccc6fce",
         "docs/DUAL-WRITE.md": "f0d120094486706cf8b03d09691d33125928ad051ba1e7955069f8d27b20764e",
         "docs/en/ARCHITECTURE.md": "9cab5a0265d31dbcc8d4f595481e5b339bcbf71c8a5b675a640710e1cae14052",
-        "docs/en/LEDGER.md": "a15bcff7f9df718c371b2be324898140ad786ac6e901c4dbece302b83e5890dd",
+        "docs/en/LEDGER.md": "032ad4f1727912131ac52f07cbeb80b340a558eb7dd41400a69c7cb982689ea2",
         "docs/en/MONEY.md": "e17aad1716110172b02a7975c0384af1e398554b2aa8bf9fcb6a39765ff9e3ac",
         "docs/en/MULTITENANCY.md": "e00a8f58694ca5137599890de495ad81a6aa6d3822ee888cc8bdd8add310d903",
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "dc0b97581285eb18f091082215fb2e1297226987619c706ceeecfde1afcb5c45",
@@ -156,7 +156,7 @@
       "sources": {
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/diagramas/fontes/tenant-and-bank-port.json": "fb4e6f80d6c7498ecb69f87c23fa924440b200be318cd774348f7ce06dde3259",
-        "docs/en/LEDGER.md": "a15bcff7f9df718c371b2be324898140ad786ac6e901c4dbece302b83e5890dd",
+        "docs/en/LEDGER.md": "032ad4f1727912131ac52f07cbeb80b340a558eb7dd41400a69c7cb982689ea2",
         "docs/en/MULTITENANCY.md": "e00a8f58694ca5137599890de495ad81a6aa6d3822ee888cc8bdd8add310d903",
         "docs/PROVEDORES.md": "e636b2fc25a36b10c1a4c584161b56cd9ec6b9e71b800a127409e23384a5b04d"
       }
@@ -265,7 +265,7 @@
       },
       "sources": {
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
-        "docs/en/LEDGER.md": "a15bcff7f9df718c371b2be324898140ad786ac6e901c4dbece302b83e5890dd",
+        "docs/en/LEDGER.md": "032ad4f1727912131ac52f07cbeb80b340a558eb7dd41400a69c7cb982689ea2",
         "docs/RAZAO.md": "5ef59fc1ce736424c0dfb3a960a9d9cfd56f7d0fcb6a227f26e6a3611bb126f5",
         "src/Services/Ledger": "aceff1a16d24e19c4f0d2500580de9873ec1f6b2e17e3938fc937963885ec83e"
       }

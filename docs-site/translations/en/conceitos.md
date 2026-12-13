@@ -108,7 +108,7 @@ The reasoning is that once the customer has paid, you don't lose the sale over a
 - Disadvantages: the **dual write problem**, an **implicit saga** (requires documentation, a huge diagram), harder debugging and testing.
 
 ### Dual write and outbox
-Video B only mentions the topic ("I'll talk about it at the end") and points to the video "Dual Write, the problem that fails the most people in interviews". The topic itself is covered in [DUAL-WRITE.md](DUAL-WRITE.md).
+Video B only mentions the topic ("I'll talk about it at the end") and points to a separate video about Dual Write. Here the topic is covered in [DUAL-WRITE.md](DUAL-WRITE.md).
 
 ## What the videos do NOT cover
 

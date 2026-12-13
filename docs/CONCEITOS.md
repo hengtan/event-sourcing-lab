@@ -108,7 +108,7 @@ O raciocínio é que, se o cliente pagou, não se perde a venda por causa de not
 - Desvantagens: **dual write problem**, **saga implícita** (exige documentação, um diagrama imenso), debug e teste mais difíceis.
 
 ### Dual write e outbox
-O Vídeo B só cita o assunto ("vou falar no final") e remete ao vídeo "Dual Write, o problema que mais reprova em entrevistas". O tema está em [DUAL-WRITE.md](DUAL-WRITE.md).
+O Vídeo B só cita o assunto ("vou falar no final") e remete a um vídeo à parte sobre Dual Write. Aqui o tema está em [DUAL-WRITE.md](DUAL-WRITE.md).
 
 ## O que os vídeos NÃO cobrem
 
