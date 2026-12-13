@@ -43,4 +43,4 @@ In scope: accounts, transfers, the ledger, reconciliation, checkout, identity, m
 
 ## Backlog
 
-The backlog is ordered and every item is marked built, partially or design only. First come the `Money` value object (built at the service edges, with the wire format still in `decimal`), a per-tenant quota in Redis (built for writes), a bank provider per tenant (partially: built and tested, not on the demo) and a ledger that follows the tenant catalog.
+The backlog is ordered and every item is marked built, partially or design only. First come the `Money` value object (built at the service edges, with the wire format still in `decimal`), a per-tenant quota in Redis (built for writes), a bank provider per tenant (partially: built and tested, not on the demo) and a ledger that follows the tenant catalog (partially: tenant and currency are enforced, the per-operation limit and KYC are not).

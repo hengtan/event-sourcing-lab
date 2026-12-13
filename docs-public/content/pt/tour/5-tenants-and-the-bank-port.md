@@ -17,4 +17,6 @@ Cada banco parceiro é um tenant, com moeda, fuso horário e idioma próprios. O
 
 Dado de outro tenant responde 404, igual ao de um dado que não existe, então adivinhar um id não confirma nada.
 
+O catálogo de tenants também é uma porta. Um token de tenant que o catálogo não conhece, ou de tenant desligado, é recusado pelo razão em toda rota, e um lançamento só entra numa moeda que o tenant permite.
+
 O dinheiro sai pela porta `IBankingProvider`. Cada tenant pode ser roteado por configuração para o seu próprio provedor de banco, com cliente, timeout, retry, disjuntor e bulkhead próprios, então um banco com falha num tenant não para os outros. Um tenant sem rota não tem banco: o saque é recusado antes de reter qualquer dinheiro, nunca enviado ao banco de outro tenant. Dois adaptadores com protocolos diferentes rodam contra o FakeBank, um simulador com falhas programáveis. A demo continua com um banco só para todos os tenants, e o isolamento físico por tenant não está construído.

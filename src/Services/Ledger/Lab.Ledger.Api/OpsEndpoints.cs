@@ -11,7 +11,7 @@ public static partial class LedgerEndpoints
 {
     private static void MapOpsEndpoints(IEndpointRouteBuilder app)
     {
-        var ops = app.MapGroup("/ops").WithTags("Operations").RequireStaff();
+        var ops = app.MapGroup("/ops").WithTags("Operations").RequireStaff().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
         ops.MapPost("/reconciliations", RunReconciliationAsync).WithName("runReconciliation").RequiresIdempotencyKey()
             .Produces<ReconciliationResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);

@@ -65,10 +65,22 @@ The entry is posted **before** the aggregate's event, with the same reference on
 
 `POST /wallets/fund` (bank only), `GET /wallets/{customer}/{currency}` and `/statement`, `POST /deposits` and `/{id}/advance|redeem|cancel`, `POST /card-payments` and `/{id}/capture|settle|reverse|refund`, `POST /payouts` and `/{id}/advance`, `GET /ledger/trial-balance` (staff only) and the bank webhook (see [The simulated bank](PROVIDERS.md#the-simulated-bank)). Every write requires `Idempotency-Key` and answers `Idempotency-Replayed: true` when it is a repeat. Contract in `contracts/openapi/ledger.json`, typed client in `clients/typescript`.
 
+### Tenant and catalog
+
+The ledger only runs for a tenant that the catalog (`Lab.Tenancy`) knows and keeps on ([MULTITENANCY.md](MULTITENANCY.md)):
+
+- Every route admits the token's tenant before it runs. Unknown: 403 `tenant.unknown`. Disabled: 403 `tenant.disabled`. This holds for reads and writes.
+- Funding a wallet, opening a deposit, authorizing a card and requesting a payout also check the currency: outside the tenant's `AllowedCurrencies` it is 422 `tenant.currency_not_allowed`, before any journal. A tenant without a list has no currency restriction.
+- The later steps (advance, redeem, capture, settle, reverse, refund) act on an aggregate that was already admitted when it was created, in its own currency.
+- A tenant never reads another tenant's wallet, statement, deposit, card, payout or trial balance: the account has the tenant in its name, and a resource read by id answers 404 `aggregate.not_found`.
+
+The ledger does not yet apply the catalog's `MaxOperation` or `KycRequired`.
+
 ### What is proven
 
 - 45 unit tests, including 5 random sequences of 300 steps (fixed seeds) that check, at every step, zero balance and no protected account negative.
 - 19 integration tests: 8 against real Postgres and 11 through the API with token, tenant, role and idempotency.
+- Tenant catalog in the ledger: `LedgerTenantCatalogTests` (integration, 5 tests, 2 of them with two cases), `TenantCatalogTests` (unit, 4 tests, one with three cases) and `One_tenant_cannot_read_or_advance_another_tenants_payout` in `TenantBankTests`.
 - 4 architecture rules (pure domain, application without infrastructure, contracts without our own dependencies, no reference to another service).
 - All 46 API operations go through the TypeScript client, 15 of them from the Ledger.
 
@@ -77,7 +89,7 @@ The entry is posted **before** the aggregate's event, with the same reference on
 - **Orphan entry:** if the process dies after posting and before the event, and nobody retries, an entry is left without an event. The Phase 16 reconciliation is what will find this.
 - **In-memory idempotency:** the service's idempotency key is lost if it restarts (the entry itself is safe, because the reference is in Postgres).
 - **A single Postgres**, no replica, no tested backup, no load test.
-- **No interest, IOF (Brazilian financial transactions tax), FX or fees.** Each tenant has one currency. The reward is a fixed value set at opening.
+- **No interest, IOF (Brazilian financial transactions tax), FX or fees.** A tenant may allow more than one currency, but there is no conversion between them. The reward is a fixed value set at opening.
 - **The merchant is only a name on an account.** Who actually pays the reward and when the money arrives is a matter for the simulated bank (Phase 15) and the card network (Phase 19).
 
 ## The older derived journal (RAZAO)

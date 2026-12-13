@@ -3,10 +3,11 @@ using Lab.Banking;
 using Lab.EventSourcing;
 using Lab.Ledger.Domain;
 using Lab.SharedKernel;
+using Lab.Tenancy;
 
 namespace Lab.Ledger.Application;
 
-public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRepository<Payout, Guid> payouts, IBankingProviderRegistry banks, TimeProvider time)
+public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRepository<Payout, Guid> payouts, IBankingProviderRegistry banks, TenantCatalog tenants, TimeProvider time)
     : ICommandHandler<RequestPayoutCommand, Guid>,
       ICommandHandler<AdvancePayoutCommand, Unit>,
       ICommandHandler<ApplyBankEventCommand, Unit>
@@ -15,6 +16,11 @@ public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRe
 
     public async Task<Result<Guid>> HandleAsync(RequestPayoutCommand c, CancellationToken ct)
     {
+        if (tenants.Admit(c.TenantId, c.Currency) is { IsFailure: true } refused)
+        {
+            return refused.Error;
+        }
+
         if (Route(c.TenantId) is null)
         {
             return BankRouteErrors.NotConfigured;

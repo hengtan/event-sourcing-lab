@@ -32,7 +32,7 @@ Projections consume the stream to build the read model and the account journal. 
 
 ## Errors and troubleshooting
 
-Business refusals use stable codes: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed`, `account.invalid_currency`, `account.currency_mismatch` (a transfer between two currencies) and `account.same_account`. Amount checks shared with the ledger use `money.too_many_decimals` and `money.out_of_range`.
+Business refusals use stable codes: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed`, `account.invalid_currency`, `account.currency_mismatch` (a transfer between two currencies) and `account.same_account`. Opening an account with a token of an unknown or disabled tenant answers 403 `tenant.unknown` or `tenant.disabled`. Amount checks shared with the ledger use `money.too_many_decimals` and `money.out_of_range`.
 
 An account of another tenant answers `account.not_found`, the same as one that does not exist. A 429 carries `Retry-After`: its title is `rate_limited` when this caller went over its own limit and `tenant_quota_exceeded` when the whole tenant spent its shared write quota. A 503 `service_saturated` means every write slot was busy for a second.
 

@@ -815,12 +815,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -952,12 +954,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -1140,12 +1144,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -1319,12 +1325,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -1498,12 +1506,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -1838,12 +1848,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -1971,12 +1983,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -2159,12 +2173,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -2338,12 +2354,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -2511,12 +2529,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
             429: {
@@ -2631,12 +2651,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
             429: {
@@ -2742,12 +2764,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -2879,12 +2903,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -3062,12 +3088,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -3252,12 +3280,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Unprocessable Entity */
             422: {
@@ -3381,12 +3411,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
             429: {
@@ -3666,12 +3698,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -3799,12 +3833,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token is valid but may not act on this resource. */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -3991,6 +4027,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

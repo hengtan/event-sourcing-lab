@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "API do Ledger",
-    "description": "Razão em partidas dobradas para carteiras, depósitos a prazo, pagamentos de cartão e saques. Todo valor é um `long` em unidade menor (centavos), todo lançamento soma zero e toda escrita exige `Idempotency-Key`. Os endpoints exigem token Bearer; os exclusivos da equipe pedem o papel `operator` ou `admin`."
+    "description": "Razão em partidas dobradas para carteiras, depósitos a prazo, pagamentos de cartão e saques. Todo valor é um `long` em unidade menor (centavos), todo lançamento soma zero e toda escrita exige `Idempotency-Key`. Os endpoints exigem token Bearer; os exclusivos da equipe pedem o papel `operator` ou `admin`. Toda rota admite antes o tenant do token pelo catálogo de tenants: tenant desconhecido recebe 403 `tenant.unknown` e tenant desligado, 403 `tenant.disabled`."
   },
   "tags": {
     "Ledger": "Balancete que prova que todos os lançamentos do tenant somam zero.",
@@ -14,7 +14,7 @@
   "operations": {
     "fundWallet": {
       "summary": "Credita a carteira de um cliente a partir do banco",
-      "description": "Posta um lançamento balanceado que credita a carteira contra a conta de compensação (clearing) do banco. Só tokens `service`, `operator` e `admin` podem chamar; token de cliente recebe 403 `ledger.forbidden`. Exige `Idempotency-Key`: a referência do lançamento vem da chave, então uma repetição não move o dinheiro duas vezes. Responde 201 com os saldos novos; valor zero ou negativo é recusado com 400."
+      "description": "Posta um lançamento balanceado que credita a carteira contra a conta de compensação (clearing) do banco. Só tokens `service`, `operator` e `admin` podem chamar; token de cliente recebe 403 `ledger.forbidden`. Exige `Idempotency-Key`: a referência do lançamento vem da chave, então uma repetição não move o dinheiro duas vezes. Responde 201 com os saldos novos; valor zero ou negativo é recusado com 400. Uma moeda em que o tenant não pode lançar é recusada com 422 `tenant.currency_not_allowed`."
     },
     "getWallet": {
       "summary": "Consulta os saldos de uma carteira",

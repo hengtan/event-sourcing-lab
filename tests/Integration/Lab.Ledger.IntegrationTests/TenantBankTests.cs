@@ -309,6 +309,30 @@ public class TenantBankTests
     }
 
     [Fact]
+    public async Task One_tenant_cannot_read_or_advance_another_tenants_payout()
+    {
+        await using var lab = new TenantBankLab();
+        await lab.BankA.Chaos(new ChaosSettings { SettleDelayMs = 3_600_000 });
+        var customer = Guid.NewGuid();
+        await lab.Fund("uk", customer, 100_00);
+        var payout = await lab.Payout("uk", customer, 30_00);
+        var foreign = new TokenIssuer(TenantBankLab.Auth, TimeProvider.System).Issue(customer.ToString(), LabRoles.Customer, TimeSpan.FromMinutes(5), "us").Value;
+
+        foreach (var (method, url) in new[] { (HttpMethod.Get, $"/payouts/{payout.PayoutId}"), (HttpMethod.Post, $"/payouts/{payout.PayoutId}/advance") })
+        {
+            using var request = new HttpRequestMessage(method, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", foreign);
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            var response = await lab.Ledger.SendAsync(request);
+            response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+            (await response.Content.ReadAsStringAsync()).ShouldContain("aggregate.not_found");
+        }
+
+        (await lab.Get("uk", customer, payout.PayoutId)).Status.ShouldBe("Submitted");
+        (await lab.Wallet("us", customer)).BalanceMinor.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task Reconciliation_reads_the_statement_of_the_tenants_own_bank()
     {
         await using var lab = new TenantBankLab();

@@ -51,10 +51,22 @@ O lançamento é postado **antes** do evento do agregado, com referência igual 
 
 `POST /wallets/fund` (só banco), `GET /wallets/{cliente}/{moeda}` e `/statement`, `POST /deposits` e `/{id}/advance|redeem|cancel`, `POST /card-payments` e `/{id}/capture|settle|reverse|refund`, `POST /payouts` e `/{id}/advance`, `GET /ledger/trial-balance` (só equipe) e o webhook do banco (ver [BANCO-SIMULADO](BANCO-SIMULADO.md)). Toda escrita exige `Idempotency-Key` e responde `Idempotency-Replayed: true` quando é repetição. Contrato em `contracts/openapi/ledger.json`, client tipado em `clients/typescript`.
 
+## Tenant e catálogo
+
+O razão só roda para um tenant que o catálogo (`Lab.Tenancy`) conhece e mantém ligado ([MULTITENANCY.md](MULTITENANCY.md)):
+
+- Toda rota admite o tenant do token antes de rodar. Desconhecido: 403 `tenant.unknown`. Desligado: 403 `tenant.disabled`. Vale para leitura e escrita.
+- Financiar carteira, abrir depósito, autorizar cartão e pedir pagamento ao banco conferem também a moeda: fora de `AllowedCurrencies` do tenant é 422 `tenant.currency_not_allowed`, antes de qualquer lançamento. Tenant sem lista não tem restrição de moeda.
+- Os passos seguintes (avançar, resgatar, capturar, liquidar, estornar, devolver) agem sobre um agregado que já nasceu admitido, na moeda dele.
+- Um tenant nunca lê carteira, extrato, depósito, cartão, pagamento ou balancete de outro: a conta tem o tenant no nome, e o recurso lido pelo id responde 404 `aggregate.not_found`.
+
+O razão ainda não aplica `MaxOperation` nem `KycRequired` do catálogo.
+
 ## O que está provado
 
 - 45 testes unitários, incluindo 5 sequências aleatórias de 300 passos (sementes fixas) que conferem, a cada passo, balanço zero e nenhuma conta protegida negativa.
 - 19 testes de integração: 8 contra o Postgres real e 11 pela API com token, tenant, papel e idempotência.
+- Catálogo de tenants no razão: `LedgerTenantCatalogTests` (integração, 5 testes, 2 deles com dois casos), `TenantCatalogTests` (unitário, 4 testes, um com três casos) e `One_tenant_cannot_read_or_advance_another_tenants_payout` em `TenantBankTests`.
 - 4 regras de arquitetura (domínio puro, aplicação sem infraestrutura, contratos sem dependências nossas, sem referência a outro serviço).
 - As 46 operações da API passam pelo client TypeScript, 15 delas do Ledger.
 
@@ -63,5 +75,5 @@ O lançamento é postado **antes** do evento do agregado, com referência igual 
 - **Lançamento órfão:** se o processo cai depois de postar e antes do evento, e ninguém tenta de novo, fica um lançamento sem evento. A conciliação da Fase 16 é quem vai achar isso.
 - **Idempotência em memória:** a chave de idempotência do serviço se perde se ele reinicia (o lançamento em si é seguro, porque a referência está no Postgres).
 - **Um Postgres só**, sem réplica, sem backup testado, sem teste de carga.
-- **Sem juros, IOF, câmbio ou tarifas.** Cada tenant tem uma moeda. A recompensa é um valor fixo na abertura.
+- **Sem juros, IOF, câmbio ou tarifas.** Um tenant pode ter mais de uma moeda permitida, mas não há conversão entre elas. A recompensa é um valor fixo na abertura.
 - **O comerciante é só um nome numa conta.** Quem de fato paga a recompensa e quando chega o dinheiro é assunto do banco simulado (Fase 15) e da rede de cartão (Fase 19).

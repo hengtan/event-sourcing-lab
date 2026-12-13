@@ -11,7 +11,7 @@ sources:
 
 As senhas usam PBKDF2-SHA256 com 600 mil iterações e um sal por senha, com mínimo de 12 caracteres. Um segundo fator (TOTP) é opcional. Os tokens de acesso duram 5 minutos. Os tokens de renovação são opacos, rodam a cada uso, e só o SHA-256 deles é guardado.
 
-Os serviços aceitam dois emissores ao mesmo tempo: o Keycloak e o próprio do lab. A claim de tenant é a mesma nos dois.
+Os serviços aceitam dois emissores ao mesmo tempo: o Keycloak e o próprio do lab. A claim de tenant é a mesma nos dois. A equipe lê só as configurações do próprio tenant; outro tenant responde 404, como um tenant que não existe.
 
 ## Guia de implementação
 

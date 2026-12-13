@@ -80,6 +80,44 @@ public sealed class TenancyTests
     }
 
     [Fact]
+    public void Admission_fails_closed_for_an_unknown_or_disabled_tenant_and_for_a_currency_outside_the_list()
+    {
+        var catalog = TenantCatalog.From(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Tenants:de:Settings:Name"] = "Nordlicht Bank",
+            ["Tenants:de:Settings:Currency"] = "EUR",
+            ["Tenants:de:Settings:AllowedCurrencies:0"] = "eur",
+            ["Tenants:de:Settings:AllowedCurrencies:1"] = "CHF",
+            ["Tenants:old:Settings:Disabled"] = "true",
+        }).Build());
+
+        catalog.Admit("mars").Error.ShouldBe(TenantErrors.Unknown);
+        catalog.Admit(null).Error.ShouldBe(TenantErrors.Unknown);
+        catalog.Admit("old").Error.ShouldBe(TenantErrors.Disabled);
+        catalog.Admit("old", "BRL").Error.ShouldBe(TenantErrors.Disabled);
+        catalog.Admit("de", "usd").Error.Code.ShouldBe(TenantErrors.CurrencyNotAllowedCode);
+        catalog.Admit("de", "usd").Error.Type.ShouldBe(ErrorType.BusinessRule);
+        TenantErrors.Unknown.Type.ShouldBe(ErrorType.Forbidden);
+        TenantErrors.Disabled.Type.ShouldBe(ErrorType.Forbidden);
+        catalog.Admit("de", "eur").Value.AllowedCurrencies.ShouldBe(["EUR", "CHF"]);
+        catalog.Admit("DE", "CHF").IsSuccess.ShouldBeTrue();
+        catalog.Admit("default", "JPY").IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void The_demo_banks_book_only_in_their_home_currency_and_the_platform_tenant_is_unrestricted()
+    {
+        var catalog = TenantCatalog.Demo();
+
+        catalog.Admit("uk", "GBP").IsSuccess.ShouldBeTrue();
+        catalog.Admit("uk", "USD").IsFailure.ShouldBeTrue();
+        catalog.Admit("us", "USD").IsSuccess.ShouldBeTrue();
+        catalog.Admit("br", "GBP").IsFailure.ShouldBeTrue();
+        catalog.Admit("uk", "GBP").Value.Disabled.ShouldBeFalse();
+        catalog.Find("default")!.AllowedCurrencies.ShouldBeNull();
+    }
+
+    [Fact]
     public void The_tenant_context_flows_to_inner_calls_and_is_restored_when_the_scope_ends()
     {
         TenantContext.Current.ShouldBeNull();

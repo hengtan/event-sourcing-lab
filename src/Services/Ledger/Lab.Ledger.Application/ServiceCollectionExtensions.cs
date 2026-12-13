@@ -3,6 +3,7 @@ using Lab.Banking;
 using Lab.EventSourcing;
 using Lab.Ledger.Domain;
 using Lab.SharedKernel;
+using Lab.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -16,6 +17,7 @@ public static class ServiceCollectionExtensions
 
     public static IServiceCollection AddLedgerApplication(this IServiceCollection services)
     {
+        services.TryAddSingleton(TenantCatalog.Demo());
         services.TryAddScoped<IBankingProviderRegistry>(sp => new SingleBankRegistry(sp.GetRequiredService<IBankingProvider>()));
         return services
             .AddEventSourcing(typeof(TermDeposit).Assembly)

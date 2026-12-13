@@ -11,7 +11,7 @@ sources:
 
 Passwords use PBKDF2-SHA256 with 600,000 iterations and a salt per password, with a 12-character minimum. A second factor (TOTP) is optional. Access tokens last 5 minutes. Refresh tokens are opaque, rotate on use, and only their SHA-256 is stored.
 
-Services accept two issuers at once: Keycloak and the lab's own. The tenant claim is the same in both.
+Services accept two issuers at once: Keycloak and the lab's own. The tenant claim is the same in both. Staff read the settings of their own tenant only; another tenant answers 404, like a tenant that does not exist.
 
 ## Implementation guide
 

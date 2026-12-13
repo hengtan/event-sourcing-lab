@@ -14,7 +14,7 @@ public static partial class LedgerEndpoints
 {
     private static void MapPayoutEndpoints(IEndpointRouteBuilder app)
     {
-        var payouts = app.MapGroup("/payouts").WithTags("Payouts").RequireCustomer();
+        var payouts = app.MapGroup("/payouts").WithTags("Payouts").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
         payouts.MapPost("/", RequestPayoutAsync).WithName("requestPayout").RequiresIdempotencyKey()
             .Produces<PayoutResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
@@ -37,7 +37,7 @@ public static partial class LedgerEndpoints
         }
 
         var tenant = TenantOf(http.User);
-        if (Guard(http.User, configuration, tenant, body.CustomerId) is { } refused)
+        if (Guard(http, configuration, tenant, body.CustomerId) is { } refused)
         {
             return refused;
         }
@@ -49,7 +49,7 @@ public static partial class LedgerEndpoints
     private static async Task<IResult> GetPayoutAsync(Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
     {
         var view = await queries.PayoutAsync(id, ct);
-        return view is null ? NotFound("Payout", id) : Guard(http.User, configuration, view.TenantId, view.CustomerId) ?? Results.Ok(view);
+        return view is null ? NotFound("Payout", id) : Guard(http, configuration, view.TenantId, view.CustomerId) ?? Results.Ok(view);
     }
 
     private static async Task<IResult> AdvancePayoutAsync(
@@ -66,7 +66,7 @@ public static partial class LedgerEndpoints
             return NotFound("Payout", id);
         }
 
-        if (Guard(http.User, configuration, view.TenantId, view.CustomerId) is { } refused)
+        if (Guard(http, configuration, view.TenantId, view.CustomerId) is { } refused)
         {
             return refused;
         }

@@ -117,8 +117,8 @@ public static class IdentityHost
             .WithTags("Identity").WithName("listBanks")
             .Produces<IEnumerable<BankResponse>>();
 
-        app.MapGet("/tenants/{id}/settings", (string id, string? product, IdentityService identity) =>
-            identity.Settings(id, product) is { } s
+        app.MapGet("/tenants/{id}/settings", (string id, string? product, ClaimsPrincipal user, IConfiguration configuration, IdentityService identity) =>
+            MaySeeTenant(user, configuration, id) && identity.Settings(id, product) is { } s
                 ? Results.Ok(new TenantSettingsResponse(s.Id, s.Name, s.Currency, s.TimeZone, s.Locale, s.MaxOperation, s.KycRequired))
                 : Error.NotFound("tenant.not_found", $"Tenant '{id}' was not found.").ToProblem())
             .WithTags("Identity").WithName("getTenantSettings").RequireStaff()
@@ -205,4 +205,8 @@ public static class IdentityHost
 
     private static Guid CallerId(HttpContext http) =>
         Guid.TryParse(http.User.Subject(), out var id) ? id : Guid.Empty;
+
+    /// <summary>Staff read only the settings of their own tenant. A platform admin, an admin without a tenant claim, reads any.</summary>
+    private static bool MaySeeTenant(ClaimsPrincipal user, IConfiguration configuration, string tenantId) =>
+        user.TenantAllows(configuration, tenantId) || (user.Tenant() is null && user.IsInRole(LabRoles.Admin));
 }

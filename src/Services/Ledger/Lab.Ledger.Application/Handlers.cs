@@ -2,13 +2,19 @@ using Lab.Application;
 using Lab.EventSourcing;
 using Lab.Ledger.Domain;
 using Lab.SharedKernel;
+using Lab.Tenancy;
 
 namespace Lab.Ledger.Application;
 
-public sealed class FundWalletHandler(IJournalStore journals, TimeProvider time) : ICommandHandler<FundWalletCommand, Unit>
+public sealed class FundWalletHandler(IJournalStore journals, TenantCatalog tenants, TimeProvider time) : ICommandHandler<FundWalletCommand, Unit>
 {
     public async Task<Result<Unit>> HandleAsync(FundWalletCommand c, CancellationToken ct)
     {
+        if (tenants.Admit(c.TenantId, c.Currency) is { IsFailure: true } refused)
+        {
+            return refused.Error;
+        }
+
         if (c.AmountMinor <= 0)
         {
             return LedgerErrors.ZeroAmount;
@@ -25,7 +31,7 @@ public sealed class FundWalletHandler(IJournalStore journals, TimeProvider time)
     }
 }
 
-public sealed class DepositHandlers(LedgerExecutor<TermDeposit> executor, TimeProvider time)
+public sealed class DepositHandlers(LedgerExecutor<TermDeposit> executor, TenantCatalog tenants, TimeProvider time)
     : ICommandHandler<OpenDepositCommand, Guid>,
       ICommandHandler<AdvanceDepositCommand, Unit>,
       ICommandHandler<RedeemDepositCommand, Unit>,
@@ -35,6 +41,11 @@ public sealed class DepositHandlers(LedgerExecutor<TermDeposit> executor, TimePr
 
     public async Task<Result<Guid>> HandleAsync(OpenDepositCommand c, CancellationToken ct)
     {
+        if (tenants.Admit(c.TenantId, c.Currency) is { IsFailure: true } refused)
+        {
+            return refused.Error;
+        }
+
         var deposit = TermDeposit.Open(Guid.CreateVersion7(), c.CustomerId, c.TenantId, c.Currency, c.PrincipalMinor, c.TermDays, c.RewardBasisPoints, c.Merchant, time.GetUtcNow());
         if (deposit.IsFailure)
         {
@@ -141,7 +152,7 @@ public sealed class DepositHandlers(LedgerExecutor<TermDeposit> executor, TimePr
 }
 
 public sealed class CardHandlers(
-    LedgerExecutor<CardPayment> executor, IAggregateRepository<CardPayment, Guid> payments, IJournalStore journals, TimeProvider time)
+    LedgerExecutor<CardPayment> executor, IAggregateRepository<CardPayment, Guid> payments, IJournalStore journals, TenantCatalog tenants, TimeProvider time)
     : ICommandHandler<AuthorizeCardCommand, Guid>,
       ICommandHandler<CaptureCardCommand, Unit>,
       ICommandHandler<SettleCardCommand, Unit>,
@@ -152,6 +163,11 @@ public sealed class CardHandlers(
 
     public async Task<Result<Guid>> HandleAsync(AuthorizeCardCommand c, CancellationToken ct)
     {
+        if (tenants.Admit(c.TenantId, c.Currency) is { IsFailure: true } refused)
+        {
+            return refused.Error;
+        }
+
         var now = time.GetUtcNow();
         var payment = CardPayment.Authorize(c.PaymentId ?? Guid.CreateVersion7(), c.CustomerId, c.TenantId, c.Currency, c.AmountMinor, c.Merchant, now);
         if (payment.IsFailure)

@@ -43,4 +43,4 @@ Dentro: contas, transferências, razão, conciliação, checkout, identidade, mu
 
 ## Backlog
 
-O backlog tem ordem e cada item está marcado como construído, em parte ou só desenho. Primeiro vêm o objeto de valor `Money` (construído nas bordas dos serviços, com o formato de fio ainda em `decimal`), cota por tenant no Redis (construída para escritas), provedor de banco por tenant (em parte: construído e testado, fora da demo) e um razão que segue o catálogo de tenants.
+O backlog tem ordem e cada item está marcado como construído, em parte ou só desenho. Primeiro vêm o objeto de valor `Money` (construído nas bordas dos serviços, com o formato de fio ainda em `decimal`), cota por tenant no Redis (construída para escritas), provedor de banco por tenant (em parte: construído e testado, fora da demo) e um razão que segue o catálogo de tenants (em parte: tenant e moeda são exigidos, limite por operação e KYC não).

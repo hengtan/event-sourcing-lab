@@ -77,12 +77,13 @@ public static class AccountEndpoints
         var tenantId = user.Tenant() ?? TenantCatalog.DefaultTenant;
         if (configuration.IsEnabled() && !user.IsPlatformService())
         {
-            var tenant = catalog.Find(user.Tenant());
-            if (tenant is null)
+            var admitted = catalog.Admit(user.Tenant());
+            if (admitted.IsFailure)
             {
-                return Error.Forbidden("tenant.unknown", "The token carries no known tenant.").ToProblem();
+                return admitted.Error.ToProblem();
             }
 
+            var tenant = admitted.Value;
             if (!string.Equals(tenant.Currency, body.Currency, StringComparison.OrdinalIgnoreCase))
             {
                 return Error.BusinessRule("account.currency_not_allowed", $"{tenant.Name} opens accounts in {tenant.Currency}.").ToProblem();

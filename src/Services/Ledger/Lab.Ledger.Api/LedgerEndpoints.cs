@@ -14,16 +14,16 @@ public static partial class LedgerEndpoints
 {
     public static IEndpointRouteBuilder MapLedgerEndpoints(this IEndpointRouteBuilder app)
     {
-        var wallets = app.MapGroup("/wallets").WithTags("Wallets").RequireCustomer();
+        var wallets = app.MapGroup("/wallets").WithTags("Wallets").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
         wallets.MapPost("/fund", FundAsync).WithName("fundWallet").RequiresIdempotencyKey()
             .Produces<WalletResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         wallets.MapGet("/{customerId:guid}/{currency}", WalletAsync).WithName("getWallet")
             .Produces<WalletResponse>().ProducesProblem(StatusCodes.Status403Forbidden);
         wallets.MapGet("/{customerId:guid}/{currency}/statement", StatementAsync).WithName("getWalletStatement")
             .Produces<JournalsResponse>().ProducesProblem(StatusCodes.Status403Forbidden);
 
-        var deposits = app.MapGroup("/deposits").WithTags("Term deposits").RequireCustomer();
+        var deposits = app.MapGroup("/deposits").WithTags("Term deposits").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
         deposits.MapPost("/", OpenDepositAsync).WithName("openDeposit").RequiresIdempotencyKey()
             .Produces<DepositResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
@@ -41,7 +41,7 @@ public static partial class LedgerEndpoints
                 DepositStepAsync(id, http, q, c, key => h.HandleAsync(new CancelDepositCommand(id, key), ct), ct))
             .WithName("cancelDeposit").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
 
-        var cards = app.MapGroup("/card-payments").WithTags("Card payments").RequireCustomer();
+        var cards = app.MapGroup("/card-payments").WithTags("Card payments").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
         cards.MapPost("/", AuthorizeCardAsync).WithName("authorizeCardPayment").RequiresIdempotencyKey()
             .Produces<CardPaymentResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
@@ -65,24 +65,41 @@ public static partial class LedgerEndpoints
         MapOpsEndpoints(app);
 
         app.MapGet("/ledger/trial-balance", TrialBalanceAsync).WithTags("Ledger").WithName("getTrialBalance").RequireStaff()
-            .Produces<TrialBalanceResponse>();
+            .AddEndpointFilter(AdmitCallerTenant).Produces<TrialBalanceResponse>().ProducesProblem(StatusCodes.Status403Forbidden);
         return app;
     }
 
     private static string TenantOf(ClaimsPrincipal user) => user.Tenant() ?? TenantCatalog.DefaultTenant;
 
+    /// <summary>
+    /// Every Ledger route admits the caller's tenant against the catalog before it runs: a token whose tenant is unknown or disabled
+    /// is refused with 403, so nothing is read or booked under a tenant the catalog does not run.
+    /// </summary>
+    private static async ValueTask<object?> AdmitCallerTenant(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var catalog = context.HttpContext.RequestServices.GetRequiredService<TenantCatalog>();
+        var admitted = catalog.Admit(TenantOf(context.HttpContext.User));
+        return admitted.IsFailure ? admitted.Error.ToProblem() : await next(context);
+    }
+
     private static bool Privileged(ClaimsPrincipal user) => user.IsService() || user.IsStaff();
 
-    private static IResult? Guard(ClaimsPrincipal user, IConfiguration configuration, string tenant, Guid customer)
+    private static IResult? Guard(HttpContext http, IConfiguration configuration, string tenant, Guid customer)
     {
-        if (!configuration.IsEnabled())
-        {
-            return null;
-        }
-
+        var user = http.User;
         if (!user.TenantAllows(configuration, tenant))
         {
             return Error.NotFound("aggregate.not_found", "That resource was not found.").ToProblem();
+        }
+
+        if (http.RequestServices.GetRequiredService<TenantCatalog>().Admit(tenant) is { IsFailure: true } refused)
+        {
+            return refused.Error.ToProblem();
+        }
+
+        if (!configuration.IsEnabled())
+        {
+            return null;
         }
 
         return Privileged(user) || user.MayActFor(configuration, customer)
@@ -113,13 +130,13 @@ public static partial class LedgerEndpoints
     private static async Task<IResult> WalletAsync(Guid customerId, string currency, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
     {
         var tenant = TenantOf(http.User);
-        return Guard(http.User, configuration, tenant, customerId) ?? Results.Ok(await queries.WalletAsync(tenant, customerId, currency, ct));
+        return Guard(http, configuration, tenant, customerId) ?? Results.Ok(await queries.WalletAsync(tenant, customerId, currency, ct));
     }
 
     private static async Task<IResult> StatementAsync(Guid customerId, string currency, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
     {
         var tenant = TenantOf(http.User);
-        return Guard(http.User, configuration, tenant, customerId)
+        return Guard(http, configuration, tenant, customerId)
             ?? Results.Ok(await queries.StatementAsync(AccountCode.Wallet(tenant, customerId, currency.ToUpperInvariant()), ct));
     }
 
@@ -132,7 +149,7 @@ public static partial class LedgerEndpoints
         }
 
         var tenant = TenantOf(http.User);
-        if (Guard(http.User, configuration, tenant, body.CustomerId) is { } refused)
+        if (Guard(http, configuration, tenant, body.CustomerId) is { } refused)
         {
             return refused;
         }
@@ -145,7 +162,7 @@ public static partial class LedgerEndpoints
     private static async Task<IResult> GetDepositAsync(Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
     {
         var view = await queries.DepositAsync(id, ct);
-        return view is null ? NotFound("Deposit", id) : Guard(http.User, configuration, view.TenantId, view.CustomerId) ?? Results.Ok(view);
+        return view is null ? NotFound("Deposit", id) : Guard(http, configuration, view.TenantId, view.CustomerId) ?? Results.Ok(view);
     }
 
     private static async Task<IResult> DepositStepAsync(
@@ -162,7 +179,7 @@ public static partial class LedgerEndpoints
             return NotFound("Deposit", id);
         }
 
-        if (Guard(http.User, configuration, view.TenantId, view.CustomerId) is { } refused)
+        if (Guard(http, configuration, view.TenantId, view.CustomerId) is { } refused)
         {
             return refused;
         }
@@ -180,7 +197,7 @@ public static partial class LedgerEndpoints
         }
 
         var tenant = TenantOf(http.User);
-        if (Guard(http.User, configuration, tenant, body.CustomerId) is { } refused)
+        if (Guard(http, configuration, tenant, body.CustomerId) is { } refused)
         {
             return refused;
         }
@@ -192,7 +209,7 @@ public static partial class LedgerEndpoints
     private static async Task<IResult> GetCardAsync(Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
     {
         var view = await queries.CardAsync(id, ct);
-        return view is null ? NotFound("Card payment", id) : Guard(http.User, configuration, view.TenantId, view.CustomerId) ?? Results.Ok(view);
+        return view is null ? NotFound("Card payment", id) : Guard(http, configuration, view.TenantId, view.CustomerId) ?? Results.Ok(view);
     }
 
     private static async Task<IResult> CardStepAsync(
@@ -209,7 +226,7 @@ public static partial class LedgerEndpoints
             return NotFound("Card payment", id);
         }
 
-        if (Guard(http.User, configuration, view.TenantId, view.CustomerId) is { } refused)
+        if (Guard(http, configuration, view.TenantId, view.CustomerId) is { } refused)
         {
             return refused;
         }

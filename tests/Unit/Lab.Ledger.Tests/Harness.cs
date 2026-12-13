@@ -97,7 +97,7 @@ public sealed class Harness
 
     public IJournalStore Journals => Sp.GetRequiredService<IJournalStore>();
 
-    public Harness(IJournalStore? store = null, IBankingProviderRegistry? banks = null)
+    public Harness(IJournalStore? store = null, IBankingProviderRegistry? banks = null, Lab.Tenancy.TenantCatalog? tenants = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<TimeProvider>(Time);
@@ -108,6 +108,11 @@ public sealed class Harness
         if (banks is not null)
         {
             services.AddSingleton(banks);
+        }
+
+        if (tenants is not null)
+        {
+            services.AddSingleton(tenants);
         }
 
         services.AddLedgerApplication();

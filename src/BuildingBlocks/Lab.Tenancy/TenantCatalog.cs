@@ -1,3 +1,4 @@
+using Lab.SharedKernel;
 using Microsoft.Extensions.Configuration;
 
 namespace Lab.Tenancy;
@@ -32,6 +33,27 @@ public sealed class TenantCatalog
         return product is not null && definition.Products.TryGetValue(product, out var layer) ? layer.Apply(settings) : settings;
     }
 
+    /// <summary>
+    /// Admits a tenant for a read or a write, failing closed: an unknown tenant and a disabled tenant are refused with 403,
+    /// and when a currency is given it must be one the tenant may book in (422).
+    /// </summary>
+    public Result<TenantSettings> Admit(string? tenantId, string? currency = null)
+    {
+        if (Find(tenantId) is not { } tenant)
+        {
+            return TenantErrors.Unknown;
+        }
+
+        if (tenant.Disabled)
+        {
+            return TenantErrors.Disabled;
+        }
+
+        return currency is not null && !tenant.AllowsCurrency(currency)
+            ? Error.BusinessRule(TenantErrors.CurrencyNotAllowedCode, $"{tenant.Name} does not book in {currency.ToUpperInvariant()}.")
+            : tenant;
+    }
+
     public static TenantSettings PlatformBaseline { get; } = new(DefaultTenant, "Platform", "BRL", "America/Sao_Paulo", "pt-BR", 1_000_000m, false);
 
     public static TenantCatalog Demo() => new(
@@ -41,17 +63,17 @@ public sealed class TenantCatalog
             [DefaultTenant] = new(),
             ["uk"] = new()
             {
-                Settings = new TenantOverrides { Name = "Harbour Bank UK", Currency = "GBP", TimeZone = "Europe/London", Locale = "en-GB", MaxOperation = 25_000m, KycRequired = true },
+                Settings = new TenantOverrides { Name = "Harbour Bank UK", Currency = "GBP", TimeZone = "Europe/London", Locale = "en-GB", MaxOperation = 25_000m, KycRequired = true, AllowedCurrencies = ["GBP"] },
                 Products = { ["cards"] = new TenantOverrides { MaxOperation = 2_000m } },
             },
             ["us"] = new()
             {
-                Settings = new TenantOverrides { Name = "Liberty Trust US", Currency = "USD", TimeZone = "America/New_York", Locale = "en-US", MaxOperation = 50_000m, KycRequired = true },
+                Settings = new TenantOverrides { Name = "Liberty Trust US", Currency = "USD", TimeZone = "America/New_York", Locale = "en-US", MaxOperation = 50_000m, KycRequired = true, AllowedCurrencies = ["USD"] },
                 Products = { ["cards"] = new TenantOverrides { MaxOperation = 5_000m } },
             },
             ["br"] = new()
             {
-                Settings = new TenantOverrides { Name = "Banco Aurora BR", Currency = "BRL", TimeZone = "America/Sao_Paulo", Locale = "pt-BR", MaxOperation = 100_000m, KycRequired = true },
+                Settings = new TenantOverrides { Name = "Banco Aurora BR", Currency = "BRL", TimeZone = "America/Sao_Paulo", Locale = "pt-BR", MaxOperation = 100_000m, KycRequired = true, AllowedCurrencies = ["BRL"] },
             },
         });
 
@@ -71,4 +93,12 @@ public sealed class TenantCatalog
         tenants.TryAdd(DefaultTenant, new TenantDefinition());
         return new TenantCatalog(PlatformBaseline, tenants);
     }
+}
+
+public static class TenantErrors
+{
+    public const string CurrencyNotAllowedCode = "tenant.currency_not_allowed";
+
+    public static readonly Error Unknown = Error.Forbidden("tenant.unknown", "The token carries no known tenant.");
+    public static readonly Error Disabled = Error.Forbidden("tenant.disabled", "This tenant is disabled.");
 }

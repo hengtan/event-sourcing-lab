@@ -12,6 +12,15 @@ public sealed record TenantSettings(
 {
     /// <summary>Writes the whole tenant may make per quota window, summed over every caller and every replica. Null takes the service default (TenantQuota:DefaultWriteQuota).</summary>
     public int? WriteQuota { get; init; }
+
+    /// <summary>A disabled tenant keeps its data but may neither read nor write: every service that honors the catalog refuses it.</summary>
+    public bool Disabled { get; init; }
+
+    /// <summary>Currencies the tenant may book in. Null means the catalog sets no restriction, so any valid currency is accepted.</summary>
+    public IReadOnlyList<string>? AllowedCurrencies { get; init; }
+
+    public bool AllowsCurrency(string currency) =>
+        AllowedCurrencies is not { Count: > 0 } allowed || allowed.Contains(currency, StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>One layer of configuration. A null field means "inherit from the layer above".</summary>
@@ -24,6 +33,8 @@ public sealed record TenantOverrides
     public decimal? MaxOperation { get; init; }
     public bool? KycRequired { get; init; }
     public int? WriteQuota { get; init; }
+    public bool? Disabled { get; init; }
+    public string[]? AllowedCurrencies { get; init; }
 
     public TenantSettings Apply(TenantSettings baseline) => baseline with
     {
@@ -34,6 +45,8 @@ public sealed record TenantOverrides
         MaxOperation = MaxOperation ?? baseline.MaxOperation,
         KycRequired = KycRequired ?? baseline.KycRequired,
         WriteQuota = WriteQuota ?? baseline.WriteQuota,
+        Disabled = Disabled ?? baseline.Disabled,
+        AllowedCurrencies = AllowedCurrencies is { Length: > 0 } list ? [.. list.Select(c => c.ToUpperInvariant())] : baseline.AllowedCurrencies,
     };
 }
 

@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "Ledger API",
-    "description": "Double-entry ledger for wallets, term deposits, card payments and payouts. Money is always a `long` in minor units (cents, pence), every journal sums to zero, and every write needs an `Idempotency-Key`. Endpoints require a Bearer token; staff-only ones need the `operator` or `admin` role."
+    "description": "Double-entry ledger for wallets, term deposits, card payments and payouts. Money is always a `long` in minor units (cents, pence), every journal sums to zero, and every write needs an `Idempotency-Key`. Endpoints require a Bearer token; staff-only ones need the `operator` or `admin` role. Every route admits the token's tenant through the tenant catalog first: an unknown tenant gets 403 `tenant.unknown` and a disabled one 403 `tenant.disabled`."
   },
   "tags": {
     "Ledger": "Trial balance proving that every journal of the tenant sums to zero.",
@@ -14,7 +14,7 @@
   "operations": {
     "fundWallet": {
       "summary": "Credit a customer wallet from the bank",
-      "description": "Posts a balanced journal that credits the wallet against the bank clearing account. Only `service`, `operator` and `admin` tokens may call it; a customer token gets 403 `ledger.forbidden`. Requires `Idempotency-Key`: the journal reference comes from the key, so a retry moves no money twice. Returns 201 with the new balances; a zero or negative amount is rejected with 400."
+      "description": "Posts a balanced journal that credits the wallet against the bank clearing account. Only `service`, `operator` and `admin` tokens may call it; a customer token gets 403 `ledger.forbidden`. Requires `Idempotency-Key`: the journal reference comes from the key, so a retry moves no money twice. Returns 201 with the new balances; a zero or negative amount is rejected with 400. A currency the tenant may not book in is rejected with 422 `tenant.currency_not_allowed`."
     },
     "getWallet": {
       "summary": "Get the balances of a wallet",
