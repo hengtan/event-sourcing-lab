@@ -213,7 +213,7 @@ Testes de unidade (`EmailConfirmationTests`, `SendBudgetTests`) e de integraçã
 
 ## Investigação do teste de tempo do login
 
-O teste `An_unknown_email_costs_about_as_much_as_a_wrong_password` falhou duas vezes no CI (uma delas com razão 2,85) e passou nas repetições. Foi investigado se era vazamento real.
+O teste `An_unknown_email_costs_about_as_much_as_a_wrong_password` falhou três vezes no CI e passou nas repetições: uma vez abaixo da faixa (razão 0,37) e duas acima (3,12 e 2,85). Foi investigado se era vazamento real.
 
 - **O código é simétrico.** E-mail desconhecido, conta pendente e senha errada de conta ativa fazem cada um exatamente uma verificação PBKDF2 com 600 mil iterações. O `DummyHash` é gerado por `Passwords.Hash`, com os mesmos parâmetros dos hashes reais, então a verificação não sai cedo. Não há criação de registro de bloqueio por e-mail novo além de uma entrada em memória no `UnknownLoginTracker`.
 - **Medido, 60 pares intercalados, máquina de 8 núcleos.** Medianas de desconhecido contra senha errada: ociosa 92,3 contra 91,9 ms, 92,2 contra 91,6 e 94,8 contra 94,2 (razão 1,00 a 1,01); com 8 laços de CPU 108,4 contra 107,1 (1,01); com 16 laços 300,7 contra 287,6 e 296,0 contra 291,6 (1,05 e 1,02). O mínimo das duas séries é igual (razão 0,99 a 1,03) em todos os cenários. Não existe diferença sistemática.

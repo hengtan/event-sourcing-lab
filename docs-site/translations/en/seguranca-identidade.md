@@ -213,7 +213,7 @@ Unit tests (`EmailConfirmationTests`, `SendBudgetTests`) and integration tests t
 
 ## Investigation of the login timing test
 
-The test `An_unknown_email_costs_about_as_much_as_a_wrong_password` failed twice in CI (once with a ratio of 2.85) and passed on repeat. We investigated whether it was a real leak.
+The test `An_unknown_email_costs_about_as_much_as_a_wrong_password` failed three times in CI and passed on repeat: once below the band (ratio 0.37) and twice above it (3.12 and 2.85). We investigated whether it was a real leak.
 
 - **The code is symmetric.** An unknown email, a pending account and a wrong password on an active account each do exactly one PBKDF2 verification with 600 thousand iterations. The `DummyHash` is produced by `Passwords.Hash` with the same parameters as the real hashes, so the verification does not exit early. No lockout record is created for a new email beyond one in-memory entry in `UnknownLoginTracker`.
 - **Measured, 60 interleaved pairs, 8 core machine.** Medians of unknown against wrong password: idle 92.3 against 91.9 ms, 92.2 against 91.6 and 94.8 against 94.2 (ratio 1.00 to 1.01); with 8 CPU loops 108.4 against 107.1 (1.01); with 16 loops 300.7 against 287.6 and 296.0 against 291.6 (1.05 and 1.02). The minimum of the two series is equal (ratio 0.99 to 1.03) in every scenario. There is no systematic difference.
