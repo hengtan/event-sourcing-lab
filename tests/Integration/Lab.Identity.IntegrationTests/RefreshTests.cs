@@ -11,6 +11,7 @@ using MongoDB.Driver;
 
 namespace Lab.Identity.IntegrationTests;
 
+[Collection(RefreshCounterRunsAlone.Name)]
 public sealed class RefreshTests
 {
     private static string NewEmail() => $"user-{Guid.NewGuid():N}@example.com";
@@ -294,6 +295,13 @@ public sealed class RefreshTests
         session.AccessToken.Split('.').Length.ShouldBe(3);
         session.RefreshToken.ShouldNotContain(".");
     }
+}
+
+/// <summary>The refresh counter carries only the outcome tag and the meter is shared by the whole test process, so tests that count it run alone, after every parallel test.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class RefreshCounterRunsAlone
+{
+    public const string Name = "refresh counter";
 }
 
 public sealed class MongoRefreshTokenStoreTests
