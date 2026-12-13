@@ -1,10 +1,12 @@
 # Load testing, with honest numbers
 
-> **Local, single node, Docker: this is not a capacity claim.** The numbers below describe how this machine behaved on one afternoon, with the load generator running on the same machine as the services. They are meant for finding bottlenecks and comparing before and after a change, not for predicting production.
+This page shows you how to run the load test again, what it measured and where the stack saturated.
+
+> First, the caveat: this is a local run on a single node in Docker, and **it is not a capacity claim**. The numbers below describe how this machine behaved on one afternoon, with the load generator running on the same machine as the services. So use them to find bottlenecks and to compare before and after a change, not to predict production.
 
 ## How to run it again
 
-Prerequisites: the stack up (`make up-services`, `make up-transfers`, `make up-ledger` as in [DEMO.md](DEMO.md)) and Node 22 or newer. The script has no dependencies. It registers and authenticates the customers through Identity, opens an account with a balance for each one, and only then starts measuring.
+You need the stack up (`make up-services`, `make up-transfers`, `make up-ledger`, as in [DEMO.md](DEMO.md)) and Node 22 or newer. The script has no dependencies: it registers and authenticates the customers through Identity, opens an account with a balance for each one, and only then starts measuring.
 
 ```bash
 make load
@@ -22,12 +24,12 @@ LOAD_STEPS=1,4,16,64,128 LOAD_TRANSFER_STEPS=1,4,16,64 LOAD_OUT=/tmp/carga.json 
 | `LOAD_OUT` | empty | Writes the report as JSON |
 | `IDENTITY_URL`, `ACCOUNTS_URL`, `TRANSFERS_URL` | local ports | Where to measure |
 
-Each virtual client is a closed loop with no think time between calls: it sends the next request as soon as the previous one returns. Latency is from the client's point of view (it includes the local network and Node). Classification: 2xx is success, 429 is rate limited, 503 is rejected for capacity, and everything else (plus network failures) is an error.
+Each virtual client is a closed loop with no think time between calls, which means it sends the next request as soon as the previous one returns. Latency is measured from the client's point of view, so it includes the local network and Node. A 2xx counts as success, a 429 as rate limited and a 503 as rejected for capacity, and everything else (network failures included) counts as an error.
 
 ### The two modes
 
-- **Relaxed (capacity):** `RATE_LIMIT_GLOBAL_PERMIT` and `RATE_LIMIT_WRITE_PERMIT` set to 100000 in `.env`, then `docker compose ... up -d --force-recreate accounts-api transfers`. This measures the service with the limiter out of the way.
-- **Default (limiter):** the defaults from [LIMITES-E-DEGRADACAO.md](LIMITES-E-DEGRADACAO.md), 600 per minute on the global rule and 120 on the write rule, per client.
+- Relaxed mode measures capacity: set `RATE_LIMIT_GLOBAL_PERMIT` and `RATE_LIMIT_WRITE_PERMIT` to 100000 in `.env`, then run `docker compose ... up -d --force-recreate accounts-api transfers`. That way you measure the service with the limiter out of the way.
+- Default mode exercises the limiter with the values from [LIMITES-E-DEGRADACAO.md](LIMITES-E-DEGRADACAO.md): 600 per minute on the global rule and 120 on the write rule, per client.
 
 ## Scenarios
 
@@ -39,12 +41,12 @@ Each virtual client is a closed loop with no think time between calls: it sends 
 
 ## Environment
 
-Apple M2, 8 cores, 24 GB; Docker Desktop with 8 cores and 8 GB for the VM, about 25 containers of the stack running together (EventStoreDB, Mongo, Postgres, Kafka, the services, Redis, plus a k3s from another study). The load generator is a single Node process on the same machine. Duration of each step: 10 s. One run per mode, with no repetition, so there is no error bar.
+Apple M2, 8 cores, 24 GB; Docker Desktop with 8 cores and 8 GB for the VM, about 25 containers of the stack running together (EventStoreDB, Mongo, Postgres, Kafka, the services, Redis, plus a k3s from another study). The load generator is a single Node process on the same machine, and each step lasts 10 s. There was one run per mode with no repetition, so there is no error bar.
 
-Two conditions change the result and are worth knowing:
+Two conditions change the result, and they're worth knowing:
 
 - Mongo was limited to a 1 GB WiredTiger cache (`MONGO_CACHE_GB`, new in Compose). Without the limit, Mongo grew to 2.7 GB and was killed by the Docker VM's OOM killer (exit code 137) three times during the preliminary tests. With the limit, it was killed once more, while a Docker image was being built in the same VM (the probable cause, not verified).
-- In the final tests, Jaeger, Prometheus, Grafana, Alertmanager and Keycloak were stopped to relieve the VM's memory. The traffic produced no traces and no collected metrics.
+- In the final tests, Jaeger, Prometheus, Grafana, Alertmanager and Keycloak were stopped to relieve the VM's memory, so the traffic produced no traces and no collected metrics.
 
 ## Result 1: relaxed limits (service capacity)
 
@@ -79,7 +81,7 @@ Two conditions change the result and are worth knowing:
 
 ### End-to-end transfer
 
-Accepting a transfer is fast because it only writes the saga and replies 202. The steps are executed by a single background loop in the Transfers service. What was measured:
+Accepting a transfer is fast because the service only writes the saga and replies 202. A single background loop in Transfers runs the steps afterwards. Here's what was measured:
 
 | | |
 |---|---|
@@ -90,17 +92,25 @@ Accepting a transfer is fast because it only writes the saga and replies 202. Th
 | Sample that ended as Completed | 100 of 100 |
 | Total wait for the queue to drain after the last acceptance | 489.91 s |
 
-Acceptance ran at 758 per second while execution proceeded at about 30 per second. The rest piled up as a queue in Postgres. The saga stayed correct (none of the sample failed), but **a transfer accepted under load took minutes to complete**. This was fixed, see the next section.
+Acceptance ran at 758 per second while execution moved at about 30 per second, and the rest piled up as a queue in Postgres. The saga stayed correct (none of the sample failed), but **a transfer accepted under load took minutes to complete**. This was fixed, as the next section shows.
 
 ### Transfer backpressure: cause, fix and measurement
 
-**Why only ~30 per second.** The executor was a single loop: it listed up to 50 open sagas and carried **one at a time** to the final state (a `foreach` with `await`). Each saga makes two HTTP calls to Accounts (debit and credit, each one a write to EventStoreDB) plus four state writes to Postgres, a few dozen milliseconds in total. A serial loop therefore yields 1 divided by that time, close to 30 per second, no matter how much CPU is left over. It was not the polling wait interval (50 ms with a queue, 250 ms without) and it was not Postgres: it was the absence of parallelism.
+#### Why only ~30 per second
 
-**Fix 1, parallelism with per-saga ordering.** The executor now drives up to `Transfers:RunnerConcurrency` sagas at the same time (default 32, variable `TRANSFERS_RUNNER_CONCURRENCY`). Each saga id is in at most one task per process, so the steps of a single transfer stay in order. Across processes, what protects it is what already existed: the write checks the version. The idle wait dropped from 250 to 100 ms (`Transfers:RunnerIdleMillis`).
+The executor was a single loop: it listed up to 50 open sagas and carried **one at a time** to the final state (a `foreach` with `await`). Each saga makes two HTTP calls to Accounts (debit and credit, each one a write to EventStoreDB) plus four state writes to Postgres, which adds up to a few dozen milliseconds. A serial loop therefore yields 1 divided by that time, close to 30 per second, no matter how much CPU is left over. The problem wasn't the polling wait interval (50 ms with a queue, 250 ms without) or Postgres. It was the absence of parallelism.
 
-**Side effect found and fixed.** With parallelism, two transfers from the same source account started running together, and Accounts answered one of them with 409 `aggregate.concurrency`. The gateway treated this as a business refusal and the saga ended Compensated (13 out of 5000 in one run with 48 in parallel). Now that 409 is treated as a transient failure (an exception, which the orchestrator retries with the same idempotent reference), and the default of `Transfers:RetryAttempts` went from 3 to 5. Test: 24 transfers from the same account in parallel all end Completed with the exact balance.
+#### Fix 1: parallelism with per-saga ordering
 
-**Fix 2, admission control.** Even with a faster executor, accepting without limit only pushes the problem elsewhere. `POST /transfers` now refuses with **503**, `Retry-After` and `application/problem+json` (title `service_saturated`, the same code as the write cap) when there are too many sagas in flight:
+The executor now drives up to `Transfers:RunnerConcurrency` sagas at the same time (default 32, variable `TRANSFERS_RUNNER_CONCURRENCY`). Each saga id lives in at most one task per process, so the steps of a single transfer stay in order. Across processes, the protection is the one that already existed: the write checks the version. The idle wait also dropped from 250 to 100 ms (`Transfers:RunnerIdleMillis`).
+
+#### Side effect found and fixed
+
+With parallelism, two transfers from the same source account started running together, and Accounts answered one of them with 409 `aggregate.concurrency`. The gateway treated that as a business refusal, so the saga ended Compensated (13 out of 5000 in one run with 48 in parallel). That 409 is now treated as a transient failure (an exception, which the orchestrator retries with the same idempotent reference), and the default of `Transfers:RetryAttempts` went from 3 to 5. The test fires 24 transfers from the same account in parallel, and they all end Completed with the exact balance.
+
+#### Fix 2: admission control
+
+Even with a faster executor, accepting without limit only pushes the problem down the road. So `POST /transfers` now refuses with **503**, `Retry-After` and `application/problem+json` (title `service_saturated`, the same code as the write cap) when there are too many sagas in flight:
 
 | Variable | Default | Effect |
 |---|---|---|
@@ -108,9 +118,11 @@ Acceptance ran at 758 per second while execution proceeded at about 30 per secon
 | `TRANSFERS_MAX_IN_FLIGHT_PER_TENANT` | 2000 | Per-tenant cap. 0 disables it |
 | `TRANSFERS_ADMISSION_RETRY_AFTER_SECONDS` | 5 | Value of `Retry-After` |
 
-Rules: nothing is written when it refuses, so the same `Idempotency-Key` can be repeated later. **A key that was already accepted never gets a 503**: repeating it returns the original transfer. The count uses the partial index of open sagas (and a per-tenant index, `ix_sagas_open_tenant`) and stops at the cap, so it is cheap even when the cap is full. The cap is approximate: two simultaneous requests right at the limit can both get through, by a few units.
+A refusal writes nothing, so you can repeat the same `Idempotency-Key` later. **A key that was already accepted never gets a 503**: repeating it returns the original transfer. The count uses the partial index of open sagas (and a per-tenant index, `ix_sagas_open_tenant`) and stops at the cap, which keeps it cheap even when the cap is full. The cap is approximate, because two simultaneous requests right at the limit can both get through, by a few units.
 
-**Measurement, before and after.** Local, single node, same machine and same script: `LOAD_SCENARIOS=transfers LOAD_TRANSFER_STEPS=16 LOAD_STEP_SECONDS=3`, one run each, no repetition. Relaxed limits from the local `.env`. A deliberately small step, so as not to inflate the development stack.
+#### Measurement, before and after
+
+The measurement was local, on a single node, with the same machine and the same script (`LOAD_SCENARIOS=transfers LOAD_TRANSFER_STEPS=16 LOAD_STEP_SECONDS=3`), one run each with no repetition, and the relaxed limits from the local `.env`. The step is deliberately small, so as not to inflate the development stack.
 
 | | Before (serial executor) | After (32 in parallel, default caps) | After, global cap 300 |
 |---|---:|---:|---:|
@@ -124,11 +136,13 @@ Rules: nothing is written when it refuses, so the same `Idempotency-Key` can be 
 | Sample completed | 100 of 100 | 100 of 100 | 100 of 100 |
 | Errors | 0 | 0 | 0 |
 
-How to read it: acceptance dropped from 794 to 237 per second because the executor now competes with acceptance for CPU and for Accounts, on the same machine. What matters is that an accepted transfer finishes in seconds instead of minutes, and that end-to-end throughput rose from about 34 to about 130 per second. With the cap at 300, the service accepted 655, refused 699 with 503 (p50 of 16 ms, so refusing is cheap) and the queue never went past the cap. With 16 and 48 in parallel, in intermediate runs, end-to-end throughput was 91 and 133 per second (one 5 s step), so the gain from 32 to 48 is small and the default stayed at 32. The same caveats apply: one node, the generator on the same machine, no repetition, no claim of production capacity. The backlogs of 16,000 to 60,000 from the large runs were not reproduced again; only the small step was measured.
+Acceptance dropped from 794 to 237 per second because the executor now competes with acceptance for CPU and for Accounts, on the same machine. What matters is that an accepted transfer finishes in seconds instead of minutes, and that end-to-end throughput rose from about 34 to about 130 per second. With the cap at 300, the service accepted 655, refused 699 with 503 (p50 of 16 ms, so refusing is cheap) and the queue never went past the cap. In intermediate runs with 16 and 48 in parallel, end-to-end throughput was 91 and 133 per second (one 5 s step), so the gain from 32 to 48 is small and the default stayed at 32.
+
+The same caveats still apply: one node, the generator on the same machine, no repetition and no claim of production capacity. The backlogs of 16,000 to 60,000 from the large runs were not reproduced again, because only the small step was measured.
 
 ## Result 2: default limits, the limiter in action
 
-With 600 per minute on the global rule and 120 on the write rule per client, one 10 s step with a 65 s pause between steps. Each virtual client is a different authenticated client.
+Here the limits are 600 per minute on the global rule and 120 on the write rule, per client, with 10 s steps and a 65 s pause between them. Each virtual client is a different authenticated client.
 
 | Concurrency | Req/s | p50 ms | p95 ms | p99 ms | 2xx | 429 | 503 | Errors |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -145,25 +159,25 @@ With 600 per minute on the global rule and 120 on the write rule per client, one
 | 1 | 990.48 | 0.65 | 2.2 | 8.04 | 120 | 9785 | 0 | 0 |
 | 16 | 3008.41 | 2.58 | 21.61 | 42.9 | 1920 | 28166 | 0 | 0 |
 
-Reading the numbers:
+What the numbers show:
 
-- The budget is exact: with 1 client, 598 reads get through (limit 600) and 120 writes get through (limit 120). With 16 clients, 9600 reads (16 times 600) and 1920 writes (16 times 120). Each client has its own budget, and one does not spend another's.
-- Everything above the budget becomes a 429 at no cost: p50 below 1 ms with 1 client. The limiter rejects faster than the service answers, which is why the raw "throughput" in the Req/s column is higher here than in relaxed mode. **Req/s includes the 429s. Useful throughput is the 2xx column divided by 10 s.**
-- Zero errors and zero 503s in both modes. In the transfer scenario, the ownership check that Transfers makes against Accounts (`GET /accounts/{id}/ledger` with the client's token) also spends the client's global budget in Accounts. If it overflows, Transfers returns Accounts' 429 to the client, with the same `Retry-After` (implemented in `OwnershipProblemAsync`, with no dedicated test).
-- With the saga: the 2040 accepted transfers took a p50 of 58.98 s and a max of 135.8 s to finish in the sample.
+- The budget is exact: with 1 client, 598 reads get through (limit 600) and 120 writes get through (limit 120). With 16 clients, 9600 reads (16 times 600) and 1920 writes (16 times 120). Each client has its own budget, and none of them spends another's.
+- Everything above the budget becomes a 429 at no cost, with a p50 below 1 ms for 1 client. The limiter rejects faster than the service answers, which is why the raw "throughput" in the Req/s column is higher here than in relaxed mode. **The Req/s column includes the 429s, so useful throughput is the 2xx column divided by 10 s**.
+- There were no errors and no 503s in either mode. In the transfer scenario, the ownership check that Transfers makes against Accounts (`GET /accounts/{id}/ledger` with the client's token) also spends the client's global budget in Accounts. If it overflows, Transfers returns Accounts' 429 to the client, with the same `Retry-After` (implemented in `OwnershipProblemAsync`, with no dedicated test).
+- In the saga, the 2040 accepted transfers took a p50 of 58.98 s and a max of 135.8 s to finish, in the sample.
 
 ## Where it saturated (what was observed, and what was not)
 
-- **Read:** throughput climbs to about 5,000 per second from 64 clients on, and latency keeps rising (p50 from 12 ms to 22 ms when doubling to 128). It is not known whether the bottleneck is the service or the load generator (a single Node process); this was not measured separately.
-- **Deposit:** saturates near 575 per second (64 and 128 clients give the same throughput, and latency doubles). No profiling was done, so it is not claimed whether the limit is EventStoreDB, the idempotency in Mongo, or the projection.
-- **Transfer acceptance:** 758 per second with 64 clients, and p50 latency rises from 10 to 77 ms. The real bottleneck was the serial saga executor, now fixed (see above).
-- **Write cap (503):** it never fired in the load tests, because the maximum number of virtual clients (128) does not exceed 128 slots and each deposit lasts a few milliseconds. The 503 is proven only by the automated test with a blocked dependency (see [LIMITES-E-DEGRADACAO.md](LIMITES-E-DEGRADACAO.md)).
+- Reads climb to about 5,000 per second from 64 clients on, and latency keeps rising (p50 from 12 ms to 22 ms when doubling to 128). We don't know whether the bottleneck is the service or the load generator (a single Node process), because this wasn't measured separately.
+- Deposits saturate near 575 per second (64 and 128 clients give the same throughput, and latency doubles). No profiling was done, so there's no claim about whether the limit is EventStoreDB, the idempotency in Mongo or the projection.
+- Transfer acceptance reaches 758 per second with 64 clients, and p50 latency rises from 10 to 77 ms. The real bottleneck was the serial saga executor, now fixed (see above).
+- The write cap (503) never fired in the load tests, because the maximum number of virtual clients (128) does not exceed 128 slots and each deposit lasts a few milliseconds. The 503 is proven only by the automated test with a blocked dependency (see [LIMITES-E-DEGRADACAO.md](LIMITES-E-DEGRADACAO.md)).
 
 ## What the load found in the stack (beyond what was asked)
 
-1. **Mongo killed by the VM's OOM killer** under sustained writes with the default cache configuration. Mitigation applied: `--wiredTigerCacheSizeGB` with `MONGO_CACHE_GB` (default 1) in Compose. Each time Mongo went down, Accounts writes and reads started failing with 500 and the sagas stayed stalled until it came back.
-2. **Postgres out of connections** ("too many clients already", 284 occurrences in the Transfers log) while an earlier version of the script was following 200 transfers with 200 simultaneous `GET /transfers/{id}` reads. The capacity cap covers writes only, so transfer reads have no protection of their own. The current script limits follow-up to 8 simultaneous reads. The exact cause was not isolated beyond this coincidence.
-3. **Unbounded saga queue**, fixed (parallel executor and admission control), described above.
+1. The VM's OOM killer took Mongo down under sustained writes with the default cache configuration. The mitigation applied is `--wiredTigerCacheSizeGB` with `MONGO_CACHE_GB` (default 1) in Compose. Each time Mongo went down, Accounts writes and reads started failing with 500, and the sagas stayed stalled until it came back.
+2. Postgres ran out of connections ("too many clients already", 284 occurrences in the Transfers log) while an earlier version of the script was following 200 transfers with 200 simultaneous `GET /transfers/{id}` reads. The capacity cap covers writes only, so transfer reads have no protection of their own, and the current script limits follow-up to 8 simultaneous reads. The exact cause was not isolated beyond this coincidence.
+3. The saga queue had no bound. The parallel executor and admission control described above fixed that.
 
 ## After the load
 
@@ -171,7 +185,7 @@ Reading the numbers:
 
 ## What this does not prove
 
-- No production capacity, no multiple nodes, no real network.
-- One run per mode, 10 s per step: variation between runs was not measured.
-- The generator and the services compete for the same CPUs. The numbers from the slowest generator (the read loop) may be limited by it.
-- Latency in milliseconds is rounded to two decimal places by the script itself, measured on the client.
+- It doesn't prove production capacity, behavior across multiple nodes or a real network.
+- There was one run per mode with 10 s per step, so variation between runs was not measured.
+- The generator and the services compete for the same CPUs, so the numbers from the slowest generator (the read loop) may be limited by it.
+- Latency is measured on the client in milliseconds, and the script itself rounds it to two decimal places.

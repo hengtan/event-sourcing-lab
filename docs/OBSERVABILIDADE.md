@@ -2,7 +2,7 @@
 
 # Observabilidade: traces, métricas e alertas
 
-O correlation id responde "quais logs e linhas pertencem a este pedido". O trace responde "em que ordem, quanto demorou cada passo e quem chamou quem". Os dois convivem: o id continua no header `X-Correlation-Id`, e cada span leva a tag `correlation_id` para você pular de um para o outro.
+Com esta página você segue um pedido de ponta a ponta, enxerga o que parou em silêncio e sabe quais alertas avisam. O correlation id responde "quais logs e linhas pertencem a este pedido", enquanto o trace responde "em que ordem, quanto demorou cada passo e quem chamou quem". Os dois convivem: o id continua no header `X-Correlation-Id`, e cada span leva a tag `correlation_id`, então dá para pular de um para o outro.
 
 ## O que aparece num trace
 
@@ -21,13 +21,13 @@ saga.step debit-source                    Transfers
 | `publish {topic}` | `KafkaMessagePublisher` | `messaging.destination.name`, `correlation_id` |
 | `process {topic}` | `KafkaConsumerHost` | `messaging.source.name`, `messaging.message.type`, `correlation_id` |
 
-Um passo da saga que falha vira span com status de erro. Uma mensagem que esgota as tentativas e vai para a dead letter marca o span `process` com erro, e cada tentativa que falhou deixa um evento `handler.failed` nele.
+Um passo da saga que falha vira um span com status de erro. Já uma mensagem que esgota as tentativas e vai para a dead letter marca o span `process` com erro, e cada tentativa que falhou deixa nele um evento `handler.failed`.
 
 ## A parte difícil: atravessar o outbox
 
-Em HTTP o `traceparent` vai no header e pronto. Com outbox, quem publica no Kafka é o relay, ou o Debezium, bem depois e em outra thread. Se o trace dependesse do contexto ativo na hora de publicar, ele quebraria ali.
+Em HTTP, o `traceparent` vai no header e pronto. Com outbox é diferente, porque quem publica no Kafka é o relay, ou o Debezium, bem depois e em outra thread. Se o trace dependesse do contexto ativo na hora de publicar, ele quebraria exatamente ali.
 
-Por isso o `traceparent` é gravado **na linha do outbox**, na mesma transação do dado (`outbox.trace_parent`), do mesmo jeito que o `correlation_id`. O relay copia esse valor para o header Kafka, e o consumidor abre o span `process` como filho dele. Com Debezium, o mapeamento `trace_parent:header:traceparent` em `infra/debezium/outbox-connector.json` faz o mesmo papel.
+Por isso o `traceparent` é gravado **na linha do outbox**, na mesma transação do dado (`outbox.trace_parent`), do mesmo jeito que o `correlation_id`. O relay copia esse valor para o header Kafka, e o consumidor abre o span `process` como filho dele. Com Debezium, quem faz esse papel é o mapeamento `trace_parent:header:traceparent` em `infra/debezium/outbox-connector.json`.
 
 ## Como ver
 
@@ -38,28 +38,28 @@ make up-transfers up-checkout        # recria os servicos ja exportando
 make demo
 ```
 
-Sem `OTEL_ENDPOINT` nada sai do processo: a configuração fica registrada, mas não há exportador. Os testes e um `dotnet run` simples não pagam custo de exportação.
+Sem `OTEL_ENDPOINT`, nada sai do processo: a configuração fica registrada, mas não há exportador. Assim, os testes e um `dotnet run` simples não pagam o custo de exportação.
 
 ## O que está provado
 
-- **Testes unitários (7):** o outbox guarda o span ativo, um `traceparent` válido vira o pai, um malformado vira trace novo sem falhar, o executor e cada passo da saga abrem span.
-- **Postgres real:** a coluna `trace_parent` sobrevive da escrita até a leitura do relay.
-- **Kafka real:** o consumidor roda dentro do mesmo trace de quem publicou.
-- **Checkout inteiro:** um pedido que passa por Orders, Inventory, Payments e Invoices tem um único `TraceId` e pelo menos três tópicos consumidos nele. Quebrei a propagação de propósito no consumidor e o teste reprovou.
-- **Containers com Jaeger:** a transferência da demo gera um trace com spans de Transfers e de Accounts na mesma árvore. Um pedido do checkout gera um único trace de 18 spans em 6 serviços, de `POST /orders` até `publish invoices.events`, atravessando o Kafka (relay por polling).
+- Há 7 testes unitários: o outbox guarda o span ativo, um `traceparent` válido vira o pai, um malformado vira um trace novo sem falhar, e tanto o executor quanto cada passo da saga abrem span.
+- No Postgres real, a coluna `trace_parent` sobrevive da escrita até a leitura do relay.
+- No Kafka real, o consumidor roda dentro do mesmo trace de quem publicou.
+- No checkout inteiro, um pedido que passa por Orders, Inventory, Payments e Invoices tem um único `TraceId`, com pelo menos três tópicos consumidos nele. Quebrei a propagação de propósito no consumidor, e o teste reprovou.
+- Nos containers com Jaeger, a transferência da demo gera um trace com spans de Transfers e de Accounts na mesma árvore. Um pedido do checkout gera um único trace de 18 spans em 6 serviços, de `POST /orders` até `publish invoices.events`, atravessando o Kafka (relay por polling).
 
 ## O que não está provado
 
-- **Debezium com o novo header:** o mapeamento foi escrito, mas os traces acima passaram pelo relay por polling, não pelo CDC. Não repeti a validação manual do Debezium depois de acrescentar `traceparent`.
-- **Só traces.** Métricas e logs estruturados por OpenTelemetry ficam de fora. Amostragem é a padrão (tudo), o que é certo para um lab e errado para produção.
-- **Jaeger guarda em memória.** Reiniciar o container apaga os traces.
-- **A saga roda fora da requisição.** O trace da transferência começa no passo da saga, não no `POST /transfers` que a iniciou.
+- O Debezium com o novo header não foi validado. O mapeamento está escrito, mas os traces acima passaram pelo relay por polling, não pelo CDC, e não repeti a validação manual do Debezium depois de acrescentar `traceparent`.
+- Esta parte cobre só traces. Métricas e logs estruturados por OpenTelemetry ficam de fora, e a amostragem é a padrão (tudo), o que é certo para um lab e errado para produção.
+- O Jaeger guarda em memória, ou seja, reiniciar o container apaga os traces.
+- A saga roda fora da requisição, por isso o trace da transferência começa no passo da saga, e não no `POST /transfers` que a iniciou.
 
 ## Métricas: o que falha em silêncio
 
-Um trace responde "o que aconteceu com este pedido". Ele não avisa que algo parou. Num sistema assíncrono a falha típica é silenciosa: o `POST` devolve 202, o evento fica esperando no outbox e ninguém percebe. As métricas existem para esses casos.
+Um trace responde "o que aconteceu com este pedido", mas não avisa que algo parou. Num sistema assíncrono, a falha típica é silenciosa: o `POST` devolve 202, o evento fica esperando no outbox e ninguém percebe. É para esses casos que as métricas existem.
 
-Todos os serviços exportam métricas por OTLP direto para o Prometheus, sem collector no meio. O medidor se chama `Lab` e vive em `src/BuildingBlocks/Lab.SharedKernel/LabMetrics.cs`, então qualquer serviço novo ganha tudo ao chamar `AddLabTracing`.
+Todos os serviços exportam métricas por OTLP direto para o Prometheus, sem collector no meio. O medidor se chama `Lab` e fica em `src/BuildingBlocks/Lab.SharedKernel/LabMetrics.cs`, então qualquer serviço novo ganha tudo isso ao chamar `AddLabTracing`.
 
 | Métrica | O que mostra |
 |---|---|
@@ -73,7 +73,7 @@ Todos os serviços exportam métricas por OTLP direto para o Prometheus, sem col
 | `lab_cache_reads_total` | Leituras do cache quente por resultado (`hit`, `miss`, `error`, `bypassed`). Ver [Cache quente](CACHE-QUENTE.md) |
 | `http_server_*`, `dotnet_*` | Latência, erro e memória, das instrumentações padrão |
 
-Os rótulos são de baixa cardinalidade de propósito (tópico, saga, resultado). Nada de id de conta ou de pedido, porque isso explode o Prometheus.
+Os rótulos têm baixa cardinalidade de propósito (tópico, saga, resultado). Não entra id de conta nem de pedido, porque isso explode o Prometheus.
 
 ## Como subir a pilha
 
@@ -83,7 +83,7 @@ OTEL_METRICS_ENDPOINT=http://prometheus:9090/api/v1/otlp/v1/metrics \
 make up-tracing
 ```
 
-Depois recrie os serviços com essas variáveis (por exemplo `make up-checkout`). O custo é de cerca de 250 MB de memória a mais.
+Depois, recrie os serviços com essas variáveis (por exemplo, `make up-checkout`). O custo é de cerca de 250 MB de memória a mais.
 
 | O quê | Onde |
 |---|---|
@@ -95,7 +95,7 @@ As portas 3100 e 9091 evitam conflito com outros projetos na mesma máquina. O d
 
 ## Alertas
 
-Sete regras em `infra/observability/alerts.yml`, todas escritas para a falha silenciosa: `OutboxBacklogGrowing`, `OutboxStuck`, `DeadLetterAppeared`, `SagaNeedsAttention`, `ProjectionStale`, `HighServerErrorRate` e `ServiceSilent`. O Prometheus mostra o estado em http://localhost:9091/alerts. Nenhum canal de notificação está configurado, então hoje o alerta é visto na tela e não chega por e-mail ou chat.
+São sete regras em `infra/observability/alerts.yml`, todas pensadas para a falha silenciosa: `OutboxBacklogGrowing`, `OutboxStuck`, `DeadLetterAppeared`, `SagaNeedsAttention`, `ProjectionStale`, `HighServerErrorRate` e `ServiceSilent`. O Prometheus mostra o estado delas em http://localhost:9091/alerts. Como nenhum canal de notificação está configurado, hoje o alerta é visto na tela e não chega por e-mail nem por chat.
 
 ## A prova com falha provocada
 
@@ -113,16 +113,16 @@ Sem as métricas, o único sinal seria um pedido que nunca avança.
 
 ## Limites das métricas
 
-- **Sem logs centralizados.** O Loki não está incluído. Os logs continuam em cada container, ligados só pelo correlation id.
-- **Sem notificação.** Os alertas aparecem no Prometheus, mas não há Alertmanager enviando para ninguém.
-- **Métricas enviadas por push.** Um serviço que cai para de enviar e some do gráfico. `ServiceSilent` cobre isso, mas depende do nome da métrica de runtime.
-- **Dead letter provado só no teste.** O caminho de mensagem envenenada tem teste automatizado, mas eu não o provoquei na pilha em containers.
-- **Retenção de 2 dias** e dados em memória do Jaeger: serve para treinar, não para produção.
+- Não há logs centralizados. O Loki não está incluído, então os logs continuam em cada container, ligados só pelo correlation id.
+- Não há notificação: os alertas aparecem no Prometheus, mas nenhum Alertmanager envia para ninguém.
+- As métricas são enviadas por push. Um serviço que cai para de enviar e some do gráfico; o `ServiceSilent` cobre isso, mas depende do nome da métrica de runtime.
+- A dead letter está provada só no teste. O caminho de mensagem envenenada tem teste automatizado, mas eu não o provoquei na pilha em containers.
+- A retenção é de 2 dias e o Jaeger guarda os dados em memória, o que serve para treinar, não para produção.
 
 
 ## O que cada span diz sobre o negócio
 
-Um trace sem dados de negócio mostra só o caminho. Estes atributos mostram o que aconteceu, e nenhum deles é dado pessoal:
+Um trace sem dados de negócio mostra só o caminho. Os atributos abaixo mostram o que aconteceu, e nenhum deles é dado pessoal:
 
 | Span | Atributos |
 |---|---|
@@ -133,4 +133,4 @@ Um trace sem dados de negócio mostra só o caminho. Estes atributos mostram o q
 | pagamento | `payment.status`, `payment.amount`, `payment.reason` |
 | nota fiscal | `invoice.number`, `invoice.amount` |
 
-O e-mail do cliente e qualquer outro dado pessoal ficam de fora de propósito: um trace é copiado e guardado fora do controle do apagamento por chave. Um teste confere que o span do agregado carrega o comando, o valor, o estabelecimento, as versões e o evento, e que uma recusa registra o motivo e nenhum evento.
+O e-mail do cliente e qualquer outro dado pessoal ficam de fora de propósito, porque um trace é copiado e guardado fora do controle do apagamento por chave. Um teste confere que o span do agregado carrega o comando, o valor, o estabelecimento, as versões e o evento, e que uma recusa registra o motivo e nenhum evento.
