@@ -41,6 +41,28 @@ dotnet test EventSourcingLab.sln --nologo
 - Contratos em `contracts/openapi/` e tipos em `clients/typescript/src/generated/` são gerados: rode `make openapi` e `make client`, nunca edite à mão.
 - Arquivos de teste ficam em `tests/`, nunca em `src/`.
 
+## Escrita
+
+Vale para todo texto de documentação, escrito por gente ou por agente: `docs/`, o espelho em inglês, `docs-public/content` e os README. A referência de voz são os portais de desenvolvedor de primeira linha: Stripe, GitHub e Vercel em inglês; Nubank, iFood e Mercado Livre/Mercado Pago em português.
+
+- Cada idioma tem voz nativa e é escrito do zero, não traduzido. O português soa como um engenheiro brasileiro escreve; o inglês, como um engenheiro nativo escreve: voz ativa, "you", direto ao ponto.
+- As frases se ligam com conectivos naturais ("por isso", "ou seja", "assim", "já que"; "so", "because", "which means"). Varie o ritmo, evite um fato por frase colado com ponto e mantenha uma ideia por parágrafo. Parágrafo explica, não empilha afirmações.
+- Abra cada página dizendo o que o leitor ganha ou consegue fazer com ela.
+- Título e rótulo nunca terminam em ponto, e não existe rótulo em negrito terminado em ponto seguido do texto (o "Como ler." ou "Quem usa." em negrito no começo do parágrafo). Use um título, uma lista ou uma frase completa.
+- Termos técnicos consagrados ficam em inglês: endpoint, token, webhook, saga, outbox, payload, retry.
+- Continuam valendo: sem travessão longo, nunca afirmar o que o repositório não prova, acentos e concordância revisados.
+- Reescrever texto não muda fato, número, código, alvo de link, caminho de arquivo, código de erro, id de título nem as `sources` do frontmatter.
+
+Antes e depois, tirados dos docs reais:
+
+> Antes: "Esta é a página com que um desenho de sistema começa. O documento completo lista 21 requisitos funcionais e 22 não funcionais, cada um com o arquivo que o prova, e o backlog que os move. Aqui vai a versão curta."
+>
+> Depois: "Aqui você vê, numa página só, o que a plataforma faz, com que qualidade e o que ficou de fora. O documento completo detalha 21 requisitos funcionais e 22 não funcionais, e cada um aponta o arquivo que o prova e o item do backlog que o faz avançar."
+
+> Before: "This is the page a system design opens with. The full document lists 21 functional and 22 non-functional requirements, each with the file that proves it, and the backlog that moves them. Here is the short version."
+>
+> After: "Start here to see what the platform does, how well it does it, and what it leaves out. The full document covers 21 functional and 22 non-functional requirements, and each one links to the file that proves it and the backlog item that moves it forward."
+
 ## Documentação: duas edições
 
 - Toda mudança de comportamento ou de arquitetura atualiza os docs de estudo (`docs/` em pt-BR e o espelho em inglês) **e** a página pública cujas fontes mudaram (`docs-public/content/en` e `pt`, um arquivo por idioma, mesmos ids e mesmas fontes).
