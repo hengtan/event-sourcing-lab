@@ -36,6 +36,8 @@ slo-test:
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 check rules /o/slo.yml /o/alerts.yml
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 test rules /o/tests/slo_test.yml /o/tests/alerts_test.yml
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint amtool prom/alertmanager:v0.28.1 check-config /o/alertmanager.yml
+bicep-check:
+	scripts/bicep-check.sh
 hooks:
 	git config core.hooksPath .githooks
 	@echo "pre-commit hook active"

@@ -32,12 +32,12 @@ var topics = [
   'notifications'
 ]
 
-resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' = {
   name: '${prefix}-id-${suffix}'
   location: location
 }
 
-resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+resource logs 'Microsoft.OperationalInsights/workspaces@2025-07-01' = {
   name: '${prefix}-logs-${suffix}'
   location: location
   properties: {
@@ -46,7 +46,7 @@ resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   }
 }
 
-resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
+resource vault 'Microsoft.KeyVault/vaults@2026-02-01' = {
   name: '${prefix}kv${suffix}'
   location: location
   properties: {
@@ -59,7 +59,7 @@ resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   }
 }
 
-resource signingKey 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+resource signingKey 'Microsoft.KeyVault/vaults/secrets@2026-02-01' = {
   parent: vault
   name: 'auth-signing-key'
   properties: {
@@ -78,7 +78,7 @@ resource secretsRead 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
-resource serviceBus 'Microsoft.ServiceBus/namespaces@2022-10-01-preview' = {
+resource serviceBus 'Microsoft.ServiceBus/namespaces@2026-01-01' = {
   name: '${prefix}-sb-${suffix}'
   location: location
   sku: { name: 'Standard', tier: 'Standard' }
@@ -88,7 +88,7 @@ resource serviceBus 'Microsoft.ServiceBus/namespaces@2022-10-01-preview' = {
   }
 }
 
-resource topic 'Microsoft.ServiceBus/namespaces/topics@2022-10-01-preview' = [for name in topics: {
+resource topic 'Microsoft.ServiceBus/namespaces/topics@2026-01-01' = [for name in topics: {
   parent: serviceBus
   name: 'lab.${name}'
   properties: {
@@ -98,7 +98,7 @@ resource topic 'Microsoft.ServiceBus/namespaces/topics@2022-10-01-preview' = [fo
   }
 }]
 
-resource subscription 'Microsoft.ServiceBus/namespaces/topics/subscriptions@2022-10-01-preview' = [for (name, i) in topics: {
+resource ledgerSubscription 'Microsoft.ServiceBus/namespaces/topics/subscriptions@2026-01-01' = [for (name, i) in topics: {
   parent: topic[i]
   name: 'ledger'
   properties: {
@@ -129,7 +129,7 @@ resource busReceive 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
-resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
+resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2025-08-01' = {
   name: '${prefix}-pg-${suffix}'
   location: location
   sku: { name: 'Standard_B1ms', tier: 'Burstable' }
@@ -143,12 +143,12 @@ resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   }
 }
 
-resource ledgerDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
+resource ledgerDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2025-08-01' = {
   parent: postgres
   name: 'ledger'
 }
 
-resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
+resource environment 'Microsoft.App/managedEnvironments@2026-01-01' = {
   name: '${prefix}-env-${suffix}'
   location: location
   properties: {
@@ -162,7 +162,7 @@ resource environment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   }
 }
 
-resource ledger 'Microsoft.App/containerApps@2024-03-01' = {
+resource ledger 'Microsoft.App/containerApps@2026-01-01' = {
   name: '${prefix}-ledger'
   location: location
   identity: {
@@ -201,7 +201,7 @@ resource ledger 'Microsoft.App/containerApps@2024-03-01' = {
   dependsOn: [ secretsRead ]
 }
 
-resource agentTools 'Microsoft.App/containerApps@2024-03-01' = {
+resource agentTools 'Microsoft.App/containerApps@2026-01-01' = {
   name: '${prefix}-agenttools'
   location: location
   identity: {

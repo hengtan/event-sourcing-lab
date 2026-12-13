@@ -7,7 +7,7 @@ Como o código vira imagem, como roda num cluster, como alguém fica sabendo qua
 | Imagens dos serviços | workflow escrito, build conferido, publicação só por tag | `.github/workflows/images.yml` |
 | Cluster local | provado num k3s em contêiner | `deploy/k8s/`, `make k8s-up` |
 | Alertmanager e SLOs | provado com testes de regra e com falha real | `infra/observability/`, [SLO.md](SLO.md) |
-| Desenho para o Azure | escrito, **não compilado, não implantado** | `deploy/azure/main.bicep` |
+| Desenho para o Azure | compilado e verificado pelo linter no CI, **não implantado** | `deploy/azure/main.bicep`, `make bicep-check` |
 
 ## Imagens
 
@@ -68,9 +68,18 @@ Detalhes em [SLO.md](SLO.md). Resumo do que existe:
 - **O segredo de assinatura é um parâmetro obrigatório e seguro**, sem valor padrão. O Key Vault o guarda e o Container App o lê por referência.
 - **Sem EventStoreDB gerenciado no Azure.** O desenho não tenta resolver isso. As saídas são rodá-lo num Container App com disco persistente, usar o serviço da Kurrent, ou trocar o armazenamento de eventos por um sobre PostgreSQL. É uma decisão aberta, e o Bicep deixa o Ledger apontando para o Postgres.
 
-### Não compilado, não implantado
+### Compilado no CI
 
-- **Não há a CLI do Bicep nem uma conta Azure aqui.** O arquivo nunca passou por `az bicep build`, e é provável que precise de ajustes de sintaxe ou de versão de API.
-- **Os identificadores dos papéis do Service Bus foram escritos de memória** e precisam ser conferidos contra a documentação antes do uso.
+`make bicep-check` (`scripts/bicep-check.sh`) roda `bicep build` e `bicep lint` em todo arquivo `.bicep` versionado. O CI baixa a CLI 0.49.2 do Bicep, confere o SHA-256 do binário e roda o alvo a cada push, antes do build .NET.
+
+- **Todas as regras do linter estão como erro** em `deploy/azure/bicepconfig.json`, inclusive as que vêm desligadas por padrão (segredo em saída, parâmetro seguro com valor padrão, URL de ambiente fixa, `dependsOn` desnecessário, variável e parâmetro sem uso). O script também falha em qualquer aviso do compilador.
+- **A exceção é `use-recent-api-versions`, que só avisa.** A regra mede a idade da versão de API contra a data de hoje, então o mesmo arquivo passaria hoje e quebraria daqui a alguns meses sem nenhuma mudança. Uma versão antiga é manutenção, não defeito. O aviso aparece no log do CI.
+- **A primeira compilação achou um erro real.** O recurso de assinatura do Service Bus se chamava `subscription`, o que escondia a função `subscription()` usada no `tenantId` do Key Vault (BCP265). O arquivo nunca teria compilado. O recurso agora se chama `ledgerSubscription`.
+- **As versões de API foram atualizadas** para versões estáveis (sem `-preview`) com menos de dois anos, porque todas passavam disso e o Service Bus usava uma `preview`. A compilação confere as propriedades contra o esquema dessas versões: propriedade desconhecida ou de tipo errado é aviso do compilador, e aviso derruba o CI.
+
+### Não implantado
+
+- **Não há conta Azure aqui.** Compilar prova sintaxe, tipos e esquema das propriedades, não que o ARM aceita a implantação. O `what-if` precisa de uma assinatura e de um grupo de recursos, então não roda. Quotas, nomes já ocupados, regiões sem o SKU e permissões só aparecem numa implantação real.
+- **Os identificadores dos papéis do Service Bus e do Key Vault foram escritos de memória** e o compilador não os confere, porque aceita qualquer GUID. Precisam ser conferidos contra a documentação antes do uso; nenhuma atribuição foi criada de verdade.
 - **Sem rede privada.** O Postgres e o Key Vault ficam com acesso público habilitado, o que um ambiente real não aceitaria.
 - **Sem estimativa de custo.** O dimensionamento é de laboratório.

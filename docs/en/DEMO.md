@@ -62,7 +62,7 @@ Keep open: the Jaeger UI at http://localhost:16687 (`make up-tracing`) and the c
 
 - Real banks, real card networks and real KYC providers. Everything external is simulated.
 - Latency and throughput. Nothing was measured.
-- A real Azure deployment. `deploy/azure/main.bicep` was written but never compiled or deployed.
+- A real Azure deployment. `deploy/azure/main.bicep` compiles and passes the linter in CI, but it was never deployed.
 - Several nodes. Every piece runs as a single instance.
 
 ## Part B. Ten-minute demo, checkout and saga (from the Portuguese DEMO.md)

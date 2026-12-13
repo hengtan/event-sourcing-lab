@@ -172,7 +172,7 @@ The table columns are: English term, Termo em português, Plain explanation (EN)
 | Smoke test | Smoke test (teste de fumaça) | A quick end-to-end check that the running stack basically works. | Uma checagem rápida ponta a ponta de que a pilha no ar funciona no básico. | `docs/DEMO.md`, `docs/BFF.md` |
 | k3s | k3s | A small, lightweight Kubernetes; here one node in a container for local proof. | Um Kubernetes pequeno e leve; aqui, um nó dentro de um contêiner para prova local. | `docs/ENTREGA.md` |
 | IaC (infrastructure as code) | IaC (infraestrutura como código) | Describing servers and cloud resources in files instead of clicking in a console. | Descrever servidores e recursos de nuvem em arquivos em vez de clicar em um console. | `docs/ENTREGA.md` |
-| Bicep | Bicep | Microsoft's language for Azure infrastructure as code; here written but never compiled. | A linguagem da Microsoft para infraestrutura como código no Azure; aqui, escrita mas nunca compilada. | `docs/ENTREGA.md` |
+| Bicep | Bicep | Microsoft's language for Azure infrastructure as code; here compiled and linted in CI but never deployed. | A linguagem da Microsoft para infraestrutura como código no Azure; aqui, compilada e verificada pelo linter no CI, mas nunca implantada. | `docs/ENTREGA.md` |
 | Docker Compose profile | Perfil do Docker Compose | A named group of containers started together, to save memory. | Um grupo nomeado de contêineres que sobem juntos, para economizar memória. | `docs/ROADMAP-PRODUTO.md` |
 | Source of truth | Fonte da verdade | The one place whose data wins when two copies disagree. | O único lugar cujo dado vale quando duas cópias discordam. | `docs/CONCEITOS.md`, `docs/LEDGER.md` |
 

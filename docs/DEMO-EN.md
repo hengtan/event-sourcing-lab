@@ -49,5 +49,5 @@ Keep open: the Jaeger UI at http://localhost:16687 (`make up-tracing`) and the c
 
 - Real banks, real card networks and real KYC providers. Everything external is simulated.
 - Latency and throughput. This script measures nothing. One local load run exists in [CARGA.md](CARGA.md), with its own caveats (one machine, one node, not a capacity claim).
-- A real Azure deployment. `deploy/azure/main.bicep` was written but never compiled or deployed.
+- A real Azure deployment. `deploy/azure/main.bicep` compiles and passes the linter in CI, but it was never deployed.
 - Several nodes. Every piece runs as a single instance.

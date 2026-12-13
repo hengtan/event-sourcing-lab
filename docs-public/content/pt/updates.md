@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | platform | O desenho para Azure compila no CI
+
+Cada push compila o arquivo Bicep e roda o linter, com todas as regras como erro, menos a idade da versão de API. A primeira compilação achou um erro que teria barrado qualquer implantação. O desenho segue não implantado: sem uma assinatura do Azure, não há what-if.
+
+Leia o [escopo e os limites](step:9).
+
 ## 2026-12-13 | fakebank | Um provedor de banco por tenant
 
 Cada tenant pode ser roteado para o seu próprio banco, com cliente, timeout, retry, disjuntor e bulkhead próprios. Um tenant sem rota é recusado antes de reter qualquer dinheiro. Um segundo protocolo e o seu adaptador provam que um banco novo é configuração mais um adaptador. Isso roda nos testes; a demo mantém um banco só.

@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | platform | The Azure design compiles in CI
+
+Every push compiles the Bicep file and runs its linter, with every rule as an error except the age of an API version. The first compile found an error that would have stopped any deployment. The design is still not deployed: without an Azure subscription there is no what-if.
+
+Read the [scope and limits](step:9).
+
 ## 2026-12-13 | fakebank | A bank provider per tenant
 
 Each tenant can be routed to its own bank, with its own client, timeout, retry, circuit breaker and bulkhead. A tenant without a route is refused before any money is held. A second wire protocol and its adapter prove that a new bank is configuration plus one adapter. This runs in the tests; the demo keeps one bank.

@@ -41,7 +41,7 @@ A suíte de contrato da porta roda contra todos os níveis disponíveis. Se o si
 | Core banking e BaaS | nossos fluxos de depósito, saque, estorno, webhooks fora de ordem e duplicados, falhas e tempo esgotado | prazos reais de liquidação, janelas de corte, formatos reais de arquivo de conciliação, limites de taxa | serviço falso com chaves de caos: atraso, duplicata, ordem trocada, erro 5xx, queda no meio |
 | KYC e KYB | máquina de estado de onboarding, resultado assíncrono, revisão manual | precisão de verificação de documento, regras regulatórias por país | provedor falso com resultados aprovado, recusado e pendente |
 | Rede de cartão | ciclo autorização, compensação, liquidação e estorno, com valores que mudam entre as etapas | certificação com a bandeira, formato ISO 8583 real | mensagens simuladas e testes de propriedade sobre o razão |
-| Azure | nada. Sem conta, não há como provar | implantação, rede, identidade gerenciada, custo | desenho e Bicep revisados e descritos como "não implantados" |
+| Azure | nada. Sem conta, não há como provar | implantação, rede, identidade gerenciada, custo | desenho e Bicep compilados e verificados pelo linter no CI, descritos como "não implantados" |
 
 ## Como saber que funciona sem o real
 
@@ -108,7 +108,7 @@ Detalhado na seção seguinte. Depende da configuração de tenant da Fase 12.
 
 ### Fase 21. Entrega e operação (M) [concluída, ver ENTREGA.md]
 - Imagens publicadas e implantação num cluster local, com Alertmanager e metas de nível de serviço (SLOs)
-- Desenho em Bicep para o Azure, revisado e marcado como não implantado
+- Desenho em Bicep para o Azure, compilado e verificado pelo linter no CI (`make bicep-check`), marcado como não implantado
 
 ### Fase 22. Demonstração (P) [concluída, ver DEMO-EN.md]
 - Roteiro e demonstração de 10 minutos em inglês
