@@ -2,20 +2,20 @@
 
 # Front: o console do lab
 
-O front não é um app de banco. É um instrumento de ensino que torna visível o que num sistema assíncrono costuma ser invisível: o evento, a consistência eventual, a saga e a coreografia. Cada tela existe para responder uma pergunta que o backend sozinho não responde.
+Aqui você encontra como o console do lab foi pensado: os princípios, as telas, o sistema visual e o que cada fase provou. O front não é um app de banco, e sim um instrumento de ensino, que mostra o que num sistema assíncrono costuma ficar invisível: o evento, a consistência eventual, a saga e a coreografia. Por isso cada tela existe para responder uma pergunta que o backend sozinho não responde.
 
-Abra o [protótipo](prototype/index.html) no navegador antes de ler o resto. Ele é estático, usa dados de uma execução real e tem três telas. Links diretos: `#conta`, `#transferencia`, `#transferencia/bad`, `#pedido`, `#pedido/no`.
+Antes de ler o resto, abra o [protótipo](prototype/index.html) no navegador. Ele é estático, usa dados de uma execução real e tem três telas, que você abre direto por estes links: `#conta`, `#transferencia`, `#transferencia/bad`, `#pedido`, `#pedido/no`.
 
 ## Princípios
 
-Herdados do [guia de design](DESIGN.md), aplicados à interface.
+Os princípios vêm do [guia de design](DESIGN.md) e aqui são aplicados à interface.
 
-1. **Mostrar o invisível.** Toda tela tem uma camada que revela o que aconteceu: versão do stream, evento, passo da saga, serviço que reagiu.
-2. **Consistência eventual é um estado, não um erro.** "Aceito" e "refletido" são coisas diferentes e a tela diz qual das duas é. Nada de spinner que bloqueia.
-3. **Uma ação, um gesto.** O contexto já sabe a conta, então depositar é um toque, não um formulário. Atalho `⌘K` para ir a qualquer id ou ação.
-4. **Movimento que explica.** Um evento aterrissa na linha do tempo, um passo da saga se preenche, uma compensação anda para trás. Entre 200 e 400 ms, sem enfeite, e desligado com `prefers-reduced-motion`.
-5. **Restrição.** Uma cor de destaque, um raio de borda (20), uma família de tipo. Hierarquia por tamanho e espaço, não por cor.
-6. **Erro com palavra humana.** O código estável vem de `title`, e uma tabela única o traduz em frase.
+1. **Mostrar o invisível**: toda tela tem uma camada que revela o que aconteceu: versão do stream, evento, passo da saga, serviço que reagiu.
+2. **Consistência eventual é um estado, não um erro**: "aceito" e "refletido" são coisas diferentes, e a tela diz qual das duas vale. Por isso não existe spinner que bloqueia.
+3. **Uma ação, um gesto**: o contexto já sabe a conta, então depositar é um toque, não um formulário, e o atalho `⌘K` leva a qualquer id ou ação.
+4. **Movimento que explica**: um evento aterrissa na linha do tempo, um passo da saga se preenche, uma compensação anda para trás. Tudo leva entre 200 e 400 ms, sem enfeite, e desliga com `prefers-reduced-motion`.
+5. **Restrição**: uma cor de destaque, um raio de borda (20) e uma família de tipo, com a hierarquia feita por tamanho e espaço, não por cor.
+6. **Erro com palavra humana**: o código estável vem de `title`, e uma tabela única o traduz em frase.
 
 ## Quais telas cobrem as 22 operações
 
@@ -34,20 +34,20 @@ Herdados do [guia de design](DESIGN.md), aplicados à interface.
 
 ## O que a API impõe à tela
 
-Três comportamentos diferentes, verificados nos serviços rodando.
+Cada tipo de chamada se comporta de um jeito, verificado com os serviços rodando, e pede uma reação diferente da tela.
 
 | Tipo | Resposta | O que a tela faz |
 |---|---|---|
-| **Escrita em conta** (`deposit`, `withdraw`, `authorizeCardPurchase`) | `200` já com `balance` e `version` novos | Atualiza o saldo com a própria resposta, sem esperar. É síncrono |
-| **Leitura forte** (`getLedger`, `getBalanceAt`) | Vem do stream de eventos | Sempre atual. Serve para confirmar |
+| **Escrita em conta** (`deposit`, `withdraw`, `authorizeCardPurchase`) | `200` já com `balance` e `version` novos | Atualiza o saldo com a própria resposta, sem esperar, porque a escrita é síncrona |
+| **Leitura forte** (`getLedger`, `getBalanceAt`) | Vem do stream de eventos | Está sempre atual, por isso serve para confirmar |
 | **Leitura de projeção** (`getAccount`, `getStatement`, `getSpending`) | Vem do Mongo, pode atrasar | Mostra "Sincronizando" quando atrasada |
 | **Escrita assíncrona** (`placeOrder`, `startTransfer`) | `202` com um id | Consulta o recurso até um estado final |
 
-**Como saber se a projeção atrasou.** O extrato tem uma linha por evento e o `ledger` traz a `version`. Se `lines.length - 1 < version`, a projeção ainda não chegou lá. Não precisa de endpoint novo.
+Para saber se a projeção atrasou, compare o extrato com o `ledger`: o extrato tem uma linha por evento e o `ledger` traz a `version`. Se `lines.length - 1 < version`, a projeção ainda não chegou lá, e isso dispensa um endpoint novo.
 
-**Estados finais.** Transferência: `Completed`, `Compensated` ou `NeedsAttention`, e `Running` e `Compensating` são intermediários. Pedido: `Completed` ou `Cancelled` (com `reason`), e `Pending` e `Paid` são intermediários. Pare de consultar só nos finais.
+A consulta para só num estado final. Na transferência, os finais são `Completed`, `Compensated` ou `NeedsAttention`, enquanto `Running` e `Compensating` são intermediários. No pedido, os finais são `Completed` ou `Cancelled` (com `reason`), e `Pending` e `Paid` são intermediários.
 
-**O pedido não tem endpoint agregado.** A tela do pedido consulta cinco serviços em paralelo e monta a constelação. Um 404 em pagamento ou nota logo depois do `POST` significa "ainda não", ou "nunca", num pedido cancelado por falta de estoque. O 404 de `/flags` é ambíguo (sem alerta ou ainda não analisado).
+Como o pedido não tem endpoint agregado, a tela consulta cinco serviços em paralelo e monta a constelação. Um 404 em pagamento ou nota logo depois do `POST` quer dizer "ainda não", ou "nunca" num pedido cancelado por falta de estoque. Já o 404 de `/flags` é ambíguo, porque pode ser sem alerta ou ainda não analisado.
 
 ## Sistema visual
 
@@ -63,12 +63,12 @@ Três comportamentos diferentes, verificados nos serviços rodando.
 | Perigo (fundo do botão, texto branco) | `#C4201B` | `#D70015` |
 | Feito, desfeito, falhou (texto) | `#1B7F3A`, `#9A5B00`, `#C4201B` | `#30D158`, `#FF9F0A`, `#FF6961` |
 
-O destaque claro é `#0071E3` e não o `#0A84FF` do guia, porque `#0A84FF` com texto branco não chega a 4,5:1. No tema escuro a mesma conta vale para o botão (`#0A84FF` com branco dá 3,65:1, e o vermelho do perigo dá 3,41:1), então o fundo do botão ganhou um token próprio mais escuro, separado da cor do texto, que no escuro ficou mais claro para passar em todos os fundos. Os tons de estado também têm uma variante escura para texto no tema claro: o laranja vivo sobre quase branco dá cerca de 2:1. Isso apareceu num screenshot do protótipo e foi corrigido lá.
+O destaque claro é `#0071E3` e não o `#0A84FF` do guia, porque `#0A84FF` com texto branco não chega a 4,5:1. No tema escuro a mesma conta vale para o botão (`#0A84FF` com branco dá 3,65:1, e o vermelho do perigo dá 3,41:1), então o fundo do botão ganhou um token próprio mais escuro, separado da cor do texto, que no escuro ficou mais claro para passar em todos os fundos. Os tons de estado também têm uma variante escura para texto no tema claro: o laranja vivo sobre quase branco dá cerca de 2:1. O problema apareceu num screenshot do protótipo e foi corrigido lá.
 
-- **Tipografia:** SF Pro, com Inter fora da Apple. Saldo em 56 a 88 px, peso 600, espaçamento −0,04 em, números tabulares. Código e ids em mono.
+- **Tipografia:** SF Pro, com Inter fora da Apple. O saldo usa 56 a 88 px, peso 600, espaçamento −0,04 em e números tabulares, e código e ids ficam em mono.
 - **Forma:** raio 20 nos cartões, pílula nos botões, sombra de duas camadas bem suave, filete de 1 px em vez de borda grossa.
-- **Vidro:** só na barra superior (desfoque 24 px, saturação 180%). Em mais lugar vira enfeite.
-- **Espaço:** escala de 4. Respiro generoso, o conteúdo ocupa no máximo 720 px.
+- **Vidro:** só na barra superior (desfoque 24 px, saturação 180%), porque em mais lugares vira enfeite.
+- **Espaço:** escala de 4, com respiro generoso e conteúdo de no máximo 720 px.
 - **Movimento:** curva `cubic-bezier(.2,.8,.2,1)`, 200 a 400 ms.
 
 ## Componentes
@@ -77,29 +77,29 @@ O destaque claro é `#0071E3` e não o `#0A84FF` do guia, porque `#0A84FF` com t
 |---|---|
 | `BalanceHero` | Saldo grande, chip de versão, chip "Sincronizado" ou "Sincronizando" |
 | `EventTimeline` | Eventos do extrato com o tipo, a hora e a referência. Os futuros ficam apagados ao viajar no tempo |
-| `TimeTravelSlider` | Arrasta e chama `getBalanceAt`, com o saldo animado. Mostra `eventsApplied` |
-| `SagaStepper` | Um cartão por passo, com a natureza (compensável, pivot, repetível) e o ponto sem volta tracejado. A compensação anda para trás |
-| `ServiceRing` | Os serviços num anel, sem nó central, para não sugerir orquestração. Cada um acende quando responde |
+| `TimeTravelSlider` | Ao arrastar, chama `getBalanceAt`, anima o saldo e mostra `eventsApplied` |
+| `SagaStepper` | Um cartão por passo, com a natureza (compensável, pivot, repetível) e o ponto sem volta tracejado, e a compensação anda para trás |
+| `ServiceRing` | Os serviços num anel, sem nó central para não sugerir orquestração, e cada um acende quando responde |
 | `CommandBar` | `⌘K`: colar um id abre a tela certa, digitar uma ação a executa |
 | `HoldToConfirm` | Segurar para confirmar o `erasePersonalData`, que não tem volta |
 | `PhaseChips` | Aceito, em andamento, refletido |
 
 ## Regras de integração
 
-- **Uma `Idempotency-Key` por intenção, não por clique.** Gere ao abrir o formulário e reuse no retry. Repetir devolve a mesma resposta, e a tela mostra "Já recebemos este pedido" em tom calmo, sem erro.
-- **Consulta com recuo:** 500 ms, depois 1 s, depois 2 s, parando nos estados finais. Sem SSE ainda.
-- **Link para o trace.** O `X-Correlation-Id` de cada operação vira um botão que abre o Jaeger. É o "mostrar o invisível" levado ao fim.
-- **A chave admin fica só em memória.** Nunca em `localStorage`, nunca em log, e a Oficina pede de novo a cada sessão.
-- **Um único tradutor de erro.** `errorCode()` do client alimenta uma tabela de códigos para frases, e o resto da interface nunca lê `detail`.
+- **Uma `Idempotency-Key` por intenção, não por clique**: gere a chave ao abrir o formulário e reuse no retry. Repetir devolve a mesma resposta, e a tela mostra "Já recebemos este pedido" em tom calmo, sem erro.
+- **Consulta com recuo:** 500 ms, depois 1 s, depois 2 s, parando nos estados finais. Ainda não há SSE.
+- **Link para o trace**: o `X-Correlation-Id` de cada operação vira um botão que abre o Jaeger, ou seja, o "mostrar o invisível" levado até o fim.
+- **A chave admin fica só em memória**: nunca vai para `localStorage` nem para log, e a Oficina pede a chave de novo a cada sessão.
+- **Um único tradutor de erro**: o `errorCode()` do client alimenta uma tabela de códigos para frases, e o resto da interface nunca lê `detail`.
 
 ## O que a API não oferece, e o front precisa contornar
 
 | Lacuna | Efeito na interface | Saída |
 |---|---|---|
-| Sem endpoints de listagem | Não existe "minhas contas" nem "meus pedidos" | Guardar os ids criados em `localStorage` por aparelho, e entrar por colar um id. Se virar requisito, é um endpoint a mais no backend |
-| Sem autenticação | Não há login, e a conta é identificada por `holderId` digitado | Não fingir um login. Deixar claro que é um laboratório |
-| Sem push | A tela consulta | Recuo e parada nos finais. SSE entra se a consulta incomodar |
-| Sem endpoint agregado de pedido | Cinco consultas por pedido | Aceitável num lab. Num sistema real, um BFF |
+| Sem endpoints de listagem | Não existe "minhas contas" nem "meus pedidos" | Guardar os ids criados em `localStorage` por aparelho e entrar colando um id. Se virar requisito, é um endpoint a mais no backend |
+| Sem autenticação | Não há login, e a conta é identificada por `holderId` digitado | Não fingir um login e deixar claro que é um laboratório |
+| Sem push | A tela consulta | Recuo e parada nos finais, e SSE entra se a consulta incomodar |
+| Sem endpoint agregado de pedido | Cinco consultas por pedido | Aceitável num lab; num sistema real, um BFF |
 | 404 de `/flags` ambíguo | Não dá para dizer "analisado e limpo" de "ainda não" | Mostrar "sem alerta" e documentar |
 
 ## Plano
@@ -114,26 +114,26 @@ O destaque claro é `#0071E3` e não o `#0A84FF` do guia, porque `#0A84FF` com t
 
 ### F1: o que existe e o que foi provado
 
-O app está em `clients/web` (`make web` sobe em `http://localhost:5173`, a origem que o CORS dos serviços aceita). Tem a tela Conta com saldo, versão, estado "Sincronizado" ou "Sincronizando", operações de depósito, saque e cartão, linha do tempo e viagem no tempo por `getBalanceAt`. A chave de idempotência nasce por intenção e é reaproveitada no retry.
+O app está em `clients/web`, e `make web` o sobe em `http://localhost:5173`, a origem que o CORS dos serviços aceita. A tela Conta mostra saldo, versão e o estado "Sincronizado" ou "Sincronizando", oferece depósito, saque e cartão, e traz a linha do tempo e a viagem no tempo por `getBalanceAt`. A chave de idempotência nasce por intenção e é reaproveitada no retry.
 
-Provado: type-check, 21 testes contra um serviço simulado, 2 testes contra o Accounts real (`make web-test`, também no CI) e o build de produção (cerca de 75 KB comprimido).
+O que está provado: type-check, 21 testes contra um serviço simulado, 2 testes contra o Accounts real (`make web-test`, também no CI) e o build de produção (cerca de 75 KB comprimido).
 
-**Não provado:** a tela rodando num navegador de ponta a ponta. A extensão do Chrome deixou de responder na tentativa e eu não insisti. O que se viu foi só o carregamento da primeira tela, no tema escuro. Interação, tema claro, celular e leitor de tela continuam sem verificação.
+Falta provar a tela rodando num navegador de ponta a ponta. A extensão do Chrome deixou de responder na tentativa, eu não insisti, e o que se viu foi só o carregamento da primeira tela, no tema escuro. Interação, tema claro, celular e leitor de tela continuam sem verificação.
 
-Um erro que o teste contra o serviço real pegou: o serviço simulado usava nomes de evento e valores que o Accounts não devolve. Os tipos de linha reais são `account-opened`, `deposit`, `withdrawal`, `card-purchase` e `transfer-out`, e as saídas vêm com valor negativo. Por isso o teste opt-in existe.
+O teste contra o serviço real pegou um erro: o serviço simulado usava nomes de evento e valores que o Accounts não devolve. Os tipos de linha reais são `account-opened`, `deposit`, `withdrawal`, `card-purchase` e `transfer-out`, e as saídas vêm com valor negativo. É por isso que o teste opt-in existe.
 
 ## F2: o que existe e o que foi provado
 
 - **Transferência** (`#/transfers`, `#/transfers/<id>`): formulário com `Idempotency-Key` por pedido (a mesma chave é reaproveitada se o envio falhar e for repetido) e a tela da saga, que acompanha o estado com backoff até `Completed`, `Compensated` ou `NeedsAttention`. A linha do tempo mostra cada etapa como feita, falhou ou desfeita, e a razão técnica do servidor nunca aparece: vira uma frase em português.
 - **Pedido** (`#/orders`, `#/orders/<id>`): formulário com reposição de estoque e a tela "Quem já reagiu", que lê pedido, pagamento, antifraude, nota fiscal e notificações a cada ciclo e para só quando o pedido está de fato fechado.
-- **CommandBar** (`⌘K` ou `Ctrl+K`): cola um id e a tela descobre sozinha se é conta, transferência ou pedido; digita uma ação e vai para ela. `Esc` fecha.
+- **CommandBar** (`⌘K` ou `Ctrl+K`): cole um id e a tela descobre sozinha se é conta, transferência ou pedido, ou digite uma ação para ir até ela. `Esc` fecha.
 - **Provado**: 39 testes com serviços simulados que usam os formatos reais capturados (histórico `passo:estado`, motivos `out_of_stock:<sku>`), e 6 testes `LAB_LIVE=1` contra os serviços de verdade: transferência concluída, transferência compensada com o saldo devolvido, pedido cancelado por falta de estoque e pedido concluído com pagamento, nota e aviso. Os testes "sem `wait`" reprovam se o valor padrão deixar de ser estável.
 - **Não provado**: nenhum clique em navegador real. A extensão do Chrome não respondeu de forma estável, então a interação, o tema claro, o celular, o Safari e o leitor de tela continuam sem verificação.
 - **Lacunas do contrato que a tela contorna**: `history` é uma lista de textos `passo:estado` (sem tipo), `404` em `/flags/{orderId}` não distingue "sem alerta" de "ainda não analisado", e não existe endpoint que reúna as reações de um pedido, então a tela faz cinco leituras por ciclo.
 
 ## F3: o que existe e o que foi provado
 
-- **Estoque** (`#/stock`): consulta e define a quantidade de um SKU. É o que decide se um pedido segue ou é cancelado.
+- **Estoque** (`#/stock`): consulta e define a quantidade de um SKU, que é o que decide se um pedido segue ou é cancelado.
 - **Privacidade** (`#/privacy`): apaga os dados pessoais de um cliente, com confirmação em duas etapas porque a chave é descartada e não há volta. Depois do apagamento a tela relê o pedido e mostra que ele, o total e a nota continuam, enquanto o destinatário aparece como "Dado apagado".
 - **Oficina** (`#/workshop`): pede a reconstrução de uma das três projeções. A chave de operador é digitada, vive só na memória da tela e é apagada depois de cada envio. A tela distingue chave errada (401) de serviço sem chave configurada (404 sem corpo).
 - **Rastros**: o link do menu abre o Jaeger. O link por operação (conta, transferência, pedido) continua só na tela Conta, porque as outras telas abrem por id e não têm o `X-Correlation-Id` de quem iniciou.
@@ -142,8 +142,8 @@ Um erro que o teste contra o serviço real pegou: o serviço simulado usava nome
 
 ## F4: o que existe e o que foi provado
 
-- **Teste de ponta a ponta** (`make web-e2e`, `npm run e2e` em `clients/web`): 10 cenários em Chrome de verdade, contra os serviços reais. Abrir conta, depositar, sacar, recusar saque sem saldo, transferência concluída, transferência compensada com o dinheiro de volta, pedido cancelado e depois concluído com todas as reações, barra de comandos pelo teclado, apagar dados pessoais e a checagem de acessibilidade. O teste também falha se o navegador bloquear qualquer requisição (por exemplo CORS) ou se a página lançar um erro não tratado.
-- **Acessibilidade**: o axe-core roda em 8 telas e na barra de comandos, nos temas claro e escuro, com as regras WCAG 2 A e AA e WCAG 2.1 A e AA, e não acha violação. Isso inclui contraste de texto. O contraste dos tokens foi calculado antes e corrigido onde falhava (ver o sistema visual).
+- **Teste de ponta a ponta** (`make web-e2e`, `npm run e2e` em `clients/web`): 10 cenários em Chrome de verdade, contra os serviços reais, que cobrem abrir conta, depositar, sacar, recusar saque sem saldo, transferência concluída, transferência compensada com o dinheiro de volta, pedido cancelado e depois concluído com todas as reações, barra de comandos pelo teclado, apagar dados pessoais e a checagem de acessibilidade. O teste também falha se o navegador bloquear qualquer requisição (por exemplo CORS) ou se a página lançar um erro não tratado.
+- **Acessibilidade**: o axe-core roda em 8 telas e na barra de comandos, nos temas claro e escuro, com as regras WCAG 2 A e AA e WCAG 2.1 A e AA, e não acha violação, inclusive de contraste de texto. O contraste dos tokens foi calculado antes e corrigido onde falhava (ver o sistema visual).
 - **Teclado**: o primeiro `Tab` cai em "Pular para o conteúdo", que leva o foco ao conteúdo. A cada navegação o foco vai para o título da tela e a aba ganha um título por tela. A barra de comandos prende o foco enquanto está aberta, `Esc` fecha e o foco volta para onde estava.
 - **Bugs que só o navegador mostrou**: no modo de desenvolvimento o React roda os efeitos duas vezes, e isso mandava o foco para o título ao carregar, pulando o link de atalho; a barra de comandos também roubava o foco na montagem. Os testes de unidade não pegavam nenhum dos dois.
 - **Não provado**: leitor de tela de verdade (VoiceOver, NVDA), Safari e Firefox, celular, e o uso de uma tela fora do Chrome. O axe pega uma parte dos problemas de acessibilidade, não todos.
@@ -152,8 +152,8 @@ Um erro que o teste contra o serviço real pegou: o serviço simulado usava nome
 
 - Ele é estático: não chama a API, e o movimento mostra a ideia, não o tempo real.
 - Foi visto no tema escuro e, numa cópia sem o bloco escuro, no claro. Não foi testado em celular, em Safari nem com leitor de tela.
-- A ordem em que os serviços acendem no anel é ilustrativa. A ordem real depende de quem processa primeiro.
+- A ordem em que os serviços acendem no anel é ilustrativa, já que a ordem real depende de quem processa primeiro.
 
 ## Extrato
 
-Referência: extratos reais de banco (BB, Itaú, app móvel). O que se copia: saldo depois de cada lançamento, agrupamento por dia com saldo do dia, totais de entradas e saídas, filtro Tudo/Entradas/Saídas. Entrada em verde com `+`, saída em vermelho com `−`, e o sinal e a seta existem para a cor nunca ser o único sinal (WCAG 1.4.1). O estabelecimento da compra no cartão é o título da linha.
+O extrato segue extratos reais de banco (BB, Itaú, app móvel) e copia deles o saldo depois de cada lançamento, o agrupamento por dia com o saldo do dia, os totais de entradas e saídas e o filtro Tudo/Entradas/Saídas. Entrada aparece em verde com `+` e saída em vermelho com `−`, e o sinal e a seta existem para que a cor nunca seja o único sinal (WCAG 1.4.1). Na compra no cartão, o estabelecimento é o título da linha.
