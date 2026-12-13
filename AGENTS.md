@@ -67,7 +67,7 @@ Antes e depois, tirados dos docs reais:
 
 - Toda mudança de comportamento ou de arquitetura atualiza os docs de estudo (`docs/` em pt-BR e o espelho em inglês) **e** a página pública cujas fontes mudaram (`docs-public/content/en` e `pt`, um arquivo por idioma, mesmos ids e mesmas fontes).
 - Cada página pública declara `sources:` com arquivos do repositório. O CI falha quando uma fonte muda e a página não foi reconhecida de novo. Leia a página nos dois idiomas, edite se preciso, depois rode `make docs-public-ack`.
-- `make docs-public` gera o site público, `make docs-public-check` roda a checagem de fontes e os testes, `make docs-study` abre a edição de estudo (Docusaurus). A edição pública não cita empresa, vaga, preparo de entrevista, credencial nem número sem fonte.
+- `make docs-public` gera o site público, `make docs-public-check` roda a checagem de fontes e os testes, `make docs-study` abre a edição de estudo (Docusaurus). A edição pública não cita empresa, processo seletivo, material pessoal de preparo, credencial nem número sem fonte.
 
 ## Commits
 

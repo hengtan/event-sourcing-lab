@@ -63,7 +63,7 @@ Para que a edição pública não fique desatualizada em silêncio, o repositór
 - Cada página pública declara `sources:` no cabeçalho (arquivos ou pastas do repositório) e os hashes ficam em `docs-public/sources.lock.json`.
 - `make docs-public-check` (e o CI) falha se uma fonte mudou e a página não foi revisada de novo, dizendo qual página e qual fonte.
 - Depois de revisar ou editar a página (nos dois idiomas, `docs-public/content/en` e `docs-public/content/pt`), `make docs-public-ack` grava os hashes novos.
-- Os testes de `docs-public/tests` barram termos de uso interno (empresas, vagas, preparação de entrevista), travessão, segredos e a senha da demo, e exigem a mesma lista de páginas, ids e fontes em inglês e português.
+- Os testes de `docs-public/tests` barram termos de uso interno (empresas, processos seletivos e material pessoal de preparo), travessão, segredos e a senha da demo, e exigem a mesma lista de páginas, ids e fontes em inglês e português.
 - Comandos: `make docs-public` (constrói em `docs-public/dist`), `make docs-public-check`, `make docs-public-ack` e `make docs-study` (edição de estudo local).
 - A dica de credenciais da demo vem desligada. Para ligar uma linha de dica no build, rode `DOCS_PUBLIC_DEMO_HINT="texto" make docs-public`, mas nunca coloque senha de verdade em arquivo versionado.
 

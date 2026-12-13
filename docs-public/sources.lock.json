@@ -66,8 +66,8 @@
         "pt": "3187c661d0e3bfcc"
       },
       "sources": {
-        "AGENTS.md": "49b9929299d8ef72e4acc067e0c0af1306f20139888a73ec3f24c2bfb41b2bde",
-        "docs/DOCUMENTACAO-VISUAL.md": "b591927eaccc47898c4287d7a81d5569a13c3515ab7b1482003101039d7b5c2b"
+        "AGENTS.md": "3f8b4b1a5679f6dcce127b606ff4ebadc05ad60da1b7112179be7497ff0b6cc2",
+        "docs/DOCUMENTACAO-VISUAL.md": "9ddf36a7f707e940e737a49cc2fd6a62cba115defb01de036c4e2add58f05b3b"
       }
     },
     "updates": {
@@ -190,7 +190,7 @@
         "pt": "2599c739de049322"
       },
       "sources": {
-        "AGENTS.md": "49b9929299d8ef72e4acc067e0c0af1306f20139888a73ec3f24c2bfb41b2bde",
+        "AGENTS.md": "3f8b4b1a5679f6dcce127b606ff4ebadc05ad60da1b7112179be7497ff0b6cc2",
         "docs/AGENTES.md": "de0b9fb88eafdcb953c7a52a618b25e35949cad124cdac726ba59a928a5a2098",
         "docs/diagramas/fontes/agent-guardrails.json": "c80d109f6f1d0e0acc2f1361e2d328831e705c15f69bd2339be1294586e85f76",
         "docs/REVIEW-RULES.md": "6795af23ad51ada0bdff12e7dd137be1ce5a5e82fea71ff14e14382df718f6b6"
@@ -287,7 +287,7 @@
         "pt": "6d74e6de4f6d7b2b"
       },
       "sources": {
-        "AGENTS.md": "49b9929299d8ef72e4acc067e0c0af1306f20139888a73ec3f24c2bfb41b2bde",
+        "AGENTS.md": "3f8b4b1a5679f6dcce127b606ff4ebadc05ad60da1b7112179be7497ff0b6cc2",
         "docs/AGENTES.md": "de0b9fb88eafdcb953c7a52a618b25e35949cad124cdac726ba59a928a5a2098",
         "src/Services/AgentTools": "1a1980dba5516a675e75415f0e5ab357b80b65402d4f9dc0267c2af8fe2104cf"
       }
