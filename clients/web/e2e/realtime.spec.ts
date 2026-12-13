@@ -76,7 +76,7 @@ test("a deposit made through the API appears in the open console without a reloa
   const before = await page.getByTestId("balance").boundingBox();
   expect((await deposit(request, id, 150)).status()).toBe(200);
   await expect(page.getByTestId("balance")).toContainText("150,00");
-  await expect(page.getByText("Depósito")).toBeVisible();
+  await expect(page.getByText("Depósito", { exact: true })).toBeVisible();
   expect(ledgerReads.length - quiet, "one refresh per pushed change, not a polling storm").toBeLessThanOrEqual(3);
 
   expect((await deposit(request, id, 50)).status()).toBe(200);

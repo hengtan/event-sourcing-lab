@@ -16,6 +16,7 @@ async function openWithHistory(page: Page, rows: { ago: number; amount: number; 
   await page.route(new RegExp(`/accounts/${id}/statement`), (route) => route.fulfill({ json: { accountId: id, balance, lines } }));
   await page.goto(`/#/accounts/${id}`);
   await page.reload();
+  await page.getByRole("button", { name: locale === "pt" ? "Razão" : "Ledger", exact: true }).click();
   await expect(page.getByTestId("balance-chart")).toBeVisible();
 }
 

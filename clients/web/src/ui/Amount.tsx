@@ -1,6 +1,6 @@
 import { animate } from "motion";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { formatMoney, moneyParts, toCents } from "../lib/money";
+import { compactMoneyParts, formatMoney, moneyParts, toCents } from "../lib/money";
 import { cn } from "./cn";
 
 type Size = "display" | "xl" | "lg" | "md" | "sm" | "inline";
@@ -46,8 +46,8 @@ function useTicked(value: number, enabled: boolean): number {
   return tick ?? value;
 }
 
-function Figure({ magnitude, currency }: { magnitude: number; currency?: string }) {
-  return moneyParts(magnitude, currency).map((p, i) =>
+function Figure({ magnitude, currency, compact = false }: { magnitude: number; currency?: string; compact?: boolean }) {
+  return (compact ? compactMoneyParts(magnitude, currency) : moneyParts(magnitude, currency)).map((p, i) =>
     p.kind === "currency" ? <span key={i} className="cu" data-side={p.side} data-spaced={p.spaced ? "true" : undefined}>{p.text}</span> : p.kind === "cents" ? <span key={i} className="ce">{p.text}</span> : p.text,
   );
 }
@@ -58,6 +58,16 @@ export function Money({ value, currency, signed = false }: { value: number; curr
     <span className="money-fig money amount-inline">
       {sign && <span className="sg">{sign}</span>}
       <Figure magnitude={signed ? Math.abs(value) : value} currency={currency} />
+    </span>
+  );
+}
+
+export function CompactMoney({ value, currency, signed = false, className }: { value: number; currency?: string; signed?: boolean; className?: string }) {
+  const sign = signed && value !== 0 ? (value < 0 ? "−" : "+") : "";
+  return (
+    <span className={cn("money-fig money amount-inline", className)}>
+      {sign && <span className="sg">{sign}</span>}
+      <Figure magnitude={signed ? Math.abs(value) : value} currency={currency} compact />
     </span>
   );
 }

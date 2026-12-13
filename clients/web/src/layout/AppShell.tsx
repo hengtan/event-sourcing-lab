@@ -32,7 +32,7 @@ export function AppShell({ current, crumbs, search, main, skip, children, ...sid
     <TooltipProvider>
       {skip}
       <div className="shell">
-        {!small && <aside className="side"><Sidebar current={current} {...side} /></aside>}
+        {!small && <aside className="side" aria-label={t("nav.sidebar")}><Sidebar current={current} {...side} /></aside>}
         <div className="content">
           <OfflineBanner />
           <Topbar crumbs={crumbs} onMenu={small ? () => setMenu(true) : undefined}>{search}</Topbar>

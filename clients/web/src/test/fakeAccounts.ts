@@ -30,9 +30,10 @@ export function fakeAccounts(id: string, options: FakeOptions = {}) {
   const kinds: Record<string, string> = { deposits: "deposit", withdrawals: "withdrawal", "card-purchases": "card-purchase" };
 
   const GET = vi.fn(async (path: string, init: { params: { query?: { at: string } } }) => {
+    if (path === "/accounts") return { data: { accounts: [{ accountId: id, currency: "BRL", tenantId: "br" }] }, response: response(200) };
     if (path.endsWith("/ledger")) return { data: { accountId: id, balance, version: lines.length - 1, currency: "BRL", holderId: id }, response: response(200) };
     if (path.endsWith("/statement")) {
-      const visible = lag > 0 ? lines.slice(0, lines.length - 1) : lines;
+      const visible = lag > 0 ? lines.slice(0, lines.length - 1) : [...lines];
       if (lag > 0) lag -= 1;
       return { data: { accountId: id, balance, lines: visible }, response: response(200) };
     }

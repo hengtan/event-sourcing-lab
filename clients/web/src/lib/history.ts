@@ -141,5 +141,19 @@ export function clusterMovements(movements: readonly Movement[], openingCents: n
     else current.outCents += -m.cents;
     before = m.balanceCents;
   }
-  return clusters;
+  const merged: Cluster[] = [];
+  for (const c of clusters) {
+    const prev = merged[merged.length - 1];
+    if (prev && c.x - prev.x < gap) {
+      prev.movements.push(...c.movements);
+      prev.x = c.x;
+      prev.time = c.time;
+      prev.balanceCents = c.balanceCents;
+      prev.inCents += c.inCents;
+      prev.outCents += c.outCents;
+    } else {
+      merged.push(c);
+    }
+  }
+  return merged;
 }

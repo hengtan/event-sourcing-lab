@@ -5,18 +5,22 @@ import { localeFor } from "../../lib/money";
 import { traceUrl, type AccountsApi, type LabStreams } from "../../lib/lab";
 import { buildHistory } from "../../lib/history";
 import { RANGES, type Range } from "../../lib/series";
-import { Amount, Badge, Button, Card, CardBody, CardHeader, Description, ErrorState, Notice, PageHeader, Section, Segmented, Skeleton, StatStrip, Tabs } from "../../ui";
+import { Badge, Button, Card, CardBody, CardHeader, Description, ErrorState, Notice, PageHeader, Section, Segmented, Tabs } from "../../ui";
 import { BalanceChart } from "./BalanceChart";
+import { AccountSkeleton } from "./AccountSkeleton";
 import { BalanceHero } from "./BalanceHero";
+import { CashflowCard } from "./CashflowCard";
 import { ChartLegend, ChartSummary } from "./ChartSummary";
 import { CommandForm } from "./CommandForm";
 import { EventTimeline, filterOptions } from "./EventTimeline";
+import { InlineNotice } from "./InlineNotice";
 import { LineDrawer } from "./LineDrawer";
 import { TimeTravelSlider } from "./TimeTravelSlider";
 import { matchJournal, useJournal } from "./journal";
 import type { Filter } from "./statement";
 import { withBalance } from "./statement";
 import { useAccount } from "./useAccount";
+import { useOwnAccountIds } from "./useOwnAccounts";
 import { useDetailsShown } from "../../lib/claims";
 
 interface Props {
@@ -39,7 +43,7 @@ function ago(time: number, now: number): string {
 }
 
 export function AccountScreen({ api, id, wait, streams }: Props) {
-  const { snapshot, lines, synced, live, busy, error, missing, correlationId, replayed, run, refresh } = useAccount(api, id, wait, streams);
+  const { snapshot, lines, synced, statement, retryingStatement, retryStatement, live, busy, error, missing, correlationId, replayed, run, refresh } = useAccount(api, id, wait, streams);
   const last = Math.max(lines.length - 1, 0);
   const [position, setPosition] = useState<number>();
   const [shown, setShown] = useState<Shown>();
@@ -47,8 +51,10 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
   const [tab, setTab] = useState("transactions");
   const [filter, setFilter] = useState<Filter>("all");
   const [range, setRange] = useState<Range>(30);
+  const [view, setView] = useState<"flow" | "ledger">("flow");
   const [open, setOpen] = useState<number>();
   const details = useDetailsShown();
+  const own = useOwnAccountIds(api, id);
   const at = position === undefined || position >= last ? last : position;
   const travelling = position !== undefined && position < last;
 
@@ -99,19 +105,18 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
     lastTime !== undefined && history.end - lastTime > 3_600_000 ? t("chart.lastMovement", { when: ago(lastTime, history.end) }) : undefined,
   ].filter((n): n is string => n !== undefined);
 
-  const title = snapshot || error ? t("account.title") : t("common.loading");
+  const title = t("account.title");
+  const statementDown = statement === "failed";
+  const statementLost = statementDown && lines.length === 0;
+  const noEvents = statement === "ready" && lines.length === 0;
   const opened = lines[0]?.at;
   const moved = lines.some((l) => l.amount !== 0);
 
-  const stats = (
-    <StatStrip
-      label={t("statement.summary")}
-      items={[
-        { label: `${t("statement.in")}, ${t("chart.days", { count: range })}`, value: <Amount value={totals.inCents / 100} currency={snapshot?.currency} size="md" signed /> },
-        { label: `${t("statement.out")}, ${t("chart.days", { count: range })}`, value: <Amount value={-totals.outCents / 100} currency={snapshot?.currency} size="md" signed /> },
-      ]}
-    />
-  );
+  const addMoney = () => {
+    const field = document.querySelector<HTMLInputElement>(".col-aside input");
+    field?.scrollIntoView({ block: "center" });
+    field?.focus();
+  };
 
   const operation = snapshot && (
     <Card aria-label={t("account.newOperation")}>
@@ -136,30 +141,53 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
     );
   }
 
+  if (!snapshot && !error) return <AccountSkeleton title={title} />;
+
   return (
     <div className="stack stack-6">
       {snapshot ? (
-        <BalanceHero snapshot={snapshot} synced={synced} live={live} title={title} shown={travelling ? shown : undefined} onBack={() => setPosition(undefined)} stats={moved ? stats : null} />
+        <BalanceHero snapshot={snapshot} synced={synced} degraded={statementDown} live={live} title={title} shown={travelling ? shown : undefined} onBack={() => setPosition(undefined)} />
       ) : (
         <header className="hero">
           <h1 className="hero-label">{title}</h1>
-          {!error && <Skeleton width={280} height={50} />}
-          {!error && <span className="sr" role="status">{t("account.fetching")}</span>}
         </header>
       )}
       {error && !snapshot && <ErrorState onRetry={() => void refresh()}>{error}</ErrorState>}
       {error && snapshot && <Notice tone="error">{error}</Notice>}
       {replayed && <Notice tone="info">{t("account.replayed")}</Notice>}
 
-      {snapshot && (
-        <Section title={t("chart.title")}>
-          <div className="chart-bar">
-            <Segmented label={t("chart.range")} options={RANGES.map((r) => ({ value: String(r) as `${Range}`, label: t("chart.days", { count: r }) }))} value={String(range) as `${Range}`} onChange={(v) => setRange(Number(v) as Range)} />
-            {history.summary.count > 0 && <ChartLegend />}
-          </div>
-          {notes.length > 0 && <p className="chart-notes">{notes.join(" · ")}</p>}
-          <BalanceChart history={history} currency={snapshot.currency} selected={travelling ? at : undefined} onSelect={selectLine} label={t("chart.label")} merchants={merchants} />
-          {history.summary.count > 0 && <ChartSummary summary={history.summary} currency={snapshot.currency} />}
+      {snapshot && statementLost && (
+        <Section title={t("cash.title")}>
+          <InlineNotice tone="error" title={t("cash.statementTitle")} onRetry={() => void retryStatement()} retrying={retryingStatement} testId="statement-failed">
+            {t("cash.statementError")}
+          </InlineNotice>
+        </Section>
+      )}
+
+      {snapshot && !statementLost && (
+        <Section
+          title={view === "flow" ? t("cash.title") : t("chart.title")}
+          actions={<Segmented label={t("cash.view")} options={[{ value: "flow", label: t("cash.viewFlow") }, { value: "ledger", label: t("cash.viewLedger") }]} value={view} onChange={setView} />}
+        >
+          {statementDown && (
+            <InlineNotice tone="warn" onRetry={() => void retryStatement()} retrying={retryingStatement} testId="statement-stale">
+              {t("cash.statementStale")}
+            </InlineNotice>
+          )}
+          {view === "flow" ? (
+            <CashflowCard lines={lines} currency={snapshot.currency} balance={snapshot.balance} ownAccountIds={own.ids} ownFailed={own.failed} onRetryOwn={own.retry} onShowLedger={() => setView("ledger")} onAddMoney={addMoney} />
+          ) : (
+            <>
+              <p className="chart-notes" data-testid="ledger-hint">{t("cash.ledgerHint")}</p>
+              <div className="chart-bar">
+                <Segmented label={t("chart.range")} options={RANGES.map((r) => ({ value: String(r) as `${Range}`, label: t("chart.days", { count: r }) }))} value={String(range) as `${Range}`} onChange={(v) => setRange(Number(v) as Range)} />
+                {history.summary.count > 0 && <ChartLegend />}
+              </div>
+              {notes.length > 0 && <p className="chart-notes">{notes.join(" · ")}</p>}
+              <BalanceChart history={history} currency={snapshot.currency} selected={travelling ? at : undefined} onSelect={selectLine} label={t("chart.label")} merchants={merchants} />
+              {history.summary.count > 0 && <ChartSummary summary={history.summary} currency={snapshot.currency} />}
+            </>
+          )}
           <TimeTravelSlider lines={lines} position={at} onChange={(p) => setPosition(p >= last ? undefined : p)} />
           {travelError && <Notice tone="error">{travelError}</Notice>}
         </Section>
@@ -170,11 +198,11 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
           <div className="col-main">
             <Tabs
               label={t("account.views")}
-              value={tab}
+              value={statementLost || noEvents ? "details" : tab}
               onValueChange={setTab}
-              trailing={tab === "transactions" && moved ? <Segmented label={t("statement.filter")} options={filterOptions()} value={filter} onChange={setFilter} /> : undefined}
+              trailing={tab === "transactions" && moved && !statementLost ? <Segmented label={t("statement.filter")} options={filterOptions()} value={filter} onChange={setFilter} /> : undefined}
               items={[
-                {
+                ...(statementLost || noEvents ? [] : [{
                   value: "transactions",
                   label: t("account.timeline"),
                   content: (
@@ -182,7 +210,7 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
                       <EventTimeline lines={lines} applied={travelling ? shown?.eventsApplied : undefined} currency={snapshot.currency} filter={filter} onFilterChange={setFilter} toolbar={false} onOpen={setOpen} openIndex={open} />
                     </section>
                   ),
-                },
+                }]),
                 {
                   value: "details",
                   label: t("account.detailsTab"),
@@ -192,8 +220,8 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
                       items={[
                         { term: t("account.accountId"), value: snapshot.accountId, mono: true },
                         { term: t("account.currency"), value: snapshot.currency },
-                        { term: t("account.status"), value: <Badge tone={synced ? "ok" : "warn"} dot>{synced ? t("account.synced") : t("account.syncing")}</Badge> },
-                        { term: t("account.events"), value: lines.length },
+                        { term: t("account.status"), value: statementDown ? <Badge tone="warn" dot>{t("cash.statementDown")}</Badge> : <Badge tone={synced ? "ok" : "warn"} dot>{synced ? t("account.synced") : t("account.syncing")}</Badge> },
+                        { term: t("account.events"), value: statement === "ready" ? lines.length : "–" },
                         ...(opened ? [{ term: t("account.openedAt"), value: new Date(opened).toLocaleDateString(localeFor(snapshot.currency), { day: "numeric", month: "long", year: "numeric" }) }] : []),
                         { term: t("account.versionLabel"), value: snapshot.version },
                       ]}
@@ -203,7 +231,7 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
               ]}
             />
           </div>
-          <aside className="col-aside">{operation}</aside>
+          <aside className="col-aside" aria-label={t("account.newOperation")}>{operation}</aside>
         </div>
       )}
 

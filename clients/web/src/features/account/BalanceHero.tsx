@@ -1,5 +1,4 @@
 import { ArrowLeftRight, History, RotateCcw } from "lucide-react";
-import type { ReactNode } from "react";
 import { t } from "../../lib/i18n";
 import { fromCents, localeFor } from "../../lib/money";
 import { Amount, Badge, Button } from "../../ui";
@@ -13,13 +12,13 @@ interface Props {
   title: string;
   shown?: { balance: number; eventsApplied: number; at: string };
   onBack: () => void;
-  stats: ReactNode;
+  degraded?: boolean;
 }
 
 export const dateTime = (at: string, currency?: string): string =>
   new Date(at).toLocaleString(localeFor(currency), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "");
 
-export function BalanceHero({ snapshot, synced, live = false, title, shown, onBack, stats }: Props) {
+export function BalanceHero({ snapshot, synced, live = false, title, shown, onBack, degraded = false }: Props) {
   const past = shown !== undefined;
   const delta = past ? fromCents(Math.round(snapshot.balance * 100) - Math.round(shown.balance * 100)) : 0;
   return (
@@ -29,6 +28,8 @@ export function BalanceHero({ snapshot, synced, live = false, title, shown, onBa
           <h1 className="hero-label">{past ? t("account.balanceAt", { date: dateTime(shown.at, snapshot.currency) }) : title}</h1>
           {past ? (
             <Badge tone="accent" icon={History}>{t("account.eventsApplied", { count: shown.eventsApplied })}</Badge>
+          ) : degraded ? (
+            <Badge tone="warn" dot data-testid="statement-down">{t("cash.statementDown")}</Badge>
           ) : (
             <Badge tone={synced ? "ok" : "warn"} dot data-live={live && synced ? "true" : undefined}>
               {synced ? t("account.synced") : t("account.syncing")}
@@ -55,7 +56,6 @@ export function BalanceHero({ snapshot, synced, live = false, title, shown, onBa
         ) : (
           <Button variant="secondary" icon={ArrowLeftRight} onClick={() => (window.location.hash = `/transfers?from=${snapshot.accountId}`)}>{t("picker.transfer")}</Button>
         )}
-        {!past && stats}
       </div>
     </header>
   );

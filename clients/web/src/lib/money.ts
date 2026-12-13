@@ -46,22 +46,16 @@ export interface MoneyPart {
 
 const numeric = new Set(["integer", "group", "decimal", "fraction"]);
 
-export function moneyParts(value: number, currency: string = tenantCurrency()): MoneyPart[] {
-  const locale = intlLocale(currency);
-  const key = `${locale}:${currency}`;
-  let format = formats.get(key);
-  if (!format) {
-    format = new Intl.NumberFormat(locale, { style: "currency", currency });
-    formats.set(key, format);
-  }
+function partsOf(format: Intl.NumberFormat, value: number, centsApart: boolean, upperCompact: boolean): MoneyPart[] {
   const parts: MoneyPart[] = [];
   let numberSeen = false;
   for (const p of format.formatToParts(value)) {
     if (numeric.has(p.type)) numberSeen = true;
-    const kind = p.type === "currency" ? "currency" : p.type === "decimal" || p.type === "fraction" ? "cents" : "plain";
+    const kind = p.type === "currency" ? "currency" : centsApart && (p.type === "decimal" || p.type === "fraction") ? "cents" : "plain";
+    const text = upperCompact && p.type === "compact" ? p.value.toLocaleUpperCase() : p.value;
     const last = parts[parts.length - 1];
-    if (last && last.kind === kind && kind !== "currency") last.text += p.value;
-    else parts.push({ kind, text: p.value, side: kind === "currency" ? (numberSeen ? "post" : "pre") : undefined });
+    if (last && last.kind === kind && kind !== "currency") last.text += text;
+    else parts.push({ kind, text, side: kind === "currency" ? (numberSeen ? "post" : "pre") : undefined });
   }
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i]!;
@@ -84,4 +78,29 @@ export function moneyParts(value: number, currency: string = tenantCurrency()): 
     part.spaced = /^\s|\s$/.test(part.text);
   }
   return parts.filter((p) => p.text !== "");
+}
+
+export function moneyParts(value: number, currency: string = tenantCurrency()): MoneyPart[] {
+  const locale = intlLocale(currency);
+  const key = `${locale}:${currency}`;
+  let format = formats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, { style: "currency", currency });
+    formats.set(key, format);
+  }
+  return partsOf(format, value, true, false);
+}
+
+const compactFormats = new Map<string, Intl.NumberFormat>();
+
+export function compactMoneyParts(value: number, currency: string = tenantCurrency()): MoneyPart[] {
+  const locale = intlLocale(currency);
+  const small = Math.abs(value) < 1000;
+  const key = `${locale}:${currency}:${small}`;
+  let format = compactFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, { style: "currency", currency, notation: "compact", compactDisplay: "short", minimumFractionDigits: 0, maximumFractionDigits: small ? 0 : 1 });
+    compactFormats.set(key, format);
+  }
+  return partsOf(format, value, false, locale.startsWith("en"));
 }

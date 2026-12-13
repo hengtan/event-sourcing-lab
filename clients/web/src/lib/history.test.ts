@@ -111,4 +111,15 @@ describe("clusterMovements", () => {
     expect(clusters[0]!.x).toBe(xOf(hist.movements[2]!.time));
     expect(clusters[0]!.time).toBe(hist.movements[2]!.time);
   });
+
+  it("never leaves two clusters closer than the gap, even when a late member of one sits next to the start of the next", () => {
+    const base = Date.UTC(2026, 11, 10);
+    const raw = [0, 14, 15.5, 60, 61, 75.5].map((px, i) => ({ index: i, kind: "deposit", cents: 100, balanceCents: 100 * (i + 1), time: base + px * 1000 })) as never;
+    const px = (time: number): number => (time - base) / 1000;
+    const clusters = clusterMovements(raw, 0, px, 15);
+    for (let i = 1; i < clusters.length; i++) expect(clusters[i]!.x - clusters[i - 1]!.x).toBeGreaterThanOrEqual(15);
+    expect(clusters.map((c) => c.movements.length)).toEqual([3, 3]);
+    expect(clusters[0]).toMatchObject({ inCents: 300, balanceCents: 300, openingCents: 0 });
+    expect(clusters[1]).toMatchObject({ inCents: 300, balanceCents: 600, openingCents: 300 });
+  });
 });

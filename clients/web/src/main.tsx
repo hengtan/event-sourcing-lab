@@ -9,6 +9,7 @@ import "./styles/base.css";
 import "./styles/layout.css";
 import "./ui/ui.css";
 import "./ui/chart.css";
+import "./ui/cashflow.css";
 import "./styles/screens.css";
 
 applyTheme();

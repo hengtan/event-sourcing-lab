@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { fakeAccounts } from "../../test/fakeAccounts";
@@ -16,13 +16,75 @@ async function deposit(value: string) {
   return user;
 }
 
+describe("AccountScreen, visões do gráfico", () => {
+  it("abre em Entradas e saídas e guarda o gráfico do razão atrás do seletor", async () => {
+    const { api } = fakeAccounts(id);
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    await screen.findByTestId("balance");
+    await deposit("150,00");
+    await screen.findByText("Depósito");
+    expect(await screen.findByTestId("cashflow-empty")).toHaveTextContent("saldo de abertura");
+    await deposit("20,00");
+    await waitFor(() => expect(screen.getAllByText("Depósito")).toHaveLength(2));
+    expect(screen.getByRole("heading", { name: "Entradas e saídas" })).toBeInTheDocument();
+    expect(await screen.findByTestId("cashflow")).toBeInTheDocument();
+    expect(screen.queryByTestId("balance-chart")).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Razão" }));
+    expect(await screen.findByTestId("balance-chart")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Evolução do saldo" })).toBeInTheDocument();
+    expect(screen.queryByTestId("cashflow")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Fluxo" }));
+    expect(await screen.findByTestId("cashflow")).toBeInTheDocument();
+  });
+
+  it("a conta recém-aberta mostra o estado vazio do fluxo e o Voltar no tempo continua disponível nas duas visões", async () => {
+    const { api } = fakeAccounts(id);
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    await screen.findByTestId("balance");
+    expect(await screen.findByTestId("cashflow-empty")).toBeInTheDocument();
+    await deposit("80,00");
+    await screen.findByText("Depósito");
+    expect(await screen.findByLabelText("Voltar no tempo")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Razão" }));
+    expect(await screen.findByLabelText("Voltar no tempo")).toBeInTheDocument();
+  });
+
+  it("uma conta sem nenhum evento diz isso uma vez só, no cartão do fluxo, e a conta recém-aberta continua com a sua lista", async () => {
+    const { api, GET } = fakeAccounts(id);
+    const real = GET.getMockImplementation()!;
+    GET.mockImplementation(async (path: string, init: { params: { query?: { at: string } } }) => (path.endsWith("/statement") ? { data: { accountId: id, balance: 0, lines: [] }, response: { status: 200, ok: true, headers: new Headers() } } : real(path, init)));
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    await screen.findByTestId("balance");
+    expect(await screen.findByTestId("cashflow-empty")).toBeInTheDocument();
+    expect(screen.queryByText("Nenhum evento ainda.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Movimentações" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Detalhes" })).toBeInTheDocument();
+  });
+
+  it("a conta recém-aberta, que já tem a linha de abertura, mantém a lista de movimentações", async () => {
+    const { api } = fakeAccounts(id);
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    await screen.findByTestId("balance");
+    expect(await screen.findByTestId("cashflow-empty")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Movimentações" })).toBeInTheDocument();
+  });
+
+  it("lê a lista das contas do cliente para separar transferências entre elas", async () => {
+    const { api, GET } = fakeAccounts(id);
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    await screen.findByTestId("balance");
+    await waitFor(() => expect(GET.mock.calls.some(([path]) => path === "/accounts")).toBe(true));
+  });
+});
+
 describe("AccountScreen", () => {
   it("carrega a conta sem receber o wait de fora, sem refazer a leitura em loop", async () => {
     const { api, GET } = fakeAccounts(id);
     render(<AccountScreen api={api} id={id} />);
     expect(await screen.findByTestId("balance")).toHaveTextContent("R$ 0,00");
     await new Promise((r) => setTimeout(r, 150));
-    expect(GET.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(GET.mock.calls.filter(([path]) => path !== "/accounts").length).toBeLessThanOrEqual(2);
   });
 
   it("shows the balance and the opening event", async () => {
@@ -131,6 +193,134 @@ describe("AccountScreen", () => {
     (api.accounts.GET as unknown as { mockRejectedValue: (e: unknown) => void }).mockRejectedValue(new TypeError("fetch failed"));
     render(<AccountScreen api={api} id={id} wait={instant} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Não conseguimos falar com o serviço");
+  });
+});
+
+describe("AccountScreen, falhas de leitura", () => {
+  const broken = { error: { title: "internal" }, response: { status: 500, ok: false, headers: new Headers() } };
+
+  it("mostra a forma da tela enquanto carrega, com o aviso só para leitor de tela", async () => {
+    const { api } = fakeAccounts(id);
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    const skeleton = screen.getByTestId("account-skeleton");
+    expect(skeleton).toHaveAttribute("aria-busy", "true");
+    expect(skeleton.querySelectorAll(".skeleton").length).toBeGreaterThan(8);
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(await screen.findByTestId("balance")).toBeInTheDocument();
+    expect(screen.queryByTestId("account-skeleton")).not.toBeInTheDocument();
+  });
+
+  it("se o extrato responde 500 e o razão 200, a página fica de pé com o saldo, o erro do extrato e um tentar de novo que só repete o extrato", async () => {
+    const { api, GET } = fakeAccounts(id);
+    const real = GET.getMockImplementation()!;
+    let failing = true;
+    GET.mockImplementation(async (path: string, init: { params: { query?: { at: string } } }) => (path.endsWith("/statement") && failing ? broken : real(path, init)));
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    const failed = await screen.findByTestId("statement-failed");
+    expect(failed).toHaveAttribute("role", "alert");
+    expect(failed).toHaveTextContent("Não foi possível carregar o extrato");
+    expect(screen.getByTestId("balance")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Seu saldo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Transferir" })).toBeInTheDocument();
+    expect(screen.getByTestId("statement-down")).toHaveTextContent("Extrato indisponível");
+    expect(screen.queryByText("Sincronizando")).not.toBeInTheDocument();
+    expect(screen.queryByText("Não foi possível carregar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nenhuma entrada ou saída ainda")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nenhum evento ainda.")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("cashflow-empty")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    const ledgerCalls = () => GET.mock.calls.filter(([path]) => String(path).endsWith("/ledger")).length;
+    const statementCalls = () => GET.mock.calls.filter(([path]) => String(path).endsWith("/statement")).length;
+    const before = { ledger: ledgerCalls(), statement: statementCalls() };
+    failing = false;
+    await userEvent.setup().click(within(failed).getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByTestId("cashflow-empty")).toBeInTheDocument();
+    expect(screen.queryByTestId("statement-failed")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("statement-down")).not.toBeInTheDocument();
+    expect(ledgerCalls()).toBe(before.ledger);
+    expect(statementCalls()).toBe(before.statement + 1);
+  });
+
+  it("se o extrato falha de novo ao tentar, o erro continua e o vazio nunca aparece", async () => {
+    const { api, GET } = fakeAccounts(id);
+    const real = GET.getMockImplementation()!;
+    GET.mockImplementation(async (path: string, init: { params: { query?: { at: string } } }) => (path.endsWith("/statement") ? broken : real(path, init)));
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    const failed = await screen.findByTestId("statement-failed");
+    await userEvent.setup().click(within(failed).getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(within(screen.getByTestId("statement-failed")).getByRole("button", { name: "Tentar novamente" })).not.toBeDisabled());
+    expect(screen.getByTestId("statement-failed")).toBeInTheDocument();
+    expect(screen.queryByTestId("cashflow-empty")).not.toBeInTheDocument();
+  });
+
+  it("se o extrato falha numa releitura, os dados antigos ficam, o selo diz extrato indisponível em vez de sincronizando para sempre, e tentar de novo traz o extrato de volta", async () => {
+    const { api, GET } = fakeAccounts(id);
+    const real = GET.getMockImplementation()!;
+    let failing = false;
+    GET.mockImplementation(async (path: string, init: { params: { query?: { at: string } } }) => (path.endsWith("/statement") && failing ? broken : real(path, init)));
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    await screen.findByTestId("balance");
+    await deposit("150,00");
+    await screen.findByText("Depósito");
+    failing = true;
+    await deposit("20,00");
+    const stale = await screen.findByTestId("statement-stale");
+    expect(stale).toHaveTextContent("Não foi possível atualizar o extrato");
+    expect(screen.getByTestId("statement-down")).toHaveTextContent("Extrato indisponível");
+    expect(screen.queryByText("Sincronizando")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("statement-failed")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Depósito")).toHaveLength(1);
+    failing = false;
+    await userEvent.setup().click(within(stale).getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(screen.queryByTestId("statement-stale")).not.toBeInTheDocument());
+    expect(screen.queryByTestId("statement-down")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText("Depósito")).toHaveLength(2));
+  });
+
+  it("se o razão falha, o cartão de tela cheia continua sendo o aviso certo", async () => {
+    const { api, GET } = fakeAccounts(id);
+    const real = GET.getMockImplementation()!;
+    GET.mockImplementation(async (path: string, init: { params: { query?: { at: string } } }) => (path.endsWith("/ledger") ? broken : real(path, init)));
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByTestId("balance")).not.toBeInTheDocument();
+  });
+
+  it("se a lista de contas falha, o cartão mostra os números com um aviso curto e deixa tentar de novo", async () => {
+    const { api, GET } = fakeAccounts(id);
+    const real = GET.getMockImplementation()!;
+    let failing = true;
+    GET.mockImplementation(async (path: string, init: { params: { query?: { at: string } } }) => (path === "/accounts" && failing ? broken : real(path, init)));
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    await screen.findByTestId("balance");
+    await deposit("150,00");
+    await waitFor(() => expect(screen.getAllByText("Depósito")).toHaveLength(1));
+    await deposit("20,00");
+    await waitFor(() => expect(screen.getAllByText("Depósito")).toHaveLength(2));
+    const failed = await screen.findByTestId("cashflow-own-failed");
+    expect(failed).toHaveTextContent("podem ser contadas como entrada ou saída");
+    expect(screen.getByTestId("cashflow-in")).toBeInTheDocument();
+    failing = false;
+    await userEvent.setup().click(within(failed).getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(screen.queryByTestId("cashflow-own-failed")).not.toBeInTheDocument());
+    expect(screen.getByTestId("cashflow-in")).toBeInTheDocument();
+  });
+
+  it("não há faixa de 30 dias no topo em nenhuma das visões: o fluxo e o razão têm cada um a sua janela", async () => {
+    const { api } = fakeAccounts(id);
+    render(<AccountScreen api={api} id={id} wait={instant} />);
+    await screen.findByTestId("balance");
+    const user = userEvent.setup();
+    await deposit("150,00");
+    await screen.findByText("Depósito");
+    await user.type(screen.getByLabelText("Valor"), "20,00");
+    await user.click(screen.getByRole("button", { name: "Confirmar" }));
+    await waitFor(() => expect(screen.getAllByText("Depósito")).toHaveLength(2));
+    expect(screen.queryByRole("group", { name: "Resumo" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Entradas, 30 dias/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Razão" }));
+    expect(screen.queryByText(/Entradas, 30 dias/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Resumo" })).not.toBeInTheDocument();
   });
 });
 

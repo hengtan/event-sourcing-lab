@@ -127,6 +127,10 @@
 .seg-item { height: 32px; padding: 0 16px; border-radius: var(--r-ctl); font-size: var(--fs-sm); line-height: 32px; font-weight: 500; color: var(--t2); transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
 .seg-item:hover { color: var(--t1); }
 .seg-item[aria-pressed="true"] { background: var(--raised); color: var(--t1); box-shadow: var(--sh-xs), var(--hi), 0 0 0 1px var(--line); }
+@media (forced-colors: active) {
+  .seg { border: 1px solid CanvasText; }
+  .seg-item[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}
 
 .table-wrap { width: 100%; overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; }

@@ -27,6 +27,8 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
   const [correlationId, setCorrelationId] = useState<string>();
   const [replayed, setReplayed] = useState(false);
   const [missing, setMissing] = useState(false);
+  const [statement, setStatement] = useState<"loading" | "ready" | "failed">("loading");
+  const [retrying, setRetrying] = useState(false);
   const key = useRef<{ intent: string; value: string } | undefined>(undefined);
   const alive = useRef(true);
   const generation = useRef(0);
@@ -38,17 +40,26 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
     };
   }, []);
 
-  const read = useCallback(async () => {
-    const path = { id };
-    const [ledger, statement] = await Promise.all([
-      api.accounts.GET("/accounts/{id}/ledger", { params: { path, header: {} } }),
-      api.accounts.GET("/accounts/{id}/statement", { params: { path, header: {} } }),
-    ]);
+  const readLedger = useCallback(async () => {
+    const ledger = await api.accounts.GET("/accounts/{id}/ledger", { params: { path: { id }, header: {} } });
     if (!ledger.data) throw ledger.error;
     const next: Snapshot = { accountId: ledger.data.accountId, balance: ledger.data.balance, version: ledger.data.version, currency: ledger.data.currency };
-    const rows = statement.data?.lines ?? [];
-    return { next, rows };
+    return next;
   }, [api, id]);
+
+  const readStatement = useCallback(async (): Promise<Line[] | undefined> => {
+    try {
+      const result = await api.accounts.GET("/accounts/{id}/statement", { params: { path: { id }, header: {} } });
+      return result.data?.lines;
+    } catch {
+      return undefined;
+    }
+  }, [api, id]);
+
+  const read = useCallback(async () => {
+    const [next, rows] = await Promise.all([readLedger(), readStatement()]);
+    return { next, rows };
+  }, [readLedger, readStatement]);
 
   const refresh = useCallback(async () => {
     const mine = ++generation.current;
@@ -57,12 +68,13 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
       for (let attempt = 0; ; attempt++) {
         if (!alive.current || mine !== generation.current) return;
         setSnapshot(current.next);
-        setLines(current.rows);
+        if (current.rows) setLines(current.rows);
+        setStatement(current.rows ? "ready" : "failed");
         setError(undefined);
         setMissing(false);
         markFresh();
         const delay = backoff[attempt];
-        if (isSynced(current.rows, current.next.version) || delay === undefined) return;
+        if (!current.rows || isSynced(current.rows, current.next.version) || delay === undefined) return;
         await wait(delay);
         current = await read();
       }
@@ -76,6 +88,7 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
   useEffect(() => {
     setSnapshot(undefined);
     setLines([]);
+    setStatement("loading");
     void refresh();
   }, [refresh]);
 
@@ -116,6 +129,24 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
 
   const version = useRef(-1);
   version.current = snapshot?.version ?? -1;
+  const retryStatement = useCallback(async () => {
+    setRetrying(true);
+    try {
+      const rows = await readStatement();
+      if (!alive.current) return;
+      if (!rows) {
+        setStatement("failed");
+        return;
+      }
+      setLines(rows);
+      setStatement("ready");
+      markFresh();
+      if (!isSynced(rows, version.current)) void refresh();
+    } finally {
+      if (alive.current) setRetrying(false);
+    }
+  }, [readStatement, refresh]);
+
   const open = useMemo<StreamOpener<AccountChanged> | undefined>(() => (streams ? (events) => streams.account(id, events) : undefined), [streams, id]);
   const live = useStream(open, (change) => {
     if (change.revision > version.current) void refresh();
@@ -129,6 +160,6 @@ export function useAccount(api: AccountsApi, id: string, wait: (ms: number) => P
     return () => clearInterval(timer);
   }, [live, refresh]);
 
-  const synced = snapshot ? isSynced(lines, snapshot.version) : true;
-  return { snapshot, lines, synced, busy, error, missing, correlationId, replayed, live: live === "live", run, refresh };
+  const synced = snapshot ? statement === "ready" && isSynced(lines, snapshot.version) : true;
+  return { snapshot, lines, synced, statement, retryingStatement: retrying, retryStatement, busy, error, missing, correlationId, replayed, live: live === "live", run, refresh };
 }

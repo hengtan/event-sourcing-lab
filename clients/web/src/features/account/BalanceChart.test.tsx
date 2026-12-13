@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildHistory } from "../../lib/history";
 import { ChartSummary } from "./ChartSummary";
 import { BalanceChart } from "./BalanceChart";
@@ -13,6 +13,8 @@ const lines = [
   { kind: "deposit", amount: 250, at: at(9) },
 ];
 const money = (text: string) => text.replace(/\s/g, " ");
+const widthOf = (px: number) => vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width: px, height: 300, x: 0, y: 0, top: 0, left: 0, right: px, bottom: 300, toJSON: () => ({}) });
+afterEach(() => vi.restoreAllMocks());
 
 describe("BalanceChart", () => {
   it("shows a calm empty state when the period has no movement", () => {
@@ -60,6 +62,68 @@ const burst = [
   { kind: "deposit", amount: 40, at: new Date(2026, 11, 10, 14, 30).toISOString() },
 ];
 
+describe("BalanceChart domain and tooltip", () => {
+  const rise = [
+    { kind: "account-opened", amount: 0, at: at(1) },
+    { kind: "deposit", amount: 1300, at: at(2) },
+    { kind: "deposit", amount: 1700, at: at(5) },
+    { kind: "withdrawal", amount: -1000, at: at(8) },
+  ];
+  const ticks = (container: HTMLElement) => [...container.querySelectorAll("svg .chart-tick")].map((n) => n.textContent ?? "");
+
+  it("o eixo vertical se ajusta aos dados em vez de gastar 40% do gráfico abaixo da menor linha, e não mostra o zero se ele não é necessário", () => {
+    widthOf(900);
+    const { container } = render(<BalanceChart history={buildHistory(rise, 7, now)} currency="USD" selected={undefined} onSelect={() => {}} label="Chart" />);
+    const values = ticks(container).filter((t) => /\d/.test(t)).map((t) => t.replace(/[^0-9]/g, ""));
+    expect(values).not.toContain("0");
+    expect(values.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("o eixo vertical escreve a moeda como símbolo pequeno e elevado, e o texto inteiro continua o mesmo", () => {
+    widthOf(900);
+    const { container } = render(<BalanceChart history={buildHistory(rise, 7, now)} currency="USD" selected={undefined} onSelect={() => {}} label="Chart" />);
+    const labels = [...container.querySelectorAll("svg .chart-tick")].filter((n) => n.querySelector(".chart-cu"));
+    expect(labels.length).toBeGreaterThanOrEqual(3);
+    for (const label of labels) {
+      expect(label.querySelectorAll(".chart-cu")).toHaveLength(1);
+      expect(label.querySelector(".chart-cu")).toHaveTextContent("US$");
+      expect(label.querySelector(".chart-cu")).toHaveAttribute("dy", "-1.5");
+      expect(label.textContent!.replace(/\s/g, " ")).toMatch(/^US\$ \d+(,\d)?( mil| mi)?$/);
+    }
+  });
+
+  it("o zero aparece quando o saldo chega perto dele", () => {
+    widthOf(900);
+    const near = [{ kind: "account-opened", amount: 0, at: at(1) }, { kind: "deposit", amount: 3000, at: at(2) }, { kind: "withdrawal", amount: -2900, at: at(6) }];
+    const { container } = render(<BalanceChart history={buildHistory(near, 30, now)} currency="USD" selected={undefined} onSelect={() => {}} label="Chart" />);
+    expect(ticks(container).some((t) => /^\D*0$/.test(t.replace(/\s/g, " ")))).toBe(true);
+  });
+
+  it("o balão no desktop não cobre a linha do saldo ao lado do cursor", () => {
+    widthOf(1000);
+    const { container } = render(<BalanceChart history={buildHistory(rise, 30, now)} currency="USD" selected={1} onSelect={() => {}} label="Chart" />);
+    const slider = screen.getByRole("slider");
+    fireEvent.focus(slider);
+    const tip = slider.querySelector<HTMLElement>(".chart-tip")!;
+    const box = { left: parseFloat(tip.style.left), top: parseFloat(tip.style.top), width: 232, height: 90 };
+    const path = container.querySelector(".chart-line")!.getAttribute("d")!;
+    const points = [...path.matchAll(/[ML]([\d.]+),([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
+    const covered = points.filter(([px, py]) => px >= box.left && px <= box.left + box.width && py >= box.top - 2 && py <= box.top + box.height + 2);
+    expect(covered).toEqual([]);
+  });
+
+  it("no celular a área do balão é reservada desde o início, com uma dica, e o gráfico não pula ao tocar", () => {
+    widthOf(390);
+    const { container } = render(<BalanceChart history={buildHistory(rise, 30, now)} currency="USD" selected={undefined} onSelect={() => {}} label="Chart" />);
+    const slider = screen.getByRole("slider");
+    const idle = parseFloat(slider.style.height);
+    expect(container.querySelector(".chart-hint")).toHaveTextContent("Toque ou arraste");
+    fireEvent.pointerMove(slider, { clientX: 100 });
+    expect(container.querySelector(".chart-hint")).toBeNull();
+    expect(parseFloat(slider.style.height)).toBe(idle);
+  });
+});
+
 describe("BalanceChart clusters and alignment", () => {
   const positions = (container: HTMLElement) => ({
     marks: [...container.querySelectorAll(".chart-cluster circle")].map((c) => Number(c.getAttribute("cx"))),
@@ -67,11 +131,27 @@ describe("BalanceChart clusters and alignment", () => {
   });
 
   it("draws one marker for movements that land within the same few pixels, with a count", () => {
+    widthOf(900);
     const { container } = render(<BalanceChart history={buildHistory(burst, 7, now)} currency="USD" selected={undefined} onSelect={() => {}} label="Chart" />);
     expect(container.querySelectorAll(".chart-cluster")).toHaveLength(2);
     expect(container.querySelector(".chart-count")).toHaveTextContent("7");
     const { marks } = positions(container);
     for (let i = 1; i < marks.length; i++) expect(marks[i]! - marks[i - 1]!).toBeGreaterThan(15);
+  });
+
+  it("on a phone the grouped marker is a plain dot, the count lives in the tooltip below the chart and the axis has three values", () => {
+    widthOf(390);
+    const { container } = render(<BalanceChart history={buildHistory(burst, 7, now)} currency="USD" selected={1} onSelect={() => {}} label="Chart" />);
+    expect(container.querySelector(".chart-count")).toBeNull();
+    expect(container.querySelectorAll(".chart-cluster")).toHaveLength(2);
+    expect(container.querySelectorAll("svg .chart-grid, svg .chart-zero").length).toBeLessThanOrEqual(4);
+    const slider = screen.getByRole("slider");
+    fireEvent.focus(slider);
+    const tip = slider.querySelector<HTMLElement>(".chart-tip")!;
+    expect(tip).toHaveAttribute("data-below", "true");
+    expect(tip.style.top).not.toBe("8px");
+    expect(tip.textContent).toContain("7");
+    expect(parseFloat(slider.style.height)).toBeGreaterThan(306 + 90);
   });
 
   it("puts the money in and out bars at exactly the x of the marker and the step of the same movements", () => {
@@ -100,6 +180,7 @@ describe("BalanceChart clusters and alignment", () => {
 
 describe("BalanceChart scales", () => {
   it("shows 99+ in a wider pill when a hundred or more movements fold into one", () => {
+    widthOf(900);
     const crowd = [{ kind: "account-opened", amount: 0, at: new Date(2026, 11, 10, 11, 0, 0).toISOString() }, ...Array.from({ length: 120 }, (_, i) => ({ kind: "deposit", amount: 10, at: new Date(2026, 11, 10, 11, 0, 1 + Math.floor(i / 60), i % 60).toISOString() }))];
     const { container } = render(<BalanceChart history={buildHistory(crowd, 7, now)} currency="USD" selected={undefined} onSelect={() => {}} label="Chart" />);
     expect(container.querySelector(".chart-count")).toHaveTextContent("99+");

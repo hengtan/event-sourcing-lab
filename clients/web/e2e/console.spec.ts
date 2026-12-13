@@ -94,7 +94,7 @@ test("opens an account, deposits and withdraws, and the timeline matches the bal
   await page.getByLabel("Valor").fill("150,00");
   await page.getByRole("button", { name: "Confirmar" }).click();
   await expect(page.getByTestId("balance")).toContainText("150,00");
-  await expect(page.getByText("Depósito")).toBeVisible();
+  await expect(page.getByText("Depósito", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Sacar" }).click();
   await page.getByLabel("Valor").fill("40,00");
@@ -108,8 +108,10 @@ test("opens an account, deposits and withdraws, and the timeline matches the bal
   const withdrawal = timeline.locator("li.row-item", { hasText: "Saque" });
   await expect(deposit.locator(".amount-fig")).toHaveCSS("color", "rgb(11, 122, 75)");
   await expect(withdrawal.locator(".amount-fig")).toHaveCSS("color", "rgb(180, 35, 24)");
-  await expect(page.getByLabel("Resumo do extrato")).toContainText("+R$ 150,00");
-  await expect(page.getByLabel("Resumo do extrato")).toContainText("−R$ 40,00");
+  await page.getByRole("button", { name: "Razão", exact: true }).click();
+  await expect(page.getByTestId("chart-summary")).toContainText("+R$ 150,00");
+  await expect(page.getByTestId("chart-summary")).toContainText("−R$ 40,00");
+  await expect(page.getByLabel("Resumo do extrato")).toHaveCount(0);
   await expect(page.getByText("Sincronizado")).toBeVisible();
   await page.getByText("Saldo em uma data anterior").click();
   await expect(page.getByLabel("Voltar no tempo")).toBeVisible();
@@ -230,7 +232,9 @@ test("the whole flow works in English, with the bank currency and no Portuguese 
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByTestId("balance")).toContainText("150.00");
   await expect(page.getByRole("list", { name: "Account events" })).toContainText("Deposit");
-  await expect(page.getByLabel("Statement summary")).toContainText("Money in");
+  await page.getByRole("button", { name: "Ledger", exact: true }).click();
+  await expect(page.getByTestId("chart-summary")).toContainText("Largest money in");
+  await expect(page.getByLabel("Statement summary")).toHaveCount(0);
   await page.getByLabel("Amount", { exact: true }).fill("9999.00");
   await page.getByRole("button", { name: "Withdraw" }).click();
   await page.getByRole("button", { name: "Confirm" }).click();
