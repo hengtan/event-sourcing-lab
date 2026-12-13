@@ -1,5 +1,5 @@
 ---
-title: A money platform you can follow, **event by event**.
+title: A money platform you can follow, **event by event**
 lead: Event sourcing, a double-entry ledger, sagas and agent-safe tooling on .NET 9. Everything outside the platform is simulated, and every page says where.
 sources:
   - README.md
@@ -7,12 +7,12 @@ sources:
 ---
 ## Every change is an event
 
-An account balance is a sum of stored events, never an edited column. You can replay it, and you can see why it changed.
+An account balance is the sum of the events stored for it, never a column someone edits. That means you can replay any balance and see exactly why it changed.
 
 ## Failure is designed in
 
-Transfers refund themselves, retries are idempotent, and a simulated bank times out, answers twice and reports out of order on purpose.
+Transfers refund themselves when a step fails, and retries never repeat an effect. To prove it, a simulated bank times out, answers twice and reports out of order on purpose.
 
 ## Honest about scope
 
-Each page separates what a test or a live run proves from what is simulated and what is not proven.
+Every page tells you which parts a test or a live run proves, which parts are simulated, and which parts are not proven yet.

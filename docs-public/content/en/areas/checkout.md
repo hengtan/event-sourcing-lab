@@ -9,24 +9,24 @@ sources:
 ---
 ## Fundamentals
 
-Six services react to each other's events. No service calls another to finish an order. Each one keeps its own database and writes its row and its outbox row in one transaction.
+Six services react to each other's events, so no service has to call another to finish an order. Each one keeps its own database and writes its own row and its outbox row in a single transaction.
 
 ## Implementation guide
 
-An order starts the flow. The consumers process each message once through their inbox, even when the relay delivers it twice.
+Creating an order starts the flow. From there, each consumer processes every message once through its inbox, even when the relay delivers the same message twice.
 
 @operations
 
 ## Events
 
-Steps are classified by what can be undone. Creating the order and reserving stock are compensable. The payment is the pivot: once approved, the flow only goes forward. The invoice and the notification are retryable.
+Each step is classified by whether it can be undone. Creating the order and reserving stock are compensable, the payment is the pivot, and the invoice and the notification are retryable. Once the payment is approved, the flow can only move forward.
 
-A declined payment publishes `payment.declined`, and Inventory returns the reserved units.
+When a payment is declined, Payment publishes `payment.declined` and Inventory returns the reserved units.
 
 ## Errors and troubleshooting
 
-Messages that keep failing go to a dead letter queue instead of blocking the topic. A trace and a correlation id follow one order across the six services.
+A message that keeps failing goes to a dead letter queue instead of blocking the topic. To follow one order across the six services, use its trace and its correlation id.
 
 ## Scope and limits
 
-Following one order across six databases and six topics is harder than reading one saga table. That cost is the reason Transfers uses orchestration. Orders and Checkout are isolated by customer owner, not yet by tenant.
+Following one order across six databases and six topics is harder than reading one saga table, and that cost is exactly why Transfers uses orchestration instead. Orders and Checkout are isolated by the customer who owns them, but not yet by tenant.

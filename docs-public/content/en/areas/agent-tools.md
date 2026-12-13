@@ -1,6 +1,6 @@
 ---
 title: AgentTools
-lead: A read-only MCP server that lets an AI agent look at the ledger, and leaves an audit trail.
+lead: A read-only MCP server that lets an AI agent look at the ledger and leaves an audit trail behind.
 sources:
   - docs/AGENTES.md
   - AGENTS.md
@@ -8,24 +8,24 @@ sources:
 ---
 ## Fundamentals
 
-AgentTools speaks MCP over HTTP at `POST /mcp`. It offers four tools: `get_wallet_balance`, `get_wallet_statement`, `get_trial_balance` and `get_ops_summary`. Each one needs its own scope, and all of them only read.
+AgentTools speaks MCP over HTTP at `POST /mcp` and offers four tools: `get_wallet_balance`, `get_wallet_statement`, `get_trial_balance` and `get_ops_summary`. Each one needs its own scope, and none of them writes.
 
-The ledger reader passes through a filter that throws on any method other than GET, before a request leaves the process.
+On top of that, the ledger reader passes through a filter that throws on any method other than GET, before the request ever leaves the process.
 
 ## Implementation guide
 
-A person with the operator role issues the agent token with `POST /agent-tokens`, naming the agent, the tenant, the scopes and a duration of at most 60 minutes. The token has its own audience and role, so other services refuse it, and `/mcp` refuses every platform token.
+A person with the operator role issues the agent token with `POST /agent-tokens`, naming the agent, the tenant, the scopes and a duration of at most 60 minutes. The token has its own audience and role, so other services refuse it, and in the same way `/mcp` refuses every platform token.
 
-No tool takes a tenant argument. The tenant comes from the token.
+No tool takes a tenant argument, because the tenant always comes from the token.
 
 ## Events
 
-Every request leaves an audit entry: who, which tenant, which method and tool, which arguments and which outcome (`ok`, `denied` or `error`). Each entry stores the hash of the previous one, and `GET /agent-audit` reports whether the chain is intact. The tool result is not stored, only its size.
+Every request leaves an audit entry recording who called, for which tenant, which method and tool, with which arguments and with which outcome (`ok`, `denied` or `error`). Each entry stores the hash of the previous one, and `GET /agent-audit` tells you whether the chain is intact. The tool result itself is not stored, only its size.
 
 ## Errors and troubleshooting
 
-A call without the scope answers `forbidden` and never reaches the ledger. A call without a token, or with a platform token, answers 401. The service refuses to start without a signing key.
+A call without the right scope gets `forbidden` and never reaches the ledger, and a call without a token, or with a platform token, gets 401. The service also refuses to start without a signing key.
 
 ## Scope and limits
 
-The MCP subset was written by hand and was not tested with a third-party client. The chain reveals edits but does not prevent them. Tokens cannot be revoked before they expire, and there is no rate limit for agents.
+The MCP subset was written by hand and has not been tested with a third-party client. The hash chain reveals edits but cannot prevent them. Tokens cannot be revoked before they expire, and agents have no rate limit.

@@ -1,16 +1,16 @@
 ---
 title: Change policy
-lead: How these pages stay true when the code changes.
+lead: How these pages stay accurate as the code changes.
 sources:
   - AGENTS.md
   - docs/DOCUMENTACAO-VISUAL.md
 ---
-Every page here lists the repository files it was written from. A script records a fingerprint of those files. When one of them changes, the build fails until someone reads the page and confirms it is still right, or edits it.
+Every page here lists the repository files it was written from, and a script records a fingerprint of those files. When one of them changes, the build fails until someone reads the page and either confirms it is still right or edits it.
 
-The rule for contributors is the same: a change to behavior or architecture updates the page whose sources changed, in both languages, in the same commit series.
+Contributors follow the same rule. A change to behavior or architecture updates every page whose sources changed, in both languages, within the same series of commits.
 
-The API reference is generated from the contracts in the repository, so it changes with them.
+The API reference is generated from the contracts in the repository, so it always changes along with them.
 
-Numbers on these pages come from the repository and name their source. When a number cannot be traced to a file or a test run, it is not on the page.
+Every number on these pages comes from the repository and names its source. If a number cannot be traced to a file or a test run, it does not appear here.
 
-The Updates page lists notable changes by date and area. Items marked as not started are known gaps, not promises.
+The Updates page lists notable changes by date and area. Anything marked as not started is a known gap, not a promise.

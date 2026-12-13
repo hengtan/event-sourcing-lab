@@ -1,12 +1,12 @@
 ---
 title: Architecture
-lead: Eight modules that own their data, with one page each for fundamentals, implementation, events, errors and limits.
+lead: Eight modules, each owning its own data, with a page set that covers fundamentals, implementation, events, errors and limits.
 sources:
   - docs/en/ARCHITECTURE.md
   - README.md
 ---
 ## Where to start
 
-New here? Read the tour in order, then open the module you care about. Each module page set follows the same five sections, so the second one is faster than the first.
+If you are new here, read the tour in order and then open the module you care about. Every module follows the same five sections, so once you have read one, the next goes much faster.
 
-The diagrams below are drawn from the same sources as the code documentation and are checked in CI.
+The diagrams below come from the same sources as the code documentation, and CI checks them on every change.
