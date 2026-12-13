@@ -1,6 +1,6 @@
 ---
 title: Decisões
-lead: Dezesseis trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
+lead: Dezessete trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -15,6 +15,7 @@ sources:
   - docs/en/LEDGER.md
   - docs/CACHE-QUENTE.md
   - docs/en/STATEMENT-EXPORT.md
+  - docs/en/HOT-ACCOUNT.md
 ---
 Decisão de arquitetura sempre cobra um preço, e cada uma aqui é curta de propósito: diz o problema, a escolha e o que ela custa. O detalhe e os testes que a verificam ficam nas páginas ligadas.
 
@@ -147,3 +148,11 @@ Um extrato longo demora para ser montado e precisa ir para um armazenamento de o
 Por isso o pedido só grava um job no Mongo e responde 202, e um worker em cada réplica pega os jobs com lease, numa atualização atômica só. A chave do objeto vem do id do job e o fim do intervalo é fixado na criação, ou seja, uma nova tentativa depois de uma queda grava o mesmo arquivo na mesma chave. O cliente baixa por uma URL pré-assinada de vida curta, e uma regra de ciclo de vida do bucket apaga o arquivo quando a retenção acaba.
 
 O custo é mais uma peça de infraestrutura para manter, um estado para consultar em vez de uma resposta, e um atraso de até um lease antes de um job preso a um worker morto ser pego de novo. O arquivo é montado em memória, por isso tem teto de tamanho.
+
+## A conta quente espalha os créditos e mantém os débitos num lugar só {#hot-account}
+
+Uma conta de lojista que recebe centenas de créditos ao mesmo tempo vira uma fila no próprio stream: cada append espera a revisão do anterior, e numa execução local com 1000 créditos simultâneos só cerca de 2% entraram antes de esgotar as tentativas.
+
+Por isso a conta quente manda cada crédito para um de K streams de shard, escolhido pela referência ou pela chave de idempotência do crédito, de modo que uma repetição cai onde caiu a primeira tentativa, e varre os shards para o stream da própria conta num append só, com uma marca d'água por shard. Os débitos ficam no stream da conta e varrem antes quando falta saldo, porque espalhar um repasse por vários shards exigiria uma reserva em vários streams e uma saga para um saque simples.
+
+O custo é um saldo que soma vários streams, então a leitura paga uma leitura a mais por shard, e um extrato e um diário que mostram varreduras em vez de cada crédito. Numa rajada o p95 não melhora, porque o tempo que ia para o 409 vira fila. A marca é ligada pela configuração, sem endpoint, e não tem volta.

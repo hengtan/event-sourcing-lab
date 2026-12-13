@@ -40,3 +40,22 @@ public sealed record MoneyTransferred(
 public sealed record CardPurchaseAuthorized(
     Guid EventId, DateTimeOffset OccurredAt, decimal Amount, string Merchant, string? Reference)
     : DomainEvent(EventId, OccurredAt);
+
+[EventType("account.hot-enabled.v1")]
+public sealed record HotAccountEnabled(Guid EventId, DateTimeOffset OccurredAt, int Shards)
+    : DomainEvent(EventId, OccurredAt);
+
+/// <summary><see cref="Credited"/> is the shard's running total at <see cref="ShardRevision"/>; <see cref="Amount"/> is what this sweep moved into the primary balance.</summary>
+[EventType("account.shard-swept.v1")]
+public sealed record ShardSwept(Guid EventId, DateTimeOffset OccurredAt, int Shard, long ShardRevision, decimal Credited, decimal Amount)
+    : DomainEvent(EventId, OccurredAt);
+
+[EventType("account-shard.opened.v1")]
+public sealed record AccountShardOpened(Guid EventId, DateTimeOffset OccurredAt, Guid AccountId, int Shard, string Currency, string TenantId)
+    : DomainEvent(EventId, OccurredAt);
+
+/// <summary><see cref="Total"/> is the shard's running total including this credit, so the newest event alone tells what the shard holds.</summary>
+[EventType("account-shard.credited.v1")]
+public sealed record AccountShardCredited(
+    Guid EventId, DateTimeOffset OccurredAt, decimal Amount, decimal Total, string Token, string? Reference, Guid? CounterpartyAccountId = null)
+    : DomainEvent(EventId, OccurredAt);

@@ -21,66 +21,109 @@ public sealed class OpenAccountHandler(AggregateExecutor<Account, Guid> executor
     }
 }
 
-public sealed class DepositHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time)
+/// <summary>
+/// An ordinary account takes the credit on its own stream. A hot one routes it to a shard chosen by the credit's token; the primary is read
+/// only to learn that it is hot (remembered after the first time) and, when there is a reference, to keep a reference it already holds a no-op.
+/// </summary>
+public sealed class DepositHandler(
+    AggregateExecutor<Account, Guid> executor, TimeProvider time, HotAccounts? hot = null, HotAccountDirectory? directory = null)
     : ICommandHandler<DepositCommand, Unit>
 {
+    private static readonly Error RouteToShard = Error.Failure("account.route_to_shard", "The account is hot.");
+
     public async Task<Result<Unit>> HandleAsync(DepositCommand command, CancellationToken ct)
     {
-        var result = await executor.ExecuteAsync(
-            command.AccountId,
-            account => account.Deposit(command.Amount, time.GetUtcNow(), command.Reference, command.CounterpartyAccountId),
-            new EventMetadata(CausationId: command.IdempotencyKey),
-            ct,
-            [("command", "deposit"), ("command.amount", (double)command.Amount)]);
-        return result.IsSuccess ? Unit.Value : result.Error;
+        var metadata = new EventMetadata(CausationId: command.IdempotencyKey);
+        var shards = directory?.ShardsOf(command.AccountId);
+        if (shards is null)
+        {
+            var result = await executor.ExecuteAsync(
+                command.AccountId,
+                account =>
+                {
+                    if (!account.IsHot || hot is null)
+                    {
+                        return account.Deposit(command.Amount, time.GetUtcNow(), command.Reference, command.CounterpartyAccountId);
+                    }
+
+                    directory?.Remember(account.Id, account.HotShards);
+                    shards = account.HotShards;
+                    return account.HasReference(command.Reference) ? Result.Success() : RouteToShard;
+                },
+                metadata,
+                ct,
+                [("command", "deposit"), ("command.amount", (double)command.Amount)]);
+            if (result.IsFailure && ReferenceEquals(result.Error, RouteToShard))
+            {
+                return await CreditShardAsync(command, shards!.Value, metadata, ct);
+            }
+
+            return result.IsSuccess ? Unit.Value : result.Error;
+        }
+
+        if (command.Reference is not null && await hot!.PrimaryHoldsReferenceAsync(command.AccountId, command.Reference, ct))
+        {
+            return Unit.Value;
+        }
+
+        return await CreditShardAsync(command, shards.Value, metadata, ct);
+    }
+
+    private async Task<Result<Unit>> CreditShardAsync(DepositCommand command, int shards, EventMetadata metadata, CancellationToken ct)
+    {
+        var credited = await hot!.CreditAsync(
+            command.AccountId, shards, command.Amount, HotShardRouter.TokenOf(command.Reference, command.IdempotencyKey),
+            command.Reference, command.CounterpartyAccountId, metadata, ct);
+        return credited.IsSuccess ? Unit.Value : credited.Error;
     }
 }
 
-public sealed class WithdrawHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time)
+public sealed class WithdrawHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time, HotAccounts? hot = null)
     : ICommandHandler<WithdrawCommand, Unit>
 {
     public async Task<Result<Unit>> HandleAsync(WithdrawCommand command, CancellationToken ct)
     {
-        var result = await executor.ExecuteAsync(
+        var result = await HotAccounts.DebitAsync(hot, command.AccountId, () => executor.ExecuteAsync(
             command.AccountId,
             account => account.Withdraw(command.Amount, time.GetUtcNow(), command.Reference),
             new EventMetadata(CausationId: command.IdempotencyKey),
             ct,
-            [("command", "withdraw"), ("command.amount", (double)command.Amount)]);
+            [("command", "withdraw"), ("command.amount", (double)command.Amount)]), ct);
         return result.IsSuccess ? Unit.Value : result.Error;
     }
 }
 
-public sealed class AuthorizeCardPurchaseHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time)
+public sealed class AuthorizeCardPurchaseHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time, HotAccounts? hot = null)
     : ICommandHandler<AuthorizeCardPurchaseCommand, Unit>
 {
     public async Task<Result<Unit>> HandleAsync(AuthorizeCardPurchaseCommand command, CancellationToken ct)
     {
-        var result = await executor.ExecuteAsync(
+        var result = await HotAccounts.DebitAsync(hot, command.AccountId, () => executor.ExecuteAsync(
             command.AccountId,
             account => account.AuthorizeCardPurchase(command.Amount, command.Merchant, time.GetUtcNow(), command.Reference),
             new EventMetadata(CausationId: command.IdempotencyKey),
             ct,
-            [("command", "card-purchase"), ("command.amount", (double)command.Amount), ("command.merchant", command.Merchant)]);
+            [("command", "card-purchase"), ("command.amount", (double)command.Amount), ("command.merchant", command.Merchant)]), ct);
         return result.IsSuccess ? Unit.Value : result.Error;
     }
 }
 
 /// <summary>A destination in another tenant, or one that does not exist, is not inspected here: the credit step fails on it and the saga refunds.</summary>
-public sealed class TransferOutHandler(AggregateExecutor<Account, Guid> executor, IAggregateRepository<Account, Guid> accounts, TimeProvider time)
+public sealed class TransferOutHandler(
+    AggregateExecutor<Account, Guid> executor, IAggregateRepository<Account, Guid> accounts, TimeProvider time, HotAccounts? hot = null)
     : ICommandHandler<TransferOutCommand, Unit>
 {
     public async Task<Result<Unit>> HandleAsync(TransferOutCommand command, CancellationToken ct)
     {
         var destination = await accounts.LoadAsync(command.DestinationAccountId, ct);
-        var result = await executor.ExecuteAsync(
+        var result = await HotAccounts.DebitAsync(hot, command.AccountId, () => executor.ExecuteAsync(
             command.AccountId,
             account => account.TransferOut(
                 command.DestinationAccountId, command.Amount, time.GetUtcNow(), command.Reference,
                 destination is not null && destination.TenantId == account.TenantId ? destination.Currency : null),
             new EventMetadata(CausationId: command.Reference),
             ct,
-            [("command", "transfer-out"), ("command.amount", (double)command.Amount), ("command.destination", command.DestinationAccountId.ToString())]);
+            [("command", "transfer-out"), ("command.amount", (double)command.Amount), ("command.destination", command.DestinationAccountId.ToString())]), ct);
         return result.IsSuccess ? Unit.Value : result.Error;
     }
 }

@@ -9,8 +9,10 @@ public sealed record StatementLine(
     string Kind, decimal Amount, DateTimeOffset At, string? Reference, string? Merchant = null,
     string? EventType = null, Guid? CounterpartyAccountId = null, string? CorrelationId = null, long? Revision = null);
 
+/// <summary><see cref="Swept"/> is null for an ordinary account; for a hot one it holds, per shard, the running total already swept into <see cref="Balance"/>.</summary>
 public sealed record AccountReadModel(
-    string Id, Guid HolderId, string Currency, decimal Balance, long Version, StatementLine[] Statement, string TenantId = "default");
+    string Id, Guid HolderId, string Currency, decimal Balance, long Version, StatementLine[] Statement, string TenantId = "default",
+    decimal[]? Swept = null);
 
 public static class AccountReadModelViews
 {
@@ -46,6 +48,11 @@ public static class AccountProjector
             MoneyWithdrawn w => Move(model, e, "withdrawal", -w.Amount, w.OccurredAt, w.Reference),
             MoneyTransferred t => Move(model, e, "transfer-out", -t.Amount, t.OccurredAt, t.Reference, null, t.DestinationAccountId),
             CardPurchaseAuthorized c => Move(model, e, "card-purchase", -c.Amount, c.OccurredAt, c.Reference, c.Merchant),
+            HotAccountEnabled h => model with { Version = e.Revision, Swept = new decimal[h.Shards] },
+            ShardSwept s => Move(model, e, "sweep", s.Amount, s.OccurredAt, $"sweep:{s.Shard}:{s.ShardRevision}") with
+            {
+                Swept = [.. (model.Swept ?? []).Select((v, k) => k == s.Shard ? s.Credited : v)],
+            },
             _ => model with { Version = e.Revision },
         };
     }

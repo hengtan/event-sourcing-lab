@@ -1,0 +1,129 @@
+# Hot accounts: sub-balances for an account that takes thousands of credits
+
+This page shows what happens when a merchant account receives hundreds of credits at once, how Accounts splits that account into sub-balances (shards) so the writes stop fighting over a single stream, and what the tests prove about the money on that path. The numbers come from one local machine, so read them as a before and after comparison, not as capacity.
+
+Portuguese original: [../CONTA-QUENTE.md](../CONTA-QUENTE.md)
+
+## The problem, measured first
+
+Every write to an account goes through `AggregateExecutor`: it loads the stream, decides, and appends at the expected revision. If another writer got in first, the append throws `ConcurrencyException`, and the executor reloads and tries again, up to five times with no wait. That's plenty with a handful of writers. With hundreds of simultaneous credits on one stream, though, each round has one winner and everyone else loses, so most requests run out of attempts and get a 409 `aggregate.concurrency`.
+
+`HotAccountContentionTests` measures this against a real EventStoreDB. It opens an account and fires N deposits of 1.00 at once through the in-process API (`WebApplicationFactory`), with the rate limiter and the write bulkhead lifted so that every request reaches the stream. What you see is the race for the revision, not admission control. For each run it records accepted credits, 409s, retries (`lab.aggregate.concurrency_retries`), accepted throughput and latency percentiles.
+
+Before the change, in two local runs (ranges go from the lowest to the highest value):
+
+| Account | N | Accepted | 409 | Retries | Accepted throughput | p50 | p95 |
+|---|---|---|---|---|---|---|---|
+| ordinary | 200 | 10 to 13 | 187 to 190 | 781 | 13.8 to 15.1/s | 0.66 to 0.81 s | 0.71 to 0.83 s |
+| ordinary | 1000 | 23 to 30 | 970 to 977 | 3,949 to 3,964 | 8.1 to 10.3/s | 2.8 s | 2.8 to 2.9 s |
+
+So out of 1000 simultaneous credits only 2% to 3% get in, and the client has to retry the rest. The balance, checked on the stream after each run, is exactly the number accepted, which means the problem is throughput, not money.
+
+## The design
+
+An account flagged as hot gets K sub-balance streams, `accountshard-{account}.{k}`, in a category of their own. The account's own stream, the primary, stays exactly as it was and keeps every debit.
+
+### Credits
+
+`DepositHandler` reads the primary once to learn whether it's hot, and `HotAccountDirectory` remembers the answer, because a hot account never turns ordinary again and K never changes. A credit to a hot account goes to a shard picked from the credit's token, which is the `reference` when there is one and the `Idempotency-Key` otherwise. The pick is SHA-256 of the token modulo K, which is stable across processes and restarts, so a retry lands on the same shard, and the shard remembers the tokens it has seen and turns the retry into a no-op. A `reference` the primary already received before it turned hot stays a no-op too.
+
+Inside one process, credits for the same shard wait their turn behind a `SemaphoreSlim`, so they don't race each other; only writers in other processes can still collide. For those, a shard credit has its own retry policy (`ConcurrencyRetry`): up to 30 attempts with a random, growing wait capped at 50 ms. Retrying a credit longer is safe because no newer state can make a credit invalid. Debits keep the usual five immediate attempts.
+
+The shard event, `AccountShardCredited`, carries the amount and the shard's running total after it. That means the newest event of a shard is enough to know what the shard holds, in a single read (`IEventStore.ReadLastAsync`), without loading the whole shard.
+
+### Sweeps
+
+A shard only receives money and never pays anything out. Money moves into the primary when the primary appends `ShardSwept(shard, shard revision, shard total, amount)`, and the primary keeps, per shard, the revision it has swept up to and how much. Because a shard only grows, its total at a given revision is a fact that never changes, which gives you three properties:
+
+- a sweep at or behind the watermark is skipped, so repeating a sweep moves nothing;
+- two concurrent sweeps race on the primary's expected revision, and the loser reloads, sees the new watermark and moves nothing;
+- a shard that reports less than what was already swept is refused (`account.shard_went_backwards`).
+
+A sweep is a single append to the primary with one event per shard, so it either happens whole or not at all. Money is never in transit between two streams.
+
+`HotAccountSweeper` sweeps every hot account every `HotAccounts:SweepIntervalSeconds` (5 s by default, 0 turns it off), and debits also sweep on demand.
+
+### Debits
+
+A debit (withdrawal, transfer or card purchase) only spends the primary balance, under the same rule as always: `Balance < amount` is `account.insufficient_funds`, checked at the expected revision. When the primary falls short and the account is hot, the handler sweeps the shards once and tries the debit again.
+
+The alternative was a reservation spread across several shards. That needs one operation to coordinate many streams (reserve on each, then confirm or undo), which brings back money in transit and a saga for what should be a plain debit. A merchant account has many credits and few debits (payouts), so keeping every debit on one stream with a rule that's already proven is cheap: a payout can wait for a sweep, and the account can never be overdrawn, because the primary never spends money that hasn't been swept into it yet.
+
+### Reported balance
+
+The balance a hot account reports is the primary plus whatever the shards hold that hasn't been swept yet:
+
+`balance = primary + sum over shards of (shard total - total already swept from it)`
+
+The strongly consistent read (`GET /accounts/{id}/ledger` and the response of every write) reads the primary first and the shards after it. A shard only grows, so a total read later covers everything the primary had already swept, which means no credit is counted twice and none goes missing. `balance-at` runs the same sum over the events up to the instant you ask for.
+
+The read model path (`GET /accounts/{id}`) adds the account projection, which now keeps the total swept per shard (`Swept`), to the `accounts-hot-shards` projection, which keeps each shard's total. The two projections move at their own pace, so for each shard the read takes the larger of the shard total and the swept total. As a result a lagging read can show less than the truth, never more. Hot accounts skip the hot read cache, because their balance depends on two projections.
+
+The statement of a hot account shows `sweep` lines, each with the amount consolidated from one shard, and the accounting journal books each sweep as a deposit (cash against customer deposits). The individual credits live in the shard streams.
+
+### Turning it on per account
+
+No account is hot by default. `HotAccounts:Accounts` lists the accounts and their shard counts (`id=16;id=8`, from 2 to 64), and on startup the service appends `HotAccountEnabled` to the primary and opens any missing shards. From then on the flag lives in the stream, so routing doesn't depend on configuration: dropping the account from the list doesn't make it ordinary again, and changing K changes nothing. Existing accounts and streams are untouched, and an ordinary account replays exactly as before.
+
+| Key | Default | Effect |
+|---|---|---|
+| `HotAccounts__Accounts` | empty | Hot accounts and their shards, `id=K;id=K` |
+| `HotAccounts__SweepIntervalSeconds` | 5 | Background sweep interval; 0 turns it off |
+| `HotAccounts__CreditMaxAttempts` | 30 | Attempts for a credit on a shard |
+| `HotAccounts__CreditMaxBackoffMs` | 50 | Longest wait between credit attempts |
+| `HotAccounts__QueuePerShard` | true | Queue per shard inside the process |
+
+## Conservation: what gets checked
+
+`HotAccounts.ReconcileAsync` recomputes a hot account straight from the raw events and reports a problem when any of these rules breaks:
+
+1. The primary balance, adding each event in order, never goes negative and ends equal to the aggregate's.
+2. For each shard, the `ShardSwept` events add up to the swept total the primary keeps, and that total never exceeds what the shard received.
+3. The running total in each `AccountShardCredited` matches the sum of the credits up to it.
+4. The reported balance equals every external credit and debit (on the primary and on the shards), leaving out sweeps, which only move money inside the account.
+
+These tests prove it:
+
+- `HotAccountTests` (unit, in memory): turning an account hot twice keeps the first K, a K outside 2 to 64 is refused, a repeated sweep moves nothing, a shard that goes backwards is refused, a repeated token is a no-op, the router is stable and covers all K shards, an account with history turns hot without changing its past, a debit larger than the primary sweeps first and never overdraws, and six concurrent sweeps move each credit once. Then the conservation test: 25 rounds, with and without the queue per shard, of 120 credits, each sent twice and some repeating a `reference`, 30 withdrawals and 10 sweeps all at once, while a checker reconciles nonstop. Every sample is healthy, the final balance is the opening deposit plus accepted credits minus accepted withdrawals, nothing is left pending after the last sweep, and without the queue the shards see real retries.
+- `HotAccountContentionTests` (integration, real EventStoreDB): the before and after measurement, plus conservation with the same shape, 3 rounds with the queue and 3 without, each with 300 credit requests (150 keys sent twice), 20 withdrawals and the background sweep every second. At the end each account reconciles cleanly, `ledger` and the read model show the expected balance, and the journal's `/admin/reconciliation` is healthy and balanced.
+
+## Before and after
+
+The same test ran four times after the change, with K = 16, against the same EventStoreDB. The first run, with the machine least busy (load average around 25), looked like this:
+
+| Mode | N | Accepted | 409 | Retries | Accepted throughput | p50 | p95 |
+|---|---|---|---|---|---|---|---|
+| ordinary | 200 | 10 | 190 | 778 | 11.4/s | 704 ms | 833 ms |
+| ordinary | 1000 | 25 | 975 | 3,962 | 10.4/s | 2.3 s | 2.4 s |
+| hot, shards only (5 attempts, no queue) | 200 | 147 | 53 | 545 | 210.6/s | 533 ms | 691 ms |
+| hot, shards only (5 attempts, no queue) | 1000 | 271 | 729 | 3,520 | 85.0/s | 2.5 s | 3.2 s |
+| hot, default (queue per shard, retry with backoff) | 200 | 200 | 0 | 0 | 282.3/s | 338 ms | 661 ms |
+| hot, default (queue per shard, retry with backoff) | 1000 | 1000 | 0 | 0 | 266.0/s | 1.6 s | 3.6 s |
+
+Across the four runs, with 1000 credits:
+
+| Mode | Accepted | Accepted throughput | p95 |
+|---|---|---|---|
+| ordinary | 14 to 25 | 0.6 to 10.4/s | 2.4 to 23.3 s |
+| hot, shards only | 151 to 321 | 7.9 to 85.0/s | 3.2 to 17.3 s |
+| hot, default | 1000 in three runs, 985 in one | 35.4 to 266.0/s | 3.6 to 27.5 s |
+
+How to read the numbers:
+
+- Splitting into 16 shards on its own already gets 10 to 20 times more credits in on the client's first try, but with 1000 at once there are still about 60 per shard racing, and most of them run out of attempts.
+- The queue per shard removes the race inside the process: no 409s and almost no retries. Within the same run, the hot account's accepted throughput was 25 to 64 times the ordinary account's.
+- p95 did not get better. On the ordinary account it measures how long a client waits for its 409; on the hot one, how long it waits for the credit to land, and with 1000 at once that's queueing: every response reads the primary and the newest event of each of the 16 shards, so the read cost grows with K. In an earlier measurement, when each response loaded every shard in full, 64 shards were slower than 16.
+- In the run where only 985 got in, the machine's load average was close to 60 and the other 15 responses were neither 200 nor 409. Every mode had responses like that in that run, and the cause wasn't investigated. The balance and the reconciliation still matched what was accepted.
+
+The machine was busy with other work the whole time (load average between 20 and 60), and the same run varied a lot from one execution to the next, so compare rows from the same run rather than across runs. By default the test only runs 200 credits to keep the suite light; for both sizes, run `HOT_ACCOUNT_CREDITS=200,1000 dotnet test tests/Integration/Lab.Accounts.IntegrationTests --filter HotAccountContention --logger "console;verbosity=detailed"`.
+
+## What this doesn't prove
+
+- The numbers come from one machine, one EventStoreDB node, and a client in the same process as the service, with no controlled repetition. They are not production capacity.
+- The queue per shard works inside one process. With several replicas, credits from different replicas collide on a shard again. The test without the queue simulates that in one process, but no real replicas were run and nothing was measured with them.
+- The contract didn't change: there's no endpoint to flag an account as hot, only configuration, and no endpoint for the hot account reconciliation, which exists only as an application service the tests call.
+- The SSE stream of a hot account fires when the primary changes (a debit or a sweep), not on every shard credit.
+- The journal and the statement record the sweep rather than each credit, so between two sweeps the journal trails the reported balance.
+- A hot account never turns ordinary again, and K never changes once set.
+- An older build can't read the new event types, so the services have to run this version before any account is turned hot; there is no way back to a build without these readers once hot events exist.
+- How many shards are enough, and the right sweep interval, weren't studied beyond 16 and 64 shards.

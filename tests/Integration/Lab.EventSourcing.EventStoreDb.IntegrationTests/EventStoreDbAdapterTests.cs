@@ -59,6 +59,21 @@ public class EventStoreDbAdapterTests
     }
 
     [RequiresInfraFact(2113)]
+    public async Task Reading_the_last_event_returns_the_newest_one_or_null_for_a_missing_stream()
+    {
+        var store = NewStore();
+        var stream = StreamId.For("probe", Guid.NewGuid());
+        await store.AppendAsync(stream, ExpectedRevision.NoStream, [Ping(1), Ping(2), Ping(3)], default);
+
+        var last = await store.ReadLastAsync(stream, default);
+
+        last!.Revision.ShouldBe(2);
+        ((Pinged)last.Data).Seq.ShouldBe(3);
+        last.Metadata.CorrelationId.ShouldBe("corr-1");
+        (await store.ReadLastAsync(StreamId.For("probe", Guid.NewGuid()), default)).ShouldBeNull();
+    }
+
+    [RequiresInfraFact(2113)]
     public async Task An_event_written_as_v1_years_ago_is_read_as_v2_and_the_stored_bytes_stay_untouched()
     {
         var registry = new EventTypeRegistry([typeof(Pinged).Assembly]);

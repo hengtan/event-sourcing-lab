@@ -119,6 +119,54 @@ public class EventSourcingTests
     }
 
     [Fact]
+    public async Task Executor_gives_up_after_the_attempts_its_retry_policy_allows()
+    {
+        var (repo, _) = NewRepo();
+        var executor = new AggregateExecutor<Counter, Guid>(repo);
+        var counter = Counter.Create(Guid.NewGuid());
+        await repo.SaveAsync(counter, null, CancellationToken.None);
+        var attempts = 0;
+
+        var result = await executor.ExecuteAsync(counter.Id, c =>
+        {
+            attempts++;
+            var rival = repo.LoadAsync(counter.Id, CancellationToken.None).Result!;
+            rival.Increment(1);
+            repo.SaveAsync(rival, null, CancellationToken.None).Wait();
+            return c.Increment(1);
+        }, null, CancellationToken.None, retry: new ConcurrencyRetry(3, TimeSpan.FromMilliseconds(5)));
+
+        result.Error.Code.ShouldBe("aggregate.concurrency");
+        attempts.ShouldBe(3);
+    }
+
+    [Fact]
+    public void Retry_backoff_is_zero_by_default_and_never_exceeds_its_cap()
+    {
+        ConcurrencyRetry.Default.MaxAttempts.ShouldBe(5);
+        ConcurrencyRetry.Default.DelayBefore(4).ShouldBe(TimeSpan.Zero);
+
+        var cap = TimeSpan.FromMilliseconds(50);
+        var capped = new ConcurrencyRetry(30, cap);
+        Enumerable.Range(2, 40).Select(capped.DelayBefore).ShouldAllBe(d => d >= TimeSpan.Zero && d <= cap);
+    }
+
+    [Fact]
+    public async Task The_in_memory_store_reads_the_newest_event_of_a_stream()
+    {
+        var (repo, store) = NewRepo();
+        var counter = Counter.Create(Guid.NewGuid());
+        counter.Increment(7);
+        await repo.SaveAsync(counter, null, CancellationToken.None);
+
+        var last = await store.ReadLastAsync(StreamId.For("counter", counter.Id), CancellationToken.None);
+
+        last!.Revision.ShouldBe(1);
+        ((Incremented)last.Data).By.ShouldBe(7);
+        (await store.ReadLastAsync(StreamId.For("counter", Guid.NewGuid()), CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Executor_reports_not_found()
     {
         var (repo, _) = NewRepo();

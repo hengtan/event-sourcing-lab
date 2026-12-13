@@ -18,7 +18,11 @@ public sealed class AccountReadModelProjection(IReadModelStore<AccountReadModel>
         await store.ApplyAsync(Name, e.Position, AccountKeys.IdOf(e.Stream), current => applied = AccountProjector.Apply(current, e), ct);
         if (applied is not null)
         {
-            await cache.TrySetAsync(AccountReadModelViews.Of(applied), ct);
+            if (applied.Swept is null)
+            {
+                await cache.TrySetAsync(AccountReadModelViews.Of(applied), ct);
+            }
+
             await notifier.PublishAsync(AccountChange.Of(applied, e.Data.OccurredAt), ct);
         }
     }

@@ -1,6 +1,6 @@
 ---
 title: Decisions
-lead: Sixteen trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
+lead: Seventeen trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -15,6 +15,7 @@ sources:
   - docs/en/LEDGER.md
   - docs/CACHE-QUENTE.md
   - docs/en/STATEMENT-EXPORT.md
+  - docs/en/HOT-ACCOUNT.md
 ---
 Each decision below is short on purpose: what pushed us, what we chose and what we pay for it. The linked pages hold the detail and the tests that check it.
 
@@ -145,3 +146,11 @@ A long statement takes a while to build and has to land in an object store that 
 So the request only stores a job in Mongo and answers 202, and a worker in every replica takes jobs with a lease through one atomic update. The object key comes from the job id and the end of the range is fixed when the job is created, which means a retry after a crash writes the same file over the same key. The customer downloads through a short-lived pre-signed URL, and a bucket lifecycle rule deletes the file once the retention ends.
 
 The price is one more piece of infrastructure to run, a status to poll instead of an answer, and a delay of up to one lease before a job held by a dead worker is picked up again. The file is built in memory, so it has a size cap.
+
+## A hot account spreads its credits and keeps its debits in one place {#hot-account}
+
+A merchant account that takes hundreds of credits at once turns its own stream into a queue: each append waits on the revision of the one before it, and in a local run with 1000 simultaneous credits only about 2% got in before running out of attempts.
+
+So a hot account sends each credit to one of K shard streams, picked from the credit's reference or idempotency key so a retry lands where the first try did, and sweeps the shards into the account's own stream with one append that carries a watermark per shard. Debits stay on the account's own stream and sweep first when they run short, because spreading a payout across shards would need a reservation on several streams and a saga for a plain withdrawal.
+
+The price is a balance that is the sum of several streams, so reads cost one extra read per shard, and a statement and journal that show sweeps instead of individual credits. Under a burst p95 doesn't improve, because the time that went into a 409 turns into queueing. The flag is set through configuration, with no endpoint, and it can't be undone.

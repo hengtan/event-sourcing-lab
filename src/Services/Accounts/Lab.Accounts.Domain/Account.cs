@@ -3,11 +3,21 @@ using Lab.SharedKernel;
 
 namespace Lab.Accounts.Domain;
 
-public sealed record AccountState(Guid Id, Guid HolderId, string Currency, decimal Balance, string[] References, string TenantId = "default");
+public sealed record AccountState(
+    Guid Id, Guid HolderId, string Currency, decimal Balance, string[] References, string TenantId = "default",
+    int HotShards = 0, decimal[]? SweptTotal = null, long[]? SweptUpTo = null);
+
+/// <summary>What one sweep read from a shard: its last revision and everything it has received up to that revision.</summary>
+public sealed record ShardPosition(int Shard, long Revision, decimal Credited);
 
 public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
 {
+    public const int MinHotShards = 2;
+    public const int MaxHotShards = 64;
+
     private readonly HashSet<string> _references = [];
+    private decimal[] _sweptTotal = [];
+    private long[] _sweptUpTo = [];
 
     private Account()
     {
@@ -18,6 +28,17 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
     public string Currency { get; private set; } = string.Empty;
     public decimal Balance { get; private set; }
 
+    /// <summary>Zero for an ordinary account. Once a hot account is split into shards the number never changes, so a credit always lands on the same shard.</summary>
+    public int HotShards { get; private set; }
+
+    public bool IsHot => HotShards > 0;
+
+    public IReadOnlyList<decimal> SweptTotal => _sweptTotal;
+
+    public IReadOnlyList<long> SweptUpTo => _sweptUpTo;
+
+    public bool HasReference(string? reference) => IsDuplicate(reference);
+
     public static Account FromHistory(IEnumerable<IDomainEvent> history)
     {
         var account = new Account();
@@ -25,7 +46,8 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
         return account;
     }
 
-    public AccountState CaptureSnapshot() => new(Id, HolderId, Currency, Balance, [.. _references], TenantId);
+    public AccountState CaptureSnapshot() =>
+        new(Id, HolderId, Currency, Balance, [.. _references], TenantId, HotShards, IsHot ? [.. _sweptTotal] : null, IsHot ? [.. _sweptUpTo] : null);
 
     public void RestoreSnapshot(AccountState state)
     {
@@ -36,6 +58,9 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
         Balance = state.Balance;
         _references.Clear();
         _references.UnionWith(state.References);
+        HotShards = state.HotShards;
+        _sweptTotal = state.SweptTotal is { } swept ? [.. swept] : new decimal[state.HotShards];
+        _sweptUpTo = state.SweptUpTo is { } upTo ? [.. upTo] : [.. Enumerable.Repeat(-1L, state.HotShards)];
     }
 
     public static Result<Account> Open(Guid id, Guid holderId, string currency, DateTimeOffset now, string tenantId = "default")
@@ -139,6 +164,65 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
         return Result.Success();
     }
 
+    /// <summary>Turning an account hot twice is a no-op, even with another shard count: the first count is the one every credit was routed by.</summary>
+    public Result EnableHot(int shards, DateTimeOffset now)
+    {
+        if (IsHot)
+        {
+            return Result.Success();
+        }
+
+        if (shards is < MinHotShards or > MaxHotShards)
+        {
+            return AccountErrors.InvalidShardCount;
+        }
+
+        Raise(new HotAccountEnabled(Guid.CreateVersion7(), now, shards));
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Moves into the primary balance what each shard received since the last sweep. A shard only grows, so its total at a revision is a fact
+    /// that never changes: a position at or behind the watermark was already swept and is skipped, which makes a repeated sweep a no-op.
+    /// </summary>
+    public Result<decimal> SweepShards(IEnumerable<ShardPosition> positions, DateTimeOffset now)
+    {
+        if (!IsHot)
+        {
+            return AccountErrors.NotHot;
+        }
+
+        var moved = 0m;
+        foreach (var p in positions)
+        {
+            if (p.Shard < 0 || p.Shard >= HotShards)
+            {
+                return AccountErrors.InvalidShardCount;
+            }
+
+            if (p.Revision <= _sweptUpTo[p.Shard])
+            {
+                continue;
+            }
+
+            if (p.Credited < _sweptTotal[p.Shard])
+            {
+                return AccountErrors.ShardWentBackwards;
+            }
+
+            var amount = p.Credited - _sweptTotal[p.Shard];
+            if (amount == 0m)
+            {
+                continue;
+            }
+
+            Raise(new ShardSwept(Guid.CreateVersion7(), now, p.Shard, p.Revision, p.Credited, amount));
+            moved += amount;
+        }
+
+        return moved;
+    }
+
     protected override void When(IDomainEvent @event)
     {
         switch (@event)
@@ -164,6 +248,16 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             case CardPurchaseAuthorized e:
                 Balance -= e.Amount;
                 Track(e.Reference);
+                break;
+            case HotAccountEnabled e:
+                HotShards = e.Shards;
+                _sweptTotal = new decimal[e.Shards];
+                _sweptUpTo = [.. Enumerable.Repeat(-1L, e.Shards)];
+                break;
+            case ShardSwept e:
+                Balance += e.Amount;
+                _sweptTotal[e.Shard] = e.Credited;
+                _sweptUpTo[e.Shard] = e.ShardRevision;
                 break;
             default:
                 throw new InvalidOperationException($"Unhandled event {@event.GetType().Name}.");

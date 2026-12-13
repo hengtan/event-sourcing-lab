@@ -7,6 +7,8 @@ sources:
   - docs/LIMITES-E-DEGRADACAO.md
   - docs/CACHE-QUENTE.md
   - docs/en/STATEMENT-EXPORT.md
+  - docs/CONTA-QUENTE.md
+  - docs/en/HOT-ACCOUNT.md
   - docs-site/openapi-examples/accounts.json
   - src/Services/Accounts
 ---
@@ -15,6 +17,8 @@ sources:
 Uma conta é um agregado guardado como stream no EventStoreDB. O agregado decide, e o append só dá certo se o stream ainda estiver na revisão que o agregado leu. Se duas escritas disputam a mesma conta, a que chega depois recebe um conflito e tenta de novo.
 
 As leituras nunca tocam o stream: uma subscription monta um modelo de leitura no MongoDB, com um cache quente na frente. Toda escrita devolve a `version` a que o stream chegou, e, se você mandar esse número em `X-Min-Revision` ao ler o saldo ou o extrato, a leitura espera a projeção por até um segundo. Se ela não chegar, a resposta é 409 `projection.behind` com `Retry-After`, nunca um dado velho.
+
+Uma conta de lojista que recebe centenas de créditos ao mesmo tempo pode virar quente. Os créditos dela passam a cair em um de K streams de sub-saldo, escolhido pelo hash da `reference` ou da `Idempotency-Key`, de modo que uma repetição sempre chega ao mesmo shard, e uma varredura leva esse dinheiro para o stream da própria conta num append só, com efeito exatamente uma vez. O débito continua gastando só o stream da conta, que varre antes quando falta saldo, por isso ela nunca fica a descoberto. O saldo que você lê é o da conta mais o que os shards têm e ainda não foi varrido. Nenhuma conta é quente se a operação não a listar em `HotAccounts:Accounts`, e, depois de ligada, a marca fica no stream.
 
 A moeda da conta precisa ser a do tenant e um código ISO 4217 suportado, e todo valor precisa ser exato nessa moeda. Fração de centavo, ou casa decimal em ienes, é recusada antes de qualquer evento ser gravado.
 
@@ -30,7 +34,7 @@ Para começar, abra uma conta e faça um depósito. As escritas exigem o cabeça
 
 ## Eventos
 
-O stream guarda `AccountOpened`, `MoneyDeposited`, `MoneyWithdrawn`, `MoneyTransferred` e `CardPurchaseAuthorized`. O `AccountOpened` leva o tenant, e os eventos antigos sem esse campo continuam legíveis, por isso não foi preciso mudar a versão.
+O stream guarda `AccountOpened`, `MoneyDeposited`, `MoneyWithdrawn`, `MoneyTransferred` e `CardPurchaseAuthorized`, mais `HotAccountEnabled` e `ShardSwept` numa conta quente, cujos streams de shard guardam `AccountShardOpened` e `AccountShardCredited`. O `AccountOpened` leva o tenant, e os eventos antigos sem esse campo continuam legíveis, por isso não foi preciso mudar a versão.
 
 As projeções consomem o stream para montar o modelo de leitura e o diário da conta, e os dois podem ser apagados e reconstruídos por replay.
 
@@ -46,4 +50,4 @@ Uma conta de outro tenant devolve `account.not_found`, igual a uma conta que nã
 
 ## Escopo e limites
 
-O isolamento entre tenants fica na aplicação e no modelo de leitura, já que não existe um stream por tenant. Quando uma projeção ainda não alcançou o stream, a conciliação a marca como atrasada, e não como erro.
+O isolamento entre tenants fica na aplicação e no modelo de leitura, já que não existe um stream por tenant. Numa conta quente, o extrato, o diário e o stream ao vivo mostram cada varredura, e não cada crédito, e não existe endpoint para ligar a conta. Quando uma projeção ainda não alcançou o stream, a conciliação a marca como atrasada, e não como erro.

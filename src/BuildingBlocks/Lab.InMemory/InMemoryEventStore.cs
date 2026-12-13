@@ -24,6 +24,14 @@ public sealed class InMemoryEventStore : IEventStore, IEventSubscriptionSource
         }
     }
 
+    public Task<StoredEvent?> ReadLastAsync(StreamId stream, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult(_streams.TryGetValue(stream, out var events) && events.Count > 0 ? events[^1] : null);
+        }
+    }
+
     public Task<long> AppendAsync(StreamId stream, ExpectedRevision expected, IReadOnlyList<NewEvent> events, CancellationToken ct)
     {
         TaskCompletionSource toRelease;

@@ -12,6 +12,12 @@ sources:
 
 Read the [Accounts module](area:accounts).
 
+## 2026-12-13 | accounts | A hot account takes almost every credit of a burst
+
+A merchant account can now be split into sub-balances, so a burst of credits no longer fights over one stream. Each credit lands on a shard picked from its reference or idempotency key, and a sweep moves the money into the account in one append, exactly once, while payouts keep spending only the account itself and are never overdrawn. In a local run against a real EventStoreDB, 1000 simultaneous credits went from about 2% accepted to all of them with 16 shards in three of four runs (985 in the fourth, on an overloaded machine), though p95 latency did not improve, and a checker reconciling the account while credits, retries, payouts and sweeps raced never found money created or lost. Turning an account hot takes configuration; existing accounts are unchanged and replay as before.
+
+Read the [Accounts module](area:accounts).
+
 ## 2026-12-13 | accounts | Read the balance you just wrote
 
 Send the `version` a write returned in `X-Min-Revision` on the balance or the statement, and the read waits up to a second for the projection to reach it. If the projection is behind for longer, you get a 409 `projection.behind` with `Retry-After` instead of an old balance. Tests against real EventStoreDB and Mongo inject lag into the projection, see the new balance come back, and see a clean 409 when the projection is stopped.

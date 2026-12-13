@@ -47,7 +47,8 @@ public static class ServiceCollectionExtensions
                 .AddMongoReadModel<AccountReadModel>(database, "accounts")
                 .AddMongoReadModel<MonthlySpending>(database, "monthly_spending")
                 .AddMongoReadModel<HolderAccount>(database, "holder_accounts")
-                .AddMongoReadModel<JournalEntry>(database, "journal");
+                .AddMongoReadModel<JournalEntry>(database, "journal")
+                .AddMongoReadModel<ShardTotal>(database, "account_shards");
             services.Replace(ServiceDescriptor.Singleton<ITenantEventFeedStore>(sp =>
                 new MongoTenantEventFeedStore(sp.GetRequiredService<MongoDB.Driver.IMongoClient>(), database)));
             services.Replace(ServiceDescriptor.Singleton<IStatementExportStore>(sp =>
@@ -61,11 +62,13 @@ public static class ServiceCollectionExtensions
                 .AddInMemoryReadModel<AccountReadModel>()
                 .AddInMemoryReadModel<MonthlySpending>()
                 .AddInMemoryReadModel<HolderAccount>()
-                .AddInMemoryReadModel<JournalEntry>();
+                .AddInMemoryReadModel<JournalEntry>()
+                .AddInMemoryReadModel<ShardTotal>();
         }
 
         services.AddAccountsHotPath(configuration);
         services.AddStatementExports(configuration);
+        services.Replace(ServiceDescriptor.Singleton(HotAccountsFrom(configuration)));
         services.Replace(ServiceDescriptor.Singleton(ReadYourWritesOptions.Default with
         {
             MaxWait = TimeSpan.FromMilliseconds(configuration.GetValue("ReadYourWrites:MaxWaitMilliseconds", ReadYourWritesOptions.Default.MaxWait.TotalMilliseconds)),
@@ -116,6 +119,35 @@ public static class ServiceCollectionExtensions
             configuration["ObjectStore:SecretKey"] ?? throw new InvalidOperationException("ObjectStore:SecretKey is required with ObjectStore:Endpoint."),
             configuration["ObjectStore:Region"] ?? "us-east-1");
         return services.Replace(ServiceDescriptor.Singleton<IExportObjectStore>(_ => new S3ExportObjectStore(options)));
+    }
+
+    /// <summary>
+    /// HotAccounts:Accounts maps an account id to its shard count ("id=16;id=8"); empty, the default, leaves every account as it is.
+    /// HotAccounts:SweepIntervalSeconds (default 5, 0 turns it off), HotAccounts:CreditMaxAttempts, HotAccounts:CreditMaxBackoffMs
+    /// and HotAccounts:QueuePerShard (default true) tune the rest.
+    /// </summary>
+    public static HotAccountOptions HotAccountsFrom(IConfiguration configuration)
+    {
+        var defaults = HotAccountOptions.Default;
+        var accounts = new Dictionary<Guid, int>();
+        foreach (var entry in (configuration["HotAccounts:Accounts"] ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = entry.Split('=', StringSplitOptions.TrimEntries);
+            if (parts.Length != 2 || !Guid.TryParse(parts[0], out var id) || !int.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out var shards))
+            {
+                throw new InvalidOperationException($"HotAccounts:Accounts entry '{entry}' must be <account id>=<shard count>.");
+            }
+
+            accounts[id] = shards;
+        }
+
+        return new HotAccountOptions(
+            accounts,
+            new Lab.EventSourcing.ConcurrencyRetry(
+                configuration.GetValue("HotAccounts:CreditMaxAttempts", defaults.CreditRetry.MaxAttempts),
+                TimeSpan.FromMilliseconds(configuration.GetValue("HotAccounts:CreditMaxBackoffMs", defaults.CreditRetry.MaxBackoff.TotalMilliseconds))),
+            TimeSpan.FromSeconds(configuration.GetValue("HotAccounts:SweepIntervalSeconds", defaults.SweepInterval.TotalSeconds)),
+            configuration.GetValue("HotAccounts:QueuePerShard", defaults.QueuePerShard));
     }
 
     /// <summary>

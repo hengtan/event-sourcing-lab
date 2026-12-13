@@ -131,6 +131,7 @@ Quando aparece EN, existe uma versão em inglês em `docs/en/`.
 | [Tempo real](docs/TEMPO-REAL.md) ([EN](docs/en/REALTIME.md)) | Streams SSE, retomada, plano B, limites (a seção longa que ficava aqui) |
 | [Cache quente](docs/CACHE-QUENTE.md) | Redis e memória, regra de consistência |
 | [Exportação de extrato](docs/EXPORTACAO-EXTRATO.md) ([EN](docs/en/STATEMENT-EXPORT.md)) | CSV assíncrono no MinIO, jobs duráveis, URL pré-assinada, retenção |
+| [Conta quente](docs/CONTA-QUENTE.md) ([EN](docs/en/HOT-ACCOUNT.md)) | Sub-saldos para uma conta sob uma rajada de créditos, varredura, conferência de conservação, números antes e depois |
 
 ### Operação e entrega
 

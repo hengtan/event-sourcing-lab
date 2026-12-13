@@ -16,6 +16,11 @@ public static class ServiceCollectionExtensions
             .AddEventSourcing(typeof(Account).Assembly)
             .AddEventUpcasters(AccountUpcasters.All)
             .AddSnapshottedAggregate<Account, Guid, AccountState>(StreamCategory, snapshotEvery)
+            .AddSnapshottedAggregate<AccountShard, string, AccountShardState>(HotShardRouter.StreamCategory, snapshotEvery)
+            .AddSingleton(HotAccountOptions.Default)
+            .AddSingleton<HotAccountDirectory>()
+            .AddScoped<HotAccounts>()
+            .AddHostedService<HotAccountSweeper>()
             .AddCommandHandler<OpenAccountCommand, Guid, OpenAccountHandler>()
             .AddCommandHandler<DepositCommand, Unit, DepositHandler>()
             .AddCommandHandler<WithdrawCommand, Unit, WithdrawHandler>()
@@ -44,5 +49,6 @@ public static class ServiceCollectionExtensions
             .AddProjection<MonthlySpendingProjection>(StreamCategory)
             .AddProjection<HolderAccountsProjection>(StreamCategory)
             .AddProjection<JournalProjection>(StreamCategory)
-            .AddProjection<TenantEventFeedProjection>(StreamCategory);
+            .AddProjection<TenantEventFeedProjection>(StreamCategory)
+            .AddProjection<HotShardProjection>(HotShardRouter.StreamCategory);
 }

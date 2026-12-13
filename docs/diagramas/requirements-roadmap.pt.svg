@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="848" height="1128" viewBox="0 0 848 1128" role="img" aria-labelledby="title-requirements-roadmap.pt desc-requirements-roadmap.pt">
   <title id="title-requirements-roadmap.pt">Para onde o backlog vai</title>
-  <desc id="desc-requirements-roadmap.pt">Agora, com código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável, a ordem por conta, o feed de eventos por tenant, ler o que escreveu com X-Min-Revision e a exportação assíncrona de extrato para o MinIO. Depois, só desenho: a conta quente com subcontas e a escala por KEDA pelo atraso do Kafka.</desc>
+  <desc id="desc-requirements-roadmap.pt">Agora, com código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável, a ordem por conta, o feed de eventos por tenant, ler o que escreveu com X-Min-Revision, a exportação assíncrona de extrato para o MinIO e a conta quente, cujos créditos caem em shards varridos para a principal. Depois, só desenho: a escala por KEDA pelo atraso do Kafka.</desc>
   <style>
     text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
     .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
@@ -197,16 +197,16 @@
   <text x="496" y="567.5" class="node-title" data-max="276">Ler o que escreveu</text>
   <text x="496" y="587.5" class="node-detail" data-max="276">saldo e extrato, espera limitada</text>
   <text x="772" y="556" class="tag" text-anchor="end">EM PARTE</text>
-  <rect class="box-planned" data-id="hot" x="64" y="816" width="352" height="72" rx="12"/>
-  <use href="#i-aggregate" x="80" y="836" width="32" height="32" class="icon"/>
-  <text x="128" y="847.5" class="node-title" data-max="276">Conta quente</text>
-  <text x="128" y="867.5" class="node-detail" data-max="276">subcontas para espalhar a contenção</text>
+  <rect class="box" data-id="hot" x="432" y="624" width="352" height="72" rx="12"/>
+  <use href="#i-aggregate" x="448" y="644" width="32" height="32" class="icon"/>
+  <text x="496" y="655.5" class="node-title" data-max="276">Conta quente</text>
+  <text x="496" y="675.5" class="node-detail" data-max="276">shards varridos para a principal</text>
+  <text x="772" y="644" class="tag" text-anchor="end">EM PARTE</text>
+  <rect class="box-planned" data-id="keda" x="64" y="816" width="352" height="72" rx="12"/>
+  <use href="#i-kubernetes" x="80" y="836" width="32" height="32" class="icon"/>
+  <text x="128" y="847.5" class="node-title" data-max="276">KEDA pelo atraso do Kafka</text>
+  <text x="128" y="867.5" class="node-detail" data-max="276">escalar consumidores pelo atraso</text>
   <text x="404" y="836" class="tag" text-anchor="end">SÓ DESENHO</text>
-  <rect class="box-planned" data-id="keda" x="432" y="816" width="352" height="72" rx="12"/>
-  <use href="#i-kubernetes" x="448" y="836" width="32" height="32" class="icon"/>
-  <text x="496" y="847.5" class="node-title" data-max="276">KEDA pelo atraso do Kafka</text>
-  <text x="496" y="867.5" class="node-detail" data-max="276">escalar consumidores pelo atraso</text>
-  <text x="772" y="836" class="tag" text-anchor="end">SÓ DESENHO</text>
   <rect class="box" data-id="export" x="64" y="624" width="352" height="72" rx="12"/>
   <use href="#i-logs" x="80" y="644" width="32" height="32" class="icon"/>
   <text x="128" y="655.5" class="node-title" data-max="276">Exportação de extrato</text>

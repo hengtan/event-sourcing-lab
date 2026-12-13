@@ -3,6 +3,26 @@ using Lab.SharedKernel;
 namespace Lab.EventSourcing;
 
 /// <summary>
+/// How a command retries after losing an expected-revision race. The default is five immediate attempts. A positive backoff waits a random
+/// time between zero and the cap (doubling from 2 ms per attempt) before reloading, which spreads out callers that collided.
+/// </summary>
+public sealed record ConcurrencyRetry(int MaxAttempts, TimeSpan MaxBackoff)
+{
+    public static ConcurrencyRetry Default { get; } = new(5, TimeSpan.Zero);
+
+    public TimeSpan DelayBefore(int nextAttempt)
+    {
+        if (MaxBackoff <= TimeSpan.Zero)
+        {
+            return TimeSpan.Zero;
+        }
+
+        var ceiling = Math.Min(MaxBackoff.TotalMilliseconds, 2 * Math.Pow(2, Math.Min(nextAttempt, 20)));
+        return TimeSpan.FromMilliseconds(Random.Shared.NextDouble() * ceiling);
+    }
+}
+
+/// <summary>
 /// Load, decide, save with optimistic concurrency retry. Every command handler of every
 /// aggregate goes through here, so the retry policy lives in exactly one place.
 /// </summary>
@@ -10,8 +30,6 @@ public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAgg
     where TAggregate : AggregateRoot<TId>
     where TId : notnull
 {
-    private const int MaxAttempts = 5;
-
     private static EventMetadata WithCorrelation(EventMetadata? metadata) =>
         (metadata ?? EventMetadata.Empty) with { CorrelationId = metadata?.CorrelationId ?? CorrelationContext.Current };
 
@@ -20,8 +38,10 @@ public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAgg
         Func<TAggregate, Result> decide,
         EventMetadata? metadata,
         CancellationToken ct,
-        (string Key, object? Value)[]? tags = null)
+        (string Key, object? Value)[]? tags = null,
+        ConcurrencyRetry? retry = null)
     {
+        var policy = retry ?? ConcurrencyRetry.Default;
         using var span = LabTelemetry.Source.StartActivity($"{typeof(TAggregate).Name}.execute");
         span?.SetTag("aggregate.id", $"{id}");
         foreach (var (key, value) in tags ?? [])
@@ -29,7 +49,7 @@ public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAgg
             span?.SetTag(key, value);
         }
 
-        for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+        for (var attempt = 1; attempt <= policy.MaxAttempts; attempt++)
         {
             span?.SetTag("aggregate.attempts", attempt);
             var aggregate = await repository.LoadAsync(id, ct);
@@ -56,9 +76,14 @@ public sealed class AggregateExecutor<TAggregate, TId>(IAggregateRepository<TAgg
                 LabMetrics.CommandExecuted(typeof(TAggregate).Name, "ok");
                 return outcome;
             }
-            catch (ConcurrencyException) when (attempt < MaxAttempts)
+            catch (ConcurrencyException) when (attempt < policy.MaxAttempts)
             {
                 LabMetrics.ConcurrencyRetried(typeof(TAggregate).Name);
+                var delay = policy.DelayBefore(attempt + 1);
+                if (delay > TimeSpan.Zero)
+                {
+                    await Task.Delay(delay, ct);
+                }
             }
             catch (ConcurrencyException)
             {

@@ -22,6 +22,8 @@ public class Phase2Tests
             return inner.ReadStreamAsync(stream, fromRevision, ct);
         }
 
+        public Task<StoredEvent?> ReadLastAsync(StreamId stream, CancellationToken ct) => inner.ReadLastAsync(stream, ct);
+
         public Task<long> AppendAsync(StreamId stream, ExpectedRevision expected, IReadOnlyList<NewEvent> events, CancellationToken ct) =>
             inner.AppendAsync(stream, expected, events, ct);
     }

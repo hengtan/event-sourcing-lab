@@ -2,7 +2,7 @@
   "type": "architecture",
   "title": "Where the backlog goes next",
   "subtitle": "Thirteen items in backlog order. The top band already has code; the one below is still on paper.",
-  "description": "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed, read-your-writes with X-Min-Revision and an asynchronous statement export to MinIO. Next, design only: a hot account with sub-accounts and KEDA scaling on Kafka lag.",
+  "description": "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed, read-your-writes with X-Min-Revision, an asynchronous statement export to MinIO and a hot account whose credits land on shards swept into the primary. Next, design only: KEDA scaling on Kafka lag.",
   "width": 848,
   "zones": [
     {
@@ -125,18 +125,17 @@
     },
     {
       "id": "hot",
-      "x": 64,
-      "y": 816,
+      "x": 432,
+      "y": 624,
       "w": 352,
       "icon": "aggregate",
       "title": "Hot account",
-      "tag": "DESIGN ONLY",
-      "detail": "sub-accounts to spread contention",
-      "planned": true
+      "tag": "PARTLY BUILT",
+      "detail": "shards swept into the primary"
     },
     {
       "id": "keda",
-      "x": 432,
+      "x": 64,
       "y": 816,
       "w": 352,
       "icon": "kubernetes",
@@ -190,7 +189,6 @@
     "rebalance never drilled": "rebalance nunca ensaiado",
     "NEXT: DESIGN ONLY": "DEPOIS: SÓ DESENHO",
     "Hot account": "Conta quente",
-    "sub-accounts to spread contention": "subcontas para espalhar a contenção",
     "DESIGN ONLY": "SÓ DESENHO",
     "Event feed per tenant": "Feed de eventos por tenant",
     "KEDA on Kafka lag": "KEDA pelo atraso do Kafka",
@@ -199,7 +197,8 @@
     "Statement export": "Exportação de extrato",
     "balance and statement, bounded wait": "saldo e extrato, espera limitada",
     "Thirteen items in backlog order. The top band already has code; the one below is still on paper.": "Treze itens na ordem do backlog. A faixa de cima já tem código; a de baixo ainda está no papel.",
-    "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed, read-your-writes with X-Min-Revision and an asynchronous statement export to MinIO. Next, design only: a hot account with sub-accounts and KEDA scaling on Kafka lag.": "Agora, com código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável, a ordem por conta, o feed de eventos por tenant, ler o que escreveu com X-Min-Revision e a exportação assíncrona de extrato para o MinIO. Depois, só desenho: a conta quente com subcontas e a escala por KEDA pelo atraso do Kafka.",
-    "CSV to MinIO, not on the demo": "CSV no MinIO, fora da demo"
+    "CSV to MinIO, not on the demo": "CSV no MinIO, fora da demo",
+    "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed, read-your-writes with X-Min-Revision, an asynchronous statement export to MinIO and a hot account whose credits land on shards swept into the primary. Next, design only: KEDA scaling on Kafka lag.": "Agora, com código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável, a ordem por conta, o feed de eventos por tenant, ler o que escreveu com X-Min-Revision, a exportação assíncrona de extrato para o MinIO e a conta quente, cujos créditos caem em shards varridos para a principal. Depois, só desenho: a escala por KEDA pelo atraso do Kafka.",
+    "shards swept into the primary": "shards varridos para a principal"
   }
 }

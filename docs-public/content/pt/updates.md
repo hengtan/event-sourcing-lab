@@ -12,6 +12,12 @@ sources:
 
 Leia o [módulo Contas](area:accounts).
 
+## 2026-12-13 | accounts | A conta quente aceita quase todos os créditos de uma rajada
+
+Agora uma conta de lojista pode ser dividida em sub-saldos, e uma rajada de créditos deixa de disputar um stream só. Cada crédito cai num shard escolhido pela referência ou pela chave de idempotência, e uma varredura leva o dinheiro para a conta num append só, exatamente uma vez, enquanto os repasses continuam gastando só a própria conta e nunca ficam a descoberto. Numa execução local contra um EventStoreDB real, 1000 créditos simultâneos passaram de cerca de 2% aceitos para todos aceitos com 16 shards em três de quatro execuções (985 na quarta, com a máquina sobrecarregada), embora o p95 não tenha melhorado, e um verificador que conciliava a conta enquanto créditos, repetições, repasses e varreduras corriam juntos nunca achou dinheiro criado nem perdido. Ligar a conta quente exige configuração; as contas que já existem não mudam e fazem replay como antes.
+
+Leia o [módulo Contas](area:accounts).
+
 ## 2026-12-13 | accounts | Leia o saldo que você acabou de escrever
 
 Mande em `X-Min-Revision`, no saldo ou no extrato, a `version` que a escrita devolveu, e a leitura espera a projeção chegar lá por até um segundo. Se a projeção ficar atrasada por mais tempo, a resposta é 409 `projection.behind` com `Retry-After`, em vez de um saldo velho. Os testes contra EventStoreDB e Mongo reais injetam atraso na projeção e veem o saldo novo voltar, e veem um 409 limpo quando a projeção está parada.

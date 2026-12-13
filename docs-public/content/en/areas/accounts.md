@@ -7,6 +7,8 @@ sources:
   - docs/LIMITES-E-DEGRADACAO.md
   - docs/CACHE-QUENTE.md
   - docs/en/STATEMENT-EXPORT.md
+  - docs/CONTA-QUENTE.md
+  - docs/en/HOT-ACCOUNT.md
   - docs-site/openapi-examples/accounts.json
   - src/Services/Accounts
 ---
@@ -15,6 +17,8 @@ sources:
 An account is an aggregate stored as a stream in EventStoreDB. The aggregate makes the decision, and the append succeeds only if the stream is still at the revision the aggregate read, so a concurrent writer gets a conflict and retries.
 
 Reads never touch the stream. Instead, a subscription builds a MongoDB read model with a hot cache in front of it. Every write returns the stream `version` it reached, and if you send that number in `X-Min-Revision` when you read the balance or the statement, the read waits up to a second for the projection to catch up. If it doesn't, you get a 409 `projection.behind` with `Retry-After`, never a stale answer.
+
+A merchant account that takes hundreds of credits at once can be turned hot. Its credits then land on one of K sub-balance streams, picked by hashing the `reference` or the `Idempotency-Key` so a retry always reaches the same shard, and a sweep moves that money into the account's own stream in a single append with an exactly-once effect. Debits still spend only the account's own stream, which sweeps first when it runs short, so it is never overdrawn. The balance you read is the account plus whatever the shards hold that hasn't been swept yet. No account is hot unless operations list it in `HotAccounts:Accounts`, and once turned on, the flag lives in the stream.
 
 The account currency has to be its tenant's currency and a supported ISO 4217 code, and every amount has to be exact in that currency, which means a fraction of a cent or a decimal in yen is refused before any event is written.
 
@@ -30,7 +34,7 @@ Open an account and then deposit into it. Writes need an `Idempotency-Key` heade
 
 ## Events
 
-The stream holds `AccountOpened`, `MoneyDeposited`, `MoneyWithdrawn`, `MoneyTransferred` and `CardPurchaseAuthorized`. `AccountOpened` carries the tenant, and older events without that field are still readable, so the change did not need a version bump.
+The stream holds `AccountOpened`, `MoneyDeposited`, `MoneyWithdrawn`, `MoneyTransferred` and `CardPurchaseAuthorized`, plus `HotAccountEnabled` and `ShardSwept` on a hot account, whose shard streams hold `AccountShardOpened` and `AccountShardCredited`. `AccountOpened` carries the tenant, and older events without that field are still readable, so the change did not need a version bump.
 
 Projections consume the stream to build the read model and the account journal, and you can delete either one and rebuild it by replay.
 
@@ -46,4 +50,4 @@ Asking for another tenant's account returns `account.not_found`, the same answer
 
 ## Scope and limits
 
-Tenants are isolated in the application and in the read model, but there is no stream per tenant. When a projection has not caught up yet, reconciliation reports it as lagging rather than as an error.
+Tenants are isolated in the application and in the read model, but there is no stream per tenant. On a hot account, the statement, the journal and the live stream show each sweep rather than each credit, and there is no endpoint to turn an account hot. When a projection has not caught up yet, reconciliation reports it as lagging rather than as an error.

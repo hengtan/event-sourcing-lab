@@ -30,6 +30,26 @@ public sealed class EventStoreDbEventStore(
         return events;
     }
 
+    public async Task<StoredEvent?> ReadLastAsync(StreamId stream, CancellationToken ct)
+    {
+        var result = client.ReadStreamAsync(Direction.Backwards, stream.Value, StreamPosition.End, maxCount: 1, cancellationToken: ct);
+        if (await result.ReadState == ReadState.StreamNotFound)
+        {
+            return null;
+        }
+
+        await foreach (var resolved in result)
+        {
+            var e = resolved.Event;
+            return new StoredEvent(
+                e.EventNumber.ToInt64(),
+                serializer.Deserialize(e.EventType, e.Data.Span),
+                EventSerializer.DeserializeMetadata(e.Metadata.Span));
+        }
+
+        return null;
+    }
+
     public async Task<long> AppendAsync(
         StreamId stream, ExpectedRevision expected, IReadOnlyList<NewEvent> events, CancellationToken ct)
     {
