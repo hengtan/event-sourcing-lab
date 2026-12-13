@@ -16,6 +16,7 @@ Portuguese version: [README.pt-BR.md](README.pt-BR.md). English technical docs a
 
 | You have | Read, in this order |
 |---|---|
+| **First** | [Requirements](docs-site/translations/en/requisitos.md) ([PT](docs/REQUISITOS.md)): functional and non-functional requirements, scope and the evolution backlog, each with its proof or marked as a target |
 | **5 minutes** | The proof matrix below, then the overview diagram |
 | **30 minutes** | [Architecture](docs/en/ARCHITECTURE.md), [Ledger](docs/en/LEDGER.md), [Saga of a transfer](docs/en/SAGA-CHECKOUT.md), [Multi-tenancy](docs/en/MULTITENANCY.md), then run `make demo-product` ([Demo](docs/en/DEMO.md)) |
 | **A deep dive** | [Ten-minute demo](docs/DEMO-EN.md), then the Portuguese docs by theme in the index below, and the tests named in each doc |

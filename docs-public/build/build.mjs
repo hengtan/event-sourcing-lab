@@ -47,7 +47,7 @@ function makeResolver(loc, c) {
       }
       return { href: repoLink(val), external: true };
     }
-    const pages = { architecture: "architecture/", decisions: "decisions/", updates: "updates/", reference: "reference/", policy: "change-policy/", tour: "tour/" };
+    const pages = { requirements: "requirements/", architecture: "architecture/", decisions: "decisions/", updates: "updates/", reference: "reference/", policy: "change-policy/", tour: "tour/" };
     if (pages[target]) return { href: href(loc, pages[target]) };
     if (target === "demo") return { href: demoUrl, external: true };
     return { href: target, external: /^https?:/.test(target) };
@@ -145,12 +145,21 @@ function build(loc) {
     addSearch(t.startTour, `${loc}/tour/1-what-this-is/`, "guides", c.home.fm.lead);
   }
 
+  // REQUIREMENTS
+  {
+    const body = renderBlocks(c.requirements.body, ctx);
+    const deeper = linksOf(c.requirements.fm, loc, c);
+    const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [t.tabs.requirements, null]])}<h1>${esc(c.requirements.fm.title)}</h1><p class="lead">${esc(c.requirements.fm.lead)}</p><div class="prose">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${prevNext(loc, null, { href: href(loc, "tour/"), title: c.overview.fm.title })}${helpful(loc)}</article></main>`;
+    emit({ id: "requirements", kind: "doc", section: "requirements", path: "requirements/", title: c.requirements.fm.title, lead: c.requirements.fm.lead }, main, tocAside(loc, body.toc));
+    addSearch(c.requirements.fm.title, `${loc}/requirements/`, "guides", `${c.requirements.fm.lead} ${c.requirements.body}`);
+  }
+
   // TOUR OVERVIEW
   {
     const phases = PHASES.map((ph) => `<section class="phase"><h2 class="phase-h"><span class="phase-n">${esc(t.phase)} ${ph.id}</span>${esc(t.phases[ph.id])}</h2><ol class="phase-steps">${ph.steps.map((n) => { const s = c.steps.find((x) => x.n === n); return `<li><a href="${stepHref(s)}">${icon(s.fm.icon, "ic")}<span class="ps-n">${n}</span><span class="ps-t">${esc(s.fm.short)}</span><span class="ps-d">${esc(s.fm.lead)}</span></a></li>`; }).join("")}</ol></section>`).join("");
     const body = renderBlocks(c.overview.body, ctx).html;
     const first = c.steps[0];
-    const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [t.overview, null]])}<h1>${esc(c.overview.fm.title)}</h1><p class="lead">${esc(c.overview.fm.lead)}</p><div class="phasemap">${phases}</div><div class="prose">${body}</div><p><a class="btn btn-solid" href="${stepHref(first)}">${esc(t.startTour)}</a></p>${pager(null, { href: stepHref(first), title: first.fm.title })}${helpful(loc)}</article></main>`;
+    const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [t.overview, null]])}<h1>${esc(c.overview.fm.title)}</h1><p class="lead">${esc(c.overview.fm.lead)}</p><div class="phasemap">${phases}</div><div class="prose">${body}</div><p><a class="btn btn-solid" href="${stepHref(first)}">${esc(t.startTour)}</a></p>${pager({ href: href(loc, "requirements/"), title: c.requirements.fm.title }, { href: stepHref(first), title: first.fm.title })}${helpful(loc)}</article></main>`;
     function pager(p, n) { return prevNext(loc, p, n); }
     emit({ id: "overview", kind: "doc", section: "overview", path: "tour/", title: c.overview.fm.title, lead: c.overview.fm.lead }, main, tocAside(loc, []));
     addSearch(c.overview.fm.title, `${loc}/tour/`, "guides", c.overview.fm.lead);

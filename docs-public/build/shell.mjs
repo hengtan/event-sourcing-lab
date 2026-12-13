@@ -30,6 +30,7 @@ export function makeShell({ base, tryit, demoHint, v = {} }) {
   function topbar(loc, page) {
     const t = ui[loc];
     const docsMenu = [
+      ["requirements/", t.tabs.requirements],
       ["tour/", t.tabs.overview],
       ["architecture/", t.tabs.architecture],
       ["decisions/", t.tabs.decisions],
@@ -54,6 +55,7 @@ export function makeShell({ base, tryit, demoHint, v = {} }) {
   function tabbar(loc, page) {
     const t = ui[loc];
     const tabs = [
+      ["requirements", "requirements/"],
       ["overview", "tour/"],
       ["architecture", "architecture/"],
       ["decisions", "decisions/"],
@@ -70,8 +72,8 @@ export function makeShell({ base, tryit, demoHint, v = {} }) {
   function sidebar(loc, page, c) {
     const t = ui[loc];
     let body = "";
-    if (["overview", "limits", "tour"].includes(page.section)) {
-      body += `<div class="sb-group"><p class="sb-label">${esc(t.gettingStarted)}</p>${sbLink(href(loc, "tour/"), t.overview, page.id === "overview")}</div>`;
+    if (["requirements", "overview", "limits", "tour"].includes(page.section)) {
+      body += `<div class="sb-group"><p class="sb-label">${esc(t.gettingStarted)}</p>${sbLink(href(loc, "requirements/"), t.tabs.requirements, page.id === "requirements")}${sbLink(href(loc, "tour/"), t.overview, page.id === "overview")}</div>`;
       for (const ph of PHASES) {
         const items = ph.steps.map((n) => {
           const s = c.steps.find((x) => x.n === n);

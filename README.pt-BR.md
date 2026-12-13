@@ -16,6 +16,7 @@ English version: [README.md](README.md). Os documentos técnicos em inglês est�
 
 | Você tem | Leia, nesta ordem |
 |---|---|
+| **Antes de tudo** | [Requisitos](docs/REQUISITOS.md) ([EN](docs-site/translations/en/requisitos.md)): requisitos funcionais e não funcionais, escopo e backlog de evolução, cada item com a sua prova ou marcado como meta |
 | **5 minutos** | A matriz de prova abaixo e o diagrama de visão geral |
 | **30 minutos** | [Arquitetura](docs/ARQUITETURA.md), [Razão](docs/LEDGER.md), [Saga de transferência](docs/SAGA-CHECKOUT.md), [Multi-tenancy](docs/MULTITENANCY.md), e rode `make demo-product` ([Demo](docs/DEMO.md)) |
 | **Mergulho** | [Demo de 10 minutos](docs/DEMO.md), depois os documentos por tema no índice abaixo e os testes citados em cada um |

@@ -28,6 +28,7 @@ function loadLocale(locale) {
     return u;
   };
   c.home = unit("home", fileInfo(locale, "home.md"));
+  c.requirements = unit("requirements", fileInfo(locale, "requirements.md"));
   c.overview = unit("overview", fileInfo(locale, "overview.md"));
   c.architecture = unit("architecture", fileInfo(locale, "architecture.md"));
   c.reference = unit("reference", fileInfo(locale, "reference.md"));

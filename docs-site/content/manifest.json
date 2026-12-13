@@ -8,6 +8,7 @@
         "en": "Overview"
       },
       "pages": [
+        "requisitos",
         "intro",
         "arquitetura",
         "conceitos",
@@ -65,6 +66,14 @@
     }
   ],
   "pages": {
+    "requisitos": {
+      "kind": "doc",
+      "source": "REQUISITOS.md",
+      "label": {
+        "pt-BR": "Requisitos",
+        "en": "Requirements"
+      }
+    },
     "intro": {
       "kind": "hand",
       "label": {
