@@ -29,7 +29,7 @@ The saga history lists each step with its outcome. When the credit fails, the sa
 
 A business refusal from Accounts (422 or 404) becomes a failed step and starts compensation. An infrastructure error (5xx) is retried. The codes `transfer.invalid`, `transfer.forbidden` and `transfer.not_found` come from the Transfers API itself.
 
-A cap on transfers in flight protects the runner: above 5,000 overall or 2,000 per tenant (the defaults), a new transfer answers 503 `service_saturated` with `Retry-After`. A key that was already accepted never gets that 503.
+A cap on transfers in flight protects the runner: above 5,000 overall or 2,000 per tenant (the defaults), a new transfer answers 503 `service_saturated` with `Retry-After`. A key that was already accepted never gets that 503. Starting a transfer also draws from the tenant's write quota; when it is spent the answer is 429 `tenant_quota_exceeded` and no saga is created.
 
 ## Scope and limits
 

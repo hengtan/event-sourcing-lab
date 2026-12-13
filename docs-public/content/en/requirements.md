@@ -35,7 +35,7 @@ The measured numbers come from one load run on one local machine, one node, Dock
 - **Availability.** Today a lab objective of 99.5% with burn-rate alerts tested on synthetic series. Target: 99.9% on the money path.
 - **Consistency.** ACID inside a stream and inside a journal, eventual between services. Read-your-writes on demand is a target.
 - **Overload.** 429 with `Retry-After`, a fast 503 when write slots or open transfers run out. A virtual waiting room for planned peaks is design only.
-- **Tenancy and region.** Isolation is enforced in the application and the read model, with a per-tenant cap on open transfers. Per-tenant quotas, data residency and region rules are design only.
+- **Tenancy and region.** Isolation is enforced in the application and the read model, with a per-tenant cap on open transfers and a per-tenant write quota in Redis, shared across replicas and proven with two instances against one Redis. Data residency and region rules are design only.
 
 ## Scope
 
@@ -43,4 +43,4 @@ In scope: accounts, transfers, the ledger, reconciliation, checkout, identity, m
 
 ## Backlog
 
-The backlog is ordered and every item is marked built, partially or design only. First come the `Money` value object (built at the service edges, with the wire format still in `decimal`), a per-tenant quota in Redis, a bank provider per tenant (partially: built and tested, not on the demo) and a ledger that follows the tenant catalog.
+The backlog is ordered and every item is marked built, partially or design only. First come the `Money` value object (built at the service edges, with the wire format still in `decimal`), a per-tenant quota in Redis (built for writes), a bank provider per tenant (partially: built and tested, not on the demo) and a ledger that follows the tenant catalog.

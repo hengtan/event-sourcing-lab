@@ -86,11 +86,18 @@ services:
       RateLimit__Write__WindowSeconds: ${RATE_LIMIT_WRITE_WINDOW_SECONDS:-60}
       Capacity__WriteConcurrency: ${CAPACITY_WRITE_CONCURRENCY:-128}
       Capacity__QueueWaitMs: ${CAPACITY_QUEUE_WAIT_MS:-1000}
+      TenantQuota__Enabled: ${TENANT_QUOTA_ENABLED:-true}
+      TenantQuota__Redis: ${TENANT_QUOTA_REDIS:-redis:6379}
+      TenantQuota__DefaultWriteQuota: ${TENANT_WRITE_QUOTA:-3000}
+      TenantQuota__WindowSeconds: ${TENANT_QUOTA_WINDOW_SECONDS:-60}
+      TenantQuota__WhenStoreUnavailable: ${TENANT_QUOTA_WHEN_STORE_UNAVAILABLE:-open}
     depends_on:
       eventstore:
         condition: service_started
       mongo:
         condition: service_healthy
+      redis:
+        condition: service_started
     ports:
       - "127.0.0.1:${ACCOUNTS_API_PORT:-5080}:8080"
 
@@ -461,9 +468,16 @@ services:
       Transfers__Admission__MaxInFlight: ${TRANSFERS_MAX_IN_FLIGHT:-5000}
       Transfers__Admission__MaxInFlightPerTenant: ${TRANSFERS_MAX_IN_FLIGHT_PER_TENANT:-2000}
       Transfers__Admission__RetryAfterSeconds: ${TRANSFERS_ADMISSION_RETRY_AFTER_SECONDS:-5}
+      TenantQuota__Enabled: ${TENANT_QUOTA_ENABLED:-true}
+      TenantQuota__Redis: ${TENANT_QUOTA_REDIS:-redis:6379}
+      TenantQuota__DefaultWriteQuota: ${TENANT_WRITE_QUOTA:-3000}
+      TenantQuota__WindowSeconds: ${TENANT_QUOTA_WINDOW_SECONDS:-60}
+      TenantQuota__WhenStoreUnavailable: ${TENANT_QUOTA_WHEN_STORE_UNAVAILABLE:-open}
     depends_on:
       mongo:
         condition: service_healthy
+      redis:
+        condition: service_started
       postgres:
         condition: service_healthy
       accounts-api:

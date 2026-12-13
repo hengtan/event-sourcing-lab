@@ -1,7 +1,12 @@
 import { errorCode } from "@lab/api-client";
 import { dictionary, getLocale, t, type Key } from "./i18n";
 
-const throttled = { rate_limited: "error.rate_limited", service_saturated: "error.service_saturated" } as const satisfies Record<string, Key>;
+const throttled = {
+  rate_limited: "error.rate_limited",
+  tenant_quota_exceeded: "error.tenant_quota_exceeded",
+  service_saturated: "error.service_saturated",
+  tenant_quota_unavailable: "error.service_saturated",
+} as const satisfies Record<string, Key>;
 
 const DEFAULT_WAIT_SECONDS = 5;
 

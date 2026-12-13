@@ -26,6 +26,10 @@
     "Created": "Created",
     "Service Unavailable": "Service Unavailable",
     "Operator key. A missing or wrong key is a 401.": "Operator key. A missing or wrong key is a 401.",
-    "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated.": "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated."
+    "Too many requests. The title is rate_limited when this caller passed its own limit, or tenant_quota_exceeded when the whole tenant used its shared write quota (the body then names tenant, quota and windowSeconds). Wait the time in Retry-After and try again.": "Too many requests. The title is rate_limited when this caller passed its own limit, or tenant_quota_exceeded when the whole tenant used its shared write quota (the body then names tenant, quota and windowSeconds). Wait the time in Retry-After and try again.",
+    "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated, or tenant_quota_unavailable when the tenant quota store cannot answer and the service is set to fail closed.": "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated, or tenant_quota_unavailable when the tenant quota store cannot answer and the service is set to fail closed.",
+    "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+    "Only on tenant_quota_exceeded: writes the tenant may make per window.": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+    "Only on tenant_quota_exceeded: length of the quota window in seconds.": "Only on tenant_quota_exceeded: length of the quota window in seconds."
   }
 }

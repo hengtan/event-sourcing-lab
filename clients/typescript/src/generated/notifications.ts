@@ -77,14 +77,26 @@ export interface operations {
                         instance?: string | null;
                         /**
                          * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
                          * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
                         status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
                         /** @description Stable, machine-readable error code. */
                         title?: string | null;
                         type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
                     };
                 };
             };
@@ -100,14 +112,26 @@ export interface operations {
                         instance?: string | null;
                         /**
                          * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
                          * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
                         status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
                         /** @description Stable, machine-readable error code. */
                         title?: string | null;
                         type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
                     };
                 };
             };

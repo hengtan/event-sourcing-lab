@@ -8,7 +8,11 @@ public sealed record TenantSettings(
     string TimeZone,
     string Locale,
     decimal MaxOperation,
-    bool KycRequired);
+    bool KycRequired)
+{
+    /// <summary>Writes the whole tenant may make per quota window, summed over every caller and every replica. Null takes the service default (TenantQuota:DefaultWriteQuota).</summary>
+    public int? WriteQuota { get; init; }
+}
 
 /// <summary>One layer of configuration. A null field means "inherit from the layer above".</summary>
 public sealed record TenantOverrides
@@ -19,6 +23,7 @@ public sealed record TenantOverrides
     public string? Locale { get; init; }
     public decimal? MaxOperation { get; init; }
     public bool? KycRequired { get; init; }
+    public int? WriteQuota { get; init; }
 
     public TenantSettings Apply(TenantSettings baseline) => baseline with
     {
@@ -28,6 +33,7 @@ public sealed record TenantOverrides
         Locale = Locale ?? baseline.Locale,
         MaxOperation = MaxOperation ?? baseline.MaxOperation,
         KycRequired = KycRequired ?? baseline.KycRequired,
+        WriteQuota = WriteQuota ?? baseline.WriteQuota,
     };
 }
 

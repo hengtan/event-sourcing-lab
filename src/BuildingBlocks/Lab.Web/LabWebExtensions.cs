@@ -33,7 +33,9 @@ public static class LabWebExtensions
         services.AddLabStreams(configuration);
         services.AddLabRateLimiting(configuration);
         WriteCapacity.AddLabWriteCapacity(services, configuration);
-        services.AddSingleton(Lab.Tenancy.TenantCatalog.From(configuration));
+        var catalog = Lab.Tenancy.TenantCatalog.From(configuration);
+        services.AddSingleton(catalog);
+        services.AddLabTenantQuota(configuration, catalog);
         services.AddHealthChecks();
         if (!CorsDisabled(configuration))
         {
@@ -81,6 +83,7 @@ public static class LabWebExtensions
         beforeAuth?.Invoke(app);
         app.UseLabAuth();
         app.UseRateLimiter();
+        LabTenantQuota.UseLabTenantQuota(app);
         WriteCapacity.UseLabWriteCapacity(app);
         app.MapOpenApi();
         app.MapHealthChecks("/health").WithName("health").WithTags("Ops");

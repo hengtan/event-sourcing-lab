@@ -96,18 +96,21 @@ public static class LabRateLimiting
             .ExecuteAsync(context.HttpContext);
     }
 
-    public static IResult Retryable(int statusCode, string title, string detail, int seconds) => new RetryableResult(statusCode, title, detail, seconds);
+    public static IResult Retryable(int statusCode, string title, string detail, int seconds, IReadOnlyDictionary<string, object?>? extensions = null) =>
+        new RetryableResult(statusCode, title, detail, seconds, extensions);
 
-    private sealed class RetryableResult(int statusCode, string title, string detail, int seconds) : IResult
+    private sealed class RetryableResult(int statusCode, string title, string detail, int seconds, IReadOnlyDictionary<string, object?>? extensions) : IResult
     {
         public Task ExecuteAsync(HttpContext httpContext)
         {
             httpContext.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
-            return Results.Problem(
-                title: title,
-                detail: detail,
-                statusCode: statusCode,
-                extensions: new Dictionary<string, object?> { [RetryAfterField] = seconds }).ExecuteAsync(httpContext);
+            var fields = new Dictionary<string, object?> { [RetryAfterField] = seconds };
+            foreach (var (key, value) in extensions ?? new Dictionary<string, object?>())
+            {
+                fields[key] = value;
+            }
+
+            return Results.Problem(title: title, detail: detail, statusCode: statusCode, extensions: fields).ExecuteAsync(httpContext);
         }
     }
 }

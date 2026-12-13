@@ -1,6 +1,6 @@
 ---
 title: Decisions
-lead: Ten trade-offs that shape the system, each with the context, the choice and what it costs.
+lead: Eleven trade-offs that shape the system, each with the context, the choice and what it costs.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -94,3 +94,11 @@ Each decision is short on purpose. The linked pages hold the detail and the test
 **Decision.** One `Money` type in the shared kernel: minor units, an ISO 4217 currency with its exponent, checked arithmetic and a split that never loses a cent. Commands, ledger journals and the transfer debit convert to it. The stored events keep their shape, so no upcaster is needed.
 
 **Cost.** Accounts still speaks `decimal` on the wire, in events and in projections. Moving that to minor units needs new event versions and a versioned API field.
+
+## A tenant quota that fails open {#tenant-quota}
+
+**Context.** A per-caller limit lives in each process, so N replicas allow N times the limit, and many callers of one tenant can still take every write slot from the others.
+
+**Decision.** A write quota per tenant in Redis, one token bucket per tenant updated by a single Lua script, with the limit in the tenant catalog. When Redis does not answer, money writes go ahead: the quota guards fairness and capacity, while idempotency, the expected revision and the zero-sum ledger guard the money, and none of them needs Redis.
+
+**Cost.** During a Redis outage a tenant can exceed its quota, bounded only by the per-caller limits and the write slots of each replica. A service that prefers a 503 can be set to fail closed.

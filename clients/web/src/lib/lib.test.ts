@@ -57,8 +57,12 @@ describe("errors", () => {
     expect(messageFor(limited)).toBe("Você está indo rápido demais. Nada foi perdido. Tente de novo em 12 s.");
     expect(messageFor(busy)).toBe("O serviço está ocupado agora e nada foi alterado. Tente de novo em 1 s.");
     expect(messageFor({ title: "rate_limited" })).toContain("5 s");
+    const tenant = { title: "tenant_quota_exceeded", tenant: "uk", quota: 3000, retryAfterSeconds: 3 };
+    expect(messageFor(tenant)).toBe("O seu banco usou as operações disponíveis por agora. Nada foi alterado. Tente de novo em 3 s.");
+    expect(messageFor({ title: "tenant_quota_unavailable", retryAfterSeconds: 1 })).toBe("O serviço está ocupado agora e nada foi alterado. Tente de novo em 1 s.");
     setLocale("en");
     try {
+      expect(messageFor(tenant)).toBe("Your bank has used its operations for the moment. Nothing was changed. Try again in 3 s.");
       expect(messageFor(limited)).toBe("You are going a little fast. Nothing was lost. Try again in 12 s.");
       expect(messageFor(busy)).toBe("The service is busy right now and nothing was changed. Try again in 1 s.");
       expect(messageFor(limited)).not.toContain("internal detail");

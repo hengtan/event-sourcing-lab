@@ -26,6 +26,10 @@
     "Created": "Criado",
     "Service Unavailable": "Serviço indisponível",
     "Operator key. A missing or wrong key is a 401.": "Chave de operador. Uma chave ausente ou errada resulta em 401.",
-    "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated.": "O serviço está no limite de escrita ou uma dependência está saturada. Nada foi feito, então a mesma Idempotency-Key pode ser repetida depois do tempo indicado em Retry-After. O title é service_saturated."
+    "Too many requests. The title is rate_limited when this caller passed its own limit, or tenant_quota_exceeded when the whole tenant used its shared write quota (the body then names tenant, quota and windowSeconds). Wait the time in Retry-After and try again.": "Chamadas demais. O title é rate_limited quando este chamador passou do seu limite, ou tenant_quota_exceeded quando o tenant inteiro gastou a sua cota de escrita compartilhada (o corpo então traz tenant, quota e windowSeconds). Espere o tempo indicado em Retry-After e tente de novo.",
+    "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated, or tenant_quota_unavailable when the tenant quota store cannot answer and the service is set to fail closed.": "O serviço está no limite de escrita ou uma dependência está saturada. Nada foi feito, então a mesma Idempotency-Key pode ser repetida depois do tempo indicado em Retry-After. O title é service_saturated, ou tenant_quota_unavailable quando o armazenamento da cota do tenant não responde e o serviço está configurado para falhar fechado.",
+    "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.": "Só em tenant_quota_exceeded: o tenant cuja cota de escrita compartilhada acabou.",
+    "Only on tenant_quota_exceeded: writes the tenant may make per window.": "Só em tenant_quota_exceeded: escritas que o tenant pode fazer por janela.",
+    "Only on tenant_quota_exceeded: length of the quota window in seconds.": "Só em tenant_quota_exceeded: duração da janela da cota, em segundos."
   }
 }

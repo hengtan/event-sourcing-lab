@@ -408,6 +408,7 @@ export const pt = {
   "error.ops.status_invalid": "Esse filtro não é válido.",
   "error.rate_limited": "Você está indo rápido demais. Nada foi perdido. Tente de novo em {seconds} s.",
   "error.service_saturated": "O serviço está ocupado agora e nada foi alterado. Tente de novo em {seconds} s.",
+  "error.tenant_quota_exceeded": "O seu banco usou as operações disponíveis por agora. Nada foi alterado. Tente de novo em {seconds} s.",
   "error.bank.unavailable": "Não foi possível falar com o banco, então nada foi comparado. Tente de novo em instantes.",
   "nav.breadcrumb": "Você está em",
   "nav.menu": "Menu",

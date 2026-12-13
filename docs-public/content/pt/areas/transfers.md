@@ -29,7 +29,7 @@ O histórico da saga lista cada passo com o seu resultado. Quando o crédito fal
 
 Uma recusa de negócio de Contas (422 ou 404) vira falha do passo e inicia a compensação. Um erro de infraestrutura (5xx) é repetido. Os códigos `transfer.invalid`, `transfer.forbidden` e `transfer.not_found` vêm da própria API de Transferências.
 
-Um teto de transferências em andamento protege o executor: acima de 5.000 no total ou 2.000 por tenant (os padrões), uma transferência nova responde 503 `service_saturated` com `Retry-After`. Uma chave já aceita nunca recebe esse 503.
+Um teto de transferências em andamento protege o executor: acima de 5.000 no total ou 2.000 por tenant (os padrões), uma transferência nova responde 503 `service_saturated` com `Retry-After`. Uma chave já aceita nunca recebe esse 503. Iniciar uma transferência também gasta da cota de escrita do tenant; quando ela acaba, a resposta é 429 `tenant_quota_exceeded` e nenhuma saga é criada.
 
 ## Escopo e limites
 

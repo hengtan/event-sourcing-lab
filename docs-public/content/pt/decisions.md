@@ -1,6 +1,6 @@
 ---
 title: Decisões
-lead: Dez trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
+lead: Onze trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -94,3 +94,11 @@ Cada decisão é curta de propósito. As páginas ligadas trazem o detalhe e os 
 **Decisão.** Um tipo `Money` no shared kernel: unidade menor, moeda ISO 4217 com o seu expoente, aritmética verificada e um rateio que nunca perde centavo. Comandos, lançamentos do razão e o débito da transferência convertem para ele. Os eventos gravados mantêm o formato, então nenhum upcaster é necessário.
 
 **Custo.** Accounts ainda fala `decimal` na API, nos eventos e nas projeções. Passar isso para unidade menor exige novas versões dos eventos e um campo versionado na API.
+
+## Uma cota por tenant que falha aberta {#tenant-quota}
+
+**Contexto.** O limite por chamador vive em cada processo, então N réplicas deixam passar N vezes o limite, e muitos chamadores de um tenant ainda podem tomar todas as vagas de escrita dos outros.
+
+**Decisão.** Uma cota de escrita por tenant no Redis, um balde de fichas por tenant atualizado por um único script Lua, com o limite no catálogo de tenants. Quando o Redis não responde, as escritas de dinheiro seguem: a cota protege a justiça e a capacidade, enquanto a idempotência, a revisão esperada e o razão que soma zero protegem o dinheiro, e nenhum deles precisa do Redis.
+
+**Custo.** Durante uma queda do Redis, um tenant pode passar da cota, limitado só pelos limites por chamador e pelas vagas de escrita de cada réplica. Um serviço que prefira um 503 pode ser configurado para falhar fechado.

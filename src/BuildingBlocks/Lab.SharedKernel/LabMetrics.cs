@@ -41,6 +41,9 @@ public static class LabMetrics
 
     private static readonly Counter<long> HotCacheReads = Meter.CreateCounter<long>("lab.cache.reads", description: "Hot read cache lookups, by outcome (hit, miss, error, bypassed).");
 
+    private static readonly Counter<long> TenantQuotaRejections = Meter.CreateCounter<long>("lab.tenant_quota.rejections", description: "Writes refused with 429 tenant_quota_exceeded because the tenant used its shared quota, by tenant.");
+    private static readonly Counter<long> TenantQuotaStoreUnavailable = Meter.CreateCounter<long>("lab.tenant_quota.store_unavailable", description: "Writes decided without the shared quota store (Redis down, slow or skipped by the breaker), by mode (open lets the write through, closed answers 503).");
+
     private static readonly Lock LagGate = new();
     private static readonly Dictionary<(string Group, string Topic), long> ConsumerLags = [];
 
@@ -88,6 +91,10 @@ public static class LabMetrics
     public static void BffSession(string evt, string reason) => BffSessions.Add(1, new TagList { { "event", evt }, { "reason", reason } });
 
     public static void BffRefresh(string outcome) => BffRefreshes.Add(1, new TagList { { "outcome", outcome } });
+
+    public static void TenantQuotaRejected(string tenant) => TenantQuotaRejections.Add(1, new TagList { { "tenant", tenant } });
+
+    public static void TenantQuotaUnavailable(string mode) => TenantQuotaStoreUnavailable.Add(1, new TagList { { "mode", mode } });
 
     public static void BffCsrfRejected(string reason) => BffCsrfRejections.Add(1, new TagList { { "reason", reason } });
 

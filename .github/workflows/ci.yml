@@ -50,15 +50,15 @@ jobs:
       - name: Environment
         run: |
           cp .env.example .env
-          printf "RATE_LIMIT_GLOBAL_PERMIT=100000\nRATE_LIMIT_WRITE_PERMIT=100000\nRATE_LIMIT_LOGIN_PERMIT=10000\nRATE_LIMIT_REGISTER_PERMIT=10000\nRATE_LIMIT_REFRESH_PERMIT=10000\nRATE_LIMIT_CONFIRM_PERMIT=10000\nRATE_LIMIT_RESEND_PERMIT=10000\nAUTH_EMAIL_MAX_PER_HOUR=1000\n" >> .env
+          printf "RATE_LIMIT_GLOBAL_PERMIT=100000\nRATE_LIMIT_WRITE_PERMIT=100000\nRATE_LIMIT_LOGIN_PERMIT=10000\nRATE_LIMIT_REGISTER_PERMIT=10000\nRATE_LIMIT_REFRESH_PERMIT=10000\nRATE_LIMIT_CONFIRM_PERMIT=10000\nRATE_LIMIT_RESEND_PERMIT=10000\nAUTH_EMAIL_MAX_PER_HOUR=1000\nTENANT_WRITE_QUOTA=1000000\n" >> .env
           sed -i "s|^PRIVACY_MASTER_KEY=.*|PRIVACY_MASTER_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^AUTH_SIGNING_KEY=.*|AUTH_SIGNING_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
           sed -i "s|^BFF_SESSION_KEY=.*|BFF_SESSION_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
-      - name: Start EventStoreDB, MongoDB, Postgres and Kafka
+      - name: Start EventStoreDB, MongoDB, Postgres, Kafka and Redis
         run: make up-infra
       - name: Wait for the ports
         run: |
-          for port in 2113 27017 5432 9092; do
+          for port in 2113 27017 5432 9092 6379; do
             timeout 180 bash -c "until (echo > /dev/tcp/localhost/$port) 2>/dev/null; do sleep 2; done"
           done
           timeout 180 bash -c 'until curl -fs http://localhost:2113/health/live; do sleep 2; done'

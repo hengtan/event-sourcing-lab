@@ -410,6 +410,7 @@ export const en: Record<Key, string> = {
   "error.ops.status_invalid": "That filter is not valid.",
   "error.rate_limited": "You are going a little fast. Nothing was lost. Try again in {seconds} s.",
   "error.service_saturated": "The service is busy right now and nothing was changed. Try again in {seconds} s.",
+  "error.tenant_quota_exceeded": "Your bank has used its operations for the moment. Nothing was changed. Try again in {seconds} s.",
   "error.bank.unavailable": "The bank could not be reached, so nothing was compared. Try again shortly.",
   "nav.breadcrumb": "You are here",
   "nav.menu": "Menu",

@@ -34,7 +34,7 @@ As projeções consomem o stream para montar o modelo de leitura e o diário da 
 
 As recusas de negócio usam códigos estáveis: `account.not_found`, `account.forbidden`, `account.insufficient_funds`, `account.invalid_amount`, `account.currency_not_allowed`, `account.invalid_currency`, `account.currency_mismatch` (uma transferência entre duas moedas) e `account.same_account`. As conferências de valor que o razão também usa respondem `money.too_many_decimals` e `money.out_of_range`.
 
-Uma conta de outro tenant responde `account.not_found`, igual a uma que não existe. Um 429 traz `Retry-After`. Um 503 `service_saturated` significa que todas as vagas de escrita ficaram ocupadas por um segundo.
+Uma conta de outro tenant responde `account.not_found`, igual a uma que não existe. Um 429 traz `Retry-After`: o título é `rate_limited` quando este chamador passou do seu limite e `tenant_quota_exceeded` quando o tenant inteiro gastou a sua cota de escrita compartilhada. Um 503 `service_saturated` significa que todas as vagas de escrita ficaram ocupadas por um segundo.
 
 ## Escopo e limites
 

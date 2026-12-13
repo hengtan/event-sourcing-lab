@@ -92,6 +92,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
                     "retryAfterSeconds": {
                       "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
@@ -103,6 +109,11 @@
                       "nullable": true,
                       "type": "integer"
                     },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "title": {
                       "description": "Stable, machine-readable error code.",
                       "nullable": true,
@@ -111,6 +122,12 @@
                     "type": {
                       "nullable": true,
                       "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
                     }
                   },
                   "type": "object"
@@ -143,6 +160,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
                     "retryAfterSeconds": {
                       "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
@@ -154,6 +177,11 @@
                       "nullable": true,
                       "type": "integer"
                     },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "title": {
                       "description": "Stable, machine-readable error code.",
                       "nullable": true,
@@ -162,6 +190,12 @@
                     "type": {
                       "nullable": true,
                       "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
                     }
                   },
                   "type": "object"

@@ -35,7 +35,7 @@ Os números medidos vêm de uma execução de carga numa máquina local, um nó,
 - **Disponibilidade.** Hoje um objetivo do lab de 99,5%, com alertas de queima testados sobre séries sintéticas. Meta: 99,9% no caminho do dinheiro.
 - **Consistência.** ACID dentro de um stream e dentro de um lançamento, eventual entre serviços. Ler o que acabou de escrever, sob pedido, é meta.
 - **Sobrecarga.** 429 com `Retry-After` e 503 rápido quando acabam as vagas de escrita ou de transferências em andamento. Uma sala de espera virtual para picos previstos é só desenho.
-- **Tenants e região.** O isolamento vale na aplicação e no modelo de leitura, com teto por tenant de transferências em andamento. Cotas por tenant, residência de dados e regras de região são só desenho.
+- **Tenants e região.** O isolamento vale na aplicação e no modelo de leitura, com teto por tenant de transferências em andamento e cota de escrita por tenant no Redis, compartilhada entre réplicas e provada com duas instâncias sobre um mesmo Redis. Residência de dados e regras de região são só desenho.
 
 ## Escopo
 
@@ -43,4 +43,4 @@ Dentro: contas, transferências, razão, conciliação, checkout, identidade, mu
 
 ## Backlog
 
-O backlog tem ordem e cada item está marcado como construído, em parte ou só desenho. Primeiro vêm o objeto de valor `Money` (construído nas bordas dos serviços, com o formato de fio ainda em `decimal`), cota por tenant no Redis, provedor de banco por tenant (em parte: construído e testado, fora da demo) e um razão que segue o catálogo de tenants.
+O backlog tem ordem e cada item está marcado como construído, em parte ou só desenho. Primeiro vêm o objeto de valor `Money` (construído nas bordas dos serviços, com o formato de fio ainda em `decimal`), cota por tenant no Redis (construída para escritas), provedor de banco por tenant (em parte: construído e testado, fora da demo) e um razão que segue o catálogo de tenants.

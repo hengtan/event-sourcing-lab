@@ -81,12 +81,14 @@ public static class OpenApiConventions
 
                 if (context.Description.RelativePath?.StartsWith("health", StringComparison.Ordinal) != true)
                 {
-                    Throttle(operation, "429", "Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited.");
+                    Throttle(operation, "429", context.Description.ActionDescriptor.EndpointMetadata.OfType<IdempotencyKeyRequired>().Any()
+                        ? "Too many requests. The title is rate_limited when this caller passed its own limit, or tenant_quota_exceeded when the whole tenant used its shared write quota (the body then names tenant, quota and windowSeconds). Wait the time in Retry-After and try again."
+                        : "Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited.");
                 }
 
                 if (context.Description.ActionDescriptor.EndpointMetadata.OfType<IdempotencyKeyRequired>().Any())
                 {
-                    Throttle(operation, "503", "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated.");
+                    Throttle(operation, "503", "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated, or tenant_quota_unavailable when the tenant quota store cannot answer and the service is set to fail closed.");
                 }
 
                 operation.Responses.TryAdd("default", new OpenApiResponse
@@ -146,6 +148,9 @@ public static class OpenApiConventions
             ["detail"] = new() { Type = "string", Nullable = true, Description = "Human-readable explanation." },
             ["instance"] = new() { Type = "string", Nullable = true },
             [LabRateLimiting.RetryAfterField] = new() { Type = "integer", Format = "int32", Nullable = true, Description = "Only on 429 and 503: seconds to wait, the same value as the Retry-After header." },
+            [LabTenantQuota.TenantField] = new() { Type = "string", Nullable = true, Description = "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up." },
+            [LabTenantQuota.QuotaField] = new() { Type = "integer", Format = "int32", Nullable = true, Description = "Only on tenant_quota_exceeded: writes the tenant may make per window." },
+            [LabTenantQuota.WindowField] = new() { Type = "integer", Format = "int32", Nullable = true, Description = "Only on tenant_quota_exceeded: length of the quota window in seconds." },
         },
     };
 
