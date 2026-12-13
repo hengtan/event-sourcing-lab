@@ -1,6 +1,6 @@
 ---
 title: Requirements
-lead: What the platform does, at what quality, and what is left out. Every number has a source in the repository or is marked as a target.
+lead: What the platform does, how well it does it and what it leaves out, walked through in five steps from the problem to the roadmap. Every number has a source in the repository or is marked as a target.
 sources:
   - docs/REQUISITOS.md
   - docs-site/translations/en/requisitos.md
@@ -8,39 +8,96 @@ sources:
   - docs/SLO.md
   - docs/LIMITES-E-DEGRADACAO.md
   - README.md
+  - docs/diagramas/fontes/requirements-high-level.json
+  - docs/diagramas/fontes/requirements-consistency.json
+  - docs/diagramas/fontes/requirements-tenancy.json
+  - docs/diagramas/fontes/requirements-roadmap.json
 links:
   - Full document in English | repo:docs-site/translations/en/requisitos.md
   - Full document in Portuguese | repo:docs/REQUISITOS.md
   - Scope and limits | step:9
   - Decisions | decisions
 ---
-This is the page a system design opens with. The full document lists 21 functional and 22 non-functional requirements, each with the file that proves it, and the backlog that moves them. Here is the short version.
+Start here to see what the platform does, how well it does it and what it leaves out. The page follows the order of a system design conversation, and the full document covers 21 functional and 22 non-functional requirements, each one linked to the file that proves it and the backlog item that moves it forward.
 
-## Functional requirements
+## Step 1: understand the problem and set the requirements
 
-- **Customers** sign up with e-mail confirmation, sign in with a rotating refresh token and TOTP, open accounts in their tenant's currency, deposit, withdraw, transfer and follow the balance in real time.
-- **Transfers** run as a saga: insufficient funds stop at the first step, a missing destination refunds the debit, and a restart mid-saga never debits twice.
-- **The ledger** keeps double-entry journals for wallets, term deposits, card payments and payouts. The trial balance always sums to zero.
-- **Operators** reconcile with the bank and work a queue of items with an owner and a deadline.
-- **AI agents** read balances and reconciliation over MCP with a scoped token, never write, and every call lands in a hash-chained audit log.
+The lab is an event-sourced, multi-tenant banking core. It exists to show, with tests, the hard parts of moving money: concurrent writes without losing an event, transfers without a double debit, books that always balance, reconciliation with a bank that fails and isolation between partner banks.
 
-## Non-functional requirements
+:::box Functional requirements
+1. **Sign-up and sign-in:** Customers confirm their e-mail before signing in, use a rotating refresh token and can add TOTP.
+2. **Accounts in the tenant's currency:** Customers open accounts, deposit, withdraw and follow the balance in real time.
+3. **Transfers between accounts:** A transfer runs as a saga, insufficient funds stop at the first step and a restart never debits twice.
+4. **A double-entry ledger:** Wallets, term deposits, card payments and payouts post balanced journals, and the trial balance always sums to zero.
+5. **Reconciliation:** Operators reconcile with the bank and work a queue of items with an owner and a deadline.
+6. **Read-only AI agents:** Agents read balances and reconciliation over MCP with a scoped token, and every call lands in a hash-chained audit log.
+:::
+
+:::box Non-functional requirements
+1. The system must serve reads at volume: today we measured **about 5,250 cached reads/s** on one local machine, and the target is **about 700 req/s** with p95 under 300 ms.
+2. The saga must finish transfers as fast as they are accepted (**THROUGHPUT**): about 30 per second before the fix, **129.6 per second** after it at a small step, against about 750 accepts per second.
+3. The money path must stay up: the lab objective is 99.5% over 30 days, and the target is **99.9% per month**, about 43 minutes of budget.
+4. Money must never move twice (**CONSISTENCY**): ACID inside a stream and inside a journal, eventual between services, and **every money write takes an `Idempotency-Key`**.
+5. One tenant must not slow down the others (**NOISY NEIGHBOR**): a **per-tenant write quota in Redis**, shared across replicas, and a per-tenant cap on open transfers.
+6. Under overload the system refuses fast: **429 with `Retry-After`** and a fast 503, while a virtual waiting room for planned peaks is design only.
+:::
 
 :::note Today is measured, target is a goal
 The measured numbers come from one load run on one local machine, one node, Docker. They are not a capacity claim.
 :::
 
-- **Volume.** Today `POST /transfers` accepts about 750 requests per second while the saga used to complete about 30 per second; after the fix, about 130 per second at a small step. Target: a saga throughput at least equal to the sustained accept rate.
-- **Latency.** Today the lab objective is 95% of requests under 500 ms over 30 days. Target: p95 under 300 ms for reads and 500 ms for writes, per route.
-- **Availability.** Today a lab objective of 99.5% with burn-rate alerts tested on synthetic series. Target: 99.9% on the money path.
-- **Consistency.** ACID inside a stream and inside a journal, eventual between services. Read-your-writes on demand is a target.
-- **Overload.** 429 with `Retry-After`, a fast 503 when write slots or open transfers run out. A virtual waiting room for planned peaks is design only.
-- **Tenancy and region.** Isolation is enforced in the application and the read model, with a per-tenant cap on open transfers and a per-tenant write quota in Redis, shared across replicas and proven with two instances against one Redis. Data residency and region rules are design only.
+### In scope
 
-## Scope
+- Accounts, transfers, the ledger, reconciliation, checkout, identity, multi-tenancy and read-only agent tools.
 
-In scope: accounts, transfers, the ledger, reconciliation, checkout, identity, multi-tenancy and read-only agent tools. Out of scope: a real bank, a real card network, regulatory approval, high availability and more than one region. Everything external is simulated behind ports.
+### Out of scope
 
-## Backlog
+- A real bank, a real card network, regulatory approval, high availability and more than one region. Everything external is simulated behind ports.
 
-The backlog is ordered and every item is marked built, partially or design only. First come the `Money` value object (built at the service edges, with the wire format still in `decimal`), a per-tenant quota in Redis (built for writes), a bank provider per tenant (partially: built and tested, not on the demo) and a ledger that follows the tenant catalog (partially: tenant and currency are enforced, the per-operation limit and KYC are not). Fund holds with a durable expiry are partially built: in the ledger and its tests, not on the demo.
+## Step 2: back-of-the-envelope estimates
+
+The targets start from an order-of-magnitude calculation for a small partner bank. None of these assumptions was measured.
+
+```text
+Reads
+  100,000 customers x 20 reads/day
+  ≈ 23 req/s on average
+  peak at 10x ≈ 230 req/s
+  target, 3x peak ≈ 700 req/s
+
+Writes
+  100,000 customers x 3 writes/day
+  ≈ 3.5 writes/s on average
+  payroll day at 50x ≈ 175 writes/s
+  target: 500 writes/s sustained
+
+Availability
+  99.9% of 43,200 min per month
+  ≈ 43 min of error budget
+```
+
+## Step 3: high-level design
+
+Customers and operators come in through the BFF with a cookie session, integrators use a Bearer token and AI agents use a read-only MCP server. Each service owns its data, and the bank sits behind a port, simulated by FakeBank.
+
+@figure requirements-high-level
+
+## Step 4: deep dive into the hard parts
+
+### Consistency and concurrency
+
+A transfer touches two accounts, so the guarantee comes from three pieces that work together: the idempotency key stops a retry from doing anything twice, the expected revision stops two writers from both winning, and the saga compensates a failure with a new event instead of editing history.
+
+@figure requirements-consistency
+
+### Tenants and the noisy neighbor
+
+The tenant comes from the token and every guard after it is per tenant: the write quota, the cap on sagas in flight, the ledger cell and the bank adapter. Most of it is built and tested but not turned on on the demo.
+
+@figure requirements-tenancy
+
+## Step 5: bottlenecks and evolution
+
+The first real bottleneck was the saga runner, which finished far fewer transfers than the API accepted until it ran in parallel behind an admission cap. The backlog is ordered and every item is marked built, partly built or design only: the `Money` value object is built at the service edges with the wire format still in `decimal`, the per-tenant quota is built for writes, and the bank per tenant, the ledger that follows the tenant catalog and fund holds with a durable expiry are partly built, tested but not on the demo.
+
+@figure requirements-roadmap

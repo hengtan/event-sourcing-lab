@@ -89,6 +89,9 @@ test("English and Portuguese have the same pages, ids, sources and structure", (
     assert.equal(count(b.body, /^```/gm), count(a.body, /^```/gm), `${f}: code fences differ`);
     assert.equal(count(b.body, /^## /gm), count(a.body, /^## /gm), `${f}: section count differs`);
     assert.equal(count(b.body, /^@(example|operations)/gm), count(a.body, /^@(example|operations)/gm), `${f}: directives differ`);
+    const figures = (body) => [...body.matchAll(/^@figure ([\w-]+)$/gm)].map((m) => m[1]);
+    assert.deepEqual(figures(b.body), figures(a.body), `${f}: figures differ`);
+    assert.equal(count(b.body, /^:::box /gm), count(a.body, /^:::box /gm), `${f}: boxes differ`);
     assert.equal(count(b.body, /\]\((step|area|decision):/g), count(a.body, /\]\((step|area|decision):/g), `${f}: internal links differ`);
     const ids = (body) => [...body.matchAll(/\{#([\w-]+)\}/g)].map((m) => m[1]);
     assert.deepEqual(ids(b.body), ids(a.body), `${f}: heading ids differ`);

@@ -1,0 +1,226 @@
+{
+  "type": "architecture",
+  "title": "Where the backlog goes next",
+  "subtitle": "Thirteen items in backlog order. The first column already has code; the other two are still on paper.",
+  "description": "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry and ordering per account. Next, design only: a hot account with sub-accounts, a per-tenant event feed and KEDA scaling on Kafka lag. Later, design only: read-your-writes with X-Min-Revision and an asynchronous statement export.",
+  "width": 1600,
+  "zones": [
+    {
+      "id": "znow",
+      "label": "NOW: HAS CODE",
+      "x": 40,
+      "y": 128,
+      "w": 464,
+      "h": 768
+    },
+    {
+      "id": "znext",
+      "label": "NEXT: DESIGN ONLY",
+      "x": 568,
+      "y": 128,
+      "w": 464,
+      "h": 768
+    },
+    {
+      "id": "zlater",
+      "label": "LATER: DESIGN ONLY",
+      "x": 1096,
+      "y": 128,
+      "w": 464,
+      "h": 768
+    }
+  ],
+  "nodes": [
+    {
+      "id": "money",
+      "x": 64,
+      "y": 184,
+      "w": 416,
+      "icon": "ledger",
+      "title": "Money value object",
+      "tag": "PARTLY BUILT",
+      "detail": "minor units at the service edges"
+    },
+    {
+      "id": "quota",
+      "x": 64,
+      "y": 272,
+      "w": 416,
+      "icon": "rate-limiter",
+      "title": "Tenant quota in Redis",
+      "tag": "BUILT",
+      "detail": "writes, shared across replicas"
+    },
+    {
+      "id": "bank",
+      "x": 64,
+      "y": 360,
+      "w": 416,
+      "icon": "bank",
+      "title": "Bank per tenant",
+      "tag": "PARTLY BUILT",
+      "detail": "built and tested, not on the demo"
+    },
+    {
+      "id": "catalog",
+      "x": 64,
+      "y": 448,
+      "w": 416,
+      "icon": "shield",
+      "title": "Ledger follows the catalog",
+      "tag": "PARTLY BUILT",
+      "detail": "tenant and currency, no limit or KYC yet"
+    },
+    {
+      "id": "bicep",
+      "x": 64,
+      "y": 536,
+      "w": 416,
+      "icon": "container",
+      "title": "Bicep compiled in CI",
+      "tag": "BUILT",
+      "detail": "build and lint on every push"
+    },
+    {
+      "id": "cells",
+      "x": 64,
+      "y": 624,
+      "w": 416,
+      "icon": "postgres",
+      "title": "Ledger cells",
+      "tag": "PARTLY BUILT",
+      "detail": "move proven by the ledger sum"
+    },
+    {
+      "id": "holds",
+      "x": 64,
+      "y": 712,
+      "w": 416,
+      "icon": "clock",
+      "title": "Fund holds",
+      "tag": "PARTLY BUILT",
+      "detail": "durable expiry, not on the demo"
+    },
+    {
+      "id": "order",
+      "x": 64,
+      "y": 800,
+      "w": 416,
+      "icon": "kafka-topic",
+      "title": "Ordering per account",
+      "tag": "PARTLY BUILT",
+      "detail": "rebalance never drilled"
+    },
+    {
+      "id": "hot",
+      "x": 592,
+      "y": 184,
+      "w": 416,
+      "icon": "aggregate",
+      "title": "Hot account",
+      "tag": "DESIGN ONLY",
+      "detail": "sub-accounts to spread contention",
+      "planned": true
+    },
+    {
+      "id": "feed",
+      "x": 592,
+      "y": 272,
+      "w": 416,
+      "icon": "stream",
+      "title": "Event feed per tenant",
+      "tag": "DESIGN ONLY",
+      "code": "/v1/events?after=cursor",
+      "planned": true
+    },
+    {
+      "id": "keda",
+      "x": 592,
+      "y": 360,
+      "w": 416,
+      "icon": "kubernetes",
+      "title": "KEDA on Kafka lag",
+      "tag": "DESIGN ONLY",
+      "detail": "scale the consumers on lag",
+      "planned": true
+    },
+    {
+      "id": "ryw",
+      "x": 1120,
+      "y": 184,
+      "w": 416,
+      "icon": "projection",
+      "title": "Read-your-writes",
+      "tag": "DESIGN ONLY",
+      "detail": "X-Min-Revision on reads",
+      "planned": true
+    },
+    {
+      "id": "export",
+      "x": 1120,
+      "y": 272,
+      "w": 416,
+      "icon": "logs",
+      "title": "Statement export",
+      "tag": "DESIGN ONLY",
+      "detail": "asynchronous, with MinIO",
+      "planned": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "znow",
+      "to": "znext",
+      "kind": "main",
+      "fromAt": 0.08,
+      "toAt": 0.08
+    },
+    {
+      "from": "znext",
+      "to": "zlater",
+      "kind": "main",
+      "fromAt": 0.08,
+      "toAt": 0.08
+    }
+  ],
+  "sources": [
+    "docs/REQUISITOS.md",
+    "docs/ROADMAP-PRODUTO.md"
+  ],
+  "pt": {
+    "Where the backlog goes next": "Para onde o backlog vai",
+    "Thirteen items in backlog order. The first column already has code; the other two are still on paper.": "Treze itens na ordem do backlog. A primeira coluna já tem código; as outras duas ainda estão no papel.",
+    "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry and ordering per account. Next, design only: a hot account with sub-accounts, a per-tenant event feed and KEDA scaling on Kafka lag. Later, design only: read-your-writes with X-Min-Revision and an asynchronous statement export.": "Agora, com código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável e a ordem por conta. Depois, só desenho: a conta quente com subcontas, o feed de eventos por tenant e a escala por KEDA pelo atraso do Kafka. Mais tarde, só desenho: ler o que escreveu com X-Min-Revision e a exportação assíncrona de extrato.",
+    "NOW: HAS CODE": "AGORA: JÁ TEM CÓDIGO",
+    "Money value object": "Objeto de valor Money",
+    "minor units at the service edges": "unidade menor nas bordas dos serviços",
+    "PARTLY BUILT": "EM PARTE",
+    "Tenant quota in Redis": "Cota por tenant no Redis",
+    "writes, shared across replicas": "escritas, compartilhada entre réplicas",
+    "BUILT": "CONSTRUÍDO",
+    "Bank per tenant": "Banco por tenant",
+    "built and tested, not on the demo": "construído e testado, fora da demo",
+    "Ledger follows the catalog": "Razão segue o catálogo",
+    "tenant and currency, no limit or KYC yet": "tenant e moeda, ainda sem limite e KYC",
+    "Bicep compiled in CI": "Bicep compilado no CI",
+    "build and lint on every push": "build e lint a cada push",
+    "Ledger cells": "Células do razão",
+    "move proven by the ledger sum": "migração provada pela soma",
+    "Fund holds": "Reservas de saldo",
+    "durable expiry, not on the demo": "expiração durável, fora da demo",
+    "Ordering per account": "Ordem por conta",
+    "rebalance never drilled": "rebalance nunca ensaiado",
+    "NEXT: DESIGN ONLY": "DEPOIS: SÓ DESENHO",
+    "Hot account": "Conta quente",
+    "sub-accounts to spread contention": "subcontas para espalhar a contenção",
+    "DESIGN ONLY": "SÓ DESENHO",
+    "Event feed per tenant": "Feed de eventos por tenant",
+    "KEDA on Kafka lag": "KEDA pelo atraso do Kafka",
+    "scale the consumers on lag": "escalar consumidores pelo atraso",
+    "LATER: DESIGN ONLY": "MAIS TARDE: SÓ DESENHO",
+    "Read-your-writes": "Ler o que escreveu",
+    "X-Min-Revision on reads": "X-Min-Revision na leitura",
+    "Statement export": "Exportação de extrato",
+    "asynchronous, with MinIO": "assíncrona, com MinIO"
+  }
+}

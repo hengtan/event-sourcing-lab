@@ -147,7 +147,8 @@ function build(loc) {
 
   // REQUIREMENTS
   {
-    const body = renderBlocks(c.requirements.body, ctx);
+    const body = renderBlocks(c.requirements.body.replace(/^@figure ([\w-]+)$/gm, '<div data-figure="$1"></div>'), ctx);
+    body.html = body.html.replace(/<div data-figure="([\w-]+)"><\/div>/g, (_, id) => fig(loc, id));
     const deeper = linksOf(c.requirements.fm, loc, c);
     const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [t.tabs.requirements, null]])}<h1>${esc(c.requirements.fm.title)}</h1><p class="lead">${esc(c.requirements.fm.lead)}</p><div class="prose">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${prevNext(loc, null, { href: href(loc, "tour/"), title: c.overview.fm.title })}${helpful(loc)}</article></main>`;
     emit({ id: "requirements", kind: "doc", section: "requirements", path: "requirements/", title: c.requirements.fm.title, lead: c.requirements.fm.lead }, main, tocAside(loc, body.toc));

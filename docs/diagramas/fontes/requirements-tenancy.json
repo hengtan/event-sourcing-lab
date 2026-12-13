@@ -1,0 +1,87 @@
+{
+  "type": "flow",
+  "title": "One loud tenant does not slow down the others",
+  "subtitle": "The guards a request meets on the way in, from the token to the bank, so one bank partner cannot spend another's capacity.",
+  "description": "Five steps: the tenant comes from the token and another tenant's data answers 404; a per-tenant write quota in Redis answers 429 when it runs out; a cap on sagas in flight per tenant and in total answers a fast 503; ledger journals can live in a cell per tenant group and move with a checked migration; and each tenant is routed to its own bank adapter. Not on the demo: the quota, the cells and the per-tenant bank.",
+  "width": 1400,
+  "columns": 3,
+  "steps": [
+    {
+      "icon": "jwt",
+      "title": "The tenant comes from the token",
+      "tag": "ISOLATION",
+      "detail": "Every command, event and query carries it. Another tenant's account answers the same 404 as a missing one.",
+      "tone": "accent"
+    },
+    {
+      "icon": "rate-limiter",
+      "title": "A write quota per tenant",
+      "tag": "REDIS",
+      "arrow": "main",
+      "detail": "A token bucket shared across replicas, 3,000 per minute by default. Past it: 429 tenant_quota_exceeded.",
+      "tone": "accent"
+    },
+    {
+      "icon": "saga",
+      "title": "A cap on sagas in flight",
+      "tag": "ADMISSION",
+      "arrow": "main",
+      "detail": "At most 2,000 open transfers per tenant (100 on the demo), and a fast 503 above 5,000 in total.",
+      "tone": "accent"
+    },
+    {
+      "icon": "postgres",
+      "title": "Ledger journals in a cell",
+      "tag": "CELLS",
+      "arrow": "main",
+      "detail": "One Postgres per cell, with its own pool and bulkhead. A tenant moves with cells move, checked by checksum and trial balance.",
+      "tone": "ok"
+    },
+    {
+      "icon": "bank",
+      "title": "A bank adapter per tenant",
+      "tag": "IBankingProvider",
+      "arrow": "main",
+      "detail": "Each tenant is routed to its own adapter, with its own breaker and bulkhead, and a missing route fails closed.",
+      "tone": "ok"
+    }
+  ],
+  "callout": {
+    "tone": "warn",
+    "title": "Built, not on the demo",
+    "lines": [
+      "The quota is on in Compose for Accounts and Transfers, not on the public demo or in Kubernetes, and reads have no quota yet.",
+      "Cells and the per-tenant bank are built and tested, but neither is turned on in Compose or on the demo."
+    ]
+  },
+  "sources": [
+    "docs/MULTITENANCY.md",
+    "docs/LIMITES-E-DEGRADACAO.md",
+    "docs/PROVEDORES.md",
+    "src/Services/Ledger/Lab.Ledger.Infrastructure/LedgerCells.cs",
+    "src/Services/Ledger/Lab.Ledger.Infrastructure/BankProviders.cs"
+  ],
+  "pt": {
+    "One loud tenant does not slow down the others": "Um tenant barulhento não atrasa os outros",
+    "The guards a request meets on the way in, from the token to the bank, so one bank partner cannot spend another's capacity.": "As barreiras que uma requisição encontra na entrada, do token até o banco, para que um banco parceiro não gaste a capacidade de outro.",
+    "Five steps: the tenant comes from the token and another tenant's data answers 404; a per-tenant write quota in Redis answers 429 when it runs out; a cap on sagas in flight per tenant and in total answers a fast 503; ledger journals can live in a cell per tenant group and move with a checked migration; and each tenant is routed to its own bank adapter. Not on the demo: the quota, the cells and the per-tenant bank.": "Cinco passos: o tenant vem do token e dado de outro tenant responde 404; a cota de escrita por tenant no Redis responde 429 quando acaba; o teto de sagas em andamento por tenant e no total responde um 503 rápido; os lançamentos do razão podem morar numa célula por grupo de tenants e mudar por uma migração conferida; e cada tenant vai para o seu adaptador de banco. Fora da demo: a cota, as células e o banco por tenant.",
+    "The tenant comes from the token": "O tenant vem do token",
+    "ISOLATION": "ISOLAMENTO",
+    "Every command, event and query carries it. Another tenant's account answers the same 404 as a missing one.": "Todo comando, evento e consulta o carrega. Conta de outro tenant responde o mesmo 404 de uma conta que não existe.",
+    "A write quota per tenant": "Uma cota de escrita por tenant",
+    "REDIS": "REDIS",
+    "A token bucket shared across replicas, 3,000 per minute by default. Past it: 429 tenant_quota_exceeded.": "Um balde de fichas compartilhado entre réplicas, 3.000 por minuto por padrão. Passou disso: 429 tenant_quota_exceeded.",
+    "A cap on sagas in flight": "Um teto de sagas em andamento",
+    "ADMISSION": "ADMISSÃO",
+    "At most 2,000 open transfers per tenant (100 on the demo), and a fast 503 above 5,000 in total.": "No máximo 2.000 transferências abertas por tenant (100 na demo), e um 503 rápido acima de 5.000 no total.",
+    "Ledger journals in a cell": "Lançamentos do razão numa célula",
+    "CELLS": "CÉLULAS",
+    "One Postgres per cell, with its own pool and bulkhead. A tenant moves with cells move, checked by checksum and trial balance.": "Um Postgres por célula, com pool e bulkhead próprios. Um tenant muda com o cells move, conferido por checksum e balancete.",
+    "A bank adapter per tenant": "Um adaptador de banco por tenant",
+    "Each tenant is routed to its own adapter, with its own breaker and bulkhead, and a missing route fails closed.": "Cada tenant vai para o seu adaptador, com disjuntor e bulkhead próprios, e uma rota que falta falha fechada.",
+    "IBankingProvider": "IBankingProvider",
+    "Built, not on the demo": "Construído, fora da demo",
+    "The quota is on in Compose for Accounts and Transfers, not on the public demo or in Kubernetes, and reads have no quota yet.": "A cota está ligada no Compose em Accounts e Transfers, não na demo pública nem no Kubernetes, e as leituras ainda não têm cota.",
+    "Cells and the per-tenant bank are built and tested, but neither is turned on in Compose or on the demo.": "Células e banco por tenant estão construídos e testados, mas nenhum dos dois está ligado no Compose nem na demo."
+  }
+}

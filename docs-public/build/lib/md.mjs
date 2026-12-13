@@ -69,6 +69,11 @@ export function renderBlocks(src, ctx) {
       i++;
       while (i < lines.length && lines[i] !== ":::") body.push(lines[i++]);
       i++;
+      if (note[1] === "box") {
+        const id = `box-${slugify(note[2])}`;
+        out.push(`<section class="box" aria-labelledby="${id}"><p class="box-title" id="${id}">${inline(note[2], ctx)}</p>${renderBlocks(body.join("\n"), ctx).html}</section>`);
+        continue;
+      }
       out.push(`<aside class="note note-${note[1]}"><svg class="note-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.75" r=".6" fill="currentColor"/></svg><div><p class="note-title">${inline(note[2], ctx)}</p>${renderBlocks(body.join("\n"), ctx).html}</div></aside>`);
       continue;
     }

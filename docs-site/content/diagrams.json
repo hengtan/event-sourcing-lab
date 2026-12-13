@@ -163,5 +163,49 @@
       "pt-BR": "As regras do AGENTS.md, testes de arquitetura, varredura de segredos, um servidor MCP somente leitura com tokens de escopo e uma auditoria encadeada por hash.",
       "en": "The AGENTS.md rules, architecture tests, a secret scan, a read-only MCP server with scoped tokens and a hash-chained audit log."
     }
+  },
+  "requirements-high-level": {
+    "icon": "service",
+    "title": {
+      "pt-BR": "Requisitos: o sistema num quadro branco",
+      "en": "Requirements: the system on one whiteboard"
+    },
+    "text": {
+      "pt-BR": "O desenho de alto nível do documento de requisitos: quem entra, qual serviço é dono de quê, onde moram os dados e o que é simulado.",
+      "en": "The high-level design of the requirements document: who comes in, which service owns what, where the data lives and what is simulated."
+    }
+  },
+  "requirements-consistency": {
+    "icon": "saga",
+    "title": {
+      "pt-BR": "Requisitos: consistência e concorrência",
+      "en": "Requirements: consistency and concurrency"
+    },
+    "text": {
+      "pt-BR": "Idempotência, revisão esperada no stream, saga com compensação e lançamentos que somam zero, com o que ainda não foi provado.",
+      "en": "Idempotency, expected revision on the stream, a saga with compensation and journals that sum to zero, plus what is not proven yet."
+    }
+  },
+  "requirements-tenancy": {
+    "icon": "rate-limiter",
+    "title": {
+      "pt-BR": "Requisitos: tenants e vizinho barulhento",
+      "en": "Requirements: tenants and the noisy neighbor"
+    },
+    "text": {
+      "pt-BR": "As barreiras por tenant, do token à cota no Redis, ao teto de sagas, às células do razão e ao banco por tenant, e o que está fora da demo.",
+      "en": "The per-tenant guards, from the token to the Redis quota, the saga cap, ledger cells and a bank per tenant, and what is not on the demo."
+    }
+  },
+  "requirements-roadmap": {
+    "icon": "clock",
+    "title": {
+      "pt-BR": "Requisitos: roadmap do backlog",
+      "en": "Requirements: backlog roadmap"
+    },
+    "text": {
+      "pt-BR": "Os treze itens do backlog em agora, depois e mais tarde, cada um marcado como construído, em parte ou só desenho.",
+      "en": "The thirteen backlog items as now, next and later, each marked built, partly built or design only."
+    }
   }
 }

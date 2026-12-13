@@ -1,6 +1,6 @@
 ---
 title: Requisitos
-lead: O que a plataforma faz, com que qualidade e o que fica de fora. Todo número tem fonte no repositório ou está marcado como meta.
+lead: O que a plataforma faz, com que qualidade e o que fica de fora, em cinco etapas que vão do problema ao roadmap. Todo número tem fonte no repositório ou está marcado como meta.
 sources:
   - docs/REQUISITOS.md
   - docs-site/translations/en/requisitos.md
@@ -8,39 +8,96 @@ sources:
   - docs/SLO.md
   - docs/LIMITES-E-DEGRADACAO.md
   - README.md
+  - docs/diagramas/fontes/requirements-high-level.json
+  - docs/diagramas/fontes/requirements-consistency.json
+  - docs/diagramas/fontes/requirements-tenancy.json
+  - docs/diagramas/fontes/requirements-roadmap.json
 links:
   - Documento completo em inglês | repo:docs-site/translations/en/requisitos.md
   - Documento completo em português | repo:docs/REQUISITOS.md
   - Escopo e limites | step:9
   - Decisões | decisions
 ---
-Esta é a página com que um desenho de sistema começa. O documento completo lista 21 requisitos funcionais e 22 não funcionais, cada um com o arquivo que o prova, e o backlog que os move. Aqui vai a versão curta.
+Aqui você vê, numa página só, o que a plataforma faz, com que qualidade e o que ficou de fora. A página segue a ordem de uma conversa de desenho de sistema, e o documento completo detalha 21 requisitos funcionais e 22 não funcionais, cada um apontando o arquivo que o prova e o item do backlog que o faz avançar.
 
-## Requisitos funcionais
+## Etapa 1: entenda o problema e estabeleça os requisitos
 
-- **Clientes** se cadastram com confirmação de e-mail, entram com refresh token rotativo e TOTP, abrem contas na moeda do seu tenant, depositam, sacam, transferem e acompanham o saldo em tempo real.
-- **Transferências** rodam como saga: saldo insuficiente para no primeiro passo, destino inexistente devolve o débito, e reiniciar no meio nunca debita duas vezes.
-- **O razão** guarda lançamentos em partidas dobradas para carteiras, depósitos a prazo, pagamentos com cartão e payouts. O balancete sempre soma zero.
-- **Operadores** conciliam com o banco e trabalham uma fila de itens com dono e prazo.
-- **Agentes de IA** leem saldos e conciliação por MCP com um token de escopo, nunca escrevem, e toda chamada fica numa trilha de auditoria com cadeia de hash.
+O lab é um núcleo bancário orientado a eventos e multi-tenant. Ele existe para mostrar, com testes, as partes difíceis de mover dinheiro: escrita concorrente sem perder evento, transferência sem débito duplo, contabilidade que sempre fecha, conciliação com um banco que falha e isolamento entre bancos parceiros.
 
-## Requisitos não funcionais
+:::box Requisitos funcionais
+1. **Cadastro e login:** O cliente confirma o e-mail antes de entrar, usa refresh token rotativo e pode ligar o TOTP.
+2. **Contas na moeda do tenant:** O cliente abre contas, deposita, saca e acompanha o saldo em tempo real.
+3. **Transferência entre contas:** A transferência roda como saga, saldo insuficiente para no primeiro passo e reiniciar no meio nunca debita duas vezes.
+4. **Razão em partidas dobradas:** Carteiras, depósitos a prazo, pagamentos com cartão e payouts geram lançamentos balanceados, e o balancete sempre soma zero.
+5. **Conciliação:** O operador concilia com o banco e trabalha uma fila de itens com dono e prazo.
+6. **Agentes de IA só leem:** O agente lê saldos e conciliação por MCP com um token de escopo, e toda chamada fica numa trilha de auditoria com cadeia de hash.
+:::
+
+:::box Requisitos não funcionais
+1. O sistema deve servir leituras em volume: hoje medimos **cerca de 5.250 leituras/s com cache** numa máquina local, e a meta é **cerca de 700 req/s** com p95 abaixo de 300 ms.
+2. A saga precisa concluir transferências no ritmo em que elas são aceitas (**VAZÃO**): cerca de 30 por segundo antes da correção, **129,6 por segundo** depois, num degrau pequeno, contra cerca de 750 aceites por segundo.
+3. O caminho do dinheiro deve ficar de pé: o objetivo do lab é 99,5% em 30 dias, e a meta é **99,9% por mês**, cerca de 43 minutos de orçamento.
+4. Dinheiro nunca anda duas vezes (**CONSISTÊNCIA**): ACID dentro de um stream e de um lançamento, eventual entre serviços, e **toda escrita de dinheiro exige `Idempotency-Key`**.
+5. Um tenant não pode atrasar os outros (**VIZINHO BARULHENTO**): **cota de escrita por tenant no Redis**, compartilhada entre réplicas, e teto por tenant de transferências em andamento.
+6. Sob sobrecarga, o sistema recusa rápido: **429 com `Retry-After`** e 503 rápido, enquanto a sala de espera virtual para picos previstos é só desenho.
+:::
 
 :::note Hoje é medido, meta é alvo
 Os números medidos vêm de uma execução de carga numa máquina local, um nó, Docker. Não são uma afirmação de capacidade.
 :::
 
-- **Volume.** Hoje o `POST /transfers` aceita cerca de 750 requisições por segundo, enquanto a saga concluía cerca de 30 por segundo; depois da correção, cerca de 130 por segundo num degrau pequeno. Meta: vazão da saga pelo menos igual à taxa de aceite sustentada.
-- **Latência.** Hoje o objetivo do lab é 95% das requisições abaixo de 500 ms em 30 dias. Meta: p95 abaixo de 300 ms para leitura e de 500 ms para escrita, por rota.
-- **Disponibilidade.** Hoje um objetivo do lab de 99,5%, com alertas de queima testados sobre séries sintéticas. Meta: 99,9% no caminho do dinheiro.
-- **Consistência.** ACID dentro de um stream e dentro de um lançamento, eventual entre serviços. Ler o que acabou de escrever, sob pedido, é meta.
-- **Sobrecarga.** 429 com `Retry-After` e 503 rápido quando acabam as vagas de escrita ou de transferências em andamento. Uma sala de espera virtual para picos previstos é só desenho.
-- **Tenants e região.** O isolamento vale na aplicação e no modelo de leitura, com teto por tenant de transferências em andamento e cota de escrita por tenant no Redis, compartilhada entre réplicas e provada com duas instâncias sobre um mesmo Redis. Residência de dados e regras de região são só desenho.
+### Dentro do escopo
 
-## Escopo
+- Contas, transferências, razão, conciliação, checkout, identidade, multi-tenancy e ferramentas de agente somente leitura.
 
-Dentro: contas, transferências, razão, conciliação, checkout, identidade, multi-tenancy e ferramentas de agente somente leitura. Fora: banco real, rede de cartão real, aprovação regulatória, alta disponibilidade e mais de uma região. Tudo o que é externo é simulado atrás de portas.
+### Fora do escopo
 
-## Backlog
+- Banco real, rede de cartão real, aprovação regulatória, alta disponibilidade e mais de uma região. Tudo o que é externo é simulado atrás de portas.
 
-O backlog tem ordem e cada item está marcado como construído, em parte ou só desenho. Primeiro vêm o objeto de valor `Money` (construído nas bordas dos serviços, com o formato de fio ainda em `decimal`), cota por tenant no Redis (construída para escritas), provedor de banco por tenant (em parte: construído e testado, fora da demo) e um razão que segue o catálogo de tenants (em parte: tenant e moeda são exigidos, limite por operação e KYC não). As reservas de saldo com expiração durável estão em parte: no razão e nos testes, fora da demo.
+## Etapa 2: estimativas de guardanapo
+
+As metas partem de uma conta de ordem de grandeza para um banco parceiro pequeno. Nenhuma dessas premissas foi medida.
+
+```text
+Leituras
+  100.000 clientes x 20 leituras/dia
+  ≈ 23 req/s de média
+  pico de 10x ≈ 230 req/s
+  meta, 3x o pico ≈ 700 req/s
+
+Escritas
+  100.000 clientes x 3 escritas/dia
+  ≈ 3,5 escritas/s de média
+  dia de folha, 50x ≈ 175 escritas/s
+  meta: 500 escritas/s sustentadas
+
+Disponibilidade
+  99,9% de 43.200 min por mês
+  ≈ 43 min de orçamento de erro
+```
+
+## Etapa 3: desenho de alto nível
+
+Clientes e operadores entram pelo BFF com sessão por cookie, integradores usam token Bearer e agentes de IA usam um servidor MCP somente leitura. Cada serviço é dono dos seus dados, e o banco fica atrás de uma porta, simulado pelo FakeBank.
+
+@figure requirements-high-level
+
+## Etapa 4: aprofundando nos pontos críticos
+
+### Consistência e concorrência
+
+Uma transferência mexe em duas contas, por isso a garantia vem de três peças que se completam: a chave de idempotência impede que uma repetição faça algo duas vezes, a revisão esperada impede que dois escritores ganhem juntos, e a saga compensa uma falha com um evento novo em vez de editar a história.
+
+@figure requirements-consistency
+
+### Tenants e vizinho barulhento
+
+O tenant vem do token, e toda barreira depois dele é por tenant: a cota de escrita, o teto de sagas em andamento, a célula do razão e o adaptador de banco. Quase tudo está construído e testado, mas não ligado na demo.
+
+@figure requirements-tenancy
+
+## Etapa 5: gargalos e evolução
+
+O primeiro gargalo real foi o executor da saga, que concluía bem menos transferências do que a API aceitava até passar a rodar em paralelo atrás de um teto de admissão. O backlog tem ordem e cada item está marcado como construído, em parte ou só desenho: o objeto de valor `Money` está construído nas bordas dos serviços, com o formato de fio ainda em `decimal`, a cota por tenant está construída para escritas, e o banco por tenant, o razão que segue o catálogo de tenants e as reservas de saldo com expiração durável estão em parte, testados mas fora da demo.
+
+@figure requirements-roadmap

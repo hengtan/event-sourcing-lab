@@ -147,6 +147,12 @@ h2:hover .anchor,.anchor:focus{opacity:1}
 .note-icon{color:var(--accent);flex:none;margin-top:3px}
 .note-title{font-weight:600;color:var(--t1)}
 .note p+p{margin-top:6px}
+.box{max-width:72ch;margin:24px 0 28px;padding:20px 22px 22px;border:1.5px dashed var(--accent-line);border-radius:var(--r3);background:var(--accent-soft)}
+.box-title{font-size:12.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:0 0 16px!important}
+.box ol{list-style:none;counter-reset:req;padding:0;display:grid;gap:14px}
+.box li{counter-increment:req;position:relative;padding-left:40px;min-height:26px;line-height:1.55}
+.box li::before{content:counter(req);position:absolute;left:0;top:0;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--bg);font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+@media (max-width:640px){.box{padding:16px 14px 18px}.box li{padding-left:36px}}
 .ops{display:grid;margin:20px 0;border-radius:var(--r2);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
 .op{display:grid;grid-template-columns:64px minmax(0,auto) 1fr auto;align-items:center;gap:12px;padding:10px 14px;color:var(--t1);font-size:14px}
 .op+.op{box-shadow:inset 0 1px 0 var(--line)}

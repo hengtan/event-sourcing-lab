@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="1528" height="1148" viewBox="0 0 1528 1148" role="img" aria-labelledby="title-requirements-high-level.pt desc-requirements-high-level.pt">
+  <title id="title-requirements-high-level.pt">O sistema inteiro num quadro branco</title>
+  <desc id="desc-requirements-high-level.pt">Clientes e operadores chegam aos serviços pelo BFF com sessão por cookie; integradores chamam a API com token Bearer e agentes de IA usam um servidor MCP somente leitura. As contas têm event sourcing no EventStoreDB, as transferências rodam como saga com estado no Postgres, e o razão guarda lançamentos em partidas dobradas no Postgres e fala com um banco simulado por uma porta. Os read models ficam no MongoDB, o Redis guarda sessões, cache quente e cota por tenant, e o Kafka leva os eventos entre serviços.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-agent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="5" y="8" width="14" height="11" rx="3.5" />
+      <path d="M12 8V5.5"/>
+      <circle cx="12" cy="4.25" r="1.25" stroke="#0a6e94"/>
+      <circle cx="9.5" cy="13" r="1.1" fill="#0a6e94" stroke="none"/>
+      <circle cx="14.5" cy="13" r="1.1" fill="#0a6e94" stroke="none"/>
+      <path d="M9.5 16.5h5M3 12v3M21 12v3" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-aggregate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9" stroke-dasharray="3 3.4" opacity="0.5"/>
+      <circle cx="12" cy="9.25" r="2" fill="#0a6e94" stroke="none"/>
+      <path d="M12 11.25v1.5M12 12.75l-3 2.25M12 12.75l3 2.25"/>
+      <circle cx="8.5" cy="16" r="1.5" />
+      <circle cx="15.5" cy="16" r="1.5" />
+    </symbol>
+    <symbol id="i-api" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>
+      <path d="M13.5 5l-3 14" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-bank" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 9l9-5 9 5z"/>
+      <path d="M5.5 11.5v5.5M9.5 11.5v5.5M14.5 11.5v5.5M18.5 11.5v5.5"/>
+      <path d="M3.5 20h17" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-bff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 20V10a7 7 0 0 1 14 0v10"/>
+      <path d="M3 20h18"/>
+      <path d="M8 14.5h8M13.5 12l2.5 2.5-2.5 2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-browser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4.5" width="18" height="15" rx="3" />
+      <path d="M3 9h18"/>
+      <circle cx="6.5" cy="6.75" r="0.9" fill="#0a6e94" stroke="none"/>
+      <path d="M7 13h5M7 16h9" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-event-store" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="3.5" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="10" width="12" height="4" rx="1.5" />
+      <rect x="3.5" y="16.5" width="12" height="4" rx="1.5" stroke="#0a6e94"/>
+      <path d="M18 18.5h3.5M20 16.75l1.75 1.75L20 20.25" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-kafka-topic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2.5" y="6" width="14" height="12" rx="2.5" />
+      <path d="M2.5 10h14M2.5 14h14"/>
+      <path d="M5 8h3.5M10.5 12h3.5M5.5 16h3.5" stroke="#0a6e94"/>
+      <path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="7.5" cy="12" r="3.5" />
+      <path d="M11 12h10.5"/>
+      <path d="M17.5 12v3M20.5 12v2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-ledger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 6v14"/>
+      <path d="M12 6C10.5 4.8 7.5 4.5 4 5v13.5c3.5-.5 6.5-.2 8 1 1.5-1.2 4.5-1.5 8-1V5c-3.5-.5-6.5-.2-8 1z"/>
+      <path d="M6.5 9h3M6.5 12.5h3" stroke="#0a6e94"/>
+      <path d="M14.5 9h3M14.5 12.5h3" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-mongodb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 3.5h8l4 4v13H6z"/>
+      <path d="M14 3.5v4h4" opacity="0.5"/>
+      <path d="M9.5 12.5h5M9.5 16h5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-postgres" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+      <path d="M3.5 14.5h17M10 9.5v10"/>
+      <path d="M3.5 9.5h17" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-redis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5l8 3.5-8 3.5-8-3.5z" stroke="#0a6e94"/>
+      <path d="M4 11l8 3.5 8-3.5"/>
+      <path d="M4 15l8 3.5 8-3.5"/>
+    </symbol>
+    <symbol id="i-saga" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="5" cy="8" r="2.25" />
+      <circle cx="12" cy="8" r="2.25" />
+      <circle cx="19" cy="8" r="2.25" />
+      <path d="M7.25 8h2.5M14.25 8h2.5"/>
+      <path d="M19 10.5V15a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-2.75M3.25 13.5L5 11.75l1.75 1.75" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-service" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>
+      <circle cx="12" cy="12" r="2.25" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l7.5 3v5.5c0 4.5-3 7.8-7.5 9.5-4.5-1.7-7.5-5-7.5-9.5V6z"/>
+      <path d="M8.75 12l2.25 2.25L15.25 10" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 20c.6-3.6 3.4-6 7-6s6.4 2.4 7 6"/>
+      <circle cx="12" cy="8" r="3.25" stroke="#0a6e94"/>
+    </symbol>
+  </defs>
+  <rect width="1528" height="1148" fill="#ffffff"/>
+  <text x="40" y="64" class="title" data-max="1448">O sistema inteiro num quadro branco</text>
+  <text x="40" y="92" class="subtitle" data-max="1448">Quem entra, qual serviço é dono de quê, onde moram os dados e o que é simulado.</text>
+  <rect class="zone" x="40" y="128" width="1448" height="176" rx="16"/>
+  <text x="64" y="156" class="zone-label">QUEM ENTRA</text>
+  <rect class="zone" x="40" y="488" width="1448" height="192" rx="16"/>
+  <text x="64" y="516" class="zone-label">SERVIÇOS</text>
+  <rect class="zone" x="40" y="728" width="1448" height="176" rx="16"/>
+  <text x="64" y="756" class="zone-label">DADOS</text>
+  <rect class="box" data-id="customer" x="64" y="168" width="200" height="112" rx="12"/>
+  <use href="#i-browser" x="80" y="182" width="32" height="32" class="icon"/>
+  <text x="80" y="238" class="node-title" data-max="172">Cliente</text>
+  <text x="80" y="258" class="node-detail" data-max="172">console web</text>
+  <rect class="box" data-id="operator" x="304" y="168" width="200" height="112" rx="12"/>
+  <use href="#i-user" x="320" y="182" width="32" height="32" class="icon"/>
+  <text x="320" y="238" class="node-title" data-max="172">Operador</text>
+  <text x="320" y="258" class="node-detail" data-max="172">fila de conciliação</text>
+  <rect class="box" data-id="agent" x="1024" y="168" width="200" height="112" rx="12"/>
+  <use href="#i-agent" x="1040" y="182" width="32" height="32" class="icon"/>
+  <text x="1040" y="238" class="node-title" data-max="172">Agente de IA</text>
+  <text x="1040" y="258" class="node-detail" data-max="172">lê, nunca escreve</text>
+  <rect class="box" data-id="integrator" x="1264" y="168" width="200" height="112" rx="12"/>
+  <use href="#i-api" x="1280" y="182" width="32" height="32" class="icon"/>
+  <text x="1280" y="238" class="node-title" data-max="172">Integrador</text>
+  <text x="1280" y="258" class="node-detail" data-max="172">contratos, SDK</text>
+  <rect class="box" data-id="bff" x="64" y="344" width="680" height="72" rx="12"/>
+  <use href="#i-bff" x="80" y="364" width="32" height="32" class="icon"/>
+  <text x="128" y="375.5" class="node-title" data-max="604">BFF</text>
+  <text x="128" y="395.5" class="node-detail" data-max="604">sessão por cookie, CSRF, tokens só no servidor</text>
+  <rect class="box" data-id="fakebank" x="784" y="344" width="200" height="112" rx="12"/>
+  <use href="#i-bank" x="800" y="358" width="32" height="32" class="icon"/>
+  <text x="800" y="414" class="node-title" data-max="172">FakeBank</text>
+  <text x="800" y="434" class="node-detail" data-max="172">falhas sob pedido</text>
+  <text x="972" y="364" class="tag" text-anchor="end">SIMULADO</text>
+  <rect class="box" data-id="identity" x="64" y="528" width="200" height="128" rx="12"/>
+  <use href="#i-key" x="80" y="542" width="32" height="32" class="icon"/>
+  <text x="80" y="598" class="node-title" data-max="172">Identity</text>
+  <text x="80" y="618" class="node-detail" data-max="172">cadastro, sessões,</text>
+  <text x="80" y="637" class="node-detail" data-max="172">TOTP</text>
+  <rect class="box" data-id="accounts" x="304" y="528" width="200" height="128" rx="12"/>
+  <use href="#i-aggregate" x="320" y="542" width="32" height="32" class="icon"/>
+  <text x="320" y="598" class="node-title" data-max="172">Accounts</text>
+  <text x="320" y="618" class="node-detail" data-max="172">event sourcing,</text>
+  <text x="320" y="637" class="node-detail" data-max="172">saldo</text>
+  <rect class="box" data-id="transfers" x="544" y="528" width="200" height="128" rx="12"/>
+  <use href="#i-saga" x="560" y="542" width="32" height="32" class="icon"/>
+  <text x="560" y="598" class="node-title" data-max="172">Transfers</text>
+  <text x="560" y="618" class="node-detail" data-max="172">saga com</text>
+  <text x="560" y="637" class="node-detail" data-max="172">compensação</text>
+  <rect class="box" data-id="ledger" x="784" y="528" width="200" height="128" rx="12"/>
+  <use href="#i-ledger" x="800" y="542" width="32" height="32" class="icon"/>
+  <text x="800" y="598" class="node-title" data-max="172">Ledger</text>
+  <text x="800" y="618" class="node-detail" data-max="172">partidas dobradas,</text>
+  <text x="800" y="637" class="node-detail" data-max="172">conciliação</text>
+  <rect class="box" data-id="agenttools" x="1024" y="528" width="200" height="128" rx="12"/>
+  <use href="#i-shield" x="1040" y="542" width="32" height="32" class="icon"/>
+  <text x="1040" y="598" class="node-title" data-max="172">AgentTools</text>
+  <text x="1040" y="618" class="node-detail" data-max="172">MCP só leitura,</text>
+  <text x="1040" y="637" class="node-detail" data-max="172">auditoria em cadeia</text>
+  <rect class="box" data-id="checkout" x="1264" y="528" width="200" height="128" rx="12"/>
+  <use href="#i-service" x="1280" y="542" width="32" height="32" class="icon"/>
+  <text x="1280" y="598" class="node-title" data-max="172">Checkout</text>
+  <text x="1280" y="618" class="node-detail" data-max="172">seis serviços,</text>
+  <text x="1280" y="637" class="node-detail" data-max="172">coreografia</text>
+  <rect class="box" data-id="mongo" x="64" y="768" width="200" height="112" rx="12"/>
+  <use href="#i-mongodb" x="80" y="782" width="32" height="32" class="icon"/>
+  <text x="80" y="838" class="node-title" data-max="172">MongoDB</text>
+  <text x="80" y="858" class="node-detail" data-max="172">read models</text>
+  <rect class="box" data-id="es" x="304" y="768" width="200" height="112" rx="12"/>
+  <use href="#i-event-store" x="320" y="782" width="32" height="32" class="icon"/>
+  <text x="320" y="838" class="node-title" data-max="172">EventStoreDB</text>
+  <text x="320" y="858" class="node-detail" data-max="172">streams das contas</text>
+  <rect class="box" data-id="postgres" x="544" y="768" width="440" height="112" rx="12"/>
+  <use href="#i-postgres" x="560" y="782" width="32" height="32" class="icon"/>
+  <text x="560" y="838" class="node-title" data-max="412">Postgres</text>
+  <text x="560" y="858" class="node-detail" data-max="412">estado da saga, razão, outbox e inbox</text>
+  <rect class="box" data-id="redis" x="1024" y="768" width="200" height="112" rx="12"/>
+  <use href="#i-redis" x="1040" y="782" width="32" height="32" class="icon"/>
+  <text x="1040" y="838" class="node-title" data-max="172">Redis</text>
+  <text x="1040" y="858" class="node-detail" data-max="172">cache, cota</text>
+  <rect class="box" data-id="kafka" x="1264" y="768" width="200" height="112" rx="12"/>
+  <use href="#i-kafka-topic" x="1280" y="782" width="32" height="32" class="icon"/>
+  <text x="1280" y="838" class="node-title" data-max="172">Kafka</text>
+  <text x="1280" y="858" class="node-detail" data-max="172">eventos</text>
+  <path class="edge" stroke="#0a6e94" d="M164 280L164 311.986Q164 312 164.014 312L164.014 312Q164.02800000000002 312 164.02800000000002 312.014L164.02800000000002 344" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M404 280L404 344" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M164.02800000000002 416L164.02800000000002 471.986Q164.02800000000002 472 164.014 472L164.014 472Q164 472 164 472.014L164 528" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M404 416L404 528" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M643.972 416L643.972 471.986Q643.972 472 643.986 472L643.986 472Q644 472 644 472.014L644 528" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M1124 280L1124 528" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M1364 280L1364 528" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#5f6b76" d="M544 566.4L504 566.4" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M1024 566.4L984 566.4" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M884 528L884 456" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M164 656L164 768" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#0a6e94" d="M404 656L404 768" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#5f6b76" d="M644 656L644 711.994Q644 712 644.006 712L644.006 712Q644.012 712 644.012 712.006L644.012 768" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#0a6e94" d="M884 656L884 711.994Q884 712 883.994 712L883.994 712Q883.988 712 883.988 712.006L883.988 768" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M1364 656L1364 768" marker-end="url(#m-grey)"/>
+  <path class="edge" stroke="#5f6b76" d="M464 656L464 696Q464 704 472 704L1116 704Q1124 704 1124 712L1124 768" marker-end="url(#m-grey)"/>
+  <text x="174" y="332" class="label elabel halo">cookie</text>
+  <text x="174" y="476" class="label elabel halo">Bearer</text>
+  <text x="1134" y="476" class="label elabel halo">MCP</text>
+  <text x="1374" y="476" class="label elabel halo">API, Bearer</text>
+  <text x="894" y="476" class="label elabel halo">porta do banco</text>
+  <rect class="box" x="40" y="936" width="410" height="140" rx="12"/>
+  <text x="64" y="968" class="zone-label">LEGENDA</text>
+  <path class="edge" stroke="#0a6e94" d="M64 998L112 998" marker-end="url(#m-accent)"/>
+  <text x="128" y="1002" class="text" data-max="306">requisição ou caminho principal, em ordem</text>
+  <path class="edge" stroke="#5f6b76" d="M64 1026L112 1026" marker-end="url(#m-grey)"/>
+  <text x="128" y="1030" class="text" data-max="306">chamada a outro componente</text>
+  <path class="edge" stroke="#5f6b76" stroke-dasharray="1 5" d="M64 1054L112 1054" marker-end="url(#m-grey)"/>
+  <text x="128" y="1058" class="text" data-max="306">assíncrono, evento ou trabalho em segundo plano</text>
+  <text x="40" y="1108" class="src mono">Derivado de: infra/docker-compose.yml, docs/ARQUITETURA.md, docs/REQUISITOS.md</text>
+</svg>

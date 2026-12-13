@@ -39,7 +39,7 @@ for (const loc of ["en", "pt"]) {
 
 test("the page has one h1, landmarks and no horizontal overflow on mobile", async ({ page }) => {
   await page.setViewportSize(VIEWPORTS.mobile);
-  for (const path of ["", "tour/3-the-money-path/", "architecture/ledger/", "decisions/", "updates/"]) {
+  for (const path of ["", "requirements/", "tour/3-the-money-path/", "architecture/ledger/", "decisions/", "updates/"]) {
     await page.goto(`/docs/en/${path}`);
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.locator("main")).toHaveCount(1);
