@@ -55,7 +55,7 @@
     },
     "captureCardPayment": {
       "summary": "Capture an authorized card payment",
-      "description": "Moves the captured amount from the hold to the merchant and returns any leftover to the customer wallet (a partial capture). The amount must be positive and no more than the authorization, otherwise 422 `card.capture_too_large`. Only an `Authorized` payment can be captured (409 `card.wrong_state`). Reserved for the bank or the card network (`service`, `operator`, `admin`); a customer token gets 403. Requires `Idempotency-Key`."
+      "description": "Moves the captured amount from the hold to the merchant and returns any leftover to the customer wallet (a partial capture). The amount must be positive and no more than the authorization, otherwise 422 `card.capture_too_large`. Only an `Authorized` payment can be captured (409 `card.wrong_state`), and when a reversal closed it first the answer is 409 `card.already_closed`. Reserved for the bank or the card network (`service`, `operator`, `admin`); a customer token gets 403. Requires `Idempotency-Key`."
     },
     "settleCardPayment": {
       "summary": "Settle a captured card payment",
@@ -63,7 +63,7 @@
     },
     "reverseCardPayment": {
       "summary": "Reverse an authorization that was never captured",
-      "description": "Releases the hold and returns the full authorized amount to the customer wallet, moving the payment to `Reversed`. Only an `Authorized` payment can be reversed (409 `card.wrong_state`); after the capture use refund. The customer may call it for its own reservation, and so may privileged roles. Requires `Idempotency-Key`."
+      "description": "Releases the hold and returns the full authorized amount to the customer wallet, moving the payment to `Reversed`. Only an `Authorized` payment can be reversed (409 `card.wrong_state`), and when a capture closed it first the answer is 409 `card.already_closed`; after the capture use refund. The customer may call it for its own reservation, and so may privileged roles. Requires `Idempotency-Key`."
     },
     "refundCardPayment": {
       "summary": "Refund a captured card payment",

@@ -72,8 +72,8 @@
     },
     "updates": {
       "pages": {
-        "en": "fdff37b4fc32127f",
-        "pt": "51ad0faea4982eff"
+        "en": "062550c233e4135e",
+        "pt": "82a0586b309ce529"
       },
       "sources": {
         "docs/ROADMAP-PRODUTO.md": "6f0e6a90d106490f588b8470c175105ea70c79e787ab3283dffa127fcbc61816",
@@ -92,7 +92,7 @@
         "docs/BFF.md": "7c2881421d930d3afc3b8ead2df4ecfb999913ee8eb8966f5dbe53a3ee5ba1c9",
         "docs/DUAL-WRITE.md": "239b2373026a0cc9f93591bc0dd25aec39616249f3bcd2e4054ad8af7765bd41",
         "docs/en/ARCHITECTURE.md": "da6c339266a6d7693675bd8d33f36e174df8bfae1c78b09621d50431d5b36feb",
-        "docs/en/LEDGER.md": "0251094fec02247188b6df0c586e5f7258c2a255beb66b144714a155e021a303",
+        "docs/en/LEDGER.md": "a15bcff7f9df718c371b2be324898140ad786ac6e901c4dbece302b83e5890dd",
         "docs/en/MONEY.md": "e17aad1716110172b02a7975c0384af1e398554b2aa8bf9fcb6a39765ff9e3ac",
         "docs/en/MULTITENANCY.md": "e00a8f58694ca5137599890de495ad81a6aa6d3822ee888cc8bdd8add310d903",
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "6113ac7fc3569987aebda6bea146a3197b012fb9c9117023aa62b9e1e794a2ce",
@@ -156,7 +156,7 @@
       "sources": {
         "docs/BANCO-SIMULADO.md": "bd8932ba3e47a81b42424eef0d4c2a7c710484530864f250ad4e60f203b016b9",
         "docs/diagramas/fontes/tenant-and-bank-port.json": "fb4e6f80d6c7498ecb69f87c23fa924440b200be318cd774348f7ce06dde3259",
-        "docs/en/LEDGER.md": "0251094fec02247188b6df0c586e5f7258c2a255beb66b144714a155e021a303",
+        "docs/en/LEDGER.md": "a15bcff7f9df718c371b2be324898140ad786ac6e901c4dbece302b83e5890dd",
         "docs/en/MULTITENANCY.md": "e00a8f58694ca5137599890de495ad81a6aa6d3822ee888cc8bdd8add310d903",
         "docs/PROVEDORES.md": "e636b2fc25a36b10c1a4c584161b56cd9ec6b9e71b800a127409e23384a5b04d"
       }
@@ -260,14 +260,14 @@
     },
     "areas/ledger": {
       "pages": {
-        "en": "bd5c5fca876a1e6d",
-        "pt": "b3718e5a2aad2702"
+        "en": "393164a91943b2ad",
+        "pt": "6ac217a674c8293a"
       },
       "sources": {
         "docs/BANCO-SIMULADO.md": "bd8932ba3e47a81b42424eef0d4c2a7c710484530864f250ad4e60f203b016b9",
-        "docs/en/LEDGER.md": "0251094fec02247188b6df0c586e5f7258c2a255beb66b144714a155e021a303",
+        "docs/en/LEDGER.md": "a15bcff7f9df718c371b2be324898140ad786ac6e901c4dbece302b83e5890dd",
         "docs/RAZAO.md": "79dbdd7f891afbdcbcaafd9325e0b6b8c228fd9fdb0aaf68bab255be44e6de78",
-        "src/Services/Ledger": "b7140160be904c405b404b7594b5e8363ead92bf1bc16fcf543cc532e29a94fa"
+        "src/Services/Ledger": "aceff1a16d24e19c4f0d2500580de9873ec1f6b2e17e3938fc937963885ec83e"
       }
     },
     "areas/fakebank": {

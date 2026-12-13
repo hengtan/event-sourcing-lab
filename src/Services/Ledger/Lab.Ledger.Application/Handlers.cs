@@ -185,15 +185,28 @@ public sealed class CardHandlers(
         return created.IsSuccess ? payment.Value.Id : created.Error;
     }
 
+    /// <summary>
+    /// Capture and reverse close the authorization under one reference in the book, so when they race only the first one moves money and the
+    /// other is refused, even while another authorization of the same customer keeps the hold account above zero (see docs/LEDGER.md).
+    /// </summary>
     public async Task<Result<Unit>> HandleAsync(CaptureCardCommand c, CancellationToken ct)
     {
         var walletAvailable = 0L;
-        if (c.OverCaptureBasisPoints > 0 && await payments.LoadAsync(c.PaymentId, ct) is { } known)
+        if (await payments.LoadAsync(c.PaymentId, ct) is { } known)
         {
-            walletAvailable = await journals.BalanceAsync(AccountCode.Wallet(known.TenantId, known.CustomerId, known.Currency), ct);
+            if (await AdoptLegacyCloseAsync(known, p => p.Status == CardPaymentStatus.Captured && p.Captured == c.AmountMinor, ct) is { } legacy)
+            {
+                return legacy;
+            }
+
+            if (c.OverCaptureBasisPoints > 0)
+            {
+                walletAvailable = await journals.BalanceAsync(AccountCode.Wallet(known.TenantId, known.CustomerId, known.Currency), ct);
+            }
         }
 
-        return Done(await executor.ExecuteAsync(c.PaymentId, p =>
+        var posted = false;
+        var result = await executor.ExecuteAsync(c.PaymentId, p =>
         {
             var captured = p.Capture(c.AmountMinor, time.GetUtcNow(), c.OverCaptureBasisPoints);
             if (captured.IsFailure)
@@ -202,8 +215,11 @@ public sealed class CardHandlers(
             }
 
             var journal = Books.Capture(p, c.AmountMinor, walletAvailable, time.GetUtcNow());
+            posted = journal.IsSuccess;
             return journal.IsFailure ? journal.Error : journal.Value;
-        }, Meta(), ct));
+        }, Meta(), ct);
+
+        return await AfterCloseAsync(c.PaymentId, result, posted, p => p.Status == CardPaymentStatus.Captured && p.Captured == c.AmountMinor, ct);
     }
 
     public async Task<Result<Unit>> HandleAsync(SettleCardCommand c, CancellationToken ct) =>
@@ -219,8 +235,16 @@ public sealed class CardHandlers(
             return journal.IsFailure ? journal.Error : journal.Value;
         }, Meta(), ct));
 
-    public async Task<Result<Unit>> HandleAsync(ReverseCardCommand c, CancellationToken ct) =>
-        Done(await executor.ExecuteAsync(c.PaymentId, p =>
+    public async Task<Result<Unit>> HandleAsync(ReverseCardCommand c, CancellationToken ct)
+    {
+        if (await payments.LoadAsync(c.PaymentId, ct) is { } known
+            && await AdoptLegacyCloseAsync(known, p => p.Status == CardPaymentStatus.Reversed, ct) is { } legacy)
+        {
+            return legacy;
+        }
+
+        var posted = false;
+        var result = await executor.ExecuteAsync(c.PaymentId, p =>
         {
             var reversed = p.Reverse(time.GetUtcNow());
             if (reversed.IsFailure)
@@ -229,8 +253,12 @@ public sealed class CardHandlers(
             }
 
             var journal = Books.Release(p, time.GetUtcNow());
+            posted = journal.IsSuccess;
             return journal.IsFailure ? journal.Error : journal.Value;
-        }, Meta(), ct));
+        }, Meta(), ct);
+
+        return await AfterCloseAsync(c.PaymentId, result, posted, p => p.Status == CardPaymentStatus.Reversed, ct);
+    }
 
     public async Task<Result<Unit>> HandleAsync(RefundCardCommand c, CancellationToken ct) =>
         Done(await executor.ExecuteAsync(c.PaymentId, p =>
@@ -246,6 +274,79 @@ public sealed class CardHandlers(
         }, Meta(), ct));
 
     private static Result<Unit> Done(Result result) => result.IsSuccess ? Unit.Value : result.Error;
+
+    /// <summary>
+    /// The book refused these lines because the other close got there first: its event is recorded from the book, in case the winner died
+    /// before appending it, and the answer is that the payment was already closed. When this request did post its close and then found the
+    /// event already recorded by someone else, its money moved as asked and the answer is success.
+    /// </summary>
+    private async Task<Result<Unit>> AfterCloseAsync(Guid id, Result result, bool posted, Func<CardPayment, bool> asRequested, CancellationToken ct)
+    {
+        if (result.IsSuccess)
+        {
+            return Unit.Value;
+        }
+
+        if (result.Error.Code == LedgerErrors.ReferenceReused.Code)
+        {
+            if (await payments.LoadAsync(id, ct) is { } payment)
+            {
+                await AdoptCloseAsync(payment, [Books.CardCloseReference(id)], ct);
+            }
+
+            return CardErrors.AlreadyClosed;
+        }
+
+        if (posted && result.Error.Code == "card.wrong_state" && await payments.LoadAsync(id, ct) is { } closed && asRequested(closed))
+        {
+            return Unit.Value;
+        }
+
+        return result.Error;
+    }
+
+    /// <summary>A payment closed in the book under the old capture or reverse reference, whose event never landed, is recorded from the book before anything else can close it again.</summary>
+    private async Task<Result<Unit>?> AdoptLegacyCloseAsync(CardPayment payment, Func<CardPayment, bool> asRequested, CancellationToken ct)
+    {
+        if (payment.Status != CardPaymentStatus.Authorized || !await AdoptCloseAsync(payment, Books.LegacyCardCloseReferences(payment.Id), ct))
+        {
+            return null;
+        }
+
+        return await payments.LoadAsync(payment.Id, ct) is { } adopted && asRequested(adopted) ? Unit.Value : CardErrors.AlreadyClosed;
+    }
+
+    private async Task<bool> AdoptCloseAsync(CardPayment payment, IEnumerable<string> references, CancellationToken ct)
+    {
+        if (payment.Status != CardPaymentStatus.Authorized)
+        {
+            return false;
+        }
+
+        Journal? close = null;
+        foreach (var reference in references)
+        {
+            close ??= await journals.ByReferenceAsync(payment.TenantId, reference, ct);
+        }
+
+        if (close is null)
+        {
+            return false;
+        }
+
+        var captured = Books.CapturedBy(close, payment);
+        var recorded = await executor.ExecuteAsync(payment.Id, p =>
+        {
+            if (p.Status != CardPaymentStatus.Authorized)
+            {
+                return CardErrors.WrongState(p.Status, "adopt");
+            }
+
+            var step = captured > 0 ? p.Capture(captured, close.At, CardPolicy.NetworkOverCaptureBasisPoints) : p.Reverse(close.At);
+            return step.IsFailure ? step.Error : (Journal?)null;
+        }, Meta(), ct);
+        return recorded.IsSuccess;
+    }
 }
 
 internal static class ResultThen

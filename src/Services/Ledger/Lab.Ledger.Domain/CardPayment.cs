@@ -166,6 +166,8 @@ public static class CardErrors
     public static readonly Error Invalid = Error.Validation("card.invalid", "The card payment is not valid.");
     public static readonly Error CaptureTooLarge = Error.BusinessRule("card.capture_too_large", "A capture must be positive and no more than the authorization.");
 
+    public static readonly Error AlreadyClosed = Error.Conflict("card.already_closed", "The authorization was already captured or reversed by another request.");
+
     public static Error WrongState(CardPaymentStatus status, string action) =>
         Error.Conflict("card.wrong_state", $"A card payment that is {status} cannot {action}.");
 }

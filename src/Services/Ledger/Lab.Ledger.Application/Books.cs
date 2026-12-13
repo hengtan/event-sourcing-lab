@@ -47,6 +47,16 @@ public static class Books
         Journal.Create($"deposit:{d.Id}:refund", d.TenantId, d.Currency, "Funded deposit cancelled", now,
             [new(AccountCode.TermDeposit(d.TenantId, d.CustomerId, d.Currency), -d.Principal), new(AccountCode.Wallet(d.TenantId, d.CustomerId, d.Currency), d.Principal)]);
 
+    /// <summary>Capture and reverse of a card payment both book under this one reference, so the book takes the first and refuses the other: only one of them can ever release the authorization.</summary>
+    public static string CardCloseReference(Guid paymentId) => $"card:{paymentId}:close";
+
+    /// <summary>The references capture and reverse used before they shared one. A payment closed under one of them before the change still counts as closed.</summary>
+    public static IReadOnlyList<string> LegacyCardCloseReferences(Guid paymentId) => [$"card:{paymentId}:capture", $"card:{paymentId}:reverse"];
+
+    /// <summary>What a card close in the book says was captured: the merchant line, or zero for a reversal.</summary>
+    public static long CapturedBy(Journal close, CardPayment c) =>
+        close.Postings.Where(p => p.Account == AccountCode.Merchant(c.TenantId, c.Merchant, c.Currency)).Sum(p => p.Amount);
+
     public static Result<Journal> Hold(CardPayment c, DateTimeOffset now) =>
         Journal.Create($"card:{c.Id}:authorize", c.TenantId, c.Currency, $"Card authorization at {c.Merchant}", now,
             [new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), -c.Authorized), new(AccountCode.Hold(c.TenantId, c.CustomerId, c.Currency), c.Authorized)]);
@@ -81,7 +91,7 @@ public static class Books
             }
         }
 
-        return Journal.Create($"card:{c.Id}:capture", c.TenantId, c.Currency, $"Card capture at {c.Merchant}", now, postings);
+        return Journal.Create(CardCloseReference(c.Id), c.TenantId, c.Currency, $"Card capture at {c.Merchant}", now, postings);
     }
 
     public static Result<Journal> Settle(CardPayment c, DateTimeOffset now) =>
@@ -89,7 +99,7 @@ public static class Books
             [new(AccountCode.Merchant(c.TenantId, c.Merchant, c.Currency), -c.Captured), new(AccountCode.Clearing(c.TenantId, c.Currency), c.Captured)]);
 
     public static Result<Journal> Release(CardPayment c, DateTimeOffset now) =>
-        Journal.Create($"card:{c.Id}:reverse", c.TenantId, c.Currency, $"Authorization at {c.Merchant} reversed", now,
+        Journal.Create(CardCloseReference(c.Id), c.TenantId, c.Currency, $"Authorization at {c.Merchant} reversed", now,
             [new(AccountCode.Hold(c.TenantId, c.CustomerId, c.Currency), -c.Authorized), new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), c.Authorized)]);
 
     public static Result<Journal> Refund(CardPayment c, DateTimeOffset now) =>

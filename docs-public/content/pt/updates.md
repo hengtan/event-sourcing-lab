@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | ledger | Captura e estorno de cartão não movem mais dinheiro os dois
+
+Capturar e estornar o mesmo pagamento de cartão ao mesmo tempo postava os dois lançamentos quando o cliente tinha uma segunda autorização na mesma conta de reserva, e o dinheiro dessa outra autorização ia parar na carteira. Agora os dois passos lançam numa referência de fechamento só, por isso o livro aceita o primeiro e recusa o segundo com 409 `card.already_closed`. Em 300 corridas em memória e 300 contra EventStoreDB e Postgres reais, o código antigo vazou em 5 e em 300 delas, e o novo em nenhuma. Os eventos do cartão não mudaram, então os pagamentos que já existem fazem replay como antes.
+
+Leia o [módulo Razão](area:ledger).
+
 ## 2026-12-13 | ledger | Reservas de fundos que expiram sozinhas
 
 Uma reserva separa dinheiro da carteira até um prazo e pode ser capturada toda ou em parte antes dele, ou liberada. Depois do prazo um worker devolve o dinheiro a partir de uma agenda guardada no Postgres, então a expiração sobrevive a um reinício e é dividida entre as réplicas. Captura e expiração correndo sobre a mesma reserva têm exatamente um vencedor. Isso roda nos testes contra EventStoreDB e Postgres reais; não está implantado na demo.

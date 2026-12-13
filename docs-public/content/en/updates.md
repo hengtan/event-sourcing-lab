@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-13 | ledger | Card capture and reversal can no longer both move money
+
+Capturing and reversing the same card payment at the same time used to post both journals when the customer had a second authorization on the same hold account, and that other authorization's money ended up in the wallet. Both steps now book under one close reference, so the book takes the first and refuses the second with 409 `card.already_closed`. In 300 races in memory and 300 against real EventStoreDB and Postgres, the old code leaked in 5 and in 300 of them, and the new code in none. Card events didn't change, so existing payments replay as before.
+
+Read the [Ledger module](area:ledger).
+
 ## 2026-12-13 | ledger | Fund holds that expire on their own
 
 A hold sets wallet money aside until a deadline and can be captured in full or in part before it, or released. After the deadline a worker returns the money from a schedule kept in Postgres, so the expiry survives a restart and is shared by replicas. Capture and expiry racing on the same hold have exactly one winner. This runs in the tests against real EventStoreDB and Postgres; it is not deployed on the demo.

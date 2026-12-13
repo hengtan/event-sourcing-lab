@@ -58,10 +58,25 @@ public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource) : 
         END $$;
         """;
 
+    private const int SchemaLockClass = 7302;
+
+    /// <summary>Runs the schema under a transaction-wide advisory lock, so replicas starting together do not race on the same DDL and fail with "tuple concurrently updated".</summary>
     public static async Task EnsureAsync(NpgsqlDataSource dataSource, CancellationToken ct)
     {
-        await using var command = dataSource.CreateCommand(Schema);
-        await command.ExecuteNonQueryAsync(ct);
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using (var lockCommand = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@c, 0)", connection, transaction))
+        {
+            lockCommand.Parameters.AddWithValue("c", SchemaLockClass);
+            await lockCommand.ExecuteNonQueryAsync(ct);
+        }
+
+        await using (var command = new NpgsqlCommand(Schema, connection, transaction))
+        {
+            await command.ExecuteNonQueryAsync(ct);
+        }
+
+        await transaction.CommitAsync(ct);
     }
 
     public async Task<Result<PostOutcome>> PostAsync(Journal journal, CancellationToken ct)

@@ -55,7 +55,7 @@
     },
     "captureCardPayment": {
       "summary": "Captura um pagamento de cartão autorizado",
-      "description": "Move o valor capturado da retenção para o comerciante e devolve a sobra à carteira do cliente (captura parcial). O valor deve ser positivo e no máximo o autorizado, senão 422 `card.capture_too_large`. Só um pagamento `Authorized` pode ser capturado (409 `card.wrong_state`). Reservado ao banco ou à rede de cartão (`service`, `operator`, `admin`); token de cliente recebe 403. Exige `Idempotency-Key`."
+      "description": "Move o valor capturado da retenção para o comerciante e devolve a sobra à carteira do cliente (captura parcial). O valor deve ser positivo e no máximo o autorizado, senão 422 `card.capture_too_large`. Só um pagamento `Authorized` pode ser capturado (409 `card.wrong_state`), e quando um cancelamento o fechou antes a resposta é 409 `card.already_closed`. Reservado ao banco ou à rede de cartão (`service`, `operator`, `admin`); token de cliente recebe 403. Exige `Idempotency-Key`."
     },
     "settleCardPayment": {
       "summary": "Liquida um pagamento de cartão capturado",
@@ -63,7 +63,7 @@
     },
     "reverseCardPayment": {
       "summary": "Cancela uma autorização que nunca foi capturada",
-      "description": "Libera a retenção e devolve todo o valor autorizado à carteira do cliente, levando o pagamento a `Reversed`. Só um pagamento `Authorized` pode ser cancelado (409 `card.wrong_state`); depois da captura, use o estorno (refund). O cliente pode chamar para a própria reserva, e os papéis privilegiados também. Exige `Idempotency-Key`."
+      "description": "Libera a retenção e devolve todo o valor autorizado à carteira do cliente, levando o pagamento a `Reversed`. Só um pagamento `Authorized` pode ser cancelado (409 `card.wrong_state`), e quando uma captura o fechou antes a resposta é 409 `card.already_closed`; depois da captura, use o estorno (refund). O cliente pode chamar para a própria reserva, e os papéis privilegiados também. Exige `Idempotency-Key`."
     },
     "refundCardPayment": {
       "summary": "Estorna um pagamento de cartão capturado",
