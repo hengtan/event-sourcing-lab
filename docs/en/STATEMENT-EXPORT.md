@@ -89,13 +89,13 @@ Without `ObjectStore:Endpoint` both routes answer 503 `export.unavailable` and t
 
 ## How it was proven
 
-- `tests/Unit/Lab.Accounts.Tests/StatementExportTests.cs` has 29 cases. `StatementCsvTests` covers the header, amounts and balance with the BRL, JPY and KWD exponents, the half-open range with the balance of earlier lines, the refusal of an amount that is too fine, and 15 cell cases (formulas with `=`, `+`, `-`, `@`, tab, CR and full width, quotes, commas, line breaks and plain text). `StatementExportTests` covers idempotency and the key conflict, the request refusals, a dead worker's lease, a lagging projection that doesn't spend an attempt, giving up after the last attempt, the byte cap, and the `expired` status with a URL that never outlives the retention.
+- `tests/Unit/Lab.Accounts.Tests/StatementExportTests.cs` has 30 cases. `StatementCsvTests` covers the header, amounts and balance with the BRL, JPY and KWD exponents, the half-open range with the balance of earlier lines, the refusal of an amount that is too fine, and 15 cell cases (formulas with `=`, `+`, `-`, `@`, tab, CR and full width, quotes, commas, line breaks and plain text). `StatementExportTests` covers idempotency and the key conflict, the request refusals, a dead worker's lease, a lagging projection that doesn't spend an attempt, giving up after the last attempt, the byte cap, the worker's recount that refuses a range that grew past the line limit, and the `expired` status with a URL that never outlives the retention.
 - `tests/Integration/Lab.Accounts.IntegrationTests/StatementExportTests.cs` has 5 tests against real EventStoreDB, Mongo and MinIO, each with its own database, bucket and tenants:
   - the whole flow, from the 202 to the download through the URL, with the content checked line by line (neutralised formula, quoted comma, `-25.50` and `124.45`), the repeated key and the 409 for a reused key, plus the lifecycle rule read back from the bucket;
   - a URL with a 2 s life, which downloads right away, gets a 403 from MinIO after 4 s and is replaced by a new one on the next `GET`;
   - the restart: a host without a worker accepts two jobs, one of them is taken the way a worker that dies halfway would take it, leaving half a file in the bucket, the host is thrown away, and the next host finishes both, the pending one in 1 attempt and the abandoned one in 2, with the full CSV in each;
   - isolation: another customer in the same tenant and a customer of another tenant both get 404 on the request and on the status read;
-  - the line limit (422), the `pdf` format (400) and a missing `Idempotency-Key` (400).
+  - the line limit (422, with the projection caught up before the request), the `pdf` format (400) and a missing `Idempotency-Key` (400).
 - The typed client smoke (`clients/typescript/src/smoke.ts`) calls both routes against the Compose services and downloads the CSV through the URL.
 
 ## What is not proven

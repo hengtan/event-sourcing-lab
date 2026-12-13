@@ -87,13 +87,13 @@ Sem `ObjectStore:Endpoint` as duas rotas respondem 503 `export.unavailable` e o 
 
 ## Como foi provado
 
-- `tests/Unit/Lab.Accounts.Tests/StatementExportTests.cs` tem 29 casos. `StatementCsvTests` cobre o cabeçalho, os valores e o saldo com o expoente de BRL, JPY e KWD, o intervalo semiaberto com o saldo das linhas anteriores, a recusa de um valor fino demais e 15 casos de célula (fórmulas com `=`, `+`, `-`, `@`, tab, CR e largura cheia, aspas, vírgula, quebra de linha e texto comum). `StatementExportTests` cobre a idempotência e o conflito de chave, as recusas do pedido, o lease de um worker morto, a projeção atrasada que não gasta tentativa, a desistência depois da última tentativa, o teto de bytes e o estado `expired` com a URL que nunca passa da retenção.
+- `tests/Unit/Lab.Accounts.Tests/StatementExportTests.cs` tem 30 casos. `StatementCsvTests` cobre o cabeçalho, os valores e o saldo com o expoente de BRL, JPY e KWD, o intervalo semiaberto com o saldo das linhas anteriores, a recusa de um valor fino demais e 15 casos de célula (fórmulas com `=`, `+`, `-`, `@`, tab, CR e largura cheia, aspas, vírgula, quebra de linha e texto comum). `StatementExportTests` cobre a idempotência e o conflito de chave, as recusas do pedido, o lease de um worker morto, a projeção atrasada que não gasta tentativa, a desistência depois da última tentativa, o teto de bytes, a recontagem do worker que recusa um intervalo que cresceu além do limite de linhas e o estado `expired` com a URL que nunca passa da retenção.
 - `tests/Integration/Lab.Accounts.IntegrationTests/StatementExportTests.cs` tem 5 testes contra EventStoreDB, Mongo e MinIO reais, cada um com banco, bucket e tenants próprios:
   - o fluxo inteiro, do 202 ao download pela URL, com o conteúdo conferido linha a linha (fórmula neutralizada, vírgula entre aspas, `-25.50` e `124.45`), a repetição da chave e o 409 da chave reaproveitada, e a regra de ciclo de vida lida de volta do bucket;
   - a URL com vida de 2 s, que baixa na hora, recebe 403 do MinIO depois de 4 s e é trocada por uma nova no `GET` seguinte;
   - o restart: um host sem worker aceita dois jobs, um deles é pego como um worker que morre no meio e deixa meio arquivo no bucket, o host é descartado, e o próximo host termina os dois, o pendente com 1 tentativa e o abandonado com 2, com o CSV completo nos dois;
   - o isolamento: outro cliente do mesmo tenant e um cliente de outro tenant recebem 404 no pedido e na consulta;
-  - o limite de linhas (422), o formato `pdf` (400) e a falta de `Idempotency-Key` (400).
+  - o limite de linhas (422, com a projeção já em dia antes do pedido), o formato `pdf` (400) e a falta de `Idempotency-Key` (400).
 - O smoke do client tipado (`clients/typescript/src/smoke.ts`) chama as duas rotas contra os serviços do Compose e baixa o CSV pela URL.
 
 ## O que não está provado

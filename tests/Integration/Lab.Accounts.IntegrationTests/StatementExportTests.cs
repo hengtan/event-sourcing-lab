@@ -298,10 +298,19 @@ public sealed class StatementExportTests
         await using var host = NewHost(s, maxRows: 2);
         using var client = host.CreateClient();
         var (_, token, account) = await CustomerWithAccountAsync(client, s.TenantA);
+        var last = account;
         for (var i = 1; i <= 3; i++)
         {
-            await WriteAsync(client, $"/accounts/{account.AccountId}/deposits", token, new MoneyRequest(i));
+            last = await WriteAsync(client, $"/accounts/{account.AccountId}/deposits", token, new MoneyRequest(i));
         }
+
+        await Eventually.AsyncValue(async () =>
+        {
+            var read = Request(HttpMethod.Get, $"/accounts/{account.AccountId}/statement", token);
+            read.Headers.Add("X-Min-Revision", last.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var response = await client.SendAsync(read);
+            return response.StatusCode == HttpStatusCode.OK ? response : null;
+        }, TimeSpan.FromSeconds(30));
 
         var tooMany = await PostExportAsync(client, account.AccountId, token, LastMonth());
         tooMany.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);

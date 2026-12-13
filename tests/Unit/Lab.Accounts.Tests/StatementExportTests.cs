@@ -301,6 +301,20 @@ public class StatementExportTests
     }
 
     [Fact]
+    public async Task The_worker_counts_again_and_fails_a_job_whose_range_grew_past_the_row_limit()
+    {
+        var h = new Harness { Options = StatementExportOptions.Default with { MaxRows = 3 } };
+        await h.SeedAsync(2);
+        var job = (await h.Exports.RequestAsync(h.Request("k", version: 1), CancellationToken.None)).Value;
+        await h.SeedAsync(5);
+
+        (await h.Processor.RunOnceAsync(CancellationToken.None)).ShouldBe(ExportOutcome.Failed);
+
+        (await h.Store.GetAsync(job.Id, CancellationToken.None))!.ErrorCode.ShouldBe("export.too_many_rows");
+        h.Objects.Objects.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task After_the_retention_the_export_reads_as_expired_and_hands_out_no_url()
     {
         var h = new Harness();

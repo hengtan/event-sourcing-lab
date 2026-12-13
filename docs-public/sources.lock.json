@@ -17,14 +17,14 @@
         "pt": "ee3e50f5894246ef"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "702285f1fa07bda67ff1643f954eafd444a2a62fe3a66449507bcd09152e4ef4",
+        "docs-site/translations/en/requisitos.md": "82c811da399d76ee68736b373d8ea7370ea7cf9ff9c329f65472dbcae5eb19e7",
         "docs/CARGA.md": "dc45c6a67d7ce66efa2065a1b130b56f21bf886cbbcf664dac862c09c83c6527",
         "docs/diagramas/fontes/requirements-consistency.json": "59492cf57cf1bab138c80df2f342dc60d3c365b2b9a41aec0aa040cd20e82480",
         "docs/diagramas/fontes/requirements-high-level.json": "6baa89fc11e577af37659c4e408c00eb935c2a3187892750564a72870d064708",
         "docs/diagramas/fontes/requirements-roadmap.json": "ed97810a9e43d7048110cf9d4b64851b99daf546270aab9389884df71e47535d",
         "docs/diagramas/fontes/requirements-tenancy.json": "eb57b0b02d6df7c647062904a428b413aa61b02a4aee8c9ad9f3c28b0e53661e",
         "docs/LIMITES-E-DEGRADACAO.md": "71f74ac0f0fdc5c1ab9db51ec98a6315dc2fc377c55404e1882f81a0a4ab042c",
-        "docs/REQUISITOS.md": "172e659238f5779461407fc89a4a17f58fb2c049026305203e66c5c9b76923fe",
+        "docs/REQUISITOS.md": "81daa9b24094819700076b43f4053839781bbbffdae0d21ef3ca327797ea8098",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
         "README.md": "a11fb462fdb698237e65db1f1e3ab8d8395a91b126541dd45e280c5c5aa27108"
       }
@@ -98,7 +98,7 @@
         "docs/en/MONEY.md": "e17aad1716110172b02a7975c0384af1e398554b2aa8bf9fcb6a39765ff9e3ac",
         "docs/en/MULTITENANCY.md": "a9a3e6ac31ccca3090791f4d67e267aa40fcd671db6970634532b07e38c30c31",
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "dc0b97581285eb18f091082215fb2e1297226987619c706ceeecfde1afcb5c45",
-        "docs/en/STATEMENT-EXPORT.md": "684238327d6e2eb6221104a80b8a1ab237cde124fb75bf4deee3d8bd399d3db4",
+        "docs/en/STATEMENT-EXPORT.md": "6df82d819525c55ce2530035309c89e1c5ed4c251246b914199f36266912820d",
         "docs/LIMITES-E-DEGRADACAO.md": "71f74ac0f0fdc5c1ab9db51ec98a6315dc2fc377c55404e1882f81a0a4ab042c",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf"
       }
@@ -224,9 +224,9 @@
         "docs/en/ARCHITECTURE.md": "9cab5a0265d31dbcc8d4f595481e5b339bcbf71c8a5b675a640710e1cae14052",
         "docs/en/HOT-ACCOUNT.md": "d1580029dfbd6ccbd0c99f32e8730c8d89c06f661bb14ccacdc1974987f670ff",
         "docs/en/MULTITENANCY.md": "a9a3e6ac31ccca3090791f4d67e267aa40fcd671db6970634532b07e38c30c31",
-        "docs/en/STATEMENT-EXPORT.md": "684238327d6e2eb6221104a80b8a1ab237cde124fb75bf4deee3d8bd399d3db4",
+        "docs/en/STATEMENT-EXPORT.md": "6df82d819525c55ce2530035309c89e1c5ed4c251246b914199f36266912820d",
         "docs/LIMITES-E-DEGRADACAO.md": "71f74ac0f0fdc5c1ab9db51ec98a6315dc2fc377c55404e1882f81a0a4ab042c",
-        "src/Services/Accounts": "8a0426e39dec86e07ffc95e4fb776f818e907eb65a40e52d223d7b9e3f2139c6"
+        "src/Services/Accounts": "0daf3c33498edfaec668071645adeae4a542aafe7a2a911d3e1516acdbd4687c"
       }
     },
     "areas/transfers": {
