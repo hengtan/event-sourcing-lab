@@ -245,6 +245,12 @@ async function accounts() {
   expect(statement.data!.lines.every((l) => l.id.startsWith(`${id}:`) && l.eventType.length > 0), "every statement line carries a stable id and its event type");
   expect(new Set(statement.data!.lines.map((l) => l.id)).size === statement.data!.lines.length, "statement line ids are unique");
   expect(statement.data!.lines.find((l) => l.kind === "card-purchase")?.counterpartyAccountId == null, "a card purchase invents no counterparty");
+  const search = await call("searchStatement", () => lab.accounts.GET("/accounts/{id}/statement/search", { params: { path, query: { q: "smoke store" } } }));
+  expect(
+    (search.response.status === 200 && search.data!.items.some((i) => i.merchant === "Smoke Store" && i.kind === "card-purchase"))
+      || (search.response.status === 503 && errorCode(search.error) === "search.unavailable"),
+    "statement search finds the card purchase by merchant, or says it is not configured",
+  );
   await eventually("monthly spending", async () => {
     const r = await call("getSpending", () => lab.accounts.GET("/accounts/{id}/spending/{month}", { params: { path: { id, month }, header: {} } }));
     return r.data?.spent === 160 ? r : undefined;
