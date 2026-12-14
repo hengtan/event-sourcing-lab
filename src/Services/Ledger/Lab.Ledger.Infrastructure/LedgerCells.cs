@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Lab.Resilience;
 using Lab.SharedKernel;
 using Lab.Tenancy;
 using Microsoft.Extensions.Configuration;
@@ -46,11 +47,12 @@ public sealed partial class LedgerCellTopology
 {
     public const string SharedCell = "shared";
 
-    private LedgerCellTopology(IReadOnlyDictionary<string, CellSettings> cells, IReadOnlyDictionary<string, string> homes, TimeSpan placementCache)
+    private LedgerCellTopology(IReadOnlyDictionary<string, CellSettings> cells, IReadOnlyDictionary<string, string> homes, TimeSpan placementCache, double placementCacheJitter)
     {
         Cells = cells;
         Homes = homes;
         PlacementCache = placementCache;
+        PlacementCacheJitter = placementCacheJitter;
     }
 
     public IReadOnlyDictionary<string, CellSettings> Cells { get; }
@@ -59,6 +61,9 @@ public sealed partial class LedgerCellTopology
     public IReadOnlyDictionary<string, string> Homes { get; }
 
     public TimeSpan PlacementCache { get; }
+
+    /// <summary>Spread applied to <see cref="PlacementCache"/> on every cached answer (Ledger:Placement:CacheJitter, 0.2 by default).</summary>
+    public double PlacementCacheJitter { get; }
 
     public string? HomeOf(string tenant) => Homes.TryGetValue(tenant, out var cell) ? cell : null;
 
@@ -134,7 +139,13 @@ public sealed partial class LedgerCellTopology
         }
 
         var seconds = configuration.GetValue("Ledger:Placement:CacheSeconds", 2.0);
-        return new LedgerCellTopology(cells, homes, TimeSpan.FromSeconds(Math.Max(0, seconds)));
+        var jitter = configuration.GetValue("Ledger:Placement:CacheJitter", TtlJitter.DefaultSpread);
+        if (!(jitter >= 0 && jitter < 1))
+        {
+            throw new InvalidOperationException($"Ledger:Placement:CacheJitter must be at least 0 and less than 1; it is {jitter}.");
+        }
+
+        return new LedgerCellTopology(cells, homes, TimeSpan.FromSeconds(Math.Max(0, seconds)), jitter);
     }
 
     /// <summary>A placement recorded by an earlier migration must still point at defined cells, or the service refuses to start.</summary>

@@ -30,6 +30,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton(TimeProvider.System)
             .AddSingleton<IHotReadCache, InMemoryHotReadCache>()
             .AddSingleton<FailOpenHotReadCache>()
+            .AddSingleton<HotReadFlights>()
             .AddSingleton<IAccountChangeNotifier, InProcessAccountChangeNotifier>()
             .AddScoped<IAccountQueries, AccountQueries>()
             .AddScoped<IAccountLedger, AccountLedger>()

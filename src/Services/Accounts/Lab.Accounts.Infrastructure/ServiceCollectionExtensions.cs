@@ -152,14 +152,22 @@ public static class ServiceCollectionExtensions
 
     /// <summary>
     /// Redis:ConnectionString swaps the in-memory hot read cache and change notifier for the Redis adapters. Cache:HotRead:TtlSeconds
-    /// (default 5) bounds how long a cached balance can outlive a missed update.
+    /// (default 5) bounds how long a cached balance can outlive a missed update, spread by Cache:HotRead:TtlJitter (default 0.2, from 0 up to
+    /// but not including 1) so entries written together expire apart. A jitter outside that range stops startup.
     /// </summary>
     public static IServiceCollection AddAccountsHotPath(this IServiceCollection services, IConfiguration configuration)
     {
         var defaults = HotReadCacheOptions.Default;
+        var jitter = configuration.GetValue("Cache:HotRead:TtlJitter", defaults.TtlJitter);
+        if (!(jitter >= 0 && jitter < 1))
+        {
+            throw new InvalidOperationException($"Cache:HotRead:TtlJitter must be at least 0 and less than 1; it is {jitter}.");
+        }
+
         services.Replace(ServiceDescriptor.Singleton(defaults with
         {
             Ttl = TimeSpan.FromSeconds(configuration.GetValue("Cache:HotRead:TtlSeconds", defaults.Ttl.TotalSeconds)),
+            TtlJitter = jitter,
         }));
 
         var redis = configuration["Redis:ConnectionString"];

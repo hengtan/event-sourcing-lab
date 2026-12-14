@@ -5,8 +5,11 @@ using Microsoft.Extensions.Logging;
 
 namespace Lab.Accounts.Application;
 
-public sealed record HotReadCacheOptions(TimeSpan Ttl, TimeSpan OperationTimeout, TimeSpan BreakerOpenFor, int FailuresToOpen = 3, int MaxEntries = 10_000)
+/// <summary>Each accepted write lives for <see cref="Ttl"/> spread by ± <see cref="TtlJitter"/> (a fraction, 0.2 by default), so entries written together expire apart.</summary>
+public sealed record HotReadCacheOptions(TimeSpan Ttl, TimeSpan OperationTimeout, TimeSpan BreakerOpenFor, int FailuresToOpen = 3, int MaxEntries = 10_000, double TtlJitter = Lab.Resilience.TtlJitter.DefaultSpread)
 {
+    public TimeSpan NextTtl() => Lab.Resilience.TtlJitter.Apply(Ttl, TtlJitter);
+
     public static HotReadCacheOptions Default { get; } = new(TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(5));
 }
 
@@ -50,12 +53,12 @@ public sealed class InMemoryHotReadCache(HotReadCacheOptions options, TimeProvid
             _ =>
             {
                 stored = true;
-                return new Entry(view, now + options.Ttl);
+                return new Entry(view, now + options.NextTtl());
             },
             (_, current) =>
             {
                 stored = current.ExpiresAt <= now || view.Version > current.View.Version;
-                return stored ? new Entry(view, now + options.Ttl) : current;
+                return stored ? new Entry(view, now + options.NextTtl()) : current;
             });
         return Task.FromResult(stored);
     }

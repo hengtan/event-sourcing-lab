@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Lab.Resilience;
 using Npgsql;
 
 namespace Lab.Ledger.Infrastructure;
@@ -130,17 +131,18 @@ public sealed class PostgresTenantPlacementDirectory(NpgsqlDataSource control) :
 
 /// <summary>
 /// Resolves a tenant's cell: the recorded placement if a migration left one, otherwise the catalog's. Answers are cached for
-/// Ledger:Placement:CacheSeconds. A stale answer cannot misplace money: the fence in the old cell refuses the write, and the router then asks again.
+/// Ledger:Placement:CacheSeconds, spread by Ledger:Placement:CacheJitter. Concurrent misses for the same tenant in one process share a single
+/// directory read. A stale answer cannot misplace money: the fence in the old cell refuses the write, and the router then asks again.
 /// If the directory cannot answer, the last known placement is used; with none known the call fails.
 /// </summary>
 public sealed class TenantPlacements(ITenantPlacementDirectory directory, LedgerCellTopology topology, TimeProvider time)
 {
     private readonly ConcurrentDictionary<string, (TenantPlacement Placement, DateTimeOffset Until)> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SingleFlight<string, TenantPlacement> _flights = new(StringComparer.OrdinalIgnoreCase);
 
     public async Task<TenantPlacement?> ResolveAsync(string tenant, CancellationToken ct)
     {
-        var now = time.GetUtcNow();
-        if (_cache.TryGetValue(tenant, out var hit) && hit.Until > now)
+        if (_cache.TryGetValue(tenant, out var hit) && hit.Until > time.GetUtcNow())
         {
             return hit.Placement;
         }
@@ -150,18 +152,24 @@ public sealed class TenantPlacements(ITenantPlacementDirectory directory, Ledger
             return null;
         }
 
+        return await _flights.RunAsync(tenant, token => LoadAsync(tenant, home, token), ct);
+    }
+
+    private async Task<TenantPlacement> LoadAsync(string tenant, string home, CancellationToken ct)
+    {
+        _cache.TryGetValue(tenant, out var last);
         TenantPlacement? recorded;
         try
         {
             recorded = await directory.FindAsync(tenant, ct);
         }
-        catch (Exception) when (hit.Placement is not null && !ct.IsCancellationRequested)
+        catch (Exception) when (last.Placement is not null)
         {
-            return hit.Placement;
+            return last.Placement;
         }
 
         var placement = recorded ?? new TenantPlacement(tenant.ToLowerInvariant(), home, PlacementState.Active, null);
-        _cache[tenant] = (placement, now + topology.PlacementCache);
+        _cache[tenant] = (placement, time.GetUtcNow() + TtlJitter.Apply(topology.PlacementCache, topology.PlacementCacheJitter));
         return placement;
     }
 

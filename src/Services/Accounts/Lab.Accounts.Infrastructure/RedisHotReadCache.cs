@@ -37,7 +37,7 @@ public sealed class RedisHotReadCache(IConnectionMultiplexer redis, HotReadCache
             key = (RedisKey)KeyOf(view.AccountId),
             rev = view.Version.ToString(CultureInfo.InvariantCulture),
             view = JsonSerializer.Serialize(view, Json),
-            ttl = (long)options.Ttl.TotalMilliseconds,
+            ttl = Math.Max(1L, (long)options.NextTtl().TotalMilliseconds),
         });
         return (long)result == 1;
     }

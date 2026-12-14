@@ -1,6 +1,7 @@
 using Lab.Accounts.Domain;
 using Lab.EventSourcing;
 using Lab.Projections;
+using Lab.Resilience;
 
 namespace Lab.Accounts.Application;
 
@@ -16,13 +17,25 @@ public interface IAccountQueries
     Task<IReadOnlyList<HolderAccount>> ListForHolderAsync(Guid holderId, CancellationToken ct);
 }
 
+/// <summary>
+/// Concurrent misses for the same account in one process share a single read of the read model through <see cref="HotReadFlights"/>;
+/// the coalescing is per process, so each replica still reads once per key on its own.
+/// </summary>
+public sealed class HotReadFlights
+{
+    public SingleFlight<Guid, AccountView?> Flights { get; } = new();
+}
+
 public sealed class AccountQueries(
     IReadModelStore<AccountReadModel> accounts,
     IReadModelStore<MonthlySpending> spending,
     IReadModelStore<HolderAccount> holders,
     FailOpenHotReadCache cache,
-    IReadModelStore<ShardTotal>? shards = null) : IAccountQueries
+    IReadModelStore<ShardTotal>? shards = null,
+    HotReadFlights? flights = null) : IAccountQueries
 {
+    private readonly SingleFlight<Guid, AccountView?> _flights = (flights ?? new HotReadFlights()).Flights;
+
     /// <summary>A hot account is never cached, because its balance also depends on the shard projection; its view is assembled on every read.</summary>
     public async Task<AccountView?> GetAsync(Guid accountId, CancellationToken ct)
     {
@@ -32,6 +45,11 @@ public sealed class AccountQueries(
             return cached;
         }
 
+        return await _flights.RunAsync(accountId, token => LoadAsync(accountId, token), ct);
+    }
+
+    private async Task<AccountView?> LoadAsync(Guid accountId, CancellationToken ct)
+    {
         var m = await accounts.GetAsync(accountId.ToString(), ct);
         if (m is null)
         {
