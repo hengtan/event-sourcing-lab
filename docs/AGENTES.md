@@ -26,14 +26,15 @@ O serviço `Lab.AgentTools.Api` (porta 5092, `make up-agents`) fala o protocolo 
 | `get_wallet_statement` | `ledger:statement:read` | lançamentos que compõem a carteira |
 | `get_trial_balance` | `ledger:reconciliation:read` | se o razão do tenant fecha, e o saldo de cada conta |
 | `get_ops_summary` | `ledger:reconciliation:read` | quantos itens de conciliação e operações estão abertos |
+| `explain_divergence` | `ledger:reconciliation:read` | uma divergência entre razão e banco reconstruída numa data ou revisão, com o lançamento ou a falta dele, a linha do banco e a causa provável, com limites e máscara ([EXPLICAR-DIVERGENCIA.md](EXPLICAR-DIVERGENCIA.md)) |
 
 ### Como o acesso é restrito
 
 1. Quem entrega o token é uma pessoa. Um operador do tenant chama `POST /agent-tokens` com o agente, o tenant, os escopos e a duração, e o serviço recusa escopo desconhecido, escopo vazio, duração maior que 60 minutos e o operador que tenta emitir para outro tenant.
 2. O token do agente não vale em outro lugar. Ele tem audiência própria (`lab-agent`) e papel `agent`, por isso os demais serviços o recusam, e o `/mcp` recusa qualquer token de plataforma (cliente, serviço, operador ou administrador).
-3. O tenant vem do token. Nenhuma ferramenta recebe tenant como argumento, então um agente do tenant `us` não consegue pedir dados do `uk`, nem passando o campo escondido.
+3. O tenant vem do token. Nenhuma ferramenta usa tenant de argumento, então um agente do tenant `us` não consegue pedir dados do `uk`, nem passando o campo escondido. A `explain_divergence` vai além e nega a chamada que traz um tenant diferente do token.
 4. A lista de ferramentas mostra só o que o escopo permite. Quem chama mesmo assim, sem escopo, recebe `forbidden`, e a chamada não chega ao Ledger.
-5. Tudo é só leitura. Todas as ferramentas começam com `get_` e declaram `readOnlyHint`, e o leitor do Ledger passa por um filtro que lança exceção em qualquer método que não seja GET, antes de a requisição sair do processo.
+5. Tudo é só leitura. Todas as ferramentas começam com `get_` ou `explain_` e declaram `readOnlyHint`, e o leitor do Ledger passa por um filtro que lança exceção em qualquer método que não seja GET, antes de a requisição sair do processo. Um teste de arquitetura (`ReadOnlyRules`) lê o IL da `explain_divergence`, do leitor e do servidor e falha se algum caminho alcançar um método HTTP de escrita.
 6. O serviço não sobe sem chave de assinatura. Sem `Auth:SigningKey`, ele falha na inicialização em vez de abrir sem autenticação.
 
 ### Auditoria
@@ -46,8 +47,8 @@ O resultado da ferramenta (o saldo, por exemplo) **não** é gravado, só o tama
 
 ## O que os testes provam
 
-- Os **32 testes unitários** cobrem o protocolo (inicialização, notificação sem resposta, erro de parse, método desconhecido), o filtro de ferramentas por escopo, o tenant sempre vindo do token, argumentos inválidos recusados antes do Ledger, falha do Ledger sem vazar interno, uma entrada por requisição, as três formas de adulterar a cadeia, o arquivo reaberto, token expirado, chave errada, audiência errada e o scanner de segredos contra arquivos de verdade num repositório temporário.
-- Nos **15 testes de ponta a ponta**, o serviço lê de um Ledger real, em processo e com autenticação ligada. O agente com escopo lê um saldo de verdade e a chamada fica na auditoria, enquanto o agente sem escopo é recusado e o Ledger não recebe requisição nenhuma. O agente do outro tenant lê zero, e não o dinheiro do `uk`. As quatro ferramentas só emitem GET, o leitor se recusa a escrever, nenhum token de plataforma entra no `/mcp` e o token do agente não entra no Ledger.
+- Os **57 testes unitários** cobrem o protocolo (inicialização, notificação sem resposta, erro de parse, método desconhecido), o filtro de ferramentas por escopo, o tenant sempre vindo do token, argumentos inválidos recusados antes do Ledger, falha do Ledger sem vazar interno, uma entrada por requisição, as três formas de adulterar a cadeia, o arquivo reaberto, token expirado, chave errada, audiência errada e o scanner de segredos contra arquivos de verdade num repositório temporário. Outros 25 cobrem a `explain_divergence`: a causa provável de cada tipo de divergência, a máscara, o tenant, os limites e a auditoria.
+- Nos **17 testes de ponta a ponta**, o serviço lê de um Ledger real, em processo e com autenticação ligada. O agente com escopo lê um saldo de verdade e a chamada fica na auditoria, enquanto o agente sem escopo é recusado e o Ledger não recebe requisição nenhuma. O agente do outro tenant lê zero, e não o dinheiro do `uk`. As cinco ferramentas só emitem GET, a `explain_divergence` lê o Ledger real e responde `not_found` para um item que o tenant não vê, o leitor se recusa a escrever, nenhum token de plataforma entra no `/mcp` e o token do agente não entra no Ledger.
 - Nos testes de **mutação**, remover a checagem de escopo derruba o teste de escopo, e permitir qualquer método HTTP derruba o do leitor. As duas mutações foram feitas e revertidas.
 - **Em container**, o serviço subiu contra o Ledger em container. O saldo de 77,77 voltou, a chamada sem escopo foi negada, as chamadas sem token e com token de operador deram 401, e as 8 entradas sobreviveram a um reinício com a cadeia íntegra.
 

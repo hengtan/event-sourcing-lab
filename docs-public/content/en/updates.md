@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | agent-tools | An agent can ask why the book and the bank disagree, with the payout rebuilt as of the moment it happened
+
+The new `explain_divergence` tool takes a reconciliation item, or a currency, a bank reference and a date, and answers with the payout rebuilt from its own events up to that instant or revision, the clearing balance on that date, the settlement journal or its absence, the bank line and a likely cause in plain language, such as a bank fee or a settlement webhook that never arrived. It reads through a new staff-only `GET /ops/divergence-evidence` on the Ledger, which never opens or closes a queue item. The tool caps events and the time window, refuses a tenant other than the token's, masks the customer, the destination and the transfer id, and logs every call in the existing audit chain. An architecture test reads the compiled IL and fails if the path reaches any write, and it caught both mutations it was tried against. The cause is a rule-based hypothesis, not a verified one, and the cases with a bank line were tested against a scripted bank, not a real one.
+
+Read the [AgentTools module](area:agent-tools).
+
 ## 2026-12-14 | accounts | Idempotency keys belong to the tenant and the caller, and an account opening retried after a crash returns the same account
 
 The same `Idempotency-Key` used to name one write per command across every tenant, so a second tenant or a second customer that picked the same key got 422 `idempotency.key_reuse` for a write it never made. Keys are now scoped by tenant and by caller, and a key stored before the change still answers the exact request it was stored for. Opening an account takes its id from the tenant, the customer and the key, so a retry after a crash returns the account the first attempt opened instead of a second, empty one. A credit retried on an instance that already knew the account was hot is no longer applied again, the 409 `idempotency.in_progress` now carries `Retry-After` in the response and in the contract, and a term deposit cancelled at opening answers a retry with 422 `deposit.cancelled` instead of a success. Each case first got a test that failed on the old code. The tests inject the crash rather than kill a real process, and the scoping was proven against a real Mongo on one machine, not with two replicas.

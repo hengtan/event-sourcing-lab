@@ -109,6 +109,8 @@ O lançamento é postado **antes** do evento do agregado, com a mesma referênci
 
 `POST /wallets/fund` (só banco), `GET /wallets/{cliente}/{moeda}` e `/statement`, `POST /deposits` e `/{id}/advance|redeem|cancel`, `POST /card-payments` e `/{id}/capture|settle|reverse|refund`, `POST /fund-holds`, `GET /fund-holds/{id}` e `/{id}/capture|release`, `POST /payouts` e `/{id}/advance`, `GET /ledger/trial-balance` (só equipe) e o webhook do banco (ver [BANCO-SIMULADO](BANCO-SIMULADO.md)). Toda escrita exige `Idempotency-Key` e, quando é repetição, responde `Idempotency-Replayed: true`. O contrato está em `contracts/openapi/ledger.json` e o client tipado em `clients/typescript`.
 
+Para entender uma divergência da conciliação, `GET /ops/divergence-evidence` (só equipe, somente leitura) junta o payout reconstruído dos próprios eventos numa data ou revisão, os lançamentos dele, o saldo da conta de liquidação naquela data e a linha do banco, com limite de eventos e de janela. É o que a ferramenta de agente `explain_divergence` lê ([EXPLICAR-DIVERGENCIA.md](EXPLICAR-DIVERGENCIA.md)).
+
 ## Tenant e catálogo
 
 O razão só atende um tenant que o catálogo (`Lab.Tenancy`) conhece e mantém ligado ([MULTITENANCY.md](MULTITENANCY.md)):

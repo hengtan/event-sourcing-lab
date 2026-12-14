@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | agent-tools | Um agente pode perguntar por que o razão e o banco discordam, com o payout reconstruído no momento em que aconteceu
+
+A nova ferramenta `explain_divergence` recebe um item da conciliação, ou uma moeda, uma referência do banco e uma data, e responde com o payout reconstruído dos próprios eventos até aquele momento ou revisão, o saldo da conta de liquidação na data, o lançamento de liquidação ou a falta dele, a linha do banco e a causa provável em linguagem simples, como uma taxa do banco ou um webhook de liquidação que nunca chegou. Ela lê por um novo `GET /ops/divergence-evidence` do Ledger, só para a equipe, que nunca abre nem fecha item da fila. A ferramenta limita eventos e janela de tempo, recusa tenant diferente do token, mascara cliente, destino e id da transferência e registra cada chamada na cadeia de auditoria que já existia. Um teste de arquitetura lê o IL compilado e falha se o caminho alcançar qualquer escrita, e ele pegou as duas mutações com que foi testado. A causa é uma hipótese baseada em regras, não uma causa verificada, e os casos com linha do banco foram testados com um banco roteirizado, não com um banco de verdade.
+
+Leia o [módulo AgentTools](area:agent-tools).
+
 ## 2026-12-14 | accounts | A chave de idempotência pertence ao tenant e a quem chama, e abrir conta de novo depois de uma queda devolve a mesma conta
 
 A mesma `Idempotency-Key` nomeava uma escrita só por comando, somando todos os tenants, por isso um segundo tenant ou um segundo cliente que escolhesse a mesma chave recebia 422 `idempotency.key_reuse` por uma escrita que nunca fez. Agora a chave vale por tenant e por quem chama, e uma chave gravada antes da mudança continua respondendo ao pedido idêntico que a gravou. A abertura de conta tira o id do tenant, do cliente e da chave, então a repetição depois de uma queda devolve a conta que a primeira tentativa abriu, em vez de uma segunda conta vazia. Um crédito repetido numa instância que já sabia que a conta é quente não entra mais duas vezes, o 409 `idempotency.in_progress` passou a trazer `Retry-After` na resposta e no contrato, e um depósito a prazo cancelado na abertura responde 422 `deposit.cancelled` na repetição, em vez de sucesso. Cada caso ganhou antes um teste que falhava no código antigo. Os testes injetam a queda em vez de matar um processo de verdade, e o escopo foi provado contra um Mongo real numa máquina só, não com duas réplicas.

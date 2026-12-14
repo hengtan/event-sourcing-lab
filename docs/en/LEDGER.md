@@ -123,6 +123,8 @@ The entry is posted **before** the aggregate's event, with the same reference on
 
 `POST /wallets/fund` (bank only), `GET /wallets/{customer}/{currency}` and `/statement`, `POST /deposits` and `/{id}/advance|redeem|cancel`, `POST /card-payments` and `/{id}/capture|settle|reverse|refund`, `POST /fund-holds`, `GET /fund-holds/{id}` and `/{id}/capture|release`, `POST /payouts` and `/{id}/advance`, `GET /ledger/trial-balance` (staff only) and the bank webhook (see [The simulated bank](PROVIDERS.md#the-simulated-bank)). Every write requires `Idempotency-Key` and answers `Idempotency-Replayed: true` when it's a repeat. The contract lives in `contracts/openapi/ledger.json` and the typed client in `clients/typescript`.
 
+To understand a reconciliation divergence, `GET /ops/divergence-evidence` (staff only, read-only) brings together the payout rebuilt from its own events as of an instant or a revision, its journals, the clearing balance at that instant and the bank line, with a cap on events and on the time window. It's what the `explain_divergence` agent tool reads ([EXPLAIN-DIVERGENCE.md](EXPLAIN-DIVERGENCE.md)).
+
 ### Tenant and catalog
 
 The ledger only serves a tenant that the catalog (`Lab.Tenancy`) knows and keeps switched on ([MULTITENANCY.md](MULTITENANCY.md)):

@@ -92,7 +92,7 @@ Isso custa um salto a mais e um armazenamento de sessões que precisa estar disp
 
 Um agente de IA pode ajudar a operar a plataforma, mas não pode conseguir mover dinheiro.
 
-A resposta é um servidor MCP com quatro ferramentas `get_`, tokens com escopo e duração de no máximo 60 minutos, o tenant vindo do token e um registro de auditoria encadeado por hash.
+A resposta é um servidor MCP com cinco ferramentas somente leitura, quatro leituras `get_` e a `explain_divergence`, tokens com escopo e duração de no máximo 60 minutos, o tenant vindo do token e um registro de auditoria encadeado por hash. Um teste de arquitetura lê o IL compilado do caminho da divergência e falha se ele alcançar qualquer escrita.
 
 A cadeia detecta edições, mas não as impede. Além disso, os tokens não podem ser revogados antes de expirar, e não há limite de taxa para agentes.
 

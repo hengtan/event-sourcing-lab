@@ -16,7 +16,7 @@ O lab é um núcleo bancário orientado a eventos, multi-tenant, em .NET 9. Ele 
 | Operador | Fila de conciliação, itens com dono e prazo, balancete do tenant | Console com papel `operator`, ou API |
 | Integrador | Contratos estáveis, idempotência, erros com código, webhooks assinados | Os onze contratos em `contracts/openapi/` e o cliente TypeScript gerado |
 | Banco parceiro (tenant) | Moeda, fuso, idioma e limites próprios, sem enxergar outro tenant | Claim `tenant` no token, catálogo em `Lab.Tenancy` |
-| Agente de IA | Ler saldo, extrato e conciliação sem poder escrever | Token de agente com escopo, em `POST /mcp` |
+| Agente de IA | Ler saldo, extrato e conciliação, e entender uma divergência, sem poder escrever | Token de agente com escopo, em `POST /mcp` |
 
 ### Requisitos funcionais
 
@@ -40,7 +40,7 @@ Tudo o que está nesta caixa vem dos contratos em `contracts/openapi/*.json`, do
 > 14. **Conciliação e fila de operações:** O operador concilia com o banco e trabalha uma fila de itens com dono e prazo.
 > 15. **Pedido no checkout:** O cliente faz um pedido que passa por estoque, pagamento, nota, notificação e antifraude.
 > 16. **Apagamento de dados pessoais:** O cliente pede para apagar os seus dados, e o e-mail fica ilegível em todo lugar.
-> 17. **Razão lido por agentes de IA:** Um agente lê saldos e conciliação por MCP sem poder escrever, e toda chamada fica auditada.
+> 17. **Razão lido por agentes de IA:** Um agente lê saldos e conciliação por MCP sem poder escrever, entende uma divergência com o saldo reconstruído na data em que ela apareceu, e toda chamada fica auditada.
 > 18. **Configuração do tenant:** A equipe lê a configuração do próprio tenant, e o cliente lê a lista de bancos.
 > 19. **Ferramentas de administração:** O operador da plataforma reconstrói uma projeção e confere as contas contra o stream.
 > 20. **Console bilíngue:** Cliente e operador usam o console em pt-BR e em inglês, com navegação por papel.
@@ -68,7 +68,7 @@ O número de cada linha é o mesmo da caixa. A coluna do meio diz o que o teste 
 | 14 | `POST /ops/reconciliations`, `GET /ops/items`, `/assign`, `/resolve`, `GET /ops/summary` | Webhook perdido vira item, ganha dono e fecha sozinho quando chega. Banco fora do ar responde 503 e não abre item | `tests/Integration/Lab.Ledger.IntegrationTests/ReconciliationApiTests.cs`, `tests/Integration/Lab.Ledger.IntegrationTests/OpsInfraTests.cs`, `clients/web/e2e/operations.spec.ts` |
 | 15 | `POST /orders`, `GET /orders/{id}` e as leituras de estoque, pagamento, nota, notificação e antifraude | Fluxo feliz até pedido concluído. Sem estoque cancela sem cobrar. Pagamento recusado compensa a reserva. Dois pedidos pela última unidade: só um conclui | `tests/Integration/Lab.Checkout.IntegrationTests/CheckoutChoreographyTests.cs` |
 | 16 | `DELETE /customers/{customerId}/personal-data` | O e-mail fica ilegível no tópico, nas tabelas e na API, porque a chave do cliente é destruída | `CheckoutChoreographyTests.cs` (`Erasing_a_customer_makes_the_email_unreadable_in_the_topic_the_tables_and_the_api`), `tests/Integration/Lab.Messaging.IntegrationTests/PersonalDataTests.cs` |
-| 17 | `POST /mcp`, `POST /agent-tokens`, `GET /agent-audit` | As ferramentas só emitem GET. Agente sem escopo é recusado antes de chamar o razão. Agente de outro tenant não vê o dinheiro deste. Toda chamada fica na auditoria | `tests/Integration/Lab.AgentTools.IntegrationTests/AgentToolsApiTests.cs`, `tests/Unit/Lab.AgentTools.Tests/AuditAndTokenTests.cs` |
+| 17 | `POST /mcp`, `POST /agent-tokens`, `GET /agent-audit`, `GET /ops/divergence-evidence` | As ferramentas só emitem GET. Agente sem escopo é recusado antes de chamar o razão. Agente de outro tenant não vê o dinheiro deste. Toda chamada fica na auditoria. A ferramenta `explain_divergence` reconstrói o payout e o saldo da conta de liquidação numa data ou revisão, traz o lançamento ou a falta dele e a linha do banco, e explica a causa provável; tem limite de eventos e de janela, mascara cliente, destino e id da transferência, e um teste lê o IL para provar que o caminho não alcança escrita ([EXPLICAR-DIVERGENCIA.md](EXPLICAR-DIVERGENCIA.md)) | `tests/Integration/Lab.AgentTools.IntegrationTests/AgentToolsApiTests.cs`, `tests/Unit/Lab.AgentTools.Tests/AuditAndTokenTests.cs`, `tests/Unit/Lab.AgentTools.Tests/DivergenceToolTests.cs`, `tests/Unit/Lab.Ledger.Tests/DivergenceEvidenceTests.cs`, `tests/Architecture/Lab.ArchitectureTests/ReadOnlyRules.cs` |
 | 18 | `GET /tenants/{id}/settings`, `GET /banks` | Configuração só para equipe (401 sem token, 403 para cliente). Operador lê só o próprio tenant; outro tenant responde 404 `tenant.not_found` | `tests/Integration/Lab.Identity.IntegrationTests/KeycloakStaffTests.cs` (pula sem Keycloak), `TenantSettingsAccessTests.cs`, [MULTITENANCY.md](MULTITENANCY.md) |
 | 19 | `POST /admin/projections/{name}/rebuild`, `GET /admin/reconciliation` | Sem chave de administração configurada, o endpoint fica desligado | `AccountsApiTests.cs` (`Admin_rebuild_is_disabled_without_a_configured_key`) |
 | 20 | Console web | Fluxos de conta, transferência e operações passam ponta a ponta com axe | `clients/web/e2e/console.spec.ts`, `clients/web/e2e/operations.spec.ts` |

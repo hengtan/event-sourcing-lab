@@ -92,7 +92,7 @@ That costs one more hop and a session store that has to be available, because th
 
 An AI agent can help operate the platform, but it must never be able to move money.
 
-So agents get an MCP server with four `get_` tools, scoped tokens that last at most 60 minutes, the tenant taken from the token and a hash-chained audit log.
+So agents get an MCP server with five read-only tools, four `get_` reads plus `explain_divergence`, scoped tokens that last at most 60 minutes, the tenant taken from the token and a hash-chained audit log. An architecture test reads the compiled IL of the divergence path and fails if it reaches any write.
 
 The chain detects edits but cannot prevent them. Tokens cannot be revoked before they expire, and agents have no rate limit.
 

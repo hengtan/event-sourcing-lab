@@ -13,7 +13,7 @@ sources:
 
 O dinheiro fica em lançamentos formados por partidas. Em cada lançamento, débitos e créditos são iguais, e as tabelas recusam UPDATE e DELETE. Por isso, corrigir um erro significa fazer um lançamento novo, nunca editar um antigo.
 
-Um job de conciliação compara os livros com os extratos do banco, e o balancete sempre soma zero. Depósitos a prazo, pagamentos de cartão e reservas de fundos são máquinas de estado construídas sobre esses mesmos lançamentos.
+Um job de conciliação compara os livros com os extratos do banco, e o balancete sempre soma zero. Para entender uma divergência, a equipe lê `GET /ops/divergence-evidence`, que reconstrói o payout dos próprios eventos numa data ou revisão e nunca abre nem fecha item da fila. Depósitos a prazo, pagamentos de cartão e reservas de fundos são máquinas de estado construídas sobre esses mesmos lançamentos.
 
 ## Guia de implementação
 

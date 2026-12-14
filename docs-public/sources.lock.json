@@ -17,14 +17,14 @@
         "pt": "f4b569e5a4fcd6bd"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "630b7273ed086f034c5f4a330c74fdec08e2593c244290718427ad52ce757a6c",
+        "docs-site/translations/en/requisitos.md": "dfc0f62a7c4c0592da419df9b6221e38087227334424bdd4c2a82c4fe4def103",
         "docs/CARGA.md": "dc45c6a67d7ce66efa2065a1b130b56f21bf886cbbcf664dac862c09c83c6527",
         "docs/diagramas/fontes/requirements-consistency.json": "59492cf57cf1bab138c80df2f342dc60d3c365b2b9a41aec0aa040cd20e82480",
         "docs/diagramas/fontes/requirements-high-level.json": "6baa89fc11e577af37659c4e408c00eb935c2a3187892750564a72870d064708",
         "docs/diagramas/fontes/requirements-roadmap.json": "7af79e52523cd7e0056f149e3ddbd8c1215e84e36f21e07d72175b8a370542cb",
         "docs/diagramas/fontes/requirements-tenancy.json": "eb57b0b02d6df7c647062904a428b413aa61b02a4aee8c9ad9f3c28b0e53661e",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
-        "docs/REQUISITOS.md": "ace2444055a627247f00748716e14fc16d4a4f5980d4706f268c8a3b9a1e75f4",
+        "docs/REQUISITOS.md": "2b625afe6cb9a0dd2bbb0c412576aedd0f713c3f08dbb181630f61788cbce5ee",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
         "README.md": "958a70ac02df6564d442b6920ddc45a993cef2181dc24fd9f60e843aaa925437"
       }
@@ -55,7 +55,7 @@
         "pt": "46a4dce6ac168a29"
       },
       "sources": {
-        "contracts/openapi": "bdfdeda6924cfffc465bf0444e369dd360ecf50c973bf685a53e538739703dfa",
+        "contracts/openapi": "91e299e0401e1a82c24b507d291c8560380c3b91fda9fe1ff46ee70a5af873e2",
         "docs-site/content/manifest.json": "c9834ad1b2700def147c6da2cfcc379027331d8bdba8059d17583ce5837046f5",
         "docs-site/openapi-examples": "1b9aed75d29a967f3f3a3e5fad88f325200057efd1be609a61cf0b2516226e70"
       }
@@ -72,8 +72,8 @@
     },
     "updates": {
       "pages": {
-        "en": "e545611baea5661e",
-        "pt": "cf1c5428d1102f43"
+        "en": "89b0aabe7c873231",
+        "pt": "57611196e32080c1"
       },
       "sources": {
         "docs/ROADMAP-PRODUTO.md": "89a7f7f0af8cb90512d21fbf26c5bd380a07fa2191e77a40565e7b14afc32b8d",
@@ -83,11 +83,11 @@
     },
     "decisions": {
       "pages": {
-        "en": "34d283631ddf05f1",
-        "pt": "a8621b776fe31ade"
+        "en": "8f9e742319464ced",
+        "pt": "04d70fd5df8128fc"
       },
       "sources": {
-        "docs/AGENTES.md": "de0b9fb88eafdcb953c7a52a618b25e35949cad124cdac726ba59a928a5a2098",
+        "docs/AGENTES.md": "cf0546544c006f4a967a5e87c91ac992f5854bd7649be5a52691fb6231d51857",
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/BFF.md": "aa10d7ac78c278598f55210be7e41f25e7699c5a7406948fe4d18d275ccc6fce",
         "docs/CACHE-QUENTE.md": "91ca3ade9c79b016bde40a29f0f9eea01f1ab82f5b048852b2fed1ee0e0a8049",
@@ -96,7 +96,7 @@
         "docs/en/CONSISTENCY-PER-OPERATION.md": "079aaddc591197604dd4beb3c0b519eb936c89991f89068c7f988177bdafac62",
         "docs/en/EVENT-REPLAY.md": "74aa67333c08a8ccbfc9ebb8d1b66c44adb1d00dea81003f3d0e9ff47b98a3e6",
         "docs/en/HOT-ACCOUNT.md": "7326c69808dc34f8f9f7ec2aaa8b638ac9af0f60e02df37198b81ff83bdd3697",
-        "docs/en/LEDGER.md": "559ab2aed0c5663945695adcb4c924fa2d7dbf086e853967dfa038d07d39d7ef",
+        "docs/en/LEDGER.md": "3cbaeee58983638c3b4e73e27adf2a3659f35b2ae20e8aff19af63d0611cad6d",
         "docs/en/MODULAR-MONOLITH.md": "1124e4f3277d1da357ab3a12bf223bdabb9270af99742eb51d2c8a578f03d4e3",
         "docs/en/MONEY.md": "e17aad1716110172b02a7975c0384af1e398554b2aa8bf9fcb6a39765ff9e3ac",
         "docs/en/MULTI-REGION-AND-DR.md": "0ebf1946324d019469f76bff408f52675d80c0cc6c5093dcc97a43831b63115d",
@@ -164,7 +164,7 @@
       "sources": {
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/diagramas/fontes/tenant-and-bank-port.json": "fb4e6f80d6c7498ecb69f87c23fa924440b200be318cd774348f7ce06dde3259",
-        "docs/en/LEDGER.md": "559ab2aed0c5663945695adcb4c924fa2d7dbf086e853967dfa038d07d39d7ef",
+        "docs/en/LEDGER.md": "3cbaeee58983638c3b4e73e27adf2a3659f35b2ae20e8aff19af63d0611cad6d",
         "docs/en/MULTITENANCY.md": "e825f188c7e8eac040e407f54a69918edd7ec1800c2637d7a03be50d1de9e435",
         "docs/PROVEDORES.md": "e636b2fc25a36b10c1a4c584161b56cd9ec6b9e71b800a127409e23384a5b04d"
       }
@@ -195,12 +195,12 @@
     },
     "tour/8-ai-assisted-engineering": {
       "pages": {
-        "en": "197a315fe2172840",
-        "pt": "2599c739de049322"
+        "en": "6a8ae2da83881061",
+        "pt": "518a50a0404d4b45"
       },
       "sources": {
         "AGENTS.md": "3f8b4b1a5679f6dcce127b606ff4ebadc05ad60da1b7112179be7497ff0b6cc2",
-        "docs/AGENTES.md": "de0b9fb88eafdcb953c7a52a618b25e35949cad124cdac726ba59a928a5a2098",
+        "docs/AGENTES.md": "cf0546544c006f4a967a5e87c91ac992f5854bd7649be5a52691fb6231d51857",
         "docs/diagramas/fontes/agent-guardrails.json": "c80d109f6f1d0e0acc2f1361e2d328831e705c15f69bd2339be1294586e85f76",
         "docs/REVIEW-RULES.md": "6795af23ad51ada0bdff12e7dd137be1ce5a5e82fea71ff14e14382df718f6b6"
       }
@@ -211,7 +211,7 @@
         "pt": "b0b96397a0ca4695"
       },
       "sources": {
-        "docs/AGENTES.md": "de0b9fb88eafdcb953c7a52a618b25e35949cad124cdac726ba59a928a5a2098",
+        "docs/AGENTES.md": "cf0546544c006f4a967a5e87c91ac992f5854bd7649be5a52691fb6231d51857",
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/en/KEDA-SCALING.md": "235fbde075c649ae8340c16d8c94027f04e5663b15dd5f200ca05f881e1fb034",
         "docs/en/MULTITENANCY.md": "e825f188c7e8eac040e407f54a69918edd7ec1800c2637d7a03be50d1de9e435",
@@ -281,16 +281,16 @@
     },
     "areas/ledger": {
       "pages": {
-        "en": "bdcb3aa55f3b6b88",
-        "pt": "13bd42d0844151d0"
+        "en": "5adbff7c573ffdc6",
+        "pt": "873e65fa450d57a9"
       },
       "sources": {
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/en/CACHE-STAMPEDE.md": "01d0c0d1f4304aa161027538e9db882455a8d7414398898d02e219fa5ef02e19",
         "docs/en/FAIL-CLOSED.md": "5a4ba7ba2512167fb3ccaa3614f497f91a79a7f310e42c5b243acceb96b888e9",
-        "docs/en/LEDGER.md": "559ab2aed0c5663945695adcb4c924fa2d7dbf086e853967dfa038d07d39d7ef",
+        "docs/en/LEDGER.md": "3cbaeee58983638c3b4e73e27adf2a3659f35b2ae20e8aff19af63d0611cad6d",
         "docs/RAZAO.md": "5ef59fc1ce736424c0dfb3a960a9d9cfd56f7d0fcb6a227f26e6a3611bb126f5",
-        "src/Services/Ledger": "41281f52af827ff63597e562aac7daf02ab18074abdce0f909688cdcc488b07c"
+        "src/Services/Ledger": "31f689e4dc4b6b6ce69c72aca5cc5e445986b98a073a428dccfd8b8cc23fbeeb"
       }
     },
     "areas/fakebank": {
@@ -306,13 +306,15 @@
     },
     "areas/agent-tools": {
       "pages": {
-        "en": "bb5791fdf4e8889a",
-        "pt": "6d74e6de4f6d7b2b"
+        "en": "d59c2f1aa656bdc7",
+        "pt": "08a2a867d5e79804"
       },
       "sources": {
         "AGENTS.md": "3f8b4b1a5679f6dcce127b606ff4ebadc05ad60da1b7112179be7497ff0b6cc2",
-        "docs/AGENTES.md": "de0b9fb88eafdcb953c7a52a618b25e35949cad124cdac726ba59a928a5a2098",
-        "src/Services/AgentTools": "1a1980dba5516a675e75415f0e5ab357b80b65402d4f9dc0267c2af8fe2104cf"
+        "docs/AGENTES.md": "cf0546544c006f4a967a5e87c91ac992f5854bd7649be5a52691fb6231d51857",
+        "docs/EXPLICAR-DIVERGENCIA.md": "2e26f09ddd79fe1de87b4ac365255e44f64e3eeee9545e5c2dc9c69b351ab5e1",
+        "src/BuildingBlocks/Lab.AgentTools": "632b261cde234479c5ec361f2ab443e232210a4053a687df6191d8be3deb1321",
+        "src/Services/AgentTools": "f692fd0cce40feb618ccc10f6764047f58248d8d1920d930cdd80cb34b0d49f3"
       }
     },
     "areas/bff": {
