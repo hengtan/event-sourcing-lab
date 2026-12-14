@@ -81,6 +81,7 @@ public static class AuthExtensions
             {
                 o.AddPolicy(LabPolicies.Authenticated, p => p.RequireAssertion(_ => true));
                 o.AddPolicy(LabPolicies.Staff, p => p.RequireAssertion(_ => true));
+                o.AddPolicy(LabPolicies.TenantAdmin, p => p.RequireAssertion(_ => true));
             });
             return services;
         }
@@ -130,6 +131,11 @@ public static class AuthExtensions
                 .AddAuthenticationSchemes(Scheme)
                 .RequireAuthenticatedUser()
                 .RequireClaim(LabClaims.Role, LabRoles.Operator, LabRoles.Admin));
+            o.AddPolicy(LabPolicies.TenantAdmin, p => p
+                .AddAuthenticationSchemes(Scheme)
+                .RequireAuthenticatedUser()
+                .RequireClaim(LabClaims.Role, LabRoles.Admin)
+                .RequireClaim(LabClaims.Tenant));
         });
         return services;
     }
@@ -194,6 +200,13 @@ public static class AuthExtensions
     {
         builder.WithMetadata(new BearerRequired());
         return builder.RequireAuthorization(LabPolicies.Staff);
+    }
+
+    /// <summary>Only an admin bound to a tenant. An operator, a customer, a service and a platform admin without a tenant claim are all refused with 403.</summary>
+    public static TBuilder RequireTenantAdmin<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder
+    {
+        builder.WithMetadata(new BearerRequired());
+        return builder.RequireAuthorization(LabPolicies.TenantAdmin);
     }
 
     public static string? Tenant(this ClaimsPrincipal user) => user.FindFirstValue(LabClaims.Tenant);

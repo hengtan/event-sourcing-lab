@@ -251,6 +251,17 @@ async function accounts() {
       || (search.response.status === 503 && errorCode(search.error) === "search.unavailable"),
     "statement search finds the card purchase by merchant, or says it is not configured",
   );
+  const tenant = opened.data!.tenantId;
+  const tenantAdmin = { Authorization: `Bearer ${serviceToken(crypto.randomUUID(), "admin", tenant)}` };
+  const analytics = await eventually("tenant analytics", async () => {
+    const r = await call("getTenantAnalytics", () => lab.accounts.GET("/tenant-admin/analytics", { params: { query: { currency: "BRL" }, header: {} }, headers: tenantAdmin }));
+    const week = r.data?.weeks.at(-1)?.movements;
+    return week?.find((m) => m.type === "card")?.count && week.find((m) => m.type === "withdrawal")?.count ? r : undefined;
+  });
+  expect(analytics.data!.currency === "BRL" && analytics.data!.tenantId === tenant && analytics.data!.weeks.length === 12, "tenant analytics answer twelve weeks of the caller's tenant in BRL");
+  expect(analytics.data!.weeks.every((w) => w.movements.length === analytics.data!.types.length && w.movements.every((m) => Number.isInteger(m.totalMinor))), "every week lists every movement type in integer minor units");
+  const customerAnalytics = await lab.accounts.GET("/tenant-admin/analytics", { params: { query: {}, header: {} } });
+  expect(customerAnalytics.response.status === 403, "a customer cannot read the tenant analytics");
   await eventually("monthly spending", async () => {
     const r = await call("getSpending", () => lab.accounts.GET("/accounts/{id}/spending/{month}", { params: { path: { id, month }, header: {} } }));
     return r.data?.spent === 160 ? r : undefined;

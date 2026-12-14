@@ -68,7 +68,7 @@ public sealed class ReplayTests
         [
             AccountReadModelProjection.ProjectionName, MonthlySpendingProjection.ProjectionName, HolderAccountsProjection.ProjectionName,
             HotShardProjection.ProjectionName, JournalProjection.ProjectionName, TenantEventFeedProjection.ProjectionName,
-            StatementSearchProjection.ProjectionName,
+            StatementSearchProjection.ProjectionName, AccountAnalyticsProjection.ProjectionName, ShardAnalyticsProjection.ProjectionName,
         ], ignoreOrder: true);
     }
 
@@ -118,6 +118,51 @@ public sealed class ReplayTests
         lines.Where(l => l.TenantId == "uk").ShouldAllBe(l => l.Config == SearchConfigs.English);
         lines.Where(l => l.TenantId is "br" or "default").ShouldAllBe(l => l.Config == SearchConfigs.Portuguese);
         Golden.Verify("accounts-statement-search", lines);
+    }
+
+    [Fact]
+    public async Task Tenant_analytics_match_the_golden_and_agree_with_the_journal()
+    {
+        await using var sp = await ProjectedAsync();
+        var cells = ((InMemoryTenantAnalyticsStore)sp.GetRequiredService<ITenantAnalyticsStore>()).Cells();
+        var journal = await All<JournalEntry>(sp, m => m.Id);
+        var shards = await All<ShardTotal>(sp, m => m.Id);
+
+        cells.Sum(c => c.Count).ShouldBe(journal.Count(j => j.Kind is not "sweep") + Read(sp, AccountEvents, HotShardRouter.StreamCategory).Count(e => e.Data is AccountShardCredited));
+        cells.Where(c => c.Type is MovementTypes.Deposit or MovementTypes.TransferIn or MovementTypes.TransferReversal).Sum(c => c.TotalMinor).ShouldBe(
+            (long)(journal.Where(j => j.Kind == "deposit").Sum(j => j.Postings.Sum(p => p.Credit)) * 100 + shards.Sum(s => s.Credited) * 100));
+        cells.ShouldAllBe(c => c.Count > 0 && c.TotalMinor > 0);
+        Golden.Verify("accounts-tenant-analytics", cells.Select(c => new { c.TenantId, c.Currency, Week = c.Week.ToString(), c.Type, c.Count, c.TotalMinor, c.LastAt }).ToList());
+    }
+
+    [Fact]
+    public async Task Tenant_analytics_rebuilt_and_redelivered_give_the_same_rows()
+    {
+        await using var sp = await ProjectedAsync();
+        var store = (InMemoryTenantAnalyticsStore)sp.GetRequiredService<ITenantAnalyticsStore>();
+        var first = store.Cells();
+        var projections = sp.GetServices<ProjectionRegistration>().Where(r => r.Projection is TenantAnalyticsProjection).ToList();
+
+        foreach (var registration in projections)
+        {
+            foreach (var e in Read(sp, AccountEvents, registration.Category))
+            {
+                await registration.Projection.ApplyAsync(e, default);
+            }
+        }
+
+        store.Cells().ShouldBe(first);
+
+        foreach (var registration in projections)
+        {
+            await registration.Projection.ResetAsync(default);
+            foreach (var e in Read(sp, AccountEvents, registration.Category))
+            {
+                await registration.Projection.ApplyAsync(e, default);
+            }
+        }
+
+        store.Cells().ShouldBe(first);
     }
 
     private sealed class DemoCatalogLanguage : IStatementSearchLanguage

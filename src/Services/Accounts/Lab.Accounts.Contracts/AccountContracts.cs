@@ -73,3 +73,20 @@ public sealed record StatementSearchHitResponse(
 /// </summary>
 public sealed record StatementSearchResponse(
     Guid AccountId, string Query, string Match, int Offset, int Limit, int? NextOffset, IReadOnlyList<StatementSearchHitResponse> Items);
+
+/// <summary>
+/// One movement type in one week, in minor units of the series currency. The prior fields are the same ISO week a year earlier: null
+/// when that week does not exist, zero when it had no movement. TotalChangeBasisPoints is null when the prior total is null or zero.
+/// </summary>
+public sealed record AnalyticsMovementResponse(
+    string Type, long Count, long TotalMinor, long? PriorCount, long? PriorTotalMinor, long? CountDelta, long? TotalDeltaMinor, long? TotalChangeBasisPoints);
+
+public sealed record AnalyticsWeekResponse(string Week, DateOnly Start, string? PriorWeek, IReadOnlyList<AnalyticsMovementResponse> Movements);
+
+/// <summary>
+/// A tenant's weekly series in one currency, read from a projection. Weeks run from From to To with every movement type in every week,
+/// zero included. Exponent is the number of decimals of a minor unit. LastMovementAt is the newest movement the projection has counted.
+/// </summary>
+public sealed record TenantAnalyticsResponse(
+    string TenantId, string Currency, int Exponent, string From, string To, DateTimeOffset? LastMovementAt, IReadOnlyList<string> Types,
+    IReadOnlyList<AnalyticsWeekResponse> Weeks, IReadOnlyList<AnalyticsMovementResponse> Totals);

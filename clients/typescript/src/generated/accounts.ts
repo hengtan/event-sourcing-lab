@@ -276,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tenant-admin/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTenantAnalytics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events": {
         parameters: {
             query?: never;
@@ -325,6 +341,30 @@ export interface components {
             accountId: string;
             currency: string;
             tenantId: string;
+        };
+        AnalyticsMovementResponse: {
+            /** Format: int64 */
+            count: number;
+            /** Format: int64 */
+            countDelta: number | null;
+            /** Format: int64 */
+            priorCount: number | null;
+            /** Format: int64 */
+            priorTotalMinor: number | null;
+            /** Format: int64 */
+            totalChangeBasisPoints: number | null;
+            /** Format: int64 */
+            totalDeltaMinor: number | null;
+            /** Format: int64 */
+            totalMinor: number;
+            type: string;
+        };
+        AnalyticsWeekResponse: {
+            movements: components["schemas"]["AnalyticsMovementResponse"][];
+            priorWeek: string | null;
+            /** Format: date */
+            start: string;
+            week: string;
         };
         BalanceAtResponse: {
             /** Format: uuid */
@@ -549,6 +589,19 @@ export interface components {
             /** Format: int32 */
             offset: number;
             query: string;
+        };
+        TenantAnalyticsResponse: {
+            currency: string;
+            /** Format: int32 */
+            exponent: number;
+            from: string;
+            /** Format: date-time */
+            lastMovementAt: string | null;
+            tenantId: string;
+            to: string;
+            totals: unknown[];
+            types: string[];
+            weeks: components["schemas"]["AnalyticsWeekResponse"][];
         };
         TenantEventPageResponse: {
             events: components["schemas"]["TenantEventResponse"][];
@@ -3147,6 +3200,128 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Any other error. The body is a problem document whose title is the stable error code to branch on. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
+            };
+        };
+    };
+    getTenantAnalytics: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                currency?: string;
+            };
+            header?: {
+                /** @description Optional. Ties this call to everything it causes. The same id is returned on the response. */
+                "X-Correlation-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantAnalyticsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token is valid but may not act on this resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
                 };
             };
             /** @description Any other error. The body is a problem document whose title is the stable error code to branch on. */

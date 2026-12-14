@@ -19,4 +19,5 @@ public static class LabPolicies
 {
     public const string Authenticated = "lab-authenticated";
     public const string Staff = "lab-staff";
+    public const string TenantAdmin = "lab-tenant-admin";
 }

@@ -19,6 +19,7 @@ app.MapAccountEndpoints();
 app.MapEventFeedEndpoints();
 app.MapStatementExportEndpoints();
 app.MapStatementSearchEndpoints();
+app.MapAnalyticsEndpoints();
 
 app.Run();
 

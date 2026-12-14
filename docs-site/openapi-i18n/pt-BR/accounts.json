@@ -6,7 +6,8 @@
   "tags": {
     "Accounts": "Abrir contas, lançar movimentações e consultar saldo, extrato, diário e o stream ao vivo.",
     "Admin": "Rotas exclusivas de operador, protegidas pelo header X-Admin-Key: conciliação e reconstrução de projeção.",
-    "Events": "O feed de eventos do tenant: todos os eventos de integração do tenant de quem chama, paginados por um cursor opaco."
+    "Events": "O feed de eventos do tenant: todos os eventos de integração do tenant de quem chama, paginados por um cursor opaco.",
+    "Tenant admin": "Rotas de quem administra um tenant, com token Bearer que traz o papel admin e o claim de tenant: a série de analytics do tenant."
   },
   "operations": {
     "listAccounts": {
@@ -84,6 +85,10 @@
     "searchStatement": {
       "summary": "Buscar no extrato da conta",
       "description": "Busca textual nas linhas do extrato de uma conta: o estabelecimento pesa mais que a referência, e as palavras são comparadas no idioma do tenant (português para locales `pt-*`, inglês para `en-*` e, em qualquer outro, só sem acento e sem diferença de maiúsculas), por isso `farmacias` acha `farmácia` e `run` acha `running`. Os resultados vêm do mais relevante para o menos, depois do mais novo, e paginam com `limit` (de 1 a 50, 20 por padrão) e `offset` (de 0 a 1000); `nextOffset` vem nulo na última página. Quando nenhuma palavra casa com linha alguma, uma busca por trigramas ainda acha o estabelecimento digitado com erro, e `match` diz `fuzzy`; `none` quer dizer que nada casou. `q` precisa ter de 1 a 100 caracteres (`400 search.invalid_query`), e `limit` ou `offset` fora da faixa é `400 search.invalid_limit` ou `400 search.invalid_offset`. A leitura vem de uma projeção, então uma linha recém-gravada pode levar um instante para aparecer. A conta de outro cliente, ou de outro tenant, responde `404 aggregate.not_found`. Sem o banco de busca configurado, a rota responde `503 search.unavailable`."
+    },
+    "getTenantAnalytics": {
+      "summary": "Ler os analytics semanais do tenant",
+      "description": "Devolve, para o tenant de quem chama e uma moeda, uma série de semanas ISO (segunda a domingo, em UTC) com todos os tipos de movimentação em todas as semanas: `deposit`, `withdrawal`, `card`, `transfer-in`, `transfer-out` e `transfer-reversal`. Cada um traz `count` e `totalMinor`, um inteiro em unidade menor da moeda (`exponent` diz quantas casas decimais tem a unidade menor), e a mesma semana ISO um ano antes. Os campos do ano anterior vêm `null` quando aquela semana não existe (semana 53 depois de um ano de 52 semanas) e `0` quando ela existiu mas não teve movimentação; `totalChangeBasisPoints` é `null` quando o total anterior é `null` ou zero. `from` e `to` são datas que se estendem até a semana em que caem; o padrão são as últimas 12 semanas, e o limite é 53 (`400 analytics.range_too_long`, `400 analytics.invalid_range`). `currency` assume a moeda do tenant, e um código desconhecido dá `400 analytics.invalid_currency`; valores em outra moeda nunca entram na soma. O tenant vem só do token, por isso cliente, operador, serviço ou admin sem claim de tenant recebem `403`. A leitura vem de uma projeção, então uma movimentação recém-gravada pode levar um instante para aparecer; `lastMovementAt` é a movimentação mais nova já contada."
     }
   }
 }

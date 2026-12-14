@@ -69,6 +69,7 @@ public static class ServiceCollectionExtensions
         services.AddAccountsHotPath(configuration);
         services.AddStatementExports(configuration);
         services.AddStatementSearch(configuration);
+        services.AddTenantAnalytics(configuration);
         services.Replace(ServiceDescriptor.Singleton(HotAccountsFrom(configuration)));
         services.Replace(ServiceDescriptor.Singleton(ReadYourWritesOptions.Default with
         {
@@ -135,6 +136,21 @@ public static class ServiceCollectionExtensions
         }
 
         return services.Replace(ServiceDescriptor.Singleton<IStatementSearchStore>(_ => new PostgresStatementSearchStore(Npgsql.NpgsqlDataSource.Create(connection))));
+    }
+
+    /// <summary>
+    /// Analytics:ConnectionString keeps the tenant analytics read model in Postgres, so it survives a restart and is rebuilt only on demand.
+    /// Without it the projection keeps the same rows in memory and rebuilds them from the event store every time the service starts.
+    /// </summary>
+    public static IServiceCollection AddTenantAnalytics(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connection = configuration["Analytics:ConnectionString"];
+        if (string.IsNullOrWhiteSpace(connection))
+        {
+            return services;
+        }
+
+        return services.Replace(ServiceDescriptor.Singleton<ITenantAnalyticsStore>(_ => new PostgresTenantAnalyticsStore(Npgsql.NpgsqlDataSource.Create(connection))));
     }
 
     /// <summary>

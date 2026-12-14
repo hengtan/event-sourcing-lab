@@ -1,0 +1,128 @@
+[
+  {
+    "count": 17,
+    "currency": "BRL",
+    "lastAt": "2026-02-05T10:34:00+00:00",
+    "tenantId": "br",
+    "totalMinor": 622580,
+    "type": "deposit",
+    "week": "2026-W06"
+  },
+  {
+    "count": 1,
+    "currency": "BRL",
+    "lastAt": "2026-02-05T10:35:00+00:00",
+    "tenantId": "br",
+    "totalMinor": 90000,
+    "type": "withdrawal",
+    "week": "2026-W06"
+  },
+  {
+    "count": 3,
+    "currency": "BRL",
+    "lastAt": "2026-01-05T09:59:00+00:00",
+    "tenantId": "default",
+    "totalMinor": 72575,
+    "type": "deposit",
+    "week": "2026-W02"
+  },
+  {
+    "count": 1,
+    "currency": "BRL",
+    "lastAt": "2026-01-05T09:13:00+00:00",
+    "tenantId": "default",
+    "totalMinor": 12000,
+    "type": "withdrawal",
+    "week": "2026-W02"
+  },
+  {
+    "count": 2,
+    "currency": "GBP",
+    "lastAt": "2026-01-05T09:11:00+00:00",
+    "tenantId": "uk",
+    "totalMinor": 6255,
+    "type": "card",
+    "week": "2026-W02"
+  },
+  {
+    "count": 2,
+    "currency": "GBP",
+    "lastAt": "2026-01-05T09:07:00+00:00",
+    "tenantId": "uk",
+    "totalMinor": 423000,
+    "type": "deposit",
+    "week": "2026-W02"
+  },
+  {
+    "count": 3,
+    "currency": "GBP",
+    "lastAt": "2026-01-05T09:40:00+00:00",
+    "tenantId": "uk",
+    "totalMinor": 37500,
+    "type": "transfer-in",
+    "week": "2026-W02"
+  },
+  {
+    "count": 4,
+    "currency": "GBP",
+    "lastAt": "2026-01-05T09:48:00+00:00",
+    "tenantId": "uk",
+    "totalMinor": 49500,
+    "type": "transfer-out",
+    "week": "2026-W02"
+  },
+  {
+    "count": 1,
+    "currency": "GBP",
+    "lastAt": "2026-01-05T09:50:00+00:00",
+    "tenantId": "uk",
+    "totalMinor": 12000,
+    "type": "transfer-reversal",
+    "week": "2026-W02"
+  },
+  {
+    "count": 1,
+    "currency": "GBP",
+    "lastAt": "2026-01-05T09:12:00+00:00",
+    "tenantId": "uk",
+    "totalMinor": 6000,
+    "type": "withdrawal",
+    "week": "2026-W02"
+  },
+  {
+    "count": 2,
+    "currency": "GBP",
+    "lastAt": "2026-02-05T10:01:00+00:00",
+    "tenantId": "uk",
+    "totalMinor": 10939,
+    "type": "card",
+    "week": "2026-W06"
+  },
+  {
+    "count": 1,
+    "currency": "GBP",
+    "lastAt": "2026-02-05T10:02:00+00:00",
+    "tenantId": "uk",
+    "totalMinor": 298000,
+    "type": "deposit",
+    "week": "2026-W06"
+  },
+  {
+    "count": 1,
+    "currency": "GBP",
+    "lastAt": "2026-02-05T10:11:00+00:00",
+    "tenantId": "uk",
+    "totalMinor": 2000,
+    "type": "transfer-in",
+    "week": "2026-W06"
+  },
+  {
+    "count": 1,
+    "currency": "GBP",
+    "lastAt": "2026-02-05T10:10:00+00:00",
+    "tenantId": "uk",
+    "totalMinor": 2000,
+    "type": "transfer-out",
+    "week": "2026-W06"
+  }
+]

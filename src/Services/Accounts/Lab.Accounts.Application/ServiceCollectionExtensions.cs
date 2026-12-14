@@ -48,6 +48,8 @@ public static class ServiceCollectionExtensions
             .AddSingleton<IStatementSearchStore, InMemoryStatementSearchStore>()
             .AddSingleton<IStatementSearchLanguage, PlatformSearchLanguage>()
             .AddSingleton<StatementSearch>()
+            .AddSingleton<ITenantAnalyticsStore, InMemoryTenantAnalyticsStore>()
+            .AddSingleton<TenantAnalytics>()
             .AddProjectionHost(runProjections)
             .AddProjection<AccountReadModelProjection>(StreamCategory)
             .AddProjection<MonthlySpendingProjection>(StreamCategory)
@@ -55,5 +57,7 @@ public static class ServiceCollectionExtensions
             .AddProjection<JournalProjection>(StreamCategory)
             .AddProjection<TenantEventFeedProjection>(StreamCategory)
             .AddProjection<StatementSearchProjection>(StreamCategory)
+            .AddProjection<AccountAnalyticsProjection>(StreamCategory)
+            .AddProjection<ShardAnalyticsProjection>(HotShardRouter.StreamCategory)
             .AddProjection<HotShardProjection>(HotShardRouter.StreamCategory);
 }
