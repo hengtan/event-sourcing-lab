@@ -32,7 +32,7 @@ O depósito segue o ciclo `Opened → Funded → Active → (Matured) → Redeem
 2. Ativar paga a recompensa **à vista**, financiada pelo comerciante: `reward −R`, `wallet +R`, com `R = P × pontos-base / 10.000`.
 3. No resgate no vencimento, o principal volta e a recompensa fica com o cliente.
 4. No resgate **antecipado**, o principal volta descontada a recompensa, que retorna ao comerciante.
-5. Se não há saldo para travar o principal, o depósito é cancelado e nada se move.
+5. Se não há saldo para travar o principal, o depósito é cancelado e nada se move. Repetir a abertura com a mesma chave responde 422 `deposit.cancelled`, e outra tentativa precisa de chave nova.
 
 ## Cartão
 

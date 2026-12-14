@@ -69,7 +69,7 @@ Com pelo menos uma outra réplica pronta, nenhuma leitura e nenhuma escrita com 
 
 No teste `Killing_a_replica_under_load_fails_no_read_and_no_keyed_write`, 16 clientes em paralelo mandam leituras, escritas com chave e escritas sem chave por 3 s contra três réplicas que levam 20 ms para responder, e uma delas é derrubada com as conexões abortadas no meio. Em cinco execuções seguidas, de 560 a 721 leituras e de 555 a 720 escritas com chave passaram sem nenhuma falha, enquanto de 0 a 6 escritas sem chave (em 550 a 715) voltaram com 502. O teste exige zero falha nas leituras e nas escritas com chave, e no máximo 16 nas escritas sem chave, uma por cliente em voo.
 
-Com o Accounts de verdade aparece um caso a mais, que as réplicas de mentira não têm. Se a réplica morre depois de reservar a `Idempotency-Key` no Mongo e antes de gravar o resultado, a repetição na outra réplica encontra a chave reservada e responde 409 `idempotency.in_progress`. Esse 409 é seguro, porque nada roda duas vezes, mas é uma falha para quem chamou, que precisa repetir a mesma chave depois. Passados os 30 s da reserva, a repetição executa o comando de novo e devolve sucesso sem repetir o efeito, como explica a seção [A janela entre gravar o evento e gravar a chave](#a-janela-entre-gravar-o-evento-e-gravar-a-chave). A conta do limite, portanto, fica assim: com réplicas reais, as escritas com chave que estavam em voo na réplica morta podem voltar 409 `idempotency.in_progress`, e as leituras continuam sem falha.
+Com o Accounts de verdade aparece um caso a mais, que as réplicas de mentira não têm. Se a réplica morre depois de reservar a `Idempotency-Key` no Mongo e antes de gravar o resultado, a repetição na outra réplica encontra a chave reservada e responde 409 `idempotency.in_progress`. Esse 409 é seguro, porque nada roda duas vezes, mas é uma falha para quem chamou, que precisa repetir a mesma chave depois, e o `Retry-After` da resposta diz quanto falta para a reserva vencer. Passados os 30 s da reserva, a repetição executa o comando de novo e devolve sucesso sem repetir o efeito, como explica a seção [A janela entre gravar o evento e gravar a chave](#a-janela-entre-gravar-o-evento-e-gravar-a-chave). A conta do limite, portanto, fica assim: com réplicas reais, as escritas com chave que estavam em voo na réplica morta podem voltar 409 `idempotency.in_progress`, e as leituras continuam sem falha.
 
 ## Drenagem: desligar sem cortar ninguém
 
@@ -151,7 +151,7 @@ O id derivado não muda o formato de nenhum evento, porque todos já tinham `eve
 | Débito da transferência (`transfers-out`) | A `reference` é a própria chave, e o id também passa a ser derivado | Já era seguro |
 | Crédito e estorno da transferência | `reference` `{chave}:credit` e `{chave}:refund`, vindas da saga | Já era seguro |
 | Crédito numa conta quente | O token do shard é a `reference` ou a chave | Já era seguro |
-| Depósito que caiu na conta antes de ela virar quente | A conta principal reconhece o id derivado antes de mandar o crédito ao shard | Creditava de novo no shard |
+| Depósito que caiu na conta antes de ela virar quente | A conta principal reconhece o id derivado antes de mandar o crédito ao shard, e o processo que já sabia que a conta é quente confere os ids que ela tinha ao virar quente | Creditava de novo no shard |
 
 O teste parametrizado roda os sete caminhos das quatro primeiras linhas nas duas janelas, a queda com reserva vencida e o erro depois do append, e os que já eram seguros ficam como proteção contra regressão. O último caso tem teste próprio, que também falha se a conferência da conta principal for retirada.
 
@@ -159,14 +159,36 @@ O teste parametrizado roda os sete caminhos das quatro primeiras linhas nas duas
 
 O Ledger guarda as chaves só em memória, então um reinício esquece todas. A reserva de saldo já tirava o id do tenant e da chave, mas a autorização de cartão pela API, o pedido de payout e a abertura de depósito a prazo geravam um id novo a cada tentativa, e uma repetição depois de um reinício abria outra autorização, outro payout ou outro depósito, retendo o dinheiro de novo. Agora os três usam `DerivedId` com o tenant e a chave, como a reserva. A repetição encontra o agregado que já existe e devolve o mesmo id, um payout que o primeiro processo não conseguiu enviar sai com a mesma referência no banco, e a mesma chave com outro corpo recebe 422 `idempotency.key_reuse`. `RestartIdempotencyTests` (`tests/Unit/Lab.Ledger.Tests`) falhou nos três antes da mudança e passa agora.
 
+### As lacunas que ficaram, fechadas uma a uma
+
+Depois do id derivado sobraram cinco pontos. Cada um ganhou primeiro um teste que falhava no código anterior e só então a correção.
+
+#### Chaves por tenant e por quem chama
+
+O registro guardava a chave por tipo de comando e nada mais, de modo que dois tenants, ou dois clientes do mesmo tenant, que escolhessem a mesma `Idempotency-Key` disputavam o mesmo documento. Com corpos diferentes, o segundo recebia 422 `idempotency.key_reuse` por uma escrita que nunca fez; com corpos iguais, receberia o resultado guardado do outro. Agora o `IdempotentCommandHandler` acrescenta ao escopo o tenant e o `sub` do token (o `IdempotencyScope` os recebe depois da autenticação, codificados para que uma barra no nome não junte dois donos), e o id no Mongo passa a ser `{comando}/{tenant}/{quem chama}|{chave}`. Quem chama é o cliente, ou o próprio serviço quando a chamada vem de outro serviço, como o crédito da transferência, e é sempre o mesmo nas repetições de uma escrita. Fora de uma requisição HTTP o escopo continua só o comando. Os documentos antigos não têm o tenant gravado, por isso não dá para migrá-los para o id novo. Em vez disso, uma chave nova que não encontra documento no escopo novo procura o documento antigo e o reaproveita apenas quando o hash do pedido é idêntico, e então grava a resposta também no escopo novo. Um hash idêntico exige o mesmo comando, com a mesma conta ou, na abertura, o mesmo tenant e o mesmo cliente, e a conta de outro tenant já responde 404 antes do handler. Ou seja, o caminho antigo só devolve a resposta à mesma escrita que a gravou. No caso de o hash ser outro, a chave antiga é ignorada e não bloqueia ninguém. `TenantIsolationTests` mostrava 422 para o segundo tenant e para o segundo cliente com a mesma chave e agora mostra 201 e 200, cada um com o próprio saldo.
+
+#### Abertura de conta
+
+O id da conta passou a vir de `DerivedId.For("open-account", "{tenant}/{cliente}", chave)`. Uma abertura repetida depois de uma queda, ou depois de um erro que veio após o append, encontra a conta que já existe e devolve o mesmo id, e a mesma chave com outra moeda recebe 422 `idempotency.key_reuse`. No código anterior, os testes novos de `CrashedIdempotencyTests` contavam duas contas abertas para o mesmo cliente em vez de uma.
+
+#### Depósito a prazo cancelado
+
+Quando a abertura não consegue travar o principal, o depósito é cancelado e a primeira resposta é o erro, por exemplo 422 `ledger.insufficient_funds`. Como o decorador não guarda falhas, a repetição imediata com a mesma chave, sem precisar de reinício, devolvia sucesso com o id do depósito cancelado. Escolhemos que a repetição continue sendo erro, porque a primeira tentativa falhou e um 2xx faria quem chamou acreditar que o dinheiro foi aplicado: a resposta é 422 `deposit.cancelled`, com o id do depósito na mensagem e a instrução de mandar uma chave nova. Devolver o recurso com o estado atual seria a escolha certa se a primeira resposta tivesse sido sucesso, mas um depósito só chega a cancelado sem nunca ter ficado ativo, e por isso a primeira resposta nunca foi sucesso. Nenhum dinheiro se move em nenhum dos casos, e uma chave nova abre outro depósito normalmente.
+
+#### Crédito numa conta que virou quente entre as tentativas
+
+O processo que já sabe que a conta é quente mandava o crédito sem `reference` direto ao shard. Agora o diretório de contas quentes guarda, junto com o número de shards, os ids derivados que a conta principal tinha quando foi vista quente. Esse conjunto não muda mais, já que depois disso todo crédito vai para um shard, por isso a conferência acontece na memória, sem ler a principal. O teste novo liga a conta quente no processo que recebe a repetição e terminava com 175 em vez de 150.
+
+#### 409 enquanto a reserva vale
+
+O 409 `idempotency.in_progress` continua sendo o contrato, mas agora traz `Retry-After` e `retryAfterSeconds` no corpo. No Mongo, o valor é o tempo que falta para a reserva vencer, ou seja, o momento a partir do qual a repetição com certeza não esbarra nesta reserva; repetir antes também é seguro e recebe o resultado guardado se a primeira tentativa já terminou. Quando o registro não sabe a idade da reserva, como o da memória, o valor é 1 s. O contrato OpenAPI de toda escrita com chave descreve o 409 com o cabeçalho, e o cliente TypeScript foi gerado de novo.
+
 ### O que continua de fora
 
-- Abrir conta no Accounts ainda gera um id novo. Uma abertura repetida depois de uma queda e dos 30 s cria uma segunda conta vazia: nenhum dinheiro se move, mas o efeito se repete.
-- Um processo que já sabe que a conta é quente manda o crédito sem `reference` direto ao shard, sem ler a conta principal. Se o primeiro envio caiu na principal antes de a conta virar quente, e a repetição chega a um processo que já guardou essa informação, o crédito entra de novo. Ler a principal a cada crédito desfaria o ganho da conta quente, e o caso exige ligar a conta quente bem no meio de uma queda.
-- Um depósito a prazo que o primeiro processo cancelou porque não conseguiu travar o principal devolve, numa repetição depois do reinício, o id do depósito cancelado em vez do erro original. Nenhum dinheiro se move.
-- O conjunto de ids derivados cresce com a conta, como o de referências, e vai junto no snapshot.
-- Enquanto a reserva vale, a chave continua respondendo 409 `idempotency.in_progress` por até 30 s, e quem chamou precisa repetir depois. O que mudou é que a repetição, quando vem, não duplica.
-- Os testes provocam a queda injetando a falha entre o append e a gravação da chave, em memória e contra EventStoreDB e Mongo reais numa máquina local. Nenhum mata um processo de verdade no meio do append.
+- O conjunto de ids derivados cresce com a conta, como o de referências, e vai junto no snapshot. O diretório de contas quentes guarda uma cópia desse conjunto por conta quente em cada processo.
+- O documento antigo de uma chave, gravado antes do escopo por tenant, só é lido quando a chave nova não tem documento; não existe tarefa que apague ou converta os antigos, e o Mongo continua sem TTL nas chaves.
+- Enquanto a reserva vale, a chave continua respondendo 409 por até 30 s. O `Retry-After` diz quanto esperar, mas não encurta a espera de quem caiu no meio de uma queda.
+- Os testes provocam a queda injetando a falha entre o append e a gravação da chave, em memória e contra EventStoreDB e Mongo reais numa máquina local. Nenhum mata um processo de verdade no meio do append, e o escopo por tenant foi provado pela API em memória e pelo `MongoIdempotencyStore` contra o Mongo real, não com duas réplicas.
 
 
 ## Prova
@@ -183,7 +205,11 @@ O Ledger guarda as chaves só em memória, então um reinício esquece todas. A 
 | Na drenagem, um SSE aberto termina com `end` `draining` e o gateway para em menos de 5 s | `Draining_ends_an_open_event_stream_with_an_end_event_instead_of_a_reset` |
 | Uma chave repetida depois de uma queda entre o append e a chave, ou de um erro depois do append, aplica o comando uma vez em cada caminho com chave do Accounts | `CrashedIdempotencyTests` (`Lab.Accounts.Tests`) |
 | O mesmo contra EventStoreDB e Mongo reais, incluindo o processo lento que grava depois da repetição | `CrashedIdempotencyRealInfraTests` (`Lab.Accounts.IntegrationTests`) |
-| Autorização de cartão, payout e depósito a prazo repetidos depois de um reinício do Ledger usam o mesmo agregado | `RestartIdempotencyTests` (`Lab.Ledger.Tests`) |
+| Autorização de cartão, payout e depósito a prazo repetidos depois de um reinício do Ledger usam o mesmo agregado; um depósito cancelado na abertura responde 422 `deposit.cancelled` na repetição | `RestartIdempotencyTests` (`Lab.Ledger.Tests`) |
+| A mesma chave em dois tenants ou em dois clientes não bloqueia nem devolve o resultado do outro | `TenantIsolationTests` (`Lab.Accounts.IntegrationTests`), `IdempotencyTests` (`Lab.BuildingBlocks.Tests`) |
+| O id no Mongo leva o tenant e quem chama, e um documento anterior ao escopo só responde ao pedido idêntico | `MongoIdempotencyScopeTests` (`Lab.Accounts.IntegrationTests`) |
+| Abrir conta repetido depois de uma queda devolve a mesma conta | `CrashedIdempotencyTests` (`Lab.Accounts.Tests`) |
+| O 409 `idempotency.in_progress` traz `Retry-After`, e o contrato diz isso em toda escrita com chave | `IdempotencyInProgressTests` (`Lab.Accounts.IntegrationTests`) |
 | Num serviço com `Lab.Web`: prontidão em 503, `/health` em 200, pedido novo atendido durante a espera e SSE encerrado com `draining` | `ShutdownDrainTests` (`Lab.BuildingBlocks.Tests`) |
 
 Os testes do gateway (`tests/Integration/Lab.Gateway.IntegrationTests`) sobem o gateway de verdade e réplicas de mentira, cada uma num Kestrel numa porta real, porque o que está em teste é o comportamento do gateway, e uma réplica de mentira deixa o teste controlar a prontidão, a demora e a morte. Eles não precisam de infraestrutura e rodam no CI. Para garantir que medem o que dizem, cada um foi conferido ao contrário: sem repetição (`Gateway:Retry:MaxAttempts=1`) o teste de matar a réplica falha, sem saúde passiva o teste passivo falha, e sem o `StreamDrainMiddleware` o SSE da drenagem fica pendurado até a graça e o teste falha.

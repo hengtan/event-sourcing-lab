@@ -69,7 +69,7 @@ As long as at least one other replica is ready, no read and no keyed write fails
 
 In the test `Killing_a_replica_under_load_fails_no_read_and_no_keyed_write`, 16 clients in parallel send reads, keyed writes and unkeyed writes for 3 s against three replicas that take 20 ms to answer, and one replica is killed with its connections aborted in the middle. Across five back-to-back runs, between 560 and 721 reads and between 555 and 720 keyed writes went through without a single failure, while 0 to 6 unkeyed writes (out of 550 to 715) came back as 502. The test requires zero failures for reads and keyed writes, and at most 16 for unkeyed writes, one per client in flight.
 
-With the real Accounts service there is one more case that the stand-in replicas do not have. If the replica dies after reserving the `Idempotency-Key` in Mongo but before storing the result, the replay on the other replica finds the key reserved and answers 409 `idempotency.in_progress`. That 409 is safe, because nothing runs twice, but it is still a failure for the caller, who has to repeat the same key later. Once the 30 s reservation is over, the repeat runs the command again and returns success without repeating the effect, as [The window between storing the event and storing the key](#the-window-between-storing-the-event-and-storing-the-key) explains. So the bound reads like this: with real replicas, keyed writes that were in flight on the dead replica may come back as 409 `idempotency.in_progress`, and reads still never fail.
+With the real Accounts service there is one more case that the stand-in replicas do not have. If the replica dies after reserving the `Idempotency-Key` in Mongo but before storing the result, the replay on the other replica finds the key reserved and answers 409 `idempotency.in_progress`. That 409 is safe, because nothing runs twice, but it is still a failure for the caller, who has to repeat the same key later, and the response's `Retry-After` says how long the reservation has left. Once the 30 s reservation is over, the repeat runs the command again and returns success without repeating the effect, as [The window between storing the event and storing the key](#the-window-between-storing-the-event-and-storing-the-key) explains. So the bound reads like this: with real replicas, keyed writes that were in flight on the dead replica may come back as 409 `idempotency.in_progress`, and reads still never fail.
 
 ## Draining: shutting down without cutting anyone off
 
@@ -151,7 +151,7 @@ The derived id changes the shape of no event, because every event already had an
 | Transfer debit (`transfers-out`) | The `reference` is the key itself, and the id is now derived too | Already safe |
 | Transfer credit and refund | The saga's `{key}:credit` and `{key}:refund` references | Already safe |
 | Credit to a hot account | The shard token is the `reference` or the key | Already safe |
-| A deposit that landed on the account before it turned hot | The primary account recognizes the derived id before it routes the credit to a shard | Credited again on a shard |
+| A deposit that landed on the account before it turned hot | The primary account recognizes the derived id before it routes the credit to a shard, and a process that already knew the account was hot checks the ids it held when it turned hot | Credited again on a shard |
 
 The parameterized test runs the seven paths of the first four rows through both windows, the crash with an expired reservation and the error after the append, and the paths that were already safe stay in as regression guards. The last case has its own test, which also fails when the primary account check is taken out.
 
@@ -159,14 +159,36 @@ The parameterized test runs the seven paths of the first four rows through both 
 
 The Ledger keeps its keys in memory only, so a restart forgets all of them. Fund holds already took their id from the tenant and the key, but card authorizations through the API, payout requests and term deposit openings minted a new id on every attempt, so a retry after a restart opened another authorization, payout or deposit and held the money again. All three now use `DerivedId` with the tenant and the key, the way fund holds do. The retry finds the existing aggregate and returns the same id, a payout the first process couldn't send goes out under the same bank reference, and the same key with a different body gets 422 `idempotency.key_reuse`. `RestartIdempotencyTests` (`tests/Unit/Lab.Ledger.Tests`) failed on all three before the change and passes now.
 
+### The gaps that were left, closed one by one
+
+The derived id left five gaps behind. Each one first got a test that failed on the previous code, and only then the fix.
+
+#### Keys scoped by tenant and by caller
+
+The key store scoped a key by command type and nothing else, so two tenants, or two customers of the same tenant, that picked the same `Idempotency-Key` fought over the same document. With different bodies, the second one got 422 `idempotency.key_reuse` for a write it never made; with identical bodies, it would have received the other one's stored result. `IdempotentCommandHandler` now adds the tenant and the token's `sub` to the scope (`IdempotencyScope` receives them right after authentication, encoded so that a slash in a name can't merge two owners), which makes the Mongo id `{command}/{tenant}/{caller}|{key}`. The caller is the customer, or the service itself when another service makes the call, as the transfer credit does, and it is the same on every retry of a write. Outside an HTTP request the scope stays the command alone. Old documents don't record the tenant, so there is no way to move them to the new id. Instead, a key that finds no document under the new scope looks up the old one and reuses it only when the request hash is identical, and then stores the answer under the new scope as well. An identical hash takes the same command, with the same account or, for an opening, the same tenant and customer, and another tenant's account already answers 404 before the handler runs, which means the old path only ever answers the write that stored it. When the hash differs, the old key is ignored and blocks nobody. `TenantIsolationTests` showed 422 for the second tenant and for the second customer using the same key, and now shows 201 and 200, each with its own balance.
+
+#### Opening an account
+
+The account id now comes from `DerivedId.For("open-account", "{tenant}/{customer}", key)`. An opening repeated after a crash, or after an error that followed the append, finds the account that already exists and returns the same id, and the same key with another currency gets 422 `idempotency.key_reuse`. On the previous code, the new `CrashedIdempotencyTests` counted two accounts opened for the same customer instead of one.
+
+#### A cancelled term deposit
+
+When an opening can't lock the principal, the deposit is cancelled and the first answer is the error, for example 422 `ledger.insufficient_funds`. Since the decorator doesn't store failures, an immediate retry with the same key, no restart needed, used to return success with the id of the cancelled deposit. We chose to keep the retry an error, because the first attempt failed and a 2xx would make the caller believe the money was invested: the answer is 422 `deposit.cancelled`, with the deposit id in the message and an instruction to send a new key. Returning the resource with its current state would be the right call if the first answer had been a success, but a deposit only reaches cancelled without ever having been active, so the first answer was never a success. No money moves in either case, and a new key opens another deposit as usual.
+
+#### A credit to an account that turned hot between attempts
+
+A process that already knew the account was hot sent a credit without a `reference` straight to a shard. The hot account directory now keeps, next to the shard count, the derived ids the primary account held when it was seen hot. That set never changes again, because from then on every credit goes to a shard, so the check runs in memory without reading the primary. The new test turns the account hot in the very process that receives the retry, and it ended at 175 instead of 150.
+
+#### The 409 while the reservation holds
+
+The 409 `idempotency.in_progress` is still the contract, but it now carries `Retry-After` and `retryAfterSeconds` in the body. With Mongo, the value is the time left on the reservation, so it marks the point after which a retry is certain not to run into this reservation; retrying earlier is safe too and gets the stored result if the first attempt has finished. When the store doesn't know the reservation's age, as with the in-memory one, the value is 1 s. The OpenAPI contract describes the 409 with the header on every keyed write, and the TypeScript client was generated again.
+
 ### What is still out
 
-- Opening an account in Accounts still mints a new id. An opening repeated after a crash and the 30 s creates a second, empty account: no money moves, but the effect repeats.
-- A process that already knows an account is hot sends a credit without a `reference` straight to a shard without reading the primary account. If the first attempt landed on the primary before the account turned hot, and the retry reaches a process that has already cached that fact, the credit goes in again. Reading the primary on every credit would undo the point of a hot account, and the case needs the account to be turned hot right in the middle of a crash.
-- A term deposit that the first process cancelled because it couldn't lock the principal returns, on a retry after a restart, the id of the cancelled deposit instead of the original error. No money moves.
-- The set of derived ids grows with the account, like the set of references, and travels in the snapshot.
-- While the reservation holds, the key still answers 409 `idempotency.in_progress` for up to 30 s, and the caller has to repeat later. What changed is that the repeat, when it comes, doesn't duplicate anything.
-- The tests trigger the crash by injecting a fault between the append and storing the key, in memory and against a real EventStoreDB and Mongo on one local machine. None of them kills a real process in the middle of an append.
+- The set of derived ids grows with the account, like the set of references, and travels in the snapshot. The hot account directory keeps a copy of that set for each hot account in every process.
+- The old document of a key, stored before the tenant scope, is only read when the new key has no document; no job deletes or converts the old ones, and Mongo still has no TTL on keys.
+- While the reservation holds, the key still answers 409 for up to 30 s. `Retry-After` tells the caller how long to wait, but it doesn't shorten the wait after a crash.
+- The tests trigger the crash by injecting a fault between the append and storing the key, in memory and against a real EventStoreDB and Mongo on one local machine. None of them kills a real process in the middle of an append, and the tenant scope was proven through the in-memory API and through `MongoIdempotencyStore` against a real Mongo, not with two replicas.
 
 
 ## Proof
@@ -183,7 +205,11 @@ The Ledger keeps its keys in memory only, so a restart forgets all of them. Fund
 | While draining, an open SSE stream ends with `end` `draining` and the gateway stops in under 5 s | `Draining_ends_an_open_event_stream_with_an_end_event_instead_of_a_reset` |
 | A key repeated after a crash between the append and the key, or after an error that followed the append, applies the command once on every keyed Accounts path | `CrashedIdempotencyTests` (`Lab.Accounts.Tests`) |
 | The same against a real EventStoreDB and Mongo, including the slow process that appends after the retry | `CrashedIdempotencyRealInfraTests` (`Lab.Accounts.IntegrationTests`) |
-| Card authorizations, payouts and term deposits repeated after a Ledger restart land on the same aggregate | `RestartIdempotencyTests` (`Lab.Ledger.Tests`) |
+| Card authorizations, payouts and term deposits repeated after a Ledger restart land on the same aggregate; a deposit cancelled at opening answers a retry with 422 `deposit.cancelled` | `RestartIdempotencyTests` (`Lab.Ledger.Tests`) |
+| The same key in two tenants or two customers neither blocks nor returns the other one's result | `TenantIsolationTests` (`Lab.Accounts.IntegrationTests`), `IdempotencyTests` (`Lab.BuildingBlocks.Tests`) |
+| The Mongo id carries the tenant and the caller, and a document from before the scope only answers the identical request | `MongoIdempotencyScopeTests` (`Lab.Accounts.IntegrationTests`) |
+| Opening an account again after a crash returns the same account | `CrashedIdempotencyTests` (`Lab.Accounts.Tests`) |
+| The 409 `idempotency.in_progress` carries `Retry-After`, and the contract says so on every keyed write | `IdempotencyInProgressTests` (`Lab.Accounts.IntegrationTests`) |
 | In a `Lab.Web` service: readiness at 503, `/health` at 200, a new request served during the wait, and SSE closed with `draining` | `ShutdownDrainTests` (`Lab.BuildingBlocks.Tests`) |
 
 The gateway tests (`tests/Integration/Lab.Gateway.IntegrationTests`) start the real gateway in front of stand-in replicas, each on a Kestrel server with a real port, because what is under test is the gateway's behavior, and a stand-in lets the test control readiness, latency and death. They need no infrastructure and run in CI. To make sure they measure what they claim, each one was also checked in reverse: without retries (`Gateway:Retry:MaxAttempts=1`) the kill test fails, without passive health the passive test fails, and without `StreamDrainMiddleware` the draining SSE hangs until the grace period and the test fails.

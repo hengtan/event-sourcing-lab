@@ -14,7 +14,7 @@ links:
   - Erros da API | area:accounts/errors
   - Decisão: alertas de queima do SLO | decision:slo
 ---
-Toda escrita leva uma `Idempotency-Key`, por isso o cliente pode repetir uma chamada depois de um timeout e receber o mesmo resultado. Isso vale mesmo quando o processo morre entre gravar o dinheiro e registrar a chave, porque o evento ou o agregado leva um id derivado da chave, e a repetição encontra o efeito da primeira tentativa em vez de aplicá-lo de novo.
+Toda escrita leva uma `Idempotency-Key`, por isso o cliente pode repetir uma chamada depois de um timeout e receber o mesmo resultado. Isso vale mesmo quando o processo morre entre gravar o dinheiro e registrar a chave, porque o evento ou o agregado leva um id derivado da chave, e a repetição encontra o efeito da primeira tentativa em vez de aplicá-lo de novo. A chave pertence ao tenant e a quem a enviou, então a chave de outra pessoa nunca colide com a sua.
 
 Cada chamador tem dois limites de taxa: 600 chamadas em 60 segundos no total e 120 escritas em 60 segundos. Passou disso, a resposta é 429 `rate_limited` com `Retry-After`.
 

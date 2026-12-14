@@ -42,6 +42,7 @@ The list is a new field rather than a reuse of `Currency` because the two mean d
 - An account in another tenant returns a **404 identical to the one for a nonexistent account**, with the same code `aggregate.not_found`, which means guessing an id confirms nothing.
 - Inside a tenant, a customer can only act on their own account (403 `account.forbidden`), while operators and administrators see the whole tenant. The platform service has no tenant claim.
 - The account currency must be the tenant's currency (422 `account.currency_not_allowed`).
+- An `Idempotency-Key` is scoped by tenant and by caller. Two tenants, or two customers of the same tenant, that pick the same key make two independent writes: neither gets the other one's stored result, nor a 422 `idempotency.key_reuse` because of it ([GATEWAY.md](GATEWAY.md#keys-scoped-by-tenant-and-by-caller)).
 - `GET /tenants/{id}/settings` is for staff only (401 without a token, 403 for a customer). An operator can only read their own tenant, and asking for another one answers 404 `tenant.not_found`, the same as for a tenant that doesn't exist. A platform admin, who has no tenant claim, can read any of them.
 
 ## Ledger and catalog

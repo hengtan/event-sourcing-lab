@@ -54,7 +54,7 @@ Networks time out, and clients retry money operations when they do.
 
 So every edge has its own guard: an `Idempotency-Key` header at the API, a `reference` inside the aggregate and an event id in the consumer. A repeated call returns the result of the first one. The key also reaches the aggregate: an Accounts event is stored under an id derived from the key, and a Ledger payment, payout, deposit or hold takes its id from the tenant and the key. That way a retry still lands on the first attempt's effect when the process died after writing the money but before recording the key.
 
-The keys have to be stored and expired. The Ledger keeps its keys in memory, which means a restart loses the replay marker, although the reference and the derived id still protect the money. In Accounts, a key whose process died keeps answering 409 `idempotency.in_progress` for up to 30 seconds before a retry goes through.
+The keys have to be stored and expired. The Ledger keeps its keys in memory, which means a restart loses the replay marker, although the reference and the derived id still protect the money. In Accounts, a key whose process died keeps answering 409 `idempotency.in_progress` for up to 30 seconds before a retry goes through, and the `Retry-After` header says how much of that wait is left. Keys are also scoped by tenant and by caller, so two clients that happen to pick the same key never share a result.
 
 ## A port for the bank {#bank-port}
 

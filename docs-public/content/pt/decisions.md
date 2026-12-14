@@ -54,7 +54,7 @@ A rede dá timeout, e os clientes repetem operações de dinheiro.
 
 Por isso há uma proteção em cada borda: um cabeçalho `Idempotency-Key` na entrada, uma `reference` dentro do agregado e um id de evento no consumidor. Uma chamada repetida devolve o primeiro resultado. A chave também chega ao agregado: no Accounts, o evento é gravado com um id derivado da chave, e no Ledger o pagamento, o payout, o depósito e a reserva tiram o id do tenant e da chave. Assim, uma repetição cai no efeito da primeira tentativa mesmo quando o processo morreu depois de mover o dinheiro e antes de registrar a chave.
 
-O preço é guardar as chaves e fazê-las expirar. O Ledger guarda as suas em memória, ou seja, um reinício perde a marca de repetição, embora a referência e o id derivado continuem protegendo o dinheiro. No Accounts, a chave de um processo que morreu continua respondendo 409 `idempotency.in_progress` por até 30 segundos antes de uma repetição passar.
+O preço é guardar as chaves e fazê-las expirar. O Ledger guarda as suas em memória, ou seja, um reinício perde a marca de repetição, embora a referência e o id derivado continuem protegendo o dinheiro. No Accounts, a chave de um processo que morreu continua respondendo 409 `idempotency.in_progress` por até 30 segundos antes de uma repetição passar, e o cabeçalho `Retry-After` diz quanto falta dessa espera. As chaves também valem por tenant e por quem chama, por isso dois clientes que escolham a mesma chave nunca dividem um resultado.
 
 ## Uma porta para o banco {#bank-port}
 

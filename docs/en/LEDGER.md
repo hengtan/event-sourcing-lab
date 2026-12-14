@@ -46,7 +46,7 @@ A deposit moves through `Opened → Funded → Active → (Matured) → Redeemed
 2. Activating pays the reward **up front**, funded by the merchant: `reward -R`, `wallet +R`, with `R = P × base-points / 10,000`.
 3. Redeeming at maturity returns the principal, and the customer keeps the reward.
 4. Redeeming **early** returns the principal minus the reward, which goes back to the merchant.
-5. If there isn't enough balance to lock the principal, the deposit is cancelled and nothing moves.
+5. If there isn't enough balance to lock the principal, the deposit is cancelled and nothing moves. Repeating the opening with the same key answers 422 `deposit.cancelled`, and another try needs a new key.
 
 ### Card
 

@@ -33,6 +33,7 @@ O campo é novo, em vez de reaproveitar `Currency`, porque os dois dizem coisas 
 - A conta de outro tenant devolve um **404 idêntico ao de conta inexistente**, com o mesmo código `aggregate.not_found`, ou seja, adivinhar um id não confirma nada.
 - Dentro do tenant, o cliente só age sobre a própria conta (403 `account.forbidden`), enquanto operador e administrador veem o tenant inteiro. O serviço de plataforma não tem claim de tenant.
 - A moeda da conta precisa ser a do tenant (422 `account.currency_not_allowed`).
+- A `Idempotency-Key` vale por tenant e por quem chama. Dois tenants, ou dois clientes do mesmo tenant, que escolham a mesma chave fazem duas escritas independentes: nenhum recebe o resultado guardado do outro nem o 422 `idempotency.key_reuse` por causa dele ([GATEWAY.md](GATEWAY.md#chaves-por-tenant-e-por-quem-chama)).
 - `GET /tenants/{id}/settings` é só para a equipe (401 sem token, 403 para cliente). Um operador lê apenas o próprio tenant, e pedir outro responde 404 `tenant.not_found`, igual a um tenant que não existe. Já um administrador de plataforma, sem claim de tenant, lê qualquer um.
 
 ## Razão e catálogo

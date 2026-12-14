@@ -27,7 +27,7 @@ A moeda da conta precisa ser a do tenant e um código ISO 4217 suportado, e todo
 
 ## Guia de implementação
 
-Para começar, abra uma conta e faça um depósito. As escritas exigem o cabeçalho `Idempotency-Key`, e toda chamada que altera estado pelo gateway exige `X-Lab-Csrf: 1`. Repetir um depósito, um saque, uma compra no cartão ou uma perna de transferência com a mesma chave aplica o efeito uma vez, com ou sem `reference`, mesmo quando a réplica que recebeu a primeira tentativa morreu depois de gravar o evento. Nesse caso, a chave responde 409 `idempotency.in_progress` por até 30 segundos, então repita com a mesma chave depois disso. A única lacuna conhecida é um crédito numa conta que virou quente entre as duas tentativas.
+Para começar, abra uma conta e faça um depósito. As escritas exigem o cabeçalho `Idempotency-Key`, e toda chamada que altera estado pelo gateway exige `X-Lab-Csrf: 1`. Repetir um depósito, um saque, uma compra no cartão ou uma perna de transferência com a mesma chave aplica o efeito uma vez, com ou sem `reference`, mesmo quando a réplica que recebeu a primeira tentativa morreu depois de gravar o evento. Nesse caso, a chave responde 409 `idempotency.in_progress` até a reserva de 30 segundos vencer, e o cabeçalho `Retry-After` diz quanto falta, então repita com a mesma chave depois disso. A abertura de conta segue a mesma regra: o id vem do seu tenant, do cliente e da chave, por isso a repetição devolve a conta que a primeira tentativa abriu. A chave pertence ao seu tenant e a quem a enviou, ou seja, outro tenant ou outro cliente que use a mesma chave nunca recebe o seu resultado nem bloqueia a sua escrita.
 
 @example accounts openAccount
 

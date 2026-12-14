@@ -45,7 +45,7 @@ Quando o banco responde algo que não dá para ler como resultado definitivo, co
 
 ## Escopo e limites
 
-O razão guarda as chaves de idempotência em memória, por isso um reinício perde a marca de repetição, embora a referência continue protegendo o dinheiro. A autorização de cartão, o payout, o depósito a prazo e a reserva tiram o id do tenant e da chave, então o mesmo pedido depois de um reinício devolve o mesmo id em vez de reter o dinheiro de novo, e a mesma chave com outro corpo recebe 422 `idempotency.key_reuse`. Um saque preso em `Requested` espera uma chamada `advance` ou a conciliação. O limite por operação e a exigência de KYC do catálogo ainda não são aplicados pelo razão.
+O razão guarda as chaves de idempotência em memória, por isso um reinício perde a marca de repetição, embora a referência continue protegendo o dinheiro. A autorização de cartão, o payout, o depósito a prazo e a reserva tiram o id do tenant e da chave, então o mesmo pedido depois de um reinício devolve o mesmo id em vez de reter o dinheiro de novo, e a mesma chave com outro corpo recebe 422 `idempotency.key_reuse`. Um depósito a prazo que não conseguiu travar o principal é cancelado, e repetir a abertura com a mesma chave responde 422 `deposit.cancelled`, já que a primeira tentativa também falhou; para abrir de novo, use uma chave nova. Um saque preso em `Requested` espera uma chamada `advance` ou a conciliação. O limite por operação e a exigência de KYC do catálogo ainda não são aplicados pelo razão.
 
 As células cobrem só os lançamentos, foram testadas como bancos de um mesmo servidor Postgres e não estão ligadas na demo. Além disso, uma mudança de célula congela o tenant durante toda a cópia e ainda não foi medida com um tenant grande.
 

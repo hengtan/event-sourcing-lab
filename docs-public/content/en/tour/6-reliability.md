@@ -14,7 +14,7 @@ links:
   - API errors | area:accounts/errors
   - Decision: SLO burn alerts | decision:slo
 ---
-Every write takes an `Idempotency-Key`, so a client that hits a timeout can repeat the call and get the same result. That holds even when the process dies between writing the money and recording the key, because the event or the aggregate carries an id derived from the key, and the retry finds the first attempt's effect instead of applying it again.
+Every write takes an `Idempotency-Key`, so a client that hits a timeout can repeat the call and get the same result. That holds even when the process dies between writing the money and recording the key, because the event or the aggregate carries an id derived from the key, and the retry finds the first attempt's effect instead of applying it again. A key belongs to the tenant and the caller that sent it, so nobody else's key can collide with yours.
 
 Each caller has a rate limit of 600 calls in 60 seconds overall and 120 writes in 60 seconds. Past that limit, the answer is 429 `rate_limited` with `Retry-After`. In the local stack, Accounts and Transfers also give each tenant a write quota that every caller and every replica share, kept in Redis (the public demo does not turn it on). The quota is 3,000 writes per minute unless the tenant catalog sets another value, and past it the answer is 429 `tenant_quota_exceeded`, naming the tenant and its quota, without affecting any other tenant. When every write slot is busy, a new write waits at most one second and then gets 503.
 
