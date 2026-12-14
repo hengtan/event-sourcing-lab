@@ -36,37 +36,40 @@ public static class AccountProjector
         if (e.Data is AccountOpened opened)
         {
             return new AccountReadModel(
-                AccountKeys.IdOf(e.Stream), opened.HolderId, opened.Currency, 0m, e.Revision,
-                [new StatementLine("account-opened", 0m, opened.OccurredAt, null, null, nameof(AccountOpened), null, e.Metadata.CorrelationId, e.Revision)], opened.TenantId);
+                AccountKeys.IdOf(e.Stream), opened.HolderId, opened.Currency, 0m, e.Revision, [StatementLines.Of(e)!], opened.TenantId);
         }
 
         var model = current ?? throw new InvalidOperationException($"Event {e.Data.GetType().Name} arrived before AccountOpened on {e.Stream}.");
+        var next = StatementLines.Of(e) is { } line
+            ? model with { Balance = model.Balance + line.Amount, Version = e.Revision, Statement = [.. model.Statement, line] }
+            : model with { Version = e.Revision };
 
         return e.Data switch
         {
-            MoneyDeposited d => Move(model, e, "deposit", d.Amount, d.OccurredAt, d.Reference, null, d.CounterpartyAccountId),
-            MoneyWithdrawn w => Move(model, e, "withdrawal", -w.Amount, w.OccurredAt, w.Reference),
-            MoneyTransferred t => Move(model, e, "transfer-out", -t.Amount, t.OccurredAt, t.Reference, null, t.DestinationAccountId),
-            CardPurchaseAuthorized c => Move(model, e, "card-purchase", -c.Amount, c.OccurredAt, c.Reference, c.Merchant),
-            HotAccountEnabled h => model with { Version = e.Revision, Swept = new decimal[h.Shards] },
-            ShardSwept s => Move(model, e, "sweep", s.Amount, s.OccurredAt, $"sweep:{s.Shard}:{s.ShardRevision}") with
-            {
-                Swept = [.. (model.Swept ?? []).Select((v, k) => k == s.Shard ? s.Credited : v)],
-            },
-            _ => model with { Version = e.Revision },
+            HotAccountEnabled h => next with { Swept = new decimal[h.Shards] },
+            ShardSwept s => next with { Swept = [.. (model.Swept ?? []).Select((v, k) => k == s.Shard ? s.Credited : v)] },
+            _ => next,
         };
     }
+}
 
-    private static AccountReadModel Move(
-        AccountReadModel model, SubscribedEvent e, string kind, decimal signedAmount, DateTimeOffset at, string? reference,
-        string? merchant = null, Guid? counterparty = null) =>
-        model with
-        {
-            Balance = model.Balance + signedAmount,
-            Version = e.Revision,
-            Statement = [.. model.Statement, new StatementLine(
-                kind, signedAmount, at, reference, merchant, e.Data.GetType().Name, counterparty, e.Metadata.CorrelationId, e.Revision)],
-        };
+/// <summary>The one place that turns an account event into a statement line, so the statement and its search index never disagree on what a line says.</summary>
+public static class StatementLines
+{
+    public static StatementLine? Of(SubscribedEvent e) => e.Data switch
+    {
+        AccountOpened o => Line(e, "account-opened", 0m, o.OccurredAt, null),
+        MoneyDeposited d => Line(e, "deposit", d.Amount, d.OccurredAt, d.Reference, null, d.CounterpartyAccountId),
+        MoneyWithdrawn w => Line(e, "withdrawal", -w.Amount, w.OccurredAt, w.Reference),
+        MoneyTransferred t => Line(e, "transfer-out", -t.Amount, t.OccurredAt, t.Reference, null, t.DestinationAccountId),
+        CardPurchaseAuthorized c => Line(e, "card-purchase", -c.Amount, c.OccurredAt, c.Reference, c.Merchant),
+        ShardSwept s => Line(e, "sweep", s.Amount, s.OccurredAt, $"sweep:{s.Shard}:{s.ShardRevision}"),
+        _ => null,
+    };
+
+    private static StatementLine Line(
+        SubscribedEvent e, string kind, decimal signedAmount, DateTimeOffset at, string? reference, string? merchant = null, Guid? counterparty = null) =>
+        new(kind, signedAmount, at, reference, merchant, e.Data.GetType().Name, counterparty, e.Metadata.CorrelationId, e.Revision);
 }
 
 public static class SpendingProjector

@@ -5,6 +5,7 @@
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Mongo\Lab.Mongo.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Kafka\Lab.Kafka.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.EventSourcing.EventStoreDb\Lab.EventSourcing.EventStoreDb.csproj" />
+    <PackageReference Include="Npgsql" />
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="AWSSDK.S3" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />

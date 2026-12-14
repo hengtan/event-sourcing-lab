@@ -61,3 +61,15 @@ public sealed record StatementExportResponse(
     Guid ExportId, Guid AccountId, string Status, string Format, DateTimeOffset From, DateTimeOffset To, DateTimeOffset CreatedAt, int Attempts,
     int? Rows = null, long? Bytes = null, DateTimeOffset? ReadyAt = null, string? DownloadUrl = null, DateTimeOffset? DownloadExpiresAt = null,
     DateTimeOffset? ExpiresAt = null, StatementExportErrorResponse? Error = null);
+
+/// <summary>One statement line that matched, with its rank: higher is better, and the scale depends on the match kind.</summary>
+public sealed record StatementSearchHitResponse(
+    string Id, string Kind, string EventType, decimal Amount, DateTimeOffset At, string? Reference, string? Merchant,
+    Guid? CounterpartyAccountId, string? CorrelationId, long Revision, double Rank);
+
+/// <summary>
+/// A page of search results. Match is fulltext when the words matched, fuzzy when only the trigram fallback found something, and none
+/// when nothing did. NextOffset is null on the last page.
+/// </summary>
+public sealed record StatementSearchResponse(
+    Guid AccountId, string Query, string Match, int Offset, int Limit, int? NextOffset, IReadOnlyList<StatementSearchHitResponse> Items);

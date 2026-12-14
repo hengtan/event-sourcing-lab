@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{id}/statement/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["searchStatement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{id}/stream": {
         parameters: {
             query?: never;
@@ -502,6 +518,37 @@ export interface components {
             /** Format: double */
             balance: number;
             lines: components["schemas"]["StatementLineResponse"][];
+        };
+        StatementSearchHitResponse: {
+            /** Format: double */
+            amount: number;
+            /** Format: date-time */
+            at: string;
+            correlationId: string | null;
+            /** Format: uuid */
+            counterpartyAccountId: string | null;
+            eventType: string;
+            id: string;
+            kind: string;
+            merchant: string | null;
+            /** Format: double */
+            rank: number;
+            reference: string | null;
+            /** Format: int64 */
+            revision: number;
+        };
+        StatementSearchResponse: {
+            /** Format: uuid */
+            accountId: string;
+            items: components["schemas"]["StatementSearchHitResponse"][];
+            /** Format: int32 */
+            limit: number;
+            match: string;
+            /** Format: int32 */
+            nextOffset: number | null;
+            /** Format: int32 */
+            offset: number;
+            query: string;
         };
         TenantEventPageResponse: {
             events: components["schemas"]["TenantEventResponse"][];
@@ -2152,6 +2199,148 @@ export interface operations {
                 headers: {
                     /** @description Seconds to wait before trying again. */
                     "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Any other error. The body is a problem document whose title is the stable error code to branch on. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
+            };
+        };
+    };
+    searchStatement: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                /** @description Optional. Ties this call to everything it causes. The same id is returned on the response. */
+                "X-Correlation-Id"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementSearchResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token is valid but may not act on this resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

@@ -80,6 +80,10 @@
     "getStatementExport": {
       "summary": "Read a statement export",
       "description": "Returns the job: `pending`, `running`, `ready`, `failed` or `expired`. When it is `ready`, `downloadUrl` is a pre-signed URL that downloads the CSV straight from the object store until `downloadExpiresAt` (5 minutes by default, never past the retention); read the job again for a fresh one. `expiresAt` is when the bucket deletes the file (7 days after it is written). A `failed` job carries `error.code`: `export.too_many_rows`, `export.too_large`, `export.projection_behind` or `export.gave_up`. Amounts carry exactly the currency's decimals, and text cells a spreadsheet would read as a formula start with an apostrophe. Someone else's export, or an unknown id, answers `404 export.not_found`."
+    },
+    "searchStatement": {
+      "summary": "Search the account statement",
+      "description": "Full text search over the statement lines of one account: the merchant weighs more than the reference, and the words are matched with the tenant's language (Portuguese for `pt-*` locales, English for `en-*`, accent and case folding only for any other), so `farmacias` finds `farmácia` and `run` finds `running`. Results come best first, then newest, and page with `limit` (1 to 50, default 20) and `offset` (0 to 1000); `nextOffset` is null on the last page. When no word matches any line, a trigram fallback still finds a misspelled merchant and `match` says `fuzzy`; `none` means nothing matched. `q` must have 1 to 100 characters (`400 search.invalid_query`), and a bad `limit` or `offset` is `400 search.invalid_limit` or `400 search.invalid_offset`. Read from a projection, so a line just written can take a moment to show up. Another customer's account, or another tenant's, answers `404 aggregate.not_found`. Without the search database configured the route answers `503 search.unavailable`."
     }
   }
 }

@@ -45,11 +45,15 @@ public static class ServiceCollectionExtensions
             .AddSingleton<StatementExports>()
             .AddSingleton<StatementExportProcessor>()
             .AddHostedService<StatementExportWorker>()
+            .AddSingleton<IStatementSearchStore, InMemoryStatementSearchStore>()
+            .AddSingleton<IStatementSearchLanguage, PlatformSearchLanguage>()
+            .AddSingleton<StatementSearch>()
             .AddProjectionHost()
             .AddProjection<AccountReadModelProjection>(StreamCategory)
             .AddProjection<MonthlySpendingProjection>(StreamCategory)
             .AddProjection<HolderAccountsProjection>(StreamCategory)
             .AddProjection<JournalProjection>(StreamCategory)
             .AddProjection<TenantEventFeedProjection>(StreamCategory)
+            .AddProjection<StatementSearchProjection>(StreamCategory)
             .AddProjection<HotShardProjection>(HotShardRouter.StreamCategory);
 }

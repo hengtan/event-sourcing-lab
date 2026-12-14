@@ -68,6 +68,7 @@ public static class ServiceCollectionExtensions
 
         services.AddAccountsHotPath(configuration);
         services.AddStatementExports(configuration);
+        services.AddStatementSearch(configuration);
         services.Replace(ServiceDescriptor.Singleton(HotAccountsFrom(configuration)));
         services.Replace(ServiceDescriptor.Singleton(ReadYourWritesOptions.Default with
         {
@@ -119,6 +120,21 @@ public static class ServiceCollectionExtensions
             configuration["ObjectStore:SecretKey"] ?? throw new InvalidOperationException("ObjectStore:SecretKey is required with ObjectStore:Endpoint."),
             configuration["ObjectStore:Region"] ?? "us-east-1");
         return services.Replace(ServiceDescriptor.Singleton<IExportObjectStore>(_ => new S3ExportObjectStore(options)));
+    }
+
+    /// <summary>
+    /// Search:ConnectionString points statement search at a Postgres database: the projection indexes every statement line there and the
+    /// search endpoint queries it. Without it the projection keeps its rows in memory and the endpoint answers 503 search.unavailable.
+    /// </summary>
+    public static IServiceCollection AddStatementSearch(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connection = configuration["Search:ConnectionString"];
+        if (string.IsNullOrWhiteSpace(connection))
+        {
+            return services;
+        }
+
+        return services.Replace(ServiceDescriptor.Singleton<IStatementSearchStore>(_ => new PostgresStatementSearchStore(Npgsql.NpgsqlDataSource.Create(connection))));
     }
 
     /// <summary>

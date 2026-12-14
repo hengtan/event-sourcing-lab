@@ -32,6 +32,7 @@ public sealed class ReplayTests
         services.AddInMemoryEventStore().AddInMemoryIdempotency().AddAccountsApplication();
         services.AddInMemoryReadModel<AccountReadModel>().AddInMemoryReadModel<MonthlySpending>().AddInMemoryReadModel<HolderAccount>()
             .AddInMemoryReadModel<JournalEntry>().AddInMemoryReadModel<ShardTotal>();
+        services.AddSingleton<IStatementSearchLanguage>(new DemoCatalogLanguage());
         return services.BuildServiceProvider();
     }
 
@@ -67,6 +68,7 @@ public sealed class ReplayTests
         [
             AccountReadModelProjection.ProjectionName, MonthlySpendingProjection.ProjectionName, HolderAccountsProjection.ProjectionName,
             HotShardProjection.ProjectionName, JournalProjection.ProjectionName, TenantEventFeedProjection.ProjectionName,
+            StatementSearchProjection.ProjectionName,
         ], ignoreOrder: true);
     }
 
@@ -103,6 +105,26 @@ public sealed class ReplayTests
     {
         await using var sp = await ProjectedAsync();
         Golden.Verify("accounts-hot-shards", await All<ShardTotal>(sp, m => m.Id));
+    }
+
+    [Fact]
+    public async Task Statement_search_rows_match_the_golden_and_follow_the_tenant_language()
+    {
+        await using var sp = await ProjectedAsync();
+        var lines = ((InMemoryStatementSearchStore)sp.GetRequiredService<IStatementSearchStore>()).Lines();
+        var statements = (await All<AccountReadModel>(sp, m => m.Id)).ToDictionary(m => Guid.Parse(m.Id));
+
+        lines.Count.ShouldBe(statements.Values.Sum(m => m.Statement.Count(l => l.Kind != "account-opened")));
+        lines.Where(l => l.TenantId == "uk").ShouldAllBe(l => l.Config == SearchConfigs.English);
+        lines.Where(l => l.TenantId is "br" or "default").ShouldAllBe(l => l.Config == SearchConfigs.Portuguese);
+        Golden.Verify("accounts-statement-search", lines);
+    }
+
+    private sealed class DemoCatalogLanguage : IStatementSearchLanguage
+    {
+        private static readonly TenantCatalog Catalog = TenantCatalog.Demo();
+
+        public string LocaleOf(string tenantId) => Catalog.Find(tenantId)?.Locale ?? TenantCatalog.PlatformBaseline.Locale;
     }
 
     [Fact]
