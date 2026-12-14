@@ -133,6 +133,7 @@ To run Playwright against the public URL: `cd clients/web && DEMO_PASSWORD=... n
 ## Limits, stated plainly
 
 - It's a single node, with no high availability, so if the VPS goes down, the demo goes down with it. The other applications on the VPS share CPU and disk with it.
+- `accounts-api` runs as a single replica with no L7 gateway. The two replicas behind YARP, with a readiness probe and draining, exist only in the local stack (`make up-gateway`, [GATEWAY.md](en/GATEWAY.md)).
 - The data is demo data and can be wiped at any time (`reset-vps.sh`). There's no backup.
 - Anyone with the demo password logs in as the three users and changes the same balances. That's on purpose, and the caps above limit the damage.
 - Email delivery to real providers hasn't been exercised, only SMTP up to Mailpit.

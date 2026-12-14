@@ -46,6 +46,7 @@ src/
       Lab.Bff                sessão, cifra, CSRF, renovação (sem ASP.NET)
       Lab.Bff.Contracts      DTOs da sessão
       Lab.Bff.Host           Redis, proxy, rotas
+    Gateway/                 gateway L7 com YARP na frente das réplicas do Accounts (porta 5095, perfil gateway; ver GATEWAY.md)
 tests/
   Unit/                      building blocks, Accounts, Transfers
   Architecture/              regras de dependência

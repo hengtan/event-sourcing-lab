@@ -77,7 +77,7 @@ O `useStream` (`src/lib/useStream.ts`) só abre o stream com sessão ativa e o f
 
 ## Limites (leia antes de afirmar algo)
 
-- Sem Redis configurado, só existe uma instância, porque o notificador fica na memória do processo. Com Redis, a entrega entre instâncias foi provada no nível do notificador (dois objetos, um Redis), não com duas réplicas reais da API rodando projeções. O limite de 5 streams continua contado por réplica, e se o Redis sai do ar o push entre instâncias para e o console cai no polling.
+- Sem Redis configurado, só existe uma instância, porque o notificador fica na memória do processo. Com Redis, a entrega entre instâncias foi provada no nível do notificador (dois objetos, um Redis), e depois foi exercitada à mão, sem teste automatizado, com duas réplicas reais atrás do gateway, uma delas projetando: os streams abertos na réplica que não projeta receberam todos os depósitos ([GATEWAY.md](GATEWAY.md)). O limite de 5 streams continua contado por réplica, e se o Redis sai do ar o push entre instâncias para e o console cai no polling.
 - O sinal sai do read model, que é eventualmente consistente. O evento chega depois que a projeção gravou, a tela relê o razão e o extrato, e o loop de sincronização que já existia cobre o atraso do extrato.
 - A revogação no meio do stream é conferida a cada heartbeat (15 s), não na hora.
 - Cada stream de transferência consulta o Postgres a cada 250 ms. Isso serve para o laboratório, não para milhares de conexões.

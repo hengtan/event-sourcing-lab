@@ -9,6 +9,7 @@ sources:
   - docs/LIMITES-E-DEGRADACAO.md
   - docs/CARGA.md
   - docs/diagramas/fontes/reliability-guardrails.json
+  - docs/GATEWAY.md
 links:
   - Erros da API | area:accounts/errors
   - Decisão: alertas de queima do SLO | decision:slo
@@ -20,5 +21,7 @@ Cada chamador tem dois limites de taxa: 600 chamadas em 60 segundos no total e 1
 Na pilha local, Accounts e Transfers somam a isso uma cota de escrita por tenant, guardada no Redis e compartilhada por todos os chamadores e todas as réplicas (a demo pública não a liga). A cota é de 3.000 escritas por minuto, a menos que o catálogo de tenants defina outro valor. Acima dela, a resposta é 429 `tenant_quota_exceeded`, com o nome do tenant e a cota dele, e os outros tenants seguem normais. Já quando todas as vagas de escrita estão ocupadas, uma escrita nova espera no máximo um segundo e recebe 503.
 
 Se o Redis cai, a cota falha aberta: as escritas continuam, ainda contidas pelo limite por chamador e pelas vagas de escrita, e uma métrica conta cada escrita decidida sem o Redis. Como a correção do dinheiro nunca dependeu do Redis, uma queda do cache não para os pagamentos. Quem preferir pode configurar o serviço para falhar fechado, com 503.
+
+Na pilha local, dá para pôr também duas réplicas do Accounts atrás de um gateway L7 feito com YARP (`make up-gateway`). Ele escolhe a réplica de cada pedido por duas escolhas aleatórias, sonda `/health/ready` a cada 2 segundos e tira a réplica depois de três falhas de transporte seguidas. Quando uma réplica não consegue responder, as leituras e as escritas com `Idempotency-Key` vão para outra, enquanto uma escrita sem chave recebe 502 e nunca é enviada duas vezes. No desligamento, cada processo avisa que não está pronto, continua atendendo por alguns segundos e só então encerra os streams de eventos abertos com um evento `end`, em vez de cortá-los. A demo pública continua com uma réplica, sem o gateway.
 
 O SLO é de 99,5% de disponibilidade e de 95% das requisições abaixo de 500 ms em 30 dias. Os alertas disparam pela velocidade de queima: 14,4 vezes para o aviso rápido e 6 e 3 vezes para os mais lentos. E, com o Redis fora do ar, as leituras passam a vir do MongoDB.

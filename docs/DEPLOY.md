@@ -133,6 +133,7 @@ Para rodar o Playwright contra a URL pública: `cd clients/web && DEMO_PASSWORD=
 ## Limites, ditos sem enfeite
 
 - É um único nó, sem alta disponibilidade, então se a VPS cair, a demo cai junto. As outras aplicações da VPS dividem CPU e disco com ela.
+- O `accounts-api` roda numa réplica só e sem o gateway L7. As duas réplicas atrás do YARP, com sonda de prontidão e drenagem, existem só na stack local (`make up-gateway`, [GATEWAY.md](GATEWAY.md)).
 - Os dados são de demonstração e podem ser apagados a qualquer momento (`reset-vps.sh`). Não há backup.
 - Qualquer pessoa com a senha da demo entra como os três usuários e mexe nos mesmos saldos. Isso é de propósito, e os tetos acima limitam o estrago.
 - A entrega de e-mail para provedores reais não foi exercitada, só o SMTP até o Mailpit.

@@ -13,6 +13,7 @@ sources:
   - docs/en/HOT-ACCOUNT.md
   - docs-site/openapi-examples/accounts.json
   - src/Services/Accounts
+  - docs/GATEWAY.md
 ---
 ## Fundamentos
 
@@ -55,3 +56,5 @@ Uma conta de outro tenant devolve `account.not_found`, igual a uma conta que nã
 ## Escopo e limites
 
 O isolamento entre tenants fica na aplicação e no modelo de leitura, já que não existe um stream por tenant. Numa conta quente, o extrato, o diário e o stream ao vivo mostram cada varredura, e não cada crédito, e não existe endpoint para ligar a conta. Quando uma projeção ainda não alcançou o stream, a conciliação a marca como atrasada, e não como erro.
+
+Toda réplica responde em `/health/ready`, que vira 503 assim que o desligamento começa, e drena antes de parar: continua atendendo durante `Shutdown:DrainSeconds` e depois encerra os streams de eventos abertos com um `end` cujo motivo é `draining`, para o cliente reconectar com `Last-Event-ID`. Na pilha local, uma segunda réplica pode rodar atrás do gateway YARP com `Projections:Run=false`, já que as projeções rodam numa réplica só e ainda não têm eleição de líder. A demo pública roda uma réplica.

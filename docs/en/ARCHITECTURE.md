@@ -55,6 +55,7 @@ src/
       Lab.Bff                session, encryption, CSRF, renewal (no ASP.NET)
       Lab.Bff.Contracts      session DTOs
       Lab.Bff.Host           Redis, proxy, routes
+    Gateway/                 L7 YARP gateway in front of the Accounts replicas (port 5095, gateway profile; see GATEWAY.md)
 tests/
   Unit/                      building blocks, Accounts, Transfers
   Architecture/              dependency rules

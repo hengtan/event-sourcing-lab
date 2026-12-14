@@ -77,7 +77,7 @@ The failure count only resets when data arrives. The client stops for good on 40
 
 ## Limits (read before claiming anything)
 
-- Without Redis configured, there's a single instance, because the notifier lives in the process's memory. With Redis, delivery across instances was proven at the notifier level (two objects, one Redis), not with two real API replicas running projections. The limit of 5 streams is still counted per replica, and if Redis goes down, push across instances stops and the console falls back to polling.
+- Without Redis configured, there's a single instance, because the notifier lives in the process's memory. With Redis, delivery across instances was proven at the notifier level (two objects, one Redis), and then exercised by hand, with no automated test, with two real replicas behind the gateway, one of them projecting: the streams open on the replica that does not project received every deposit ([GATEWAY.md](en/GATEWAY.md)). The limit of 5 streams is still counted per replica, and if Redis goes down, push across instances stops and the console falls back to polling.
 - The signal comes from the read model, which is eventually consistent. The event arrives after the projection has written, the screen re-reads the ledger and the statement, and the sync loop that already existed covers the statement's delay.
 - Revocation mid-stream is checked on each heartbeat (15 s), not immediately.
 - Each transfer stream queries Postgres every 250 ms. That's fine for the lab, not for thousands of connections.
