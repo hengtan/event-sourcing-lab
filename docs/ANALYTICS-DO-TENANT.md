@@ -38,7 +38,7 @@ A varredura de uma conta quente (`ShardSwept`) não entra, já que só move para
 
 ## O read model
 
-Cada linha da tabela `analytics_weekly` é um tenant, uma moeda, uma semana ISO, um tipo e a projeção que escreveu, com a contagem, o total em `bigint` de unidade menor e a hora da movimentação mais nova. A moeda faz parte da chave primária, então nem a projeção nem a consulta têm como somar reais com libras. A conversão do valor do evento, que é decimal em unidade maior, usa `Money.FromMajor`, que é exata: um valor com mais casas do que a moeda permite para a projeção, em vez de ser arredondado para dentro do total.
+Cada linha da tabela `analytics_weekly` é um tenant, uma moeda, uma semana ISO, um tipo e a projeção que escreveu, com a contagem, o total em `bigint` de unidade menor e a hora da movimentação mais nova. A moeda faz parte da chave primária, então nem a projeção nem a consulta têm como somar reais com libras. A conversão do valor do evento, que é decimal em unidade maior, usa `Money.FromMajor`, que é exata. Um valor com mais casas do que a moeda permite, que só aparece em eventos gravados antes de a conta passar a conferir os valores, fica fora da série, na contagem e no total, em vez de ser arredondado para dentro dela, e o checkpoint segue em frente para a projeção não travar.
 
 Duas projeções escrevem nas mesmas tabelas. `AccountAnalyticsProjection` assina a categoria `account` e `ShardAnalyticsProjection` assina `accountshard`, de onde vêm os depósitos de uma conta quente. Cada uma tem o seu checkpoint e marca as próprias linhas com o nome dela, e a leitura soma as duas. Assim, reconstruir uma fonte apaga só o que ela escreveu, sem levar junto as linhas da outra.
 
@@ -90,3 +90,4 @@ A tela fica em `#/analytics` e aparece no menu, no grupo "Administração", só 
 - O valor em unidade menor viaja como número JSON, e o console o lê como `number` do JavaScript, que é exato só até 2^53. Isso não foi testado com totais perto desse limite.
 - Não há tela de seleção de período nem de moeda no console: ele mostra as 12 semanas padrão na moeda do tenant.
 - Não existe teste ponta a ponta no navegador para esta tela; a prova do console são os testes de unidade.
+- Uma movimentação antiga deixada de fora por ter mais casas do que a moeda não aparece em lugar nenhum, então uma série que pulou uma parece igual a uma que não pulou.

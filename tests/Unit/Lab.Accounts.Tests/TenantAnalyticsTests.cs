@@ -211,7 +211,21 @@ public sealed class TenantAnalyticsTests
     {
         AnalyticsClassifier.ToMinor(12.34m, "BRL").ShouldBe(1_234);
         AnalyticsClassifier.ToMinor(1_500m, "JPY").ShouldBe(1_500);
-        Should.Throw<InvalidOperationException>(() => AnalyticsClassifier.ToMinor(0.001m, "BRL"));
+        AnalyticsClassifier.ToMinor(0.001m, "BRL").ShouldBeNull();
+        AnalyticsClassifier.ToMinor(1.5m, "JPY").ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_legacy_amount_finer_than_the_currency_is_left_out_and_the_checkpoint_still_moves()
+    {
+        var store = await ProjectedAsync();
+        var before = store.Cells();
+        var projection = new AccountAnalyticsProjection(store);
+
+        await projection.ApplyAsync(Event(15, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-01-06"), 0.005m, "legacy-fraction")), default);
+
+        store.Cells().ShouldBe(before);
+        (await projection.GetCheckpointAsync(default)).ShouldBe(15);
     }
 
     [Theory]

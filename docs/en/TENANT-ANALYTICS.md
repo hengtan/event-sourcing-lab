@@ -38,7 +38,7 @@ A hot account sweep (`ShardSwept`) is left out, because it only moves into the p
 
 ## The read model
 
-Each row of `analytics_weekly` is one tenant, one currency, one ISO week, one type and the projection that wrote it, with the count, the total as a `bigint` in minor units, and the time of the newest movement. The currency is part of the primary key, so neither the projection nor the query can add reais to pounds. The event amount, a decimal in major units, is converted with `Money.FromMajor`, which is exact: an amount with more decimals than the currency allows stops the projection instead of being rounded into the total.
+Each row of `analytics_weekly` is one tenant, one currency, one ISO week, one type and the projection that wrote it, with the count, the total as a `bigint` in minor units, and the time of the newest movement. The currency is part of the primary key, so neither the projection nor the query can add reais to pounds. The event amount, a decimal in major units, is converted with `Money.FromMajor`, which is exact. An amount with more decimals than the currency allows, which only shows up in events written before accounts started checking amounts, is left out of the series, from both the count and the total, instead of being rounded into it, and the checkpoint still moves so the projection never stalls.
 
 Two projections write to the same tables. `AccountAnalyticsProjection` subscribes to the `account` category and `ShardAnalyticsProjection` to `accountshard`, where a hot account's deposits land. Each one has its own checkpoint and tags its rows with its name, and the read sums both. That way, rebuilding one source deletes only what it wrote and leaves the other's rows alone.
 
@@ -90,3 +90,4 @@ The screen lives at `#/analytics` and shows up in the menu, under "Administratio
 - Minor unit amounts travel as JSON numbers and the console reads them as JavaScript `number`, which is exact only up to 2^53. Totals near that limit haven't been tested.
 - The console has no period or currency picker: it shows the default 12 weeks in the tenant's currency.
 - There's no browser end to end test for this screen; the console's proof is its unit tests.
+- A legacy movement left out for being finer than its currency isn't reported anywhere, so a series that skipped one looks the same as one that didn't.

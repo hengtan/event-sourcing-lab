@@ -79,13 +79,14 @@ public static class AnalyticsClassifier
         : (reference is not null && reference.EndsWith(":credit", StringComparison.Ordinal)) || counterparty is not null ? MovementTypes.TransferIn
         : MovementTypes.Deposit;
 
-    /// <summary>Exact: an amount with more decimals than the currency allows stops the projection instead of being rounded into the totals.</summary>
-    public static long ToMinor(decimal amount, string currency)
+    /// <summary>
+    /// Exact or nothing: an amount with more decimals than the currency allows, which only events written before amounts were checked
+    /// can carry, returns null so the movement is left out of the series instead of being rounded into it.
+    /// </summary>
+    public static long? ToMinor(decimal amount, string currency)
     {
         var money = Money.FromMajor(amount, currency);
-        return money.IsSuccess
-            ? money.Value.Minor
-            : throw new InvalidOperationException($"An amount in {currency} cannot be stored in minor units: {money.Error.Code}.");
+        return money.IsSuccess ? money.Value.Minor : null;
     }
 }
 
@@ -248,8 +249,8 @@ public abstract class TenantAnalyticsProjection(ITenantAnalyticsStore store) : I
 
         var stream = opened ?? await store.StreamAsync(Name, key, ct)
             ?? throw new InvalidOperationException($"Event {e.Data.GetType().Name} arrived before its stream was opened on {e.Stream}.");
-        var movement = classified is { } c
-            ? new AnalyticsMovement(stream.TenantId, stream.Currency, IsoWeek.Of(e.Data.OccurredAt), c.Type, AnalyticsClassifier.ToMinor(c.Amount, stream.Currency), e.Data.OccurredAt)
+        var movement = classified is { } c && AnalyticsClassifier.ToMinor(c.Amount, stream.Currency) is { } exact
+            ? new AnalyticsMovement(stream.TenantId, stream.Currency, IsoWeek.Of(e.Data.OccurredAt), c.Type, exact, e.Data.OccurredAt)
             : null;
         await store.ApplyAsync(Name, e.Position, opened, movement, ct);
     }

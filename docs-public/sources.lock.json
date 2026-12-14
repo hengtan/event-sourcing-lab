@@ -234,10 +234,10 @@
         "docs/en/MULTITENANCY.md": "e825f188c7e8eac040e407f54a69918edd7ec1800c2637d7a03be50d1de9e435",
         "docs/en/STATEMENT-EXPORT.md": "6df82d819525c55ce2530035309c89e1c5ed4c251246b914199f36266912820d",
         "docs/en/STATEMENT-SEARCH.md": "149727db492e0763c04d8978c542947482f47ea67150bf48d3823ba49d1ec1ce",
-        "docs/en/TENANT-ANALYTICS.md": "0610eb58b8f7f4f4ba37caac1af6d9cd53dcaebeac671e6fa260f44e4615bc8b",
+        "docs/en/TENANT-ANALYTICS.md": "d97a1b26f2addeb33e774f9c4d7280b416c2dede728cfa3ed16346cb0dc7c376",
         "docs/GATEWAY.md": "568b5e45cbf5a87afa450c30bae6a96d9e2fea29665e5aee02109c8ef333f897",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
-        "src/Services/Accounts": "759e26b7660d6576b8747bf700bf936fff02f03399ccd032f6d8b02396c345b8"
+        "src/Services/Accounts": "f44a7989e15cc85ae6fa25cc4d41b4bbb47f4b52d229f7c0e7fb11a22459d004"
       }
     },
     "areas/transfers": {
