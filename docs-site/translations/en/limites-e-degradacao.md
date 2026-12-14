@@ -125,6 +125,8 @@ The transfer saga treats a 5xx or 429 from Accounts as a transient failure and r
 
 `POST /transfers` refuses with a 503, `Retry-After` and title `service_saturated` when the number of non-terminal sagas goes over `TRANSFERS_MAX_IN_FLIGHT` (global, default 5000) or `TRANSFERS_MAX_IN_FLIGHT_PER_TENANT` (per tenant, default 2000), and setting either to 0 disables that cap. Nothing is written on a refusal, and an `Idempotency-Key` that was already accepted never gets a 503. The cause, the before and after numbers, and the limits of the measurement are in [CARGA.md](CARGA.md).
 
+With `Transfers:WaitingRoom:Enabled` on, as in Compose, the refusal becomes a place in a waiting room: a 503 `transfer_queued` with a signed token and a position, batch release that is fair across tenants, and submission with the same key. Turned off, the 503 `service_saturated` described above comes back. The details are in [WAITING-ROOM.md](en/WAITING-ROOM.md).
+
 ## What this does not do
 
 - The BFF uses the same limiters, but there unsafe methods on `/api/*` count as writes (`WritesOnUnsafeMethods`), not only the operations that require `Idempotency-Key`. Services behind the BFF see the BFF as the caller. Identity, on the other hand, receives the real IP in `X-Forwarded-For` (and only trusts it when it comes from the BFF's network), which is why the per-IP login limit still applies per person. Details in [BFF.md](BFF.md).
