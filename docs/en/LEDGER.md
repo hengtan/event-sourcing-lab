@@ -103,7 +103,7 @@ A placement writes the schedule row first, then the journal, then the event, and
 
 #### Idempotency
 
-The hold id comes from the tenant and the `Idempotency-Key` (SHA-256), so repeating a placement after a restart, with an empty idempotency cache, lands on the same hold and the same references, and the same key with another body gets 422 `idempotency.key_reuse`. For the steps, a repeat in the same process returns the stored answer. After a restart the reference still stops the money from moving again, but the answer may be 409 instead of the original one.
+The hold id comes from the tenant and the `Idempotency-Key` (SHA-256), so repeating a placement after a restart, with an empty idempotency cache, lands on the same hold and the same references, and the same key with another body gets 422 `idempotency.key_reuse`. Card authorizations through the API, payout requests and term deposit openings follow the same rule, with the id taken from `DerivedId` ([GATEWAY.md](GATEWAY.md#the-same-hole-in-the-ledger)). For the steps, a repeat in the same process returns the stored answer. After a restart the reference still stops the money from moving again, but the answer may be 409 instead of the original one.
 
 #### Errors
 
@@ -170,7 +170,7 @@ outcome: moved
 ### What is not proven
 
 - An orphan entry can be left behind: if the process dies after posting and before the event, and nobody retries, you end up with an entry that has no event. The Phase 16 reconciliation is what will find it.
-- Idempotency lives in memory, so the service loses its idempotency keys when it restarts. The entry itself stays safe, because the reference is stored in Postgres.
+- Idempotency lives in memory, so the service loses its idempotency keys when it restarts. The entry stays safe, because the reference is stored in Postgres, and the writes that create an aggregate (fund holds, card authorizations through the API, payouts and term deposits) take their id from the tenant and the key, so a retry after a restart lands on the same aggregate instead of holding the money again (`RestartIdempotencyTests`). For the later steps, the answer after a restart may be 409 instead of the original one.
 - There's a single Postgres server, with no replica, no tested backup and no load test. Cells were tested as databases (and schemas) on the same server, and the demo and the containers run without cells.
 - Cells cover journals only. The aggregate streams, the ops queue and idempotency stay shared, and the migration freezes the tenant for the whole copy, which hasn't been measured with a large volume.
 - The card's capture against reverse race runs 300 times in memory and 300 times against real EventStoreDB and Postgres, but the path where the loser records the winner's event before the winner does depends on scheduling, and no test forces it deterministically. Adopting a journal under an old reference is tested in memory only.

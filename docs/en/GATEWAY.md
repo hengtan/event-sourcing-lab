@@ -69,7 +69,7 @@ As long as at least one other replica is ready, no read and no keyed write fails
 
 In the test `Killing_a_replica_under_load_fails_no_read_and_no_keyed_write`, 16 clients in parallel send reads, keyed writes and unkeyed writes for 3 s against three replicas that take 20 ms to answer, and one replica is killed with its connections aborted in the middle. Across five back-to-back runs, between 560 and 721 reads and between 555 and 720 keyed writes went through without a single failure, while 0 to 6 unkeyed writes (out of 550 to 715) came back as 502. The test requires zero failures for reads and keyed writes, and at most 16 for unkeyed writes, one per client in flight.
 
-With the real Accounts service there is one more case that the stand-in replicas do not have. If the replica dies after reserving the `Idempotency-Key` in Mongo but before storing the result, the replay on the other replica finds the key reserved and answers 409 `idempotency.in_progress`. That 409 is safe, because nothing runs twice, but it is still a failure for the caller, who has to repeat the same key later. So the bound reads like this: with real replicas, keyed writes that were in flight on the dead replica may come back as 409 `idempotency.in_progress`, and reads still never fail.
+With the real Accounts service there is one more case that the stand-in replicas do not have. If the replica dies after reserving the `Idempotency-Key` in Mongo but before storing the result, the replay on the other replica finds the key reserved and answers 409 `idempotency.in_progress`. That 409 is safe, because nothing runs twice, but it is still a failure for the caller, who has to repeat the same key later. Once the 30 s reservation is over, the repeat runs the command again and returns success without repeating the effect, as [The window between storing the event and storing the key](#the-window-between-storing-the-event-and-storing-the-key) explains. So the bound reads like this: with real replicas, keyed writes that were in flight on the dead replica may come back as 409 `idempotency.in_progress`, and reads still never fail.
 
 ## Draining: shutting down without cutting anyone off
 
@@ -117,7 +117,57 @@ We ran the profile in an isolated Compose project, with rate limits raised so we
 - With `docker kill` on replica 2 in the middle of the load (8 clients, reads and keyed deposits, one account per client), no read failed in six rounds (1,153 to 1,441 per round). Of the keyed writes, 0 to 2 per round came back as 409 `idempotency.in_progress`, as explained above. In two rounds the sum of the balances was one above the number of accepted deposits, which means one write that got a 409 had in fact been stored. In the three rounds where we repeated those keys 32 s later, every one returned 200 and the sum matched the accepted deposits, with no duplicate.
 - With `docker stop` on the gateway itself and an SSE stream open through it, the stream got `end` with `draining` 5.2 s later, and the chunked response finished with its final chunk, with no connection reset.
 
-The last point of the `docker kill` round exposed a gap that is not the gateway's and applies to any process crash. The key reservation in `MongoIdempotencyStore` expires after 30 s, and after that the same key runs the command again. If the interrupted write had already stored its event, the new run avoids repeating the effect only when the deposit carries a `reference`, because the aggregate recognizes the reference (`HasReference`). A deposit without a `reference`, repeated after 30 s, would be applied twice. This comes from reading the code and was not reproduced: in the round where a write without a `reference` was stored and got a 409, we did not repeat the key, and in the round where we did repeat, the stored write was the one with a `reference`. So the guarantee that repeating a request does not repeat its effect only fully holds for writes with a `reference`, and the debt is recorded in [REQUISITOS.md](../REQUISITOS.md).
+The last point of the `docker kill` round exposed a gap that isn't the gateway's and applies to any process crash: the same key, repeated after its reservation expired, ran the command again. It has been reproduced and closed, and the next section shows how.
+
+## The window between storing the event and storing the key
+
+`IdempotentCommandHandler` reserves the key in Mongo, runs the command, which appends the event to EventStoreDB, and only then stores the key's result. Those are two databases with no transaction across them, so a process that dies between the two steps leaves the event stored and the key reserved with no result. The reservation expires after 30 s, and from then on the same key runs the command again. Until this change the aggregate only recognized a repeat by its `reference`, so a deposit, withdrawal or card purchase without a `reference` was applied twice.
+
+### Reproduced before the fix
+
+The `CrashedIdempotencyTests` suite (`tests/Unit/Lab.Accounts.Tests`) builds two processes that share one event store and one key store, the latter with the reservation rules of `MongoIdempotencyStore` and a clock the test moves forward. The first process dies right after the append, without completing or releasing the key. The second one gets the retry, answers 409 `idempotency.in_progress` while the reservation holds, and after 30 s runs the command again. On the previous code, a deposit of 25 without a `reference` on an account holding 100 ended at 150 instead of 125, and the withdrawal and the card purchase ended at 50 instead of 75.
+
+The same suite found a second path that needs no crash at all. When the append succeeds and storing the result throws, the decorator releases the key, and an immediate retry applied the effect again. Against a real EventStoreDB and the real `MongoIdempotencyStore` (`CrashedIdempotencyRealInfraTests`, on one local machine), the previous code ended at 140 instead of 120 after a deposit, a withdrawal and a purchase were retried, and at 150 instead of 125 in the slow process case described below.
+
+### The fix: the event id comes from the key
+
+Every keyed write in Accounts now stores its event under an id derived from the operation, the account's stream and the `Idempotency-Key` (`DerivedId`, a version 8 UUID taken from SHA-256), and the aggregate remembers the derived ids of events that have no `reference`. Every attempt with the same key on the same account computes the same id, finds its own event on the account and does nothing, just like a repeated `reference`. Each account belongs to a single tenant, so the stream already carries the tenant, and putting the operation into the hash keeps a deposit and a withdrawal that share a key apart.
+
+What closes the hardest case is that the check runs inside the aggregate's decision, not before it. If the first process didn't die but was only slow past the 30 s, both processes decide on the same version of the account, and whichever appends last fails the expected revision check. It then reloads the account, finds the other process's event and returns success without writing anything. The test `A_slow_first_attempt_that_appends_after_the_retry_already_did_is_turned_away_by_the_expected_revision` forces that order by holding the first process's append until the second one is done, and the version against a real EventStoreDB ends with a single deposit.
+
+### Why not the other options
+
+- Storing the key's result in the same unit as the event would mean moving the key into EventStoreDB or the event into Mongo. EventStoreDB has no transaction across streams, and a stream just for keys would be a second append with the same window.
+- Searching the stream's metadata for an event carrying the key, when an expired reservation is taken over, handles the crash but not the slow process, which reloads after the revision conflict and decides again without looking at metadata. It would also force a read of the whole stream, because the account loads from its snapshot.
+- Using the key as the `reference` would change the meaning of a field the client picks and sees on the statement, and it would confuse two different operations that happen to use the same key on the same account.
+
+The derived id changes the shape of no event, because every event already had an `eventId`. The snapshot gained an optional `keyedEvents` field that older snapshots simply don't have, which is why the approved replay file changed only by that empty field. Events stored before this change have version 7 ids and stay out of the set, so the protection covers writes made by the new version, and a write from the old version that fell into the window just before the upgrade can still repeat.
+
+### The paths covered
+
+| Path | Why a retry after the crash doesn't repeat the effect | On the previous code |
+|---|---|---|
+| Deposit, withdrawal and card purchase without a `reference` | Id derived from the key, recognized by the account | Applied twice |
+| Transfer debit (`transfers-out`) | The `reference` is the key itself, and the id is now derived too | Already safe |
+| Transfer credit and refund | The saga's `{key}:credit` and `{key}:refund` references | Already safe |
+| Credit to a hot account | The shard token is the `reference` or the key | Already safe |
+| A deposit that landed on the account before it turned hot | The primary account recognizes the derived id before it routes the credit to a shard | Credited again on a shard |
+
+The parameterized test runs the seven paths of the first four rows through both windows, the crash with an expired reservation and the error after the append, and the paths that were already safe stay in as regression guards. The last case has its own test, which also fails when the primary account check is taken out.
+
+### The same hole in the Ledger
+
+The Ledger keeps its keys in memory only, so a restart forgets all of them. Fund holds already took their id from the tenant and the key, but card authorizations through the API, payout requests and term deposit openings minted a new id on every attempt, so a retry after a restart opened another authorization, payout or deposit and held the money again. All three now use `DerivedId` with the tenant and the key, the way fund holds do. The retry finds the existing aggregate and returns the same id, a payout the first process couldn't send goes out under the same bank reference, and the same key with a different body gets 422 `idempotency.key_reuse`. `RestartIdempotencyTests` (`tests/Unit/Lab.Ledger.Tests`) failed on all three before the change and passes now.
+
+### What is still out
+
+- Opening an account in Accounts still mints a new id. An opening repeated after a crash and the 30 s creates a second, empty account: no money moves, but the effect repeats.
+- A process that already knows an account is hot sends a credit without a `reference` straight to a shard without reading the primary account. If the first attempt landed on the primary before the account turned hot, and the retry reaches a process that has already cached that fact, the credit goes in again. Reading the primary on every credit would undo the point of a hot account, and the case needs the account to be turned hot right in the middle of a crash.
+- A term deposit that the first process cancelled because it couldn't lock the principal returns, on a retry after a restart, the id of the cancelled deposit instead of the original error. No money moves.
+- The set of derived ids grows with the account, like the set of references, and travels in the snapshot.
+- While the reservation holds, the key still answers 409 `idempotency.in_progress` for up to 30 s, and the caller has to repeat later. What changed is that the repeat, when it comes, doesn't duplicate anything.
+- The tests trigger the crash by injecting a fault between the append and storing the key, in memory and against a real EventStoreDB and Mongo on one local machine. None of them kills a real process in the middle of an append.
+
 
 ## Proof
 
@@ -131,6 +181,9 @@ The last point of the `docker kill` round exposed a gap that is not the gateway'
 | SSE crosses the gateway one event at a time | `Server_sent_events_cross_the_gateway_one_at_a_time_without_buffering` |
 | While draining, `/health/ready` turns 503 and an in-flight request finishes with 200 | `Draining_reports_not_ready_and_lets_an_in_flight_request_finish` |
 | While draining, an open SSE stream ends with `end` `draining` and the gateway stops in under 5 s | `Draining_ends_an_open_event_stream_with_an_end_event_instead_of_a_reset` |
+| A key repeated after a crash between the append and the key, or after an error that followed the append, applies the command once on every keyed Accounts path | `CrashedIdempotencyTests` (`Lab.Accounts.Tests`) |
+| The same against a real EventStoreDB and Mongo, including the slow process that appends after the retry | `CrashedIdempotencyRealInfraTests` (`Lab.Accounts.IntegrationTests`) |
+| Card authorizations, payouts and term deposits repeated after a Ledger restart land on the same aggregate | `RestartIdempotencyTests` (`Lab.Ledger.Tests`) |
 | In a `Lab.Web` service: readiness at 503, `/health` at 200, a new request served during the wait, and SSE closed with `draining` | `ShutdownDrainTests` (`Lab.BuildingBlocks.Tests`) |
 
 The gateway tests (`tests/Integration/Lab.Gateway.IntegrationTests`) start the real gateway in front of stand-in replicas, each on a Kestrel server with a real port, because what is under test is the gateway's behavior, and a stand-in lets the test control readiness, latency and death. They need no infrastructure and run in CI. To make sure they measure what they claim, each one was also checked in reverse: without retries (`Gateway:Retry:MaxAttempts=1`) the kill test fails, without passive health the passive test fails, and without `StreamDrainMiddleware` the draining SSE hangs until the grace period and the test fails.

@@ -69,7 +69,7 @@ Com pelo menos uma outra réplica pronta, nenhuma leitura e nenhuma escrita com 
 
 No teste `Killing_a_replica_under_load_fails_no_read_and_no_keyed_write`, 16 clientes em paralelo mandam leituras, escritas com chave e escritas sem chave por 3 s contra três réplicas que levam 20 ms para responder, e uma delas é derrubada com as conexões abortadas no meio. Em cinco execuções seguidas, de 560 a 721 leituras e de 555 a 720 escritas com chave passaram sem nenhuma falha, enquanto de 0 a 6 escritas sem chave (em 550 a 715) voltaram com 502. O teste exige zero falha nas leituras e nas escritas com chave, e no máximo 16 nas escritas sem chave, uma por cliente em voo.
 
-Com o Accounts de verdade aparece um caso a mais, que as réplicas de mentira não têm. Se a réplica morre depois de reservar a `Idempotency-Key` no Mongo e antes de gravar o resultado, a repetição na outra réplica encontra a chave reservada e responde 409 `idempotency.in_progress`. Esse 409 é seguro, porque nada roda duas vezes, mas é uma falha para quem chamou, que precisa repetir a mesma chave depois. A conta do limite, portanto, fica assim: com réplicas reais, as escritas com chave que estavam em voo na réplica morta podem voltar 409 `idempotency.in_progress`, e as leituras continuam sem falha.
+Com o Accounts de verdade aparece um caso a mais, que as réplicas de mentira não têm. Se a réplica morre depois de reservar a `Idempotency-Key` no Mongo e antes de gravar o resultado, a repetição na outra réplica encontra a chave reservada e responde 409 `idempotency.in_progress`. Esse 409 é seguro, porque nada roda duas vezes, mas é uma falha para quem chamou, que precisa repetir a mesma chave depois. Passados os 30 s da reserva, a repetição executa o comando de novo e devolve sucesso sem repetir o efeito, como explica a seção [A janela entre gravar o evento e gravar a chave](#a-janela-entre-gravar-o-evento-e-gravar-a-chave). A conta do limite, portanto, fica assim: com réplicas reais, as escritas com chave que estavam em voo na réplica morta podem voltar 409 `idempotency.in_progress`, e as leituras continuam sem falha.
 
 ## Drenagem: desligar sem cortar ninguém
 
@@ -117,7 +117,57 @@ Rodamos o perfil num projeto Compose isolado, com limites de taxa altos para nã
 - Com `docker kill` na réplica 2 no meio da carga (8 clientes, leituras e depósitos com chave, uma conta por cliente), nenhuma leitura falhou em seis rodadas (de 1.153 a 1.441 por rodada). Das escritas com chave, de 0 a 2 por rodada voltaram 409 `idempotency.in_progress`, como explicado acima. Em duas rodadas, a soma dos saldos ficou um acima do número de depósitos aceitos, ou seja, uma escrita que recebeu 409 tinha sido gravada. Nas três rodadas em que repetimos essas chaves 32 s depois, todas voltaram 200 e a soma fechou com os depósitos aceitos, sem duplicar.
 - Com `docker stop` no próprio gateway e um SSE aberto por ele, o stream recebeu `end` com `draining` 5,2 s depois, e a resposta chunked terminou com o chunk final, sem reset da conexão.
 
-O último ponto da queda com `docker kill` revelou uma lacuna que não é do gateway e que vale para qualquer queda de processo. A reserva da chave no `MongoIdempotencyStore` expira em 30 s e, depois disso, a mesma chave executa o comando de novo. Se a escrita interrompida já tinha gravado o evento, a nova execução só deixa de repetir o efeito quando o depósito tem `reference`, porque o agregado reconhece a referência (`HasReference`). Um depósito sem `reference`, repetido depois de 30 s, entraria duas vezes. Isso vem da leitura do código e não foi reproduzido: na rodada em que uma escrita sem `reference` foi gravada e recebeu 409, a chave não foi repetida, e na rodada em que repetimos, a escrita gravada era a que tinha `reference`. Por isso a garantia "repetir não repete o efeito" só vale por inteiro para escritas com `reference`, e a dívida está registrada em [REQUISITOS.md](REQUISITOS.md).
+O último ponto da queda com `docker kill` revelou uma lacuna que não é do gateway e que vale para qualquer queda de processo: a mesma chave, repetida depois que a reserva vence, executava o comando de novo. Ela foi reproduzida e fechada, e a seção a seguir conta como.
+
+## A janela entre gravar o evento e gravar a chave
+
+O `IdempotentCommandHandler` reserva a chave no Mongo, roda o comando, que grava o evento no EventStoreDB, e só então grava o resultado da chave. São dois bancos sem transação entre eles, por isso um processo que cai entre os dois passos deixa o evento gravado e a chave reservada sem resultado. A reserva vence em 30 s e, a partir daí, a mesma chave executa o comando de novo. Até esta mudança, o agregado só reconhecia uma repetição pela `reference`, de modo que um depósito, um saque ou uma compra no cartão sem `reference` entrava duas vezes.
+
+### Reproduzido antes de corrigir
+
+O teste `CrashedIdempotencyTests` (`tests/Unit/Lab.Accounts.Tests`) monta dois processos que dividem o mesmo event store e o mesmo registro de chaves, este com as regras de reserva do `MongoIdempotencyStore` e um relógio que o teste avança. O primeiro processo morre logo depois do append, sem concluir nem liberar a chave. O segundo recebe a repetição, responde 409 `idempotency.in_progress` enquanto a reserva vale e, depois dos 30 s, executa de novo. No código anterior, um depósito de 25 sem `reference` numa conta com 100 terminou em 150 em vez de 125, e o saque e a compra no cartão terminaram em 50 em vez de 75.
+
+O mesmo teste achou um segundo caminho, sem queda nenhuma. Quando o append dá certo e a gravação do resultado lança um erro, o decorador libera a chave, e a repetição imediata aplicava o efeito outra vez. Contra o EventStoreDB e o `MongoIdempotencyStore` reais (`CrashedIdempotencyRealInfraTests`, numa máquina local), o código anterior terminou em 140 em vez de 120 depois de repetir um depósito, um saque e uma compra, e em 150 em vez de 125 no caso do processo lento descrito abaixo.
+
+### A correção: o id do evento vem da chave
+
+Cada escrita com chave no Accounts grava o evento com um id derivado da operação, do stream da conta e da `Idempotency-Key` (`DerivedId`, um UUID versão 8 tirado do SHA-256), e o agregado guarda os ids derivados dos eventos sem `reference`. Assim, toda tentativa com a mesma chave na mesma conta calcula o mesmo id, encontra o próprio evento na conta e não faz nada, do mesmo jeito que uma `reference` repetida. Como cada conta pertence a um tenant só, o stream já carrega o tenant, e a operação no cálculo impede que um depósito e um saque com a mesma chave se confundam.
+
+O ponto que fecha o caso mais difícil é que a conferência acontece dentro da decisão do agregado, e não antes dela. Se o primeiro processo não morreu e só ficou lento além dos 30 s, os dois decidem sobre a mesma versão da conta, e o append de quem chega por último falha pela revisão esperada. Ele então recarrega a conta, encontra o evento do outro e devolve sucesso sem gravar nada. O teste `A_slow_first_attempt_that_appends_after_the_retry_already_did_is_turned_away_by_the_expected_revision` força essa ordem, segurando o append do primeiro processo até o segundo terminar, e a versão contra o EventStoreDB real termina com um depósito só.
+
+### Por que não as outras saídas
+
+- Gravar o resultado da chave na mesma unidade do evento exigiria levar a chave para o EventStoreDB ou o evento para o Mongo. O EventStoreDB não tem transação entre streams, e um stream só de chaves seria um segundo append com a mesma janela.
+- Procurar nos metadados do stream um evento com a chave, ao reaproveitar uma reserva vencida, resolve a queda, mas não o processo lento, que recarrega a conta depois do conflito de revisão e decide de novo sem olhar metadados. Ainda obrigaria a ler o stream inteiro, já que a conta carrega a partir do snapshot.
+- Usar a chave como `reference` mudaria o sentido de um campo que o cliente escolhe e que aparece no extrato, e confundiria duas operações diferentes que usassem a mesma chave na mesma conta.
+
+O id derivado não muda o formato de nenhum evento, porque todos já tinham `eventId`. O snapshot ganhou o campo opcional `keyedEvents`, que os snapshots antigos simplesmente não têm, e por isso o arquivo aprovado do replay mudou só com esse campo vazio. Os eventos gravados antes da mudança têm ids versão 7 e ficam fora do conjunto, por isso a proteção vale para as escritas que a versão nova grava. Uma escrita da versão antiga que caiu na janela pouco antes da troca ainda pode se repetir.
+
+### Os caminhos cobertos
+
+| Caminho | Por que a repetição depois da queda não repete o efeito | No código anterior |
+|---|---|---|
+| Depósito, saque e compra no cartão sem `reference` | Id derivado da chave, reconhecido pela conta | Aplicava duas vezes |
+| Débito da transferência (`transfers-out`) | A `reference` é a própria chave, e o id também passa a ser derivado | Já era seguro |
+| Crédito e estorno da transferência | `reference` `{chave}:credit` e `{chave}:refund`, vindas da saga | Já era seguro |
+| Crédito numa conta quente | O token do shard é a `reference` ou a chave | Já era seguro |
+| Depósito que caiu na conta antes de ela virar quente | A conta principal reconhece o id derivado antes de mandar o crédito ao shard | Creditava de novo no shard |
+
+O teste parametrizado roda os sete caminhos das quatro primeiras linhas nas duas janelas, a queda com reserva vencida e o erro depois do append, e os que já eram seguros ficam como proteção contra regressão. O último caso tem teste próprio, que também falha se a conferência da conta principal for retirada.
+
+### O mesmo buraco no Ledger
+
+O Ledger guarda as chaves só em memória, então um reinício esquece todas. A reserva de saldo já tirava o id do tenant e da chave, mas a autorização de cartão pela API, o pedido de payout e a abertura de depósito a prazo geravam um id novo a cada tentativa, e uma repetição depois de um reinício abria outra autorização, outro payout ou outro depósito, retendo o dinheiro de novo. Agora os três usam `DerivedId` com o tenant e a chave, como a reserva. A repetição encontra o agregado que já existe e devolve o mesmo id, um payout que o primeiro processo não conseguiu enviar sai com a mesma referência no banco, e a mesma chave com outro corpo recebe 422 `idempotency.key_reuse`. `RestartIdempotencyTests` (`tests/Unit/Lab.Ledger.Tests`) falhou nos três antes da mudança e passa agora.
+
+### O que continua de fora
+
+- Abrir conta no Accounts ainda gera um id novo. Uma abertura repetida depois de uma queda e dos 30 s cria uma segunda conta vazia: nenhum dinheiro se move, mas o efeito se repete.
+- Um processo que já sabe que a conta é quente manda o crédito sem `reference` direto ao shard, sem ler a conta principal. Se o primeiro envio caiu na principal antes de a conta virar quente, e a repetição chega a um processo que já guardou essa informação, o crédito entra de novo. Ler a principal a cada crédito desfaria o ganho da conta quente, e o caso exige ligar a conta quente bem no meio de uma queda.
+- Um depósito a prazo que o primeiro processo cancelou porque não conseguiu travar o principal devolve, numa repetição depois do reinício, o id do depósito cancelado em vez do erro original. Nenhum dinheiro se move.
+- O conjunto de ids derivados cresce com a conta, como o de referências, e vai junto no snapshot.
+- Enquanto a reserva vale, a chave continua respondendo 409 `idempotency.in_progress` por até 30 s, e quem chamou precisa repetir depois. O que mudou é que a repetição, quando vem, não duplica.
+- Os testes provocam a queda injetando a falha entre o append e a gravação da chave, em memória e contra EventStoreDB e Mongo reais numa máquina local. Nenhum mata um processo de verdade no meio do append.
+
 
 ## Prova
 
@@ -131,6 +181,9 @@ O último ponto da queda com `docker kill` revelou uma lacuna que não é do gat
 | SSE atravessa o gateway evento a evento | `Server_sent_events_cross_the_gateway_one_at_a_time_without_buffering` |
 | Na drenagem, `/health/ready` vira 503 e um pedido em andamento termina com 200 | `Draining_reports_not_ready_and_lets_an_in_flight_request_finish` |
 | Na drenagem, um SSE aberto termina com `end` `draining` e o gateway para em menos de 5 s | `Draining_ends_an_open_event_stream_with_an_end_event_instead_of_a_reset` |
+| Uma chave repetida depois de uma queda entre o append e a chave, ou de um erro depois do append, aplica o comando uma vez em cada caminho com chave do Accounts | `CrashedIdempotencyTests` (`Lab.Accounts.Tests`) |
+| O mesmo contra EventStoreDB e Mongo reais, incluindo o processo lento que grava depois da repetição | `CrashedIdempotencyRealInfraTests` (`Lab.Accounts.IntegrationTests`) |
+| Autorização de cartão, payout e depósito a prazo repetidos depois de um reinício do Ledger usam o mesmo agregado | `RestartIdempotencyTests` (`Lab.Ledger.Tests`) |
 | Num serviço com `Lab.Web`: prontidão em 503, `/health` em 200, pedido novo atendido durante a espera e SSE encerrado com `draining` | `ShutdownDrainTests` (`Lab.BuildingBlocks.Tests`) |
 
 Os testes do gateway (`tests/Integration/Lab.Gateway.IntegrationTests`) sobem o gateway de verdade e réplicas de mentira, cada uma num Kestrel numa porta real, porque o que está em teste é o comportamento do gateway, e uma réplica de mentira deixa o teste controlar a prontidão, a demora e a morte. Eles não precisam de infraestrutura e rodam no CI. Para garantir que medem o que dizem, cada um foi conferido ao contrário: sem repetição (`Gateway:Retry:MaxAttempts=1`) o teste de matar a réplica falha, sem saúde passiva o teste passivo falha, e sem o `StreamDrainMiddleware` o SSE da drenagem fica pendurado até a graça e o teste falha.

@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | accounts | A retry after a crash between the event and the key no longer applies a write twice
+
+Accounts stores the event in EventStoreDB and the key's result in Mongo, and a process that died between the two left the key reserved. After 30 seconds the same key ran the command again, so a deposit, withdrawal or card purchase without a `reference` was applied twice, which tests reproduced both in memory and against a real EventStoreDB and Mongo before the fix. Every keyed write now stores its event under an id derived from the operation, the account and the key, and the account treats that id as already applied, so the retry returns success and the balance moves once. The check sits inside the account's decision, which also turns away a first attempt that was only slow and appends after the retry. The Ledger had the same hole after a restart, because it keeps keys in memory, and card authorizations, payouts and term deposits now take their id from the tenant and the key, the way fund holds already did. The key still answers 409 `idempotency.in_progress` for up to 30 seconds after a crash, opening an account again after a crash still creates a second empty account, and the tests inject the fault rather than kill a real process.
+
+Read the [Accounts module](area:accounts).
+
 ## 2026-12-14 | identity | Passwords move to Argon2id with a rotatable pepper, and old hashes upgrade at sign-in
 
 New passwords are hashed with Argon2id over an HMAC-SHA256 pepper, in a format that records the scheme version, the parameters and the pepper key id. The previous PBKDF2-SHA256 at 600,000 iterations already met the OWASP recommendation, so the point of the change is the migration path: after a good sign-in, a PBKDF2 hash or one with older parameters or another pepper key is redone with the current settings, and several pepper keys can verify at once while only the current one signs new hashes. Identity refuses to start outside Development without the pepper. Tests cover the upgrade, a parameter bump, a wrong pepper, a key rotation and 24 malformed hashes, and the sign-in timing tests pass with unchanged bands. Until an old account signs in again, a wrong password on it is cheaper than an unknown e-mail, and that gap has no test.

@@ -105,6 +105,7 @@ Cada serviço é um projeto próprio, com banco próprio e sem referência aos o
 ## Fase 9. Idempotência durável e sinal de repetição
 - [x] Registro da chave em Mongo, sobrevive ao reinício
 - [x] Cabeçalho `Idempotency-Replayed` na resposta repetida
+- [x] Id do evento derivado da chave: repetir depois de uma queda entre o evento e a chave não repete o efeito. Detalhes em [GATEWAY.md](GATEWAY.md)
 
 ## Fase 10. Razão em partidas dobradas
 - [x] Projeção do diário com plano de contas e reconciliação ao vivo. Detalhes em [RAZAO.md](RAZAO.md)

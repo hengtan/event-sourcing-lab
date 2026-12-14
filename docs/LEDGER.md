@@ -89,7 +89,7 @@ A reserva grava primeiro a linha da agenda, depois o lançamento e por último o
 
 ### Idempotência
 
-O id da reserva vem do tenant e do `Idempotency-Key` (SHA-256), então repetir a reserva depois de um reinício, com o cache de idempotência vazio, cai na mesma reserva e nas mesmas referências, e a mesma chave com outro corpo recebe 422 `idempotency.key_reuse`. Nos passos, a repetição no mesmo processo devolve a resposta guardada. Depois de um reinício, a referência impede que o dinheiro se mova de novo, mas a resposta pode ser 409 em vez da original.
+O id da reserva vem do tenant e do `Idempotency-Key` (SHA-256), então repetir a reserva depois de um reinício, com o cache de idempotência vazio, cai na mesma reserva e nas mesmas referências, e a mesma chave com outro corpo recebe 422 `idempotency.key_reuse`. A autorização de cartão pela API, o pedido de payout e a abertura de depósito a prazo seguem a mesma regra, com o id tirado de `DerivedId` ([GATEWAY.md](GATEWAY.md#o-mesmo-buraco-no-ledger)). Nos passos, a repetição no mesmo processo devolve a resposta guardada. Depois de um reinício, a referência impede que o dinheiro se mova de novo, mas a resposta pode ser 409 em vez da original.
 
 ### Erros
 
@@ -156,7 +156,7 @@ outcome: moved
 ## O que não está provado
 
 - Pode sobrar um lançamento órfão: se o processo cai depois de postar e antes do evento, e ninguém tenta de novo, fica um lançamento sem evento. Quem vai encontrá-lo é a conciliação da Fase 16.
-- A idempotência do serviço mora em memória, então a chave se perde se ele reinicia. O lançamento em si continua seguro, porque a referência está no Postgres.
+- A idempotência do serviço mora em memória, então a chave se perde se ele reinicia. O lançamento continua seguro, porque a referência está no Postgres, e as escritas que criam um agregado (reserva, autorização de cartão pela API, payout e depósito a prazo) tiram o id do tenant e da chave, por isso uma repetição depois do reinício cai no mesmo agregado em vez de reter o dinheiro de novo (`RestartIdempotencyTests`). Nos passos seguintes, a resposta depois de um reinício pode ser 409 em vez da original.
 - Há um servidor Postgres só, sem réplica, sem backup testado e sem teste de carga. As células foram testadas como bancos (e schemas) do mesmo servidor, e a demo e os contêineres rodam sem células.
 - As células cobrem só os lançamentos. Os streams dos agregados, a fila de operações e a idempotência continuam compartilhados, e a migração congela o tenant durante a cópia inteira, sem medição com volume grande.
 - A corrida entre captura e estorno do cartão roda 300 vezes em memória e 300 vezes contra EventStoreDB e Postgres reais, mas o caminho em que o perdedor grava o evento do vencedor antes dele depende do escalonamento e nenhum teste o força de forma determinística. A adoção de um lançamento na referência antiga foi testada só em memória.

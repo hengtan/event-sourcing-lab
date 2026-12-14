@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | accounts | Repetir depois de uma queda entre o evento e a chave não aplica mais a escrita duas vezes
+
+O Accounts grava o evento no EventStoreDB e o resultado da chave no Mongo, e um processo que morria entre os dois deixava a chave reservada. Passados 30 segundos, a mesma chave executava o comando de novo, e por isso um depósito, um saque ou uma compra no cartão sem `reference` entrava duas vezes, o que os testes reproduziram em memória e contra EventStoreDB e Mongo reais antes da correção. Agora toda escrita com chave grava o evento com um id derivado da operação, da conta e da chave, e a conta trata esse id como já aplicado, então a repetição devolve sucesso e o saldo anda uma vez só. A conferência fica dentro da decisão da conta, o que também barra uma primeira tentativa que só estava lenta e grava depois da repetição. O Ledger tinha o mesmo buraco depois de um reinício, porque guarda as chaves em memória, e a autorização de cartão, o payout e o depósito a prazo passaram a tirar o id do tenant e da chave, como a reserva de saldo já fazia. A chave ainda responde 409 `idempotency.in_progress` por até 30 segundos depois de uma queda, abrir conta de novo depois de uma queda ainda cria uma segunda conta vazia, e os testes injetam a falha em vez de matar um processo de verdade.
+
+Leia o [módulo Accounts](area:accounts).
+
 ## 2026-12-14 | identity | As senhas passam para Argon2id com pepper rotacionável, e os hashes antigos migram no login
 
 As senhas novas usam Argon2id sobre um HMAC-SHA256 com pepper, num formato que guarda a versão do esquema, os parâmetros e o id da chave do pepper. O PBKDF2-SHA256 de 600 mil iterações usado antes já atendia a recomendação do OWASP, por isso o ganho está no caminho de migração: depois de um login bom, um hash PBKDF2, com parâmetros antigos ou com outra chave de pepper é refeito com a configuração atual, e várias chaves de pepper conferem ao mesmo tempo enquanto só a atual assina os hashes novos. Fora de Development, o Identity não sobe sem o pepper. Os testes cobrem a migração, a subida de parâmetros, o pepper errado, a rotação de chave e 24 hashes malformados, e os testes de tempo do login passam com as mesmas faixas. Enquanto uma conta antiga não entra de novo, uma senha errada nela custa menos que um e-mail desconhecido, e essa diferença não tem teste.

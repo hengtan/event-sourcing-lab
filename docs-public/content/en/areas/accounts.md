@@ -27,7 +27,7 @@ The account currency has to be its tenant's currency and a supported ISO 4217 co
 
 ## Implementation guide
 
-Open an account and then deposit into it. Writes need an `Idempotency-Key` header, and every unsafe call through the gateway also needs `X-Lab-Csrf: 1`.
+Open an account and then deposit into it. Writes need an `Idempotency-Key` header, and every unsafe call through the gateway also needs `X-Lab-Csrf: 1`. Repeating a deposit, withdrawal, card purchase or transfer leg with the same key applies it once, with or without a `reference`, even when the replica that took the first attempt died after writing the event. If that happened, the key answers 409 `idempotency.in_progress` for up to 30 seconds, so retry with the same key after that. The one known gap is a credit to an account that was turned hot between the two attempts.
 
 @example accounts openAccount
 
