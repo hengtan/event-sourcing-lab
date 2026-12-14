@@ -4,6 +4,7 @@ lead: Dinheiro entre duas contas, movido por uma saga orquestrada que sabe se co
 sources:
   - docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md
   - docs/LIMITES-E-DEGRADACAO.md
+  - docs/en/RECEIPT-CODES.md
   - docs-site/openapi-examples/transfers.json
   - src/Services/Transfers
 ---
@@ -17,6 +18,8 @@ Cada chamada a Contas usa uma chave formada pelo id da saga e pelo passo, de mod
 
 Inicie uma transferência e consulte-a até o status ficar final. A resposta traz um id de correlação que acompanha a saga por todos os serviços.
 
+A resposta também traz `receiptCode`, um código curto como `TRF-8kQ2xzAb` que você mostra no comprovante no lugar do GUID. Cada transferência recebe exatamente um, e um retry com a mesma `Idempotency-Key` recebe o mesmo. O código sai de um contador por tenant que passa por uma permutação com chave, por isso não parece sequencial e não revela o volume. O `GET /receipts/{code}` devolve o comprovante para o cliente que iniciou a transferência, dentro do tenant dele, e qualquer outra pessoa recebe `404 receipt.not_found`, a mesma resposta de um código que não existe.
+
 @example transfers startTransfer
 
 @operations
@@ -27,7 +30,7 @@ O histórico da saga lista cada passo com o resultado. Quando o crédito falha, 
 
 ## Erros e solução de problemas
 
-Uma recusa de negócio de Contas (422 ou 404) vira falha do passo e dispara a compensação, enquanto um erro de infraestrutura (5xx) é repetido. O mesmo vale para toda resposta que não diz com certeza o que aconteceu: um timeout depois do envio, um 1xx ou 3xx, ou 409 `idempotency.in_progress` porque Contas ainda está processando uma escrita com a mesma chave. A saga ainda não sabe se o dinheiro andou, por isso repete com a mesma referência e, quando as tentativas acabam, para em `NeedsAttention` em vez de compensar. Os códigos `transfer.invalid`, `transfer.forbidden` e `transfer.not_found` vêm da própria API de Transferências.
+Uma recusa de negócio de Contas (422 ou 404) vira falha do passo e dispara a compensação, enquanto um erro de infraestrutura (5xx) é repetido. O mesmo vale para toda resposta que não diz com certeza o que aconteceu: um timeout depois do envio, um 1xx ou 3xx, ou 409 `idempotency.in_progress` porque Contas ainda está processando uma escrita com a mesma chave. A saga ainda não sabe se o dinheiro andou, por isso repete com a mesma referência e, quando as tentativas acabam, para em `NeedsAttention` em vez de compensar. Os códigos `transfer.invalid`, `transfer.forbidden`, `transfer.not_found` e `receipt.not_found` vêm da própria API de Transferências.
 
 Um teto de transferências em andamento protege o executor. Acima de 5.000 no total ou de 2.000 por tenant (os valores padrão), uma transferência nova recebe 503 `service_saturated` com `Retry-After`, mas uma chave já aceita nunca recebe esse 503. Com a sala de espera ligada, como no Compose, esse 503 passa a ter o título `transfer_queued` e traz um `queueToken` assinado e a sua posição: consulte `GET /transfers/waiting-room` com o cabeçalho `Queue-Token` e, quando for liberado, envie o mesmo pedido com a mesma `Idempotency-Key` e esse cabeçalho. Um token falsificado ou emprestado recebe 403 `queue_token_invalid`, e um vencido recebe 410 `queue_token_expired`. Iniciar uma transferência também consome a cota de escrita do tenant, e quando ela acaba a resposta é 429 `tenant_quota_exceeded`, sem criar saga nenhuma.
 

@@ -4,6 +4,7 @@ lead: Moves money between two accounts through an orchestrated saga that can put
 sources:
   - docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md
   - docs/LIMITES-E-DEGRADACAO.md
+  - docs/en/RECEIPT-CODES.md
   - docs-site/openapi-examples/transfers.json
   - src/Services/Transfers
 ---
@@ -17,6 +18,8 @@ Every call to Accounts uses a key built from the saga id and the step, which mea
 
 Start a transfer and then read it until its status is final. The response carries a correlation id that follows the saga across services.
 
+The response also carries `receiptCode`, a short code such as `TRF-8kQ2xzAb` that you can show on the receipt instead of the GUID. Each transfer gets exactly one, and a retry with the same `Idempotency-Key` gets the same one. The code comes from a per-tenant counter passed through a keyed permutation, so codes don't look sequential and don't reveal volume. `GET /receipts/{code}` returns the receipt to the customer who started the transfer, inside their tenant, and anyone else gets `404 receipt.not_found`, the same answer as for a code that doesn't exist.
+
 @example transfers startTransfer
 
 @operations
@@ -27,7 +30,7 @@ The saga history lists each step with its outcome. When the credit fails, the sa
 
 ## Errors and troubleshooting
 
-A business refusal from Accounts (422 or 404) becomes a failed step and starts the compensation, while an infrastructure error (5xx) is retried. So is any answer that doesn't say for sure what happened: a timeout after the request went out, a 1xx or 3xx, or 409 `idempotency.in_progress` because Accounts is still running a write under the same key. The saga can't know yet whether the money moved, so it retries with the same reference and parks in `NeedsAttention` once the attempts run out, instead of compensating. The codes `transfer.invalid`, `transfer.forbidden` and `transfer.not_found` come from the Transfers API itself.
+A business refusal from Accounts (422 or 404) becomes a failed step and starts the compensation, while an infrastructure error (5xx) is retried. So is any answer that doesn't say for sure what happened: a timeout after the request went out, a 1xx or 3xx, or 409 `idempotency.in_progress` because Accounts is still running a write under the same key. The saga can't know yet whether the money moved, so it retries with the same reference and parks in `NeedsAttention` once the attempts run out, instead of compensating. The codes `transfer.invalid`, `transfer.forbidden`, `transfer.not_found` and `receipt.not_found` come from the Transfers API itself.
 
 A cap on transfers in flight protects the runner. Above 5,000 overall or 2,000 per tenant (the defaults), a new transfer gets 503 `service_saturated` with `Retry-After`, although a key that was already accepted never gets that 503. With the waiting room on, as in Compose, that 503 is titled `transfer_queued` instead and carries a signed `queueToken` and your position: poll `GET /transfers/waiting-room` with the `Queue-Token` header and, once released, send the same request with the same `Idempotency-Key` and that header. A forged or borrowed token gets 403 `queue_token_invalid`, and an expired one gets 410 `queue_token_expired`. Starting a transfer also draws from the tenant's write quota, and once the quota is spent the answer is 429 `tenant_quota_exceeded` and no saga is created.
 
