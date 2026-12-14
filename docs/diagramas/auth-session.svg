@@ -142,7 +142,7 @@
   <circle class="num" cx="482" cy="504" r="10"/>
   <text x="482" y="508" class="num-text">3</text>
   <rect class="note" x="952" y="524" width="360" height="80" rx="10"/>
-  <text x="966" y="546" class="text" data-max="332">PBKDF2-SHA256, lockout after 5 failures</text>
+  <text x="966" y="546" class="text" data-max="332">Argon2id + pepper, lockout after 5 failures</text>
   <text x="966" y="563" class="text" data-max="332">access JWT for 5 min (HS256)</text>
   <text x="966" y="580" class="text" data-max="332">refresh token 256 bit, 8 h, only its SHA-256 stored</text>
   <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M1132 657L468 657" marker-end="url(#m-accent)"/>

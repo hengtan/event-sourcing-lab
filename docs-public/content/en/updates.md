@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | identity | Passwords move to Argon2id with a rotatable pepper, and old hashes upgrade at sign-in
+
+New passwords are hashed with Argon2id over an HMAC-SHA256 pepper, in a format that records the scheme version, the parameters and the pepper key id. The previous PBKDF2-SHA256 at 600,000 iterations already met the OWASP recommendation, so the point of the change is the migration path: after a good sign-in, a PBKDF2 hash or one with older parameters or another pepper key is redone with the current settings, and several pepper keys can verify at once while only the current one signs new hashes. Identity refuses to start outside Development without the pepper. Tests cover the upgrade, a parameter bump, a wrong pepper, a key rotation and 24 malformed hashes, and the sign-in timing tests pass with unchanged bands. Until an old account signs in again, a wrong password on it is cheaper than an unknown e-mail, and that gap has no test.
+
+Read the [Identity module](area:identity).
+
 ## 2026-12-14 | accounts | A burst of reads for one account no longer turns into a burst of database reads
 
 When many requests miss the balance cache for the same account at once, each instance now reads MongoDB once and hands the same answer to all of them, and a failed read reaches every waiting request without being cached, so the next one simply tries again. Cache entries now live 5 seconds give or take 20%, so accounts cached together stop expiring in the same instant, which also means a cached balance that missed an update can now lag by up to 6 seconds instead of 5. The Ledger's tenant placement cache works the same way. In tests, 200 simultaneous misses made exactly one read. The sharing happens inside each instance, not across instances, and it hasn't been measured under real load. Reads with `X-Min-Revision` and debits still never use the cache.

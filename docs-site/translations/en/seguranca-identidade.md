@@ -13,7 +13,7 @@
 > English summary: [en/AUTH-AND-SECURITY.md](en/AUTH-AND-SECURITY.md).
 
 
-This page shows how Identity holds up against the most common attacks on sign-in and sessions: what's guaranteed, what a test proves and what's still open. Nothing here promises "unbreakable". The document started as the fix for three back-end findings from the web audit (items 8, 9 and 10 of `docs/SEGURANCA-WEB.md`), and later gained the rotating refresh token in section 4 and email confirmation in section 5, which closes enumeration through sign-up.
+This page shows how Identity holds up against the most common attacks on sign-in and sessions: what's guaranteed, what a test proves and what's still open. Nothing here promises "unbreakable". The document started as the fix for three back-end findings from the web audit (items 8, 9 and 10 of `docs/SEGURANCA-WEB.md`), and later gained the rotating refresh token in section 4 email confirmation in section 5, which closes enumeration through sign-up, and Argon2id password hashing with a pepper in section 6.
 
 ## Threat model
 
@@ -74,7 +74,7 @@ This page shows how Identity holds up against the most common attacks on sign-in
   Each rule accepts `Permit` and `WindowSeconds`, and a value below 1 stops the service from starting. In Compose, the variables are `RATE_LIMIT_GLOBAL_PERMIT`, `RATE_LIMIT_LOGIN_PERMIT`, `RATE_LIMIT_REGISTER_PERMIT` and `RATE_LIMIT_REFRESH_PERMIT`.
 - Going over a limit returns 429 with a `Retry-After` header (in seconds, at least 1) and an `application/problem+json` body with `title = rate_limited`.
 - Behind a proxy, `X-Forwarded-For` only counts when the connection comes from a proxy configured in `Proxy:TrustedProxies` (IPs) or `Proxy:TrustedNetworks` (CIDR). Without that configuration the header is ignored and the connection address is used. With a trusted proxy the service reads the rightmost entry (`Proxy:Hops`, default 1), so a forged entry on the left is discarded. IPv6 addresses are grouped by /64 prefix, so rotating the end of the address doesn't renew the budget.
-- Login isn't enumerable. An unknown email and a wrong password return the same status and the same body, and the unknown branch runs a dummy PBKDF2 verification to spend comparable time. The attempt lockout applies to emails without an account too: after 5 failures the unknown email gets `429 identity.locked`, just like a real locked account. In both cases the lockout answers before the hash is computed.
+- Login isn't enumerable. An unknown email and a wrong password return the same status and the same body, and the unknown branch verifies the password against a dummy Argon2id hash with the same parameters and pepper key as current accounts (section 6), so it spends comparable time. The attempt lockout applies to emails without an account too: after 5 failures the unknown email gets `429 identity.locked`, just like a real locked account. In both cases the lockout answers before the hash is computed.
 
 ### What is guaranteed (proven by tests)
 
@@ -87,7 +87,7 @@ The tests prove the 429 after the limit, with `Retry-After` and problem details,
 3. The counter for unknown emails lives in memory and is per process, capped at 50 thousand entries. With more than one Identity replica each one counts separately, and under a flood above the cap new emails stop being tracked (the per-IP limit still applies).
 4. The limiter is also per process. With N replicas the effective limit is N times higher, unless the load balancer uses IP affinity.
 5. Behind a corporate NAT many users share one IP, so adjust the limits through environment variables.
-6. The timing test is statistical (median of 25 interleaved rounds, ratio between 0.7 and 1.4; see "Investigation of the login timing test" below). It catches a gross regression, but it doesn't prove there's no timing channel. With real Mongo, the wrong password branch still does one extra write (the failure counter's `ReplaceOne`) that the unknown email branch doesn't. The difference is milliseconds against a hash of about 90 ms and wasn't measured here, because the test uses the in-memory store.
+6. The timing test is statistical (median of 25 interleaved rounds, ratio between 0.7 and 1.4; see "Investigation of the login timing test" below). It catches a gross regression, but it doesn't prove there's no timing channel. With real Mongo, the wrong password branch still does one extra write (the failure counter's `ReplaceOne`) that the unknown email branch doesn't. The difference is milliseconds against the cost of the hash and wasn't measured here, because the test uses the in-memory store. Accounts that still have a PBKDF2 hash open another gap, described in section 6.
 7. In the local `docker-compose`, every client reaches the container with the Docker network gateway IP, so they all share the same budget. For heavy e2e runs, raise the limits through environment variables.
 
 ## 3. Email validation
@@ -172,7 +172,7 @@ The proof comes from unit tests (`RefreshTokenTests`), integration tests through
 - The token (`Lab.Identity/ConfirmationTokens.cs`) is 32 bytes from `RandomNumberGenerator` in base64url (43 characters), and only its SHA-256 goes into `IConfirmationTokenStore` (memory or Mongo, `email_confirmations`, unique index on `hash`, TTL on `expiresAt`). It's single use, enforced by an atomic exchange (`FindOneAndUpdate` with `usedAt = null` and `expiresAt > now`; in memory, `TryUpdate`). The deadline comes from `Auth:EmailConfirmationHours` (default 24, 1 to 168; outside that the service doesn't start), and issuing a new token deletes the account's previous ones. After the exchange, the recomputed hash is compared with the stored one using `CryptographicOperations.FixedTimeEquals`.
 - The link carries the token in the URL fragment: `{Auth:ConsoleUrl}/#/confirm-email?token=...`. Since the fragment isn't sent in an HTTP request, the token doesn't show up in proxy logs, server logs or `Referer`. The console reads the token, removes the fragment from the address bar and calls `POST /customers/confirm`.
 - **`POST /customers/confirm`** (`confirmEmail`) returns 204 on success. For an unknown, empty, huge, expired or used token, the response is always `400 identity.invalid_confirmation_token` with the same `application/problem+json` body. The limit is `RateLimit:Confirm` (10 per 60 s per IP address).
-- Signing in to a pending account follows the "unknown email" branch: dummy PBKDF2 verification, the same failure counter, the same lockout after 5 failures and the same 401 `identity.invalid_credentials`. It doesn't matter whether the password is right.
+- Signing in to a pending account follows the "unknown email" branch: dummy Argon2id verification, the same failure counter, the same lockout after 5 failures and the same 401 `identity.invalid_credentials`. It doesn't matter whether the password is right.
 - **`POST /customers/confirmation`** (`resendConfirmation`) returns the same 202 for a pending address (which gets a new link), an active one (which gets the "you already have an account" notice) and an unknown one (nothing is sent). For an invalid format it returns 422, and past the per-address ceiling, 429 with `Retry-After`. The per-IP limit is `RateLimit:Resend` (3 per 60 s).
 - There's a per-address ceiling (`SendBudget`): at most `Auth:EmailMaxPerHour` emails (default 5) per address per hour, counting sign-up and resend together. It also counts addresses without an account, so the resend 429 is the same for any address. At sign-up, hitting the ceiling only stops the sending, and the response is still 202. The counter lives in memory, per process, capped at 50 thousand addresses.
 - Sending happens outside the request path (`QueuedEmailSender`), through a bounded queue (1000) with three attempts and backoff between them. No address, body or token goes to the logs (only the message type and the exception type name), and the metric is `lab.identity.email{kind,outcome}`. That way a slow or unavailable provider never changes the sign-up response.
@@ -200,7 +200,7 @@ The proof comes from unit tests (`EmailConfirmationTests`, `SendBudgetTests`) an
 ### What is NOT guaranteed
 
 1. Pre-hijacking through repeated sign-up is still possible. Whoever registers the victim's email with a password they know leaves a pending account. If the victim registers later, their password replaces the attacker's (and the attacker's link dies). But if the attacker registers again after the victim and before the victim confirms, the attacker's password wins, and a victim who opens the newer email activates an account with the attacker's password. The per-hour email ceiling, the per-IP limit and the email text ("if you didn't ask for this, ignore it") mitigate the risk. What would close it for good is asking for the password on the confirmation screen, or binding activation to the device that registered, and neither is implemented.
-2. Timing isn't identical across branches. The PBKDF2 hash at sign-up dominates and runs in all of them, and sending leaves the request, but the new-email branch still writes the account and the token. That was tested only with a ratio between medians (0.4 to 2.5) at sign-up, not at resend or confirmation.
+2. Timing isn't identical across branches. The Argon2id hash at sign-up dominates and runs in all of them, and sending leaves the request, but the new-email branch still writes the account and the token. That was tested only with a ratio between medians (0.4 to 2.5) at sign-up, not at resend or confirmation.
 3. Pending accounts don't expire. The email stays reserved until the owner registers again or asks for a new link, and accounts that were never confirmed aren't cleaned up.
 4. The per-address email ceiling is per process and in memory (50 thousand addresses; above that, new addresses stop being counted). With N Identity replicas the effective ceiling is N times higher, and restarting the service resets the counter.
 5. A message can get lost. The queue lives in memory, so if the process dies with emails in the queue they're lost and the user has to ask for a resend. After the three attempts, the email is dropped with a warning and the `failed` metric.
@@ -211,6 +211,49 @@ The proof comes from unit tests (`EmailConfirmationTests`, `SendBudgetTests`) an
 10. The `localhost` link isn't proven over HTTPS. In production `Auth:ConsoleUrl` must be `https`, but validation only requires http or https.
 11. There's no password recovery. The same token mechanism would work for it, but it wasn't built.
 
+## 6. Password hashing: Argon2id with a pepper, and the move off PBKDF2
+
+This section shows how Identity stores passwords today, how an old account migrates on its own at the next login, and how you rotate the pepper without resetting anyone.
+
+### Why change if PBKDF2 already met the bar
+
+PBKDF2-SHA256 at 600 thousand iterations already met the OWASP Password Storage Cheat Sheet recommendation for PBKDF2, so this change doesn't fix a flaw. The value is the migration path: the new format records the algorithm, version, parameters and pepper key inside the hash itself, which means any future adjustment (more memory, another key, another scheme) happens at login, one account at a time, with no mass reset. On top of that, Argon2id is memory-hard, which makes a GPU attack more expensive in a way PBKDF2 can't.
+
+### What exists
+
+- The format is `argon2id$v=1$m=65536,t=3,p=4$k=p1$<salt>$<hash>`. `v` is the scheme version (only 1 exists today: Argon2id over the HMAC of the password), `m`, `t` and `p` are memory in KiB, passes and lanes, `k` is the pepper key id, and the salt (16 bytes) and hash (32 bytes) are base64. The code lives in `src/Services/Identity/Lab.Identity/Passwords.cs` (`PasswordHasher`).
+- The library is `Konscious.Security.Cryptography.Argon2` 1.3.1, pinned in `Directory.Packages.props`, and a test checks the implementation against the RFC 9106 test vector.
+- The pepper is applied before Argon2id: the password goes through HMAC-SHA256 with a secret key picked by id. The key comes from configuration (`PasswordHashing:Pepper:Keys:N:Id` and `:Secret`, base64 of at least 32 bytes; in compose, `PASSWORD_PEPPER` and `PASSWORD_PEPPER_KEY_ID`), never from code, and it never reaches a log or an error message. The current key is `PasswordHashing:Pepper:CurrentKeyId` or, when that's empty, the first one in the list.
+- The default parameters in code are 64 MiB, 3 passes and 4 lanes (`PasswordHashing:Argon2:MemoryKiB`, `Iterations` and `Parallelism`). Outside Development, the service won't start below 19456 KiB and 2 passes, the OWASP minimum for Argon2id. The VPS compose file uses exactly that minimum (19 MiB, 2 passes, 1 lane), because the Identity container has 256 MB and every login in flight reserves the hash's full memory.
+- Startup fails closed. Outside Development, Identity refuses to start without the current pepper key, or with a short key, invalid base64 or a duplicate id. In Development with no pepper configured, it generates an ephemeral one, so the passwords registered there stop working when the process restarts.
+- Verification accepts the old PBKDF2 format (`pbkdf2-sha256$<iterations>$<salt>$<hash>`, no pepper) and every supported Argon2id version, with any pepper key still in the list. A malformed hash, an unknown version, parameters out of bounds (say, 1 GiB written into the database), a key that left the list or invalid base64 never verifies and never throws. The comparison runs in constant time.
+- Rehashing is transparent. After a complete login (password and, when enabled, TOTP), a hash that is PBKDF2 or uses another version, other parameters or another key is redone with the current parameters and key. The new hash rides the same `ICustomerStore.SaveAsync` the login already made to reset the failure counter. Keep in mind that Identity isn't event sourced: the customer is a Mongo document (`MongoCustomerStore`), so that's its normal write path, and no side-channel write was added. The log records only the source scheme (`pbkdf2-sha256` or `argon2id`), never the password, the hash or the email.
+- To rotate the pepper, make the new key current and keep the old one in the list (`PASSWORD_PEPPER_PREVIOUS` and `PASSWORD_PEPPER_PREVIOUS_KEY_ID` in compose). Each login moves the account to the new key, and the old one can leave the list once nobody depends on it. Anyone who hasn't signed in by then is left with a hash that no longer verifies.
+- Login timing protection keeps the same design. `DummyHash` is now an Argon2id hash with the current parameters and key, built when the service is constructed, and the unknown-email and pending-account branches verify the password against it. So an unknown email pays for the same Argon2id as a migrated account.
+
+### What is guaranteed (proven by tests)
+
+The tests live in `tests/Unit/Lab.Identity.Tests/PasswordHashingTests.cs` and `tests/Integration/Lab.Identity.IntegrationTests/PasswordHashingConfigurationTests.cs`, and they prove that:
+
+- the implementation matches the RFC 9106 vector, and a new hash is Argon2id with a version, parameters, a key id and its own salt;
+- a customer with a PBKDF2 hash signs in and comes out with an Argon2id hash that then verifies as current, while a wrong password leaves the old hash untouched;
+- raising the parameters makes the next good login redo the hash, but a login missing the required TOTP code redoes nothing;
+- a wrong pepper under the same id doesn't verify, and rotation keeps the old hash valid while the old key is listed, moves it to the new key at login, and fails once the old key is gone;
+- 24 malformed formats (unknown version, parameters out of bounds, unknown or empty key, invalid base64, too many or too few parts, absurd PBKDF2 iteration counts) fail without throwing, and tampering with a parameter or the stored hash fails too;
+- outside Development (Production and Staging), the service won't start without a pepper, with the current key missing, with a short key or invalid base64, or with parameters below the OWASP minimum, and the error message never carries the key value;
+- over the API, a new account is stored as Argon2id with the configured key and can sign in;
+- the login timing test (section 2) and the sign-up timing test (section 5) still pass with the same bands, 0.7 to 1.4 and 0.4 to 2.5. In the integration tests only the Argon2id cost changes, and only through configuration (19456 KiB, 2 passes, 1 lane, the OWASP minimum), with a test pepper generated at random on every run.
+
+### What is NOT guaranteed
+
+1. While accounts with a PBKDF2 hash remain, a wrong password on one of them doesn't cost the same as an unknown email, which pays for Argon2id. On a development machine, over a few isolated runs, we measured about 300 ms for Argon2id with the default parameters and about 140 ms for PBKDF2 at 600 thousand iterations. Whoever measures that gap learns that the address has an old account that hasn't signed in since the switch. The channel closes on its own as accounts migrate, and no timing test covers this case.
+2. Accounts that never sign in keep PBKDF2 forever. There's no batch migration, which would need the plaintext password, and no deadline that forces a reset.
+3. Removing a pepper key locks out whoever hasn't migrated, and losing a key's value locks out everyone who depends on it. Since there's no password recovery, nobody can unlock those accounts.
+4. The pepper sits in a process environment variable, not in an HSM or a vault with remote HMAC. Anyone who can read both the container environment and the database has everything for an offline attack.
+5. Concurrent logins add up in memory: with the 64 MiB default, ten logins at once reserve about 640 MiB. The per-IP limit helps, but the process has no cap on concurrent hashes.
+6. Two concurrent logins of the same outdated account can rehash twice. `ReplaceOne` doesn't check a version, so the last write wins, and both hashes are valid for the same password.
+7. The cost on the VPS (0.75 of a core) wasn't measured. The 300 ms above comes from a development machine.
+
 ## Investigation of the login timing test
 
 The test `An_unknown_email_costs_about_as_much_as_a_wrong_password` failed three times in CI and passed on repeat, once below the band (ratio 0.37) and twice above it (3.12 and 2.85). So we investigated whether there was a real leak.
@@ -219,6 +262,7 @@ The test `An_unknown_email_costs_about_as_much_as_a_wrong_password` failed three
 - We measured 60 interleaved pairs on an 8 core machine. The medians of unknown against wrong password were, with the machine idle, 92.3 against 91.9 ms, 92.2 against 91.6 and 94.8 against 94.2 (ratio 1.00 to 1.01); with 8 CPU loops, 108.4 against 107.1 (1.01); and with 16 loops, 300.7 against 287.6 and 296.0 against 291.6 (1.05 and 1.02). The minimum of the two series is equal (ratio 0.99 to 1.03) in every scenario, which means there's no systematic difference.
 - The probable cause of the failure is the test itself (inferred, not reproduced in CI). It timed a block of 7 unknown calls and then a block of 7 wrong password calls, each block about 0.6 s. On a shared runner, with other test projects running in parallel, CPU contention that lasts longer than one block inflates all 7 samples of that block, and the minimum doesn't escape. So the noise fell on one side only.
 - The fix adds a warm-up of 6 discarded rounds and 25 measured rounds, with the three series (unknown, wrong password, pending) interleaved and the order rotated every round, and it compares the median of each series with a ratio between 0.7 and 1.4. The band came from the data: observed ratios were between 0.99 and 1.05, and omitting the hash in the unknown branch drives the ratio to about 0.01, far outside the band. The test now covers the pending branch as well.
+- At the time of this investigation the hash was PBKDF2, and the numbers above are for it. After the switch to Argon2id (section 6), the three branches still do exactly one verification with the current parameters, and the test stayed as it was.
 
 ## Summary of what still needs an owner decision
 
@@ -227,3 +271,4 @@ The test `An_unknown_email_costs_about_as_much_as_a_wrong_password` failed three
 3. ~~Email confirmation at sign-up~~ Done (section 5). What's left is pre-hijacking through repeated sign-up, cleanup of pending accounts, a real SMTP provider with SPF and DKIM, and password recovery.
 4. Lockout per (account, IP) or CAPTCHA against denial of access to an account.
 5. A distributed limiter, if Identity starts running more than one replica.
+6. A deadline for accounts that still have a PBKDF2 hash (section 6): forcing a reset after N months needs password recovery first, and keeping the pepper in a vault with remote HMAC would take the secret out of the process environment.

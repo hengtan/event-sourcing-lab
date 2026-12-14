@@ -82,6 +82,7 @@ flowchart LR
 cp .env.example .env
 make key              # paste the value into PRIVACY_MASTER_KEY
 openssl rand -base64 48   # paste into AUTH_SIGNING_KEY
+make key              # paste the value into PASSWORD_PEPPER
 make up-agents        # EventStoreDB, Postgres, FakeBank, Ledger, AgentTools
 make demo-product     # fund, term deposit, card payment, reconcile, agent read
 make web              # the console at http://localhost:5173

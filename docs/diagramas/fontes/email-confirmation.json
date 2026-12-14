@@ -59,7 +59,7 @@
       "to": "identity",
       "kind": "call",
       "label": "hash the password, account Pending",
-      "code": "PBKDF2 SHA-256"
+      "code": "Argon2id + pepper"
     },
     {
       "from": "identity",

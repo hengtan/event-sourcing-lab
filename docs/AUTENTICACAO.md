@@ -25,7 +25,7 @@ O serviço Identity roda na porta 5088 e cobre o ciclo inteiro da conta:
 - `DELETE /sessions/current` encerra a sessão: revoga o token de acesso e, se o corpo trouxer o refresh token, também a família dele.
 - `GET /me` mostra o perfil, e `POST /me/totp` com `POST /me/totp/confirm` ligam o segundo fator.
 
-As senhas passam por PBKDF2-SHA256 com 600 mil iterações e um sal único por senha, a comparação é em tempo constante e o mínimo é de 12 caracteres. A senha em si nunca é guardada nem vai para o log.
+As senhas passam por HMAC-SHA256 com um pepper secreto e depois por Argon2id (64 MiB, 3 passes e 4 lanes por padrão) com um sal único por senha, a comparação é em tempo constante e o mínimo é de 12 caracteres. O hash guarda o algoritmo, a versão, os parâmetros e o id da chave do pepper, por isso um hash antigo, inclusive o PBKDF2-SHA256 de 600 mil iterações usado antes, é refeito sozinho no próximo login. A senha em si nunca é guardada nem vai para o log. Os detalhes estão na seção 6 de `docs/SEGURANCA-IDENTIDADE.md`.
 
 Depois de 5 senhas erradas, a conta fica bloqueada por 15 minutos, e nesse período nem a senha certa entra. Um e-mail que não existe e uma senha errada devolvem exatamente a mesma resposta, e o login com e-mail inexistente gasta o mesmo tempo de uma verificação de verdade, por isso a resposta não revela quais endereços têm conta.
 
@@ -87,6 +87,8 @@ A saga de transferência fala com o Accounts usando um token de curta duração 
 ## Configuração
 
 A chave de assinatura fica em `AUTH_SIGNING_KEY` no `.env` e precisa ter no mínimo 32 bytes (`openssl rand -base64 48`). Sem ela, o compose recusa subir, e o Identity também. Um serviço sem a chave roda sem enforcement, o que só serve para testes e para uma execução local avulsa.
+
+O pepper das senhas fica em `PASSWORD_PEPPER` (base64 de no mínimo 32 bytes, `make key`), com o id em `PASSWORD_PEPPER_KEY_ID` (padrão `p1`). Fora de Development, o Identity não sobe sem ele. Guarde esse valor com o mesmo cuidado da chave de assinatura, já que, sem ele, nenhuma senha confere. O custo do Argon2id é ajustável por `PASSWORD_ARGON2_MEMORY_KIB`, `PASSWORD_ARGON2_ITERATIONS` e `PASSWORD_ARGON2_PARALLELISM`, e fora de Development o serviço recusa menos de 19456 KiB e 2 passes.
 
 ## Limites conhecidos
 

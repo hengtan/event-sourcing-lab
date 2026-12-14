@@ -67,7 +67,7 @@
           "identity"
         ],
         "lines": [
-          "PBKDF2-SHA256, lockout after 5 failures",
+          "Argon2id + pepper, lockout after 5 failures",
           "access JWT for 5 min (HS256)",
           "refresh token 256 bit, 8 h, only its SHA-256 stored"
         ],
@@ -228,7 +228,7 @@
     "e-mail, password, TOTP": "e-mail, senha, TOTP",
     "CSRF guard": "proteção CSRF",
     "credentials": "credenciais",
-    "PBKDF2-SHA256, lockout after 5 failures": "PBKDF2-SHA256, bloqueio após 5 falhas",
+    "Argon2id + pepper, lockout after 5 failures": "Argon2id + pepper, bloqueio após 5 falhas",
     "access JWT for 5 min (HS256)": "JWT de acesso por 5 min (HS256)",
     "refresh token 256 bit, 8 h, only its SHA-256 stored": "refresh token de 256 bits, 8 h, só o SHA-256 é guardado",
     "access and refresh token": "access e refresh token",

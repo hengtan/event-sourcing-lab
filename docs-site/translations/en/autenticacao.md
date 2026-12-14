@@ -25,7 +25,7 @@ The Identity service runs on port 5088 and covers the whole account lifecycle:
 - `DELETE /sessions/current` ends the session: it revokes the access token and, if the body carries the refresh token, that token's family too.
 - `GET /me` shows the profile, and `POST /me/totp` with `POST /me/totp/confirm` turn on the second factor.
 
-Passwords go through PBKDF2-SHA256 with 600 thousand iterations and a unique salt per password, comparison runs in constant time, and the minimum length is 12 characters. The password itself is never stored or logged.
+Passwords go through HMAC-SHA256 with a secret pepper and then Argon2id (64 MiB, 3 passes and 4 lanes by default) with a unique salt per password, comparison runs in constant time, and the minimum length is 12 characters. The hash records the algorithm, version, parameters and pepper key id, so an older hash, including the PBKDF2-SHA256 at 600 thousand iterations used before, is redone on its own at the next login. The password itself is never stored or logged. Section 6 of `docs/SEGURANCA-IDENTIDADE.md` has the details.
 
 After 5 wrong passwords the account locks for 15 minutes, and during that time even the right password is refused. A nonexistent email and a wrong password return exactly the same response, and a login with a nonexistent email takes as long as a real check, so the response never tells you which addresses have an account.
 
@@ -87,6 +87,8 @@ The transfer saga talks to Accounts with a short-lived token (5 minutes) carryin
 ## Configuration
 
 The signing key lives in `AUTH_SIGNING_KEY` in `.env` and must be at least 32 bytes (`openssl rand -base64 48`). Without it the compose file refuses to start, and so does Identity. A service without the key runs without enforcement, which is only fit for tests and a one-off local run.
+
+The password pepper lives in `PASSWORD_PEPPER` (base64 of at least 32 bytes, `make key`), with its id in `PASSWORD_PEPPER_KEY_ID` (default `p1`). Outside Development, Identity won't start without it. Guard that value as carefully as the signing key, because without it no password verifies. You can tune the Argon2id cost with `PASSWORD_ARGON2_MEMORY_KIB`, `PASSWORD_ARGON2_ITERATIONS` and `PASSWORD_ARGON2_PARALLELISM`, and outside Development the service refuses anything below 19456 KiB and 2 passes.
 
 ## Known limits
 

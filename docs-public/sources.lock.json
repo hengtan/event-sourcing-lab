@@ -8,7 +8,7 @@
       },
       "sources": {
         "docs/ARQUITETURA.md": "f4f1edb619889d2830e1b33da14ce449ace9542e821efc2e644b4ef9881d2d53",
-        "README.md": "a7ff8be6e72adfe0be56737e750acd09ca23850034fd92a71b839ea7ae29eb7a"
+        "README.md": "958a70ac02df6564d442b6920ddc45a993cef2181dc24fd9f60e843aaa925437"
       }
     },
     "requirements": {
@@ -17,16 +17,16 @@
         "pt": "45d10b4d34fc289c"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "a0d4c2561790f563df756bebda63ac60d36e83d67584ff287fdfd9f9825cbd32",
+        "docs-site/translations/en/requisitos.md": "0dcdd544573b9fc377e43700fc5e3656fd4fbc02262a3c7ed22ed9260361c37a",
         "docs/CARGA.md": "dc45c6a67d7ce66efa2065a1b130b56f21bf886cbbcf664dac862c09c83c6527",
         "docs/diagramas/fontes/requirements-consistency.json": "59492cf57cf1bab138c80df2f342dc60d3c365b2b9a41aec0aa040cd20e82480",
         "docs/diagramas/fontes/requirements-high-level.json": "6baa89fc11e577af37659c4e408c00eb935c2a3187892750564a72870d064708",
         "docs/diagramas/fontes/requirements-roadmap.json": "7af79e52523cd7e0056f149e3ddbd8c1215e84e36f21e07d72175b8a370542cb",
         "docs/diagramas/fontes/requirements-tenancy.json": "eb57b0b02d6df7c647062904a428b413aa61b02a4aee8c9ad9f3c28b0e53661e",
         "docs/LIMITES-E-DEGRADACAO.md": "71f74ac0f0fdc5c1ab9db51ec98a6315dc2fc377c55404e1882f81a0a4ab042c",
-        "docs/REQUISITOS.md": "087bbc405b7cc93b39b1e7c753b5e60922f7eb3f4d0b9bcf4b6cabee02cef488",
+        "docs/REQUISITOS.md": "475f93347ea15a4916498bb849699a061fe5e5f8ac955afeaf4c1d03d3e1c9fb",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
-        "README.md": "a7ff8be6e72adfe0be56737e750acd09ca23850034fd92a71b839ea7ae29eb7a"
+        "README.md": "958a70ac02df6564d442b6920ddc45a993cef2181dc24fd9f60e843aaa925437"
       }
     },
     "overview": {
@@ -36,7 +36,7 @@
       },
       "sources": {
         "docs/ARQUITETURA.md": "f4f1edb619889d2830e1b33da14ce449ace9542e821efc2e644b4ef9881d2d53",
-        "README.md": "a7ff8be6e72adfe0be56737e750acd09ca23850034fd92a71b839ea7ae29eb7a"
+        "README.md": "958a70ac02df6564d442b6920ddc45a993cef2181dc24fd9f60e843aaa925437"
       }
     },
     "architecture": {
@@ -46,7 +46,7 @@
       },
       "sources": {
         "docs/en/ARCHITECTURE.md": "9cab5a0265d31dbcc8d4f595481e5b339bcbf71c8a5b675a640710e1cae14052",
-        "README.md": "a7ff8be6e72adfe0be56737e750acd09ca23850034fd92a71b839ea7ae29eb7a"
+        "README.md": "958a70ac02df6564d442b6920ddc45a993cef2181dc24fd9f60e843aaa925437"
       }
     },
     "reference": {
@@ -72,13 +72,13 @@
     },
     "updates": {
       "pages": {
-        "en": "9398186485785b66",
-        "pt": "b0bf4427657ef084"
+        "en": "01da62dd49d1ec5e",
+        "pt": "ad569bfba6120f56"
       },
       "sources": {
         "docs/ROADMAP-PRODUTO.md": "89a7f7f0af8cb90512d21fbf26c5bd380a07fa2191e77a40565e7b14afc32b8d",
         "docs/ROADMAP.md": "aa7387fa41563948d9e6acc6167bfee9359f50a74356abb284312990936f8e92",
-        "README.md": "a7ff8be6e72adfe0be56737e750acd09ca23850034fd92a71b839ea7ae29eb7a"
+        "README.md": "958a70ac02df6564d442b6920ddc45a993cef2181dc24fd9f60e843aaa925437"
       }
     },
     "decisions": {
@@ -118,7 +118,7 @@
         "docs/ARQUITETURA.md": "f4f1edb619889d2830e1b33da14ce449ace9542e821efc2e644b4ef9881d2d53",
         "docs/DEPLOY.md": "208c30ec1e1eafedbdae5747c30d138a66b73ce07c2759469ee74184ee41ba50",
         "docs/imagens/live-console-light.png": "49e99e126902937559d7379a9fa7977811478038725ab0b2f3e31eda814010b0",
-        "README.md": "a7ff8be6e72adfe0be56737e750acd09ca23850034fd92a71b839ea7ae29eb7a"
+        "README.md": "958a70ac02df6564d442b6920ddc45a993cef2181dc24fd9f60e843aaa925437"
       }
     },
     "tour/2-system-at-a-glance": {
@@ -129,7 +129,7 @@
       "sources": {
         "docs/ARQUITETURA.md": "f4f1edb619889d2830e1b33da14ce449ace9542e821efc2e644b4ef9881d2d53",
         "docs/diagramas/fontes/system-overview.json": "a3c267b224aa8d2fca85ecda3826590cb88cff9209625ebae19be4b1acddf4e6",
-        "README.md": "a7ff8be6e72adfe0be56737e750acd09ca23850034fd92a71b839ea7ae29eb7a"
+        "README.md": "958a70ac02df6564d442b6920ddc45a993cef2181dc24fd9f60e843aaa925437"
       }
     },
     "tour/3-the-money-path": {
@@ -187,7 +187,7 @@
         "pt": "41d3b2ead36565b6"
       },
       "sources": {
-        "docs/AUTENTICACAO.md": "68d9a5dafadfa0add0a708d4b9590a1f3e4fb4560497fe170a238f34d2502859",
+        "docs/AUTENTICACAO.md": "4833269191384d40ac9e6a20b501ba22e1b387fb976a842948a1b575ee1065a9",
         "docs/BFF.md": "aa10d7ac78c278598f55210be7e41f25e7699c5a7406948fe4d18d275ccc6fce",
         "docs/diagramas/fontes/browser-cookie-session.json": "7a457b0ca2600de1df335a8e26f40d9e6fd0be8ebd0d9db26732f1f6ceb50b9e"
       }
@@ -215,7 +215,7 @@
         "docs/en/KEDA-SCALING.md": "235fbde075c649ae8340c16d8c94027f04e5663b15dd5f200ca05f881e1fb034",
         "docs/en/MULTITENANCY.md": "a9a3e6ac31ccca3090791f4d67e267aa40fcd671db6970634532b07e38c30c31",
         "docs/ROADMAP-PRODUTO.md": "89a7f7f0af8cb90512d21fbf26c5bd380a07fa2191e77a40565e7b14afc32b8d",
-        "README.md": "a7ff8be6e72adfe0be56737e750acd09ca23850034fd92a71b839ea7ae29eb7a"
+        "README.md": "958a70ac02df6564d442b6920ddc45a993cef2181dc24fd9f60e843aaa925437"
       }
     },
     "areas/accounts": {
@@ -265,14 +265,15 @@
     },
     "areas/identity": {
       "pages": {
-        "en": "f82d8da52a6d1f32",
-        "pt": "3addaaa8f42f3de9"
+        "en": "7e01d2d21dbb2378",
+        "pt": "9dfdf886489e9934"
       },
       "sources": {
-        "docs/AUTENTICACAO.md": "68d9a5dafadfa0add0a708d4b9590a1f3e4fb4560497fe170a238f34d2502859",
+        "docs/AUTENTICACAO.md": "4833269191384d40ac9e6a20b501ba22e1b387fb976a842948a1b575ee1065a9",
         "docs/en/MULTITENANCY.md": "a9a3e6ac31ccca3090791f4d67e267aa40fcd671db6970634532b07e38c30c31",
         "docs/LIMITES-E-DEGRADACAO.md": "71f74ac0f0fdc5c1ab9db51ec98a6315dc2fc377c55404e1882f81a0a4ab042c",
-        "src/Services/Identity": "c0f924d3aac8a07bfb9cb5cf771a726684576c9cb8cfd49c2494de180426b3ca"
+        "docs/SEGURANCA-IDENTIDADE.md": "04289f29d05e451dd101fd59814c52a56efa4b25032c1831f647d33a89f8b3e5",
+        "src/Services/Identity": "61798e6bed1f5756376162420342757401f745d967ebcc574398c253a18a94cf"
       }
     },
     "areas/ledger": {

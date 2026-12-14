@@ -22,6 +22,7 @@ cp .env.example .env
 make key                 # paste the value into PRIVACY_MASTER_KEY in .env
 openssl rand -base64 48  # paste into AUTH_SIGNING_KEY in .env
 openssl rand -base64 48  # paste into BFF_SESSION_KEY in .env (the BFF refuses to start without it)
+make key                 # paste into PASSWORD_PEPPER in .env (Identity refuses to start without it)
 make up-agents           # EventStoreDB, Postgres, FakeBank, Ledger and AgentTools
 make demo-product        # the money lifecycle in about 2 seconds
 ```

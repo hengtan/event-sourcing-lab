@@ -54,6 +54,7 @@ Na última execução completa, cerca de 600 testes passaram e 17 foram pulados 
 cp .env.example .env
 make key              # cole em PRIVACY_MASTER_KEY
 openssl rand -base64 48   # cole em AUTH_SIGNING_KEY
+make key              # cole em PASSWORD_PEPPER
 make up-agents        # EventStoreDB, Postgres, FakeBank, Ledger, AgentTools
 make demo-product     # carga, depósito a prazo, cartão, conciliação, leitura do agente
 make web              # o console em http://localhost:5173

@@ -134,7 +134,7 @@
   <text x="488" y="395" class="num-text">2</text>
   <path class="edge" stroke="#5f6b76" d="M800 461L836 461Q844 461 844 469L844 479Q844 487 836 487L800 487" marker-end="url(#m-grey)"/>
   <text x="852" y="457" class="label halo">hash the password, account Pending</text>
-  <text x="852" y="474" class="label-code halo">PBKDF2 SHA-256</text>
+  <text x="852" y="474" class="label-code halo">Argon2id + pepper</text>
   <circle class="num" cx="814" cy="461" r="10"/>
   <text x="814" y="465" class="num-text">3</text>
   <path class="edge" stroke="#0a6e94" d="M800 557L1126 557" marker-end="url(#m-accent)"/>

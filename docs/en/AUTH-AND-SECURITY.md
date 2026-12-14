@@ -34,7 +34,7 @@ The Identity service runs on port 5088 and exposes these routes:
 - `GET /me` returns the profile.
 - `POST /me/totp` and `POST /me/totp/confirm` turn on the second factor.
 
-A few core rules sit behind those routes. Passwords use PBKDF2-SHA256 with 600 thousand iterations and a unique salt per password, they're compared in constant time, and the minimum is 12 characters. The password itself is never stored or logged.
+A few core rules sit behind those routes. Passwords go through HMAC-SHA256 with a secret pepper and then Argon2id (64 MiB, 3 passes, 4 lanes by default) with a unique salt per password, they're compared in constant time, and the minimum is 12 characters. The hash records its algorithm, version, parameters and pepper key id, so an older hash, including the PBKDF2-SHA256 at 600 thousand iterations used before (which already met the OWASP bar), is redone on its own at the next good login. The password itself is never stored or logged.
 
 After 5 wrong passwords, the account locks for 15 minutes, and during that window even the right password is refused. An unknown e-mail and a wrong password return exactly the same answer, and a login with an unknown e-mail takes as long as a real check, so nobody can tell which addresses have an account.
 
@@ -110,7 +110,7 @@ Going over a limit returns 429 with a `Retry-After` header (seconds, at least 1)
 
 Behind a proxy, `X-Forwarded-For` only counts when the connection comes from a proxy configured in `Proxy:TrustedProxies` (IPs) or `Proxy:TrustedNetworks` (CIDR), and with no configuration the header is ignored. With a trusted proxy, the rightmost entry is read (`Proxy:Hops`, default 1), so a fake entry on the left is discarded. IPv6 is grouped by /64 prefix, which means rotating the tail of the address doesn't renew the budget.
 
-Login is also non-enumerable. An unknown e-mail and a wrong password return the same status and body, and the unknown branch runs a dummy PBKDF2 check so it spends comparable time. Lockout applies to e-mails with no account as well: after 5 failures the unknown e-mail answers `429 identity.locked`, just like a real locked account.
+Login is also non-enumerable. An unknown e-mail and a wrong password return the same status and body, and the unknown branch runs a dummy Argon2id check with the current parameters and pepper key, so it spends comparable time. Accounts that still hold a PBKDF2 hash cost less on a wrong password until they migrate, which is a known gap. Lockout applies to e-mails with no account as well: after 5 failures the unknown e-mail answers `429 identity.locked`, just like a real locked account.
 
 Tests prove 429 after the limit with `Retry-After`, the window restarting, independent addresses (IPv6 included), the global limit, `/health` staying free, `X-Forwarded-For` ignored without a trusted proxy and honored with one, the same answer for an unknown e-mail and a wrong password, and the same timing order of magnitude.
 
@@ -142,7 +142,7 @@ An account is born **pending** and only becomes active when the owner of the add
 - The token (`Lab.Identity/ConfirmationTokens.cs`) is 32 bytes from `RandomNumberGenerator`, base64url (43 characters). Only its SHA-256 is stored (`IConfirmationTokenStore`, memory or Mongo collection `email_confirmations`, unique index on `hash`, TTL on `expiresAt`), and an atomic swap makes it single use. Its lifetime is `Auth:EmailConfirmationHours` (default 24, 1 to 168; outside that range the service doesn't start). Issuing a new token deletes the previous ones, and after the swap the recomputed hash is compared with the stored one in constant time.
 - The link carries the token in the URL fragment: `{Auth:ConsoleUrl}/#/confirm-email?token=...`. A fragment is never sent in an HTTP request, so the token doesn't show up in proxy logs, server logs or `Referer`. The console reads the token, clears the fragment from the address bar and calls `POST /customers/confirm`.
 - `POST /customers/confirm` returns 204 on success. An unknown, empty, huge, expired or used token always gets `400 identity.invalid_confirmation_token`, with the same `application/problem+json` body.
-- Logging in to a pending account follows the "unknown e-mail" branch (dummy PBKDF2, same failure counter, same 5-failure lockout, same 401 `identity.invalid_credentials`), whether or not the password is right.
+- Logging in to a pending account follows the "unknown e-mail" branch (dummy Argon2id, same failure counter, same 5-failure lockout, same 401 `identity.invalid_credentials`), whether or not the password is right.
 - `POST /customers/confirmation` (`resendConfirmation`) returns the same 202 for pending (new link), active (notice) and unknown (nothing sent) addresses, 422 for an invalid format, and 429 with `Retry-After` past the per-address cap.
 - The per-address cap (`SendBudget`) allows at most `Auth:EmailMaxPerHour` e-mails (default 5) per address per hour, counting sign-up and resend. It applies to addresses with no account too, so the resend 429 looks the same for any address.
 - Sending happens off the request path (`QueuedEmailSender`): a bounded queue (1000), three attempts with waits, no address, body or token in logs, and the metric `lab.identity.email{kind,outcome}`. A slow or failing provider never changes the sign-up response.
@@ -165,7 +165,7 @@ Unit and HTTP pipeline tests prove the following:
 What is NOT guaranteed:
 
 1. Pre-hijack by repeated sign-up is still possible. Someone who registers the victim's e-mail with a password they know leaves a pending account behind. If the victim registers later, the victim's password replaces the attacker's. But if the attacker registers again after the victim and before the victim confirms, the attacker's password wins, and a victim who opens the newest e-mail activates an account with the attacker's password. The hourly e-mail cap, the per-IP limit and the e-mail text ("if you did not ask, ignore it") mitigate this. Asking for the password on the confirmation screen, or tying activation to the device that registered, would close it, but neither is implemented.
-2. Timing isn't identical between branches. PBKDF2 dominates and runs in all of them, and sending is off the request, but the new-e-mail branch still writes the account and token. This is tested only by a ratio of medians at sign-up, not at resend or confirmation.
+2. Timing isn't identical between branches. Argon2id dominates and runs in all of them, and sending is off the request, but the new-e-mail branch still writes the account and token. This is tested only by a ratio of medians at sign-up, not at resend or confirmation.
 3. Pending accounts don't expire. The e-mail stays reserved until the owner registers again or asks for a new link, and there's no cleanup of accounts that were never confirmed.
 4. The per-address cap is per process and in memory (50 thousand addresses). With N replicas the effective cap is N times larger, and a restart zeroes it.
 5. A message can be lost. The queue is in memory, so if the process dies with e-mails queued, they're gone and the user has to ask for a resend.
@@ -389,7 +389,7 @@ SECURITY_BASE_URL=http://localhost:4173 npx playwright test e2e/security.spec.ts
 
 Account ownership comes from the aggregate itself (`HolderId`), so there's no permissions table to keep in sync, and opening an account for another holder is 403. The transfer saga talks to Accounts with a short-lived (5 minutes) token with role `service`, never with the customer's identity. Before it starts the saga, Transfers checks the source ownership by calling Accounts with the customer's own token.
 
-To configure signing, put `AUTH_SIGNING_KEY` in `.env`, with at least 32 bytes (`openssl rand -base64 48`). Compose refuses to start without it, and so does Identity. Without the key a service runs without enforcement, which only suits tests and a standalone local run.
+To configure signing, put `AUTH_SIGNING_KEY` in `.env`, with at least 32 bytes (`openssl rand -base64 48`). Compose refuses to start without it, and so does Identity. Without the key a service runs without enforcement, which only suits tests and a standalone local run. The password pepper goes in `PASSWORD_PEPPER` (base64 of at least 32 bytes, `make key`), and outside Development Identity refuses to start without it. To rotate, move the current pair to `PASSWORD_PEPPER_PREVIOUS` and `PASSWORD_PEPPER_PREVIOUS_KEY_ID` and set a new key and id; each login then rehashes onto the new key.
 
 Keycloak is the second token issuer. These details come from `docs/MULTITENANCY.md` (see also `docs/SEGURANCA-IDENTIDADE.md`, section 1, item 3):
 

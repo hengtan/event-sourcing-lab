@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | identity | As senhas passam para Argon2id com pepper rotacionável, e os hashes antigos migram no login
+
+As senhas novas usam Argon2id sobre um HMAC-SHA256 com pepper, num formato que guarda a versão do esquema, os parâmetros e o id da chave do pepper. O PBKDF2-SHA256 de 600 mil iterações usado antes já atendia a recomendação do OWASP, por isso o ganho está no caminho de migração: depois de um login bom, um hash PBKDF2, com parâmetros antigos ou com outra chave de pepper é refeito com a configuração atual, e várias chaves de pepper conferem ao mesmo tempo enquanto só a atual assina os hashes novos. Fora de Development, o Identity não sobe sem o pepper. Os testes cobrem a migração, a subida de parâmetros, o pepper errado, a rotação de chave e 24 hashes malformados, e os testes de tempo do login passam com as mesmas faixas. Enquanto uma conta antiga não entra de novo, uma senha errada nela custa menos que um e-mail desconhecido, e essa diferença não tem teste.
+
+Leia o [módulo Identity](area:identity).
+
 ## 2026-12-14 | accounts | Uma rajada de leituras da mesma conta não vira mais uma rajada de leituras no banco
 
 Quando muitas requisições da mesma conta encontram o cache de saldo vazio ao mesmo tempo, cada instância agora lê o MongoDB uma vez só e entrega a mesma resposta a todas, e uma leitura que falha chega a todas as requisições que esperavam sem ficar guardada, de modo que a próxima simplesmente tenta de novo. As entradas do cache agora vivem 5 segundos, 20% para mais ou para menos, por isso contas cacheadas juntas deixam de expirar no mesmo instante. Isso também quer dizer que um saldo cacheado que perdeu uma atualização pode ficar até 6 segundos atrasado, e não mais 5. O cache de alocação de tenants do Ledger funciona do mesmo jeito. Nos testes, 200 falhas simultâneas fizeram exatamente uma leitura. A divisão acontece dentro de cada instância, não entre instâncias, e ainda não foi medida sob carga real. Leituras com `X-Min-Revision` e débitos continuam sem usar o cache.

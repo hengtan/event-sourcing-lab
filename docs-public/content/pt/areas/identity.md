@@ -3,13 +3,14 @@ title: Identidade
 lead: Cadastro, confirmação de e-mail, senhas, segundo fator opcional e tokens de vida curta.
 sources:
   - docs/AUTENTICACAO.md
+  - docs/SEGURANCA-IDENTIDADE.md
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
   - src/Services/Identity
 ---
 ## Fundamentos
 
-As senhas têm no mínimo 12 caracteres e usam PBKDF2-SHA256 com 600 mil iterações e um sal por senha, e quem quiser pode ativar um segundo fator (TOTP). Os tokens de acesso duram 5 minutos. Já os tokens de renovação são opacos e trocam a cada uso, e o serviço guarda só o SHA-256 deles.
+As senhas têm no mínimo 12 caracteres. Cada uma passa por HMAC-SHA256 com um pepper secreto e depois por Argon2id (64 MiB, 3 passes e 4 lanes por padrão), com um sal próprio, e o hash guarda a versão, os parâmetros e o id da chave do pepper. É isso que deixa uma conta com hash antigo, inclusive o PBKDF2-SHA256 de 600 mil iterações usado antes, que já atendia a recomendação do OWASP, passar para o formato atual no próximo login, e é assim que o pepper troca sem resetar ninguém. Quem quiser pode ativar um segundo fator (TOTP). Os tokens de acesso duram 5 minutos. Já os tokens de renovação são opacos e trocam a cada uso, e o serviço guarda só o SHA-256 deles.
 
 Os serviços aceitam dois emissores ao mesmo tempo, o Keycloak e o do próprio lab, e a claim de tenant é a mesma nos dois. A equipe só lê as configurações do próprio tenant: pedir as de outro devolve 404, como se o tenant não existisse.
 
@@ -30,3 +31,5 @@ E-mail ou senha errados devolvem 401. O login aceita até 10 tentativas por minu
 ## Escopo e limites
 
 Os testes do Keycloak precisam de um realm em execução e são ignorados quando ele não está de pé. O realm e os usuários são só de demonstração, e não há rotação de chaves, MFA no Keycloak nem federação.
+
+Fora de Development, o Identity não sobe sem a chave atual do pepper nem com parâmetros de Argon2id abaixo do mínimo do OWASP. Enquanto uma conta com hash PBKDF2 não entra de novo, uma senha errada nela responde mais rápido que um e-mail desconhecido, ou seja, a proteção de tempo só cobre as contas já migradas, e quem nunca entra fica no PBKDF2. O pepper fica numa variável de ambiente, não num cofre, e tirar uma chave antiga da lista tranca quem ainda não migrou, sem recuperação de senha para destrancar.
