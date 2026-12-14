@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { registerAndSignIn, throughBff } from "./bff";
 
 const day = 86_400_000;
+const frozenNow = Date.parse("2026-12-09T12:00:00Z");
 const savings = "11111111-2222-4333-8444-555555555555";
 const stranger = "99999999-8888-4777-8666-555555555555";
 
@@ -32,6 +33,7 @@ const rows: Row[] = [
   { ago: 0.0007, amount: -9.99, kind: "card-purchase", merchant: "Kiosk" },
 ];
 
+test.use({ timezoneId: "UTC" });
 
 interface Options {
   currency?: string;
@@ -47,7 +49,8 @@ async function openAccount(page: Page, data: Row[] = rows, locale: "pt-BR" | "en
   const user = await registerAndSignIn(page, "cash", locale);
   const opened = await throughBff(page.request).post("/api/accounts/accounts", { headers: { "Idempotency-Key": crypto.randomUUID() }, data: { holderId: user.customerId, currency: "BRL" } });
   const id = (await opened.json()).accountId as string;
-  const now = Date.now();
+  const now = frozenNow;
+  await page.clock.setFixedTime(now);
   const first = data.length ? Math.max(...data.map((r) => r.ago)) : 0;
   const lines = [{ id: `${id}:0`, kind: "account-opened", eventType: "AccountOpened", amount: 0, at: new Date(now - (first + 0.2) * day).toISOString(), reference: null, merchant: null, counterpartyAccountId: null }];
   data.forEach((r, i) => lines.push({ id: `${id}:${i + 1}`, kind: r.kind, eventType: r.kind, amount: r.amount, at: new Date(now - r.ago * day).toISOString(), reference: (r.reference ?? null) as null, merchant: (r.merchant ?? null) as null, counterpartyAccountId: (r.counterparty ?? null) as null }));
@@ -155,7 +158,7 @@ test("week and month views, each with its own table", async ({ page }) => {
   await page.getByRole("button", { name: "Month", exact: true }).click();
   const months = await page.getByTestId("cashflow-table").getByRole("row").count();
   expect(months).toBeLessThan(weeks);
-  expect(months).toBeGreaterThanOrEqual(3);
+  expect(months).toBe(1 + 3);
   await expect(page.getByTestId("cashflow-chart")).toHaveAttribute("aria-valuetext", /\d{4}/);
   expect(await text(page, "cashflow-in")).toMatch(/4,830\.00/);
   await page.getByRole("button", { name: "Week", exact: true }).click();
@@ -359,7 +362,7 @@ test("month view: only the segment that reaches the month still running is dotte
     solidOut: document.querySelectorAll(".cf-line-out").length,
     dottedOut: document.querySelectorAll(".cf-line-out-partial").length,
   }));
-  expect(m.months).toBeGreaterThanOrEqual(3);
+  expect(m.months).toBe(3);
   expect(m.solidIn).toBeGreaterThanOrEqual(1);
   expect(m.solidOut).toBeGreaterThanOrEqual(1);
   expect(m.dottedIn).toBe(1);
@@ -597,12 +600,12 @@ test.describe("weeks follow the calendar of the person, not UTC", () => {
 
   test("a deposit made Sunday 11 PM in São Paulo (Monday 02:00 UTC) stays in the week that just ended", async ({ page }) => {
     const brt = 3 * 3_600_000;
-    const shifted = new Date(Date.now() - brt);
+    const shifted = new Date(frozenNow - brt);
     shifted.setUTCDate(shifted.getUTCDate() - 8);
     while (shifted.getUTCDay() !== 0) shifted.setUTCDate(shifted.getUTCDate() - 1);
     const sunday = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate(), 23, 0) + brt;
     const monday = sunday + 11 * 3_600_000;
-    const ago = (ms: number) => (Date.now() - ms) / 86_400_000;
+    const ago = (ms: number) => (frozenNow - ms) / 86_400_000;
     await openAccount(page, [
       { ago: ago(sunday - 20 * 86_400_000), amount: 500, kind: "deposit", reference: "Transfer from Bank" },
       { ago: ago(sunday), amount: 111, kind: "deposit", reference: "Late Sunday" },
