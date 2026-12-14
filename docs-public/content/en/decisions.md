@@ -164,7 +164,7 @@ The price is a balance that is the sum of several streams, so reads cost one ext
 
 A banking API mixes reads that must be exact with reads that only need to be fast, and treating them all the same either makes every screen slow or lets a stale number decide something.
 
-So every operation has a stated model. Debits and credits load the aggregate from the event store and append at the expected revision, ledger postings are one Postgres transaction, and `/ledger`, `balance-at` and the wallet reads are strong. The balance on screen, the statement, the journal, monthly spending and the tenant feed come from projections and are eventual, and a client that needs its own write back sends `X-Min-Revision`. The displayed balance is cached on purpose, because the screen can show a number a few seconds old while the decision to debit never reads the cache.
+So every operation has a stated model. Debits and credits load the aggregate from the event store and append at the expected revision, ledger postings are one Postgres transaction, and `/ledger`, `balance-at` and the wallet reads are strong. The balance on screen, the statement, its search, the journal, monthly spending and the tenant feed come from projections and are eventual, and a client that needs its own write back sends `X-Min-Revision`. The displayed balance is cached on purpose, because the screen can show a number a few seconds old while the decision to debit never reads the cache.
 
 The price is lag nobody has a target for yet: projection lag has no alert, and every row was checked on single-node stores, never under a network partition.
 

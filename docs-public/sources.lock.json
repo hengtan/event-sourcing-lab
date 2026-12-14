@@ -17,14 +17,14 @@
         "pt": "45d10b4d34fc289c"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "76a0606c654750d3a21332e420afe8a9f8fc1b50582ab45f8afb3de94ec1f4bc",
+        "docs-site/translations/en/requisitos.md": "a0d4c2561790f563df756bebda63ac60d36e83d67584ff287fdfd9f9825cbd32",
         "docs/CARGA.md": "dc45c6a67d7ce66efa2065a1b130b56f21bf886cbbcf664dac862c09c83c6527",
         "docs/diagramas/fontes/requirements-consistency.json": "59492cf57cf1bab138c80df2f342dc60d3c365b2b9a41aec0aa040cd20e82480",
         "docs/diagramas/fontes/requirements-high-level.json": "6baa89fc11e577af37659c4e408c00eb935c2a3187892750564a72870d064708",
         "docs/diagramas/fontes/requirements-roadmap.json": "7af79e52523cd7e0056f149e3ddbd8c1215e84e36f21e07d72175b8a370542cb",
         "docs/diagramas/fontes/requirements-tenancy.json": "eb57b0b02d6df7c647062904a428b413aa61b02a4aee8c9ad9f3c28b0e53661e",
         "docs/LIMITES-E-DEGRADACAO.md": "71f74ac0f0fdc5c1ab9db51ec98a6315dc2fc377c55404e1882f81a0a4ab042c",
-        "docs/REQUISITOS.md": "06a766a450e1984e00d48ee20ae51df666b1f56af3d3d64c627e38c176b236a5",
+        "docs/REQUISITOS.md": "087bbc405b7cc93b39b1e7c753b5e60922f7eb3f4d0b9bcf4b6cabee02cef488",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
         "README.md": "a7ff8be6e72adfe0be56737e750acd09ca23850034fd92a71b839ea7ae29eb7a"
       }
@@ -55,7 +55,7 @@
         "pt": "46a4dce6ac168a29"
       },
       "sources": {
-        "contracts/openapi": "770420b457384af7d4628358c21b8c17ab3016e336cb0e16bd896f07ce0310f7",
+        "contracts/openapi": "1b5a3652d3048d550196275cb37f7401d96885a5f6c94e028c4cead0d4baca17",
         "docs-site/content/manifest.json": "c9834ad1b2700def147c6da2cfcc379027331d8bdba8059d17583ce5837046f5",
         "docs-site/openapi-examples": "680f2022080bbbda4da1b715aa22ad4121c36a203c5fe1fe87879ff565893be1"
       }
@@ -83,8 +83,8 @@
     },
     "decisions": {
       "pages": {
-        "en": "50a7ac95ce69e8d7",
-        "pt": "3acc642fc7f7c848"
+        "en": "5cf702a1373a51c1",
+        "pt": "1d436206c4cb7836"
       },
       "sources": {
         "docs/AGENTES.md": "de0b9fb88eafdcb953c7a52a618b25e35949cad124cdac726ba59a928a5a2098",
@@ -93,7 +93,7 @@
         "docs/CACHE-QUENTE.md": "91ca3ade9c79b016bde40a29f0f9eea01f1ab82f5b048852b2fed1ee0e0a8049",
         "docs/DUAL-WRITE.md": "f0d120094486706cf8b03d09691d33125928ad051ba1e7955069f8d27b20764e",
         "docs/en/ARCHITECTURE.md": "9cab5a0265d31dbcc8d4f595481e5b339bcbf71c8a5b675a640710e1cae14052",
-        "docs/en/CONSISTENCY-PER-OPERATION.md": "e795df516d48e1ca40048b72baa7e10dfd546c56a20fd8a1332a7d827e3c6c33",
+        "docs/en/CONSISTENCY-PER-OPERATION.md": "079aaddc591197604dd4beb3c0b519eb936c89991f89068c7f988177bdafac62",
         "docs/en/EVENT-REPLAY.md": "74aa67333c08a8ccbfc9ebb8d1b66c44adb1d00dea81003f3d0e9ff47b98a3e6",
         "docs/en/HOT-ACCOUNT.md": "d1580029dfbd6ccbd0c99f32e8730c8d89c06f661bb14ccacdc1974987f670ff",
         "docs/en/LEDGER.md": "032ad4f1727912131ac52f07cbeb80b340a558eb7dd41400a69c7cb982689ea2",
@@ -220,8 +220,8 @@
     },
     "areas/accounts": {
       "pages": {
-        "en": "f2b6fd2b8edaaf9e",
-        "pt": "ff473e3355fff79c"
+        "en": "8fc4a1c54a623096",
+        "pt": "d9233fc496cc792a"
       },
       "sources": {
         "docs-site/openapi-examples/accounts.json": "cfaf76b2ce83a08a705b08ad32bda7b25938d2f43630ec0227fbb2bc4f91c5e7",
@@ -232,8 +232,9 @@
         "docs/en/HOT-ACCOUNT.md": "d1580029dfbd6ccbd0c99f32e8730c8d89c06f661bb14ccacdc1974987f670ff",
         "docs/en/MULTITENANCY.md": "a9a3e6ac31ccca3090791f4d67e267aa40fcd671db6970634532b07e38c30c31",
         "docs/en/STATEMENT-EXPORT.md": "6df82d819525c55ce2530035309c89e1c5ed4c251246b914199f36266912820d",
+        "docs/en/STATEMENT-SEARCH.md": "149727db492e0763c04d8978c542947482f47ea67150bf48d3823ba49d1ec1ce",
         "docs/LIMITES-E-DEGRADACAO.md": "71f74ac0f0fdc5c1ab9db51ec98a6315dc2fc377c55404e1882f81a0a4ab042c",
-        "src/Services/Accounts": "c95896ca5e3d2f6197d8715d34008b5dcb8315f3f4da4cbd8acb595ea2222472"
+        "src/Services/Accounts": "992e869f02efae2bc5769c4b9fe9dfab736d7a61cffd9bc8dc5bc861c32792d5"
       }
     },
     "areas/transfers": {

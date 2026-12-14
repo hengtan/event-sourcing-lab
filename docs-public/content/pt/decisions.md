@@ -166,7 +166,7 @@ O custo é um saldo que soma vários streams, então a leitura paga uma leitura 
 
 Uma API bancária mistura leituras que precisam ser exatas com leituras que só precisam ser rápidas, e tratar todas do mesmo jeito deixa toda tela lenta ou deixa um número velho decidir alguma coisa.
 
-Por isso cada operação tem um modelo declarado. Débito e crédito carregam o agregado do event store e gravam com a revisão esperada, o lançamento do razão é uma transação Postgres, e `/ledger`, `balance-at` e as leituras da carteira são fortes. O saldo da tela, o extrato, o diário, o gasto mensal e o feed do tenant vêm de projeções e são eventuais, e quem precisa ver a própria escrita manda `X-Min-Revision`. O saldo exibido é cacheado de propósito, já que a tela pode mostrar um número de alguns segundos atrás enquanto a decisão de debitar nunca lê o cache.
+Por isso cada operação tem um modelo declarado. Débito e crédito carregam o agregado do event store e gravam com a revisão esperada, o lançamento do razão é uma transação Postgres, e `/ledger`, `balance-at` e as leituras da carteira são fortes. O saldo da tela, o extrato, a busca no extrato, o diário, o gasto mensal e o feed do tenant vêm de projeções e são eventuais, e quem precisa ver a própria escrita manda `X-Min-Revision`. O saldo exibido é cacheado de propósito, já que a tela pode mostrar um número de alguns segundos atrás enquanto a decisão de debitar nunca lê o cache.
 
 O preço é um atraso que ainda não tem meta: o atraso das projeções não tem alerta, e cada linha foi conferida com armazenamentos de um nó só, nunca sob partição de rede.
 
