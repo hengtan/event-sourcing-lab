@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | ledger | An answer from the bank that can't be read never settles or refunds anything
+
+A timeout after a payout went out, a body that doesn't parse, an unknown status, a transfer that isn't the one we sent, and a signed webhook that can't be applied now each keep the money held, open an item in the ops queue and bump the `lab.external.outcome_unknown` metric. Before, some of these crashed with a 500, one read a redirect as a refusal and refunded the money, and an empty statement could close real reconciliation items. A journal that would take a balance past 64 bits is refused whole before anything is written, which is checked against exact arithmetic by seeded property tests and once against Postgres. A card reversal that arrives before its authorization is parked instead of ignored, and Transfers no longer compensates a credit that Accounts is still running under the same key. The tests use hand-built responses, not a real bank.
+
+Read the [Ledger module](area:ledger).
+
 ## 2026-12-14 | accounts | Old events are replayed against approved files in CI
 
 A recorded corpus of 88 events and 29 journals, with transfers that fail and pay back, card captures and refunds, fund holds that expire, a hot account with shards and sweeps, two ledger cells and one account stored in the old v1 deposit format, now goes through every Accounts projector, the Accounts and Ledger aggregate folds and the upcaster chain on every build. Each result has to match an approved file, and any difference fails CI with a diff. Breaking the deposit upcaster or the monthly spending projector on purpose failed exactly the matching file. The corpus was recorded from in-memory scenarios that run the real handlers and sagas, not captured from a live event store, and it needs no infrastructure to run.

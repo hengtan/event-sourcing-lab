@@ -27,7 +27,7 @@ O histórico da saga lista cada passo com o resultado. Quando o crédito falha, 
 
 ## Erros e solução de problemas
 
-Uma recusa de negócio de Contas (422 ou 404) vira falha do passo e dispara a compensação, enquanto um erro de infraestrutura (5xx) é repetido. Os códigos `transfer.invalid`, `transfer.forbidden` e `transfer.not_found` vêm da própria API de Transferências.
+Uma recusa de negócio de Contas (422 ou 404) vira falha do passo e dispara a compensação, enquanto um erro de infraestrutura (5xx) é repetido. O mesmo vale para toda resposta que não diz com certeza o que aconteceu: um timeout depois do envio, um 1xx ou 3xx, ou 409 `idempotency.in_progress` porque Contas ainda está processando uma escrita com a mesma chave. A saga ainda não sabe se o dinheiro andou, por isso repete com a mesma referência e, quando as tentativas acabam, para em `NeedsAttention` em vez de compensar. Os códigos `transfer.invalid`, `transfer.forbidden` e `transfer.not_found` vêm da própria API de Transferências.
 
 Um teto de transferências em andamento protege o executor. Acima de 5.000 no total ou de 2.000 por tenant (os valores padrão), uma transferência nova recebe 503 `service_saturated` com `Retry-After`, mas uma chave já aceita nunca recebe esse 503. Iniciar uma transferência também consome a cota de escrita do tenant, e quando ela acaba a resposta é 429 `tenant_quota_exceeded`, sem criar saga nenhuma.
 

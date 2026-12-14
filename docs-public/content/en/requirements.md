@@ -88,6 +88,8 @@ Customers and operators come in through the BFF with a cookie session, integrato
 
 A transfer touches two accounts, so the guarantee comes from three pieces that work together: the idempotency key stops a retry from doing anything twice, the expected revision stops two writers from both winning, and the saga compensates a failure with a new event instead of editing history.
 
+The edges fail closed. When a bank, a provider or Accounts answers with something that isn't a definite outcome, such as a timeout after sending, a body that doesn't parse or a status nobody knows, the money stays where it was and the case goes to a person through the ops queue or the saga's `NeedsAttention`. It never counts as a success or a refusal. A journal that would take a balance past 64 bits is refused before anything is written.
+
 @figure requirements-consistency
 
 ### Tenants and the noisy neighbor

@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | ledger | Resposta ilegível do banco nunca liquida nem devolve nada
+
+Um timeout depois do envio do payout, um corpo que não é JSON, um status desconhecido, uma transferência que não é a que mandamos e um webhook assinado que não dá para aplicar agora deixam o dinheiro retido, abrem um item na fila de operações e contam na métrica `lab.external.outcome_unknown`. Antes, alguns desses casos estouravam com 500, um redirecionamento era lido como recusa e devolvia o dinheiro, e um extrato vazio podia fechar itens reais da conciliação. Um lançamento que levaria um saldo além de 64 bits é recusado inteiro antes de gravar, o que testes de propriedade com sementes fixas conferem contra aritmética exata, e uma vez contra o Postgres. Um estorno de cartão que chega antes da autorização fica estacionado em vez de ignorado, e Transferências não estorna mais um crédito que Contas ainda está processando com a mesma chave. Os testes usam respostas montadas na mão, não um banco real.
+
+Leia o [módulo Razão](area:ledger).
+
 ## 2026-12-14 | accounts | Eventos antigos são reprocessados contra arquivos aprovados no CI
 
 Um corpus gravado de 88 eventos e 29 lançamentos, com transferências que falham e devolvem, capturas e reembolsos de cartão, reservas de saldo que vencem, uma conta quente com shards e varreduras, duas células do razão e uma conta guardada no formato antigo v1 de depósito, agora passa a cada build por todo projetor do Accounts, pelas dobras dos agregados do Accounts e do Ledger e pela cadeia de upcasters. Cada resultado precisa bater com um arquivo aprovado, e qualquer diferença derruba o CI com um diff. Quebrar de propósito o upcaster de depósito ou o projetor de gasto mensal derrubou exatamente o arquivo correspondente. O corpus foi gravado de cenários em memória que rodam os handlers e as sagas reais, não capturado de um event store no ar, e roda sem infraestrutura.

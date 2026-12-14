@@ -88,6 +88,8 @@ Clientes e operadores entram pelo BFF com sessão por cookie, integradores usam 
 
 Uma transferência mexe em duas contas, por isso a garantia vem de três peças que se completam: a chave de idempotência impede que uma repetição faça algo duas vezes, a revisão esperada impede que dois escritores ganhem juntos, e a saga compensa uma falha com um evento novo em vez de editar a história.
 
+As bordas falham fechado. Quando um banco, um provedor ou Contas responde algo que não é resultado definitivo, como um timeout depois do envio, um corpo que não é JSON ou um status que ninguém conhece, o dinheiro fica onde estava e o caso vai para uma pessoa pela fila de operações ou pelo `NeedsAttention` da saga. Isso nunca conta como sucesso nem como recusa. Um lançamento que levaria um saldo além de 64 bits é recusado antes de gravar.
+
 @figure requirements-consistency
 
 ### Tenants e vizinho barulhento

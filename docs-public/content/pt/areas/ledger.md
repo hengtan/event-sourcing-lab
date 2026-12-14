@@ -6,6 +6,7 @@ sources:
   - docs/RAZAO.md
   - docs/BANCO-SIMULADO.md
   - src/Services/Ledger
+  - docs/en/FAIL-CLOSED.md
 ---
 ## Fundamentos
 
@@ -37,7 +38,9 @@ O razão publica os seus eventos no Kafka ou no Service Bus simulado, atrás do 
 
 As recusas usam códigos como `ledger.unbalanced`, `ledger.reference_required`, `ledger.reference_reused`, `ledger.insufficient_funds`, `ledger.invalid_currency` (um código fora da tabela ISO 4217, cujo expoente não se conhece) e `payout.amount_mismatch`. Uma captura feita no prazo ou depois dele recebe 422 `fund_hold.expired`, mesmo que o worker ainda não tenha rodado, e uma reserva que outra requisição fechou antes recebe 409 `fund_hold.already_closed` ou `fund_hold.wrong_state`. Uma captura ou um estorno de cartão que perde para o outro recebe 409 `card.already_closed`. Um token de tenant desconhecido recebe 403 `tenant.unknown`, um tenant desligado recebe 403 `tenant.disabled` e uma moeda fora da lista do tenant recebe 422 `tenant.currency_not_allowed`, sempre em problem+json.
 
-Se o tenant está mudando de célula, as escritas dele recebem 503 `ledger.tenant_migrating` com `Retry-After`. Como nada foi lançado, repetir a mesma `Idempotency-Key` é seguro. Uma célula mal configurada, ou um tenant alocado numa célula que não existe, impede o serviço de subir. E um webhook que contradiz um estado final não move dinheiro e fica para a conciliação resolver.
+Se o tenant está mudando de célula, as escritas dele recebem 503 `ledger.tenant_migrating` com `Retry-After`. Como nada foi lançado, repetir a mesma `Idempotency-Key` é seguro. Uma célula mal configurada, ou um tenant alocado numa célula que não existe, impede o serviço de subir. E um webhook assinado que contradiz um estado final, informa outro valor ou traz um tipo que o razão não conhece não move dinheiro e abre um item `bank.event_unapplied` na fila de operações.
+
+Quando o banco responde algo que não dá para ler como resultado definitivo, como um timeout depois do envio, um corpo que não é JSON, um status desconhecido ou uma transferência que não é a que mandamos, o payout fica em `Requested` com o dinheiro retido e abre um item `bank.outcome_unknown`, que fecha sozinho quando o banco der a resposta definitiva. Um `advance` nesse estado recebe 409 `payout.bank_outcome_unknown`, e um extrato ilegível para a conciliação com 502 `bank.statement_unreadable` antes de comparar ou fechar qualquer coisa. Um lançamento que levaria um saldo além do que cabe em 64 bits é recusado inteiro com `ledger.amount_overflow`, antes de gravar.
 
 ## Escopo e limites
 
