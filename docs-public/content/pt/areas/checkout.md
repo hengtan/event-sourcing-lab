@@ -6,6 +6,8 @@ sources:
   - docs/MENSAGERIA.md
   - docs/en/MULTITENANCY.md
   - src/Services/Checkout
+  - docs/en/KEDA-SCALING.md
+  - deploy/k8s/scaling/scaledobjects.yaml
 ---
 ## Fundamentos
 
@@ -30,3 +32,5 @@ Uma mensagem que continua falhando vai para uma fila de mensagens mortas, em vez
 ## Escopo e limites
 
 Seguir um pedido por seis bancos e seis tópicos é bem mais trabalhoso do que ler uma tabela de saga, e é por causa desse custo que Transferências usa orquestração. Pedidos e Checkout são isolados pelo dono do cliente, mas ainda não por tenant.
+
+No k3s local, o KEDA escala os consumidores do antifraude e da nota fiscal pelo atraso do grupo, de 1 até 6 réplicas, que é o número de partições do tópico que cada um lê: um sétimo consumidor ficaria sem partição. Com um backlog de 150.000 pedidos, o antifraude chegou a 6 réplicas em 27 segundos, esvaziou a fila pouco mais de duas vezes mais rápido que com uma, voltou a 1 réplica 85 segundos depois de a fila zerar e gravou exatamente uma marcação de fraude por pedido. Essa execução foi num nó só, dividido com outras cargas, só o antifraude recebeu backlog, e a demo e o Compose continuam com uma réplica de cada consumidor.

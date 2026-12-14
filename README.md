@@ -163,6 +163,7 @@ EN means the document exists in English. PT means the original is in Portuguese,
 | Document | What it covers |
 |---|---|
 | [Delivery](docs/ENTREGA.md), [Deploy of the public lab](docs/DEPLOY.md), [Operations](docs/OPERACOES.md) (PT) | Images, k3s, the public VPS, runbooks |
+| [Scaling consumers on Kafka lag](docs/en/KEDA-SCALING.md) ([PT](docs/ESCALA-KEDA.md)) | KEDA on the local k3s, replica ceiling at the partition count, a live run going from 1 to 6 replicas and back, offline validation in CI |
 | [SLOs](docs/SLO.md), [Observability](docs/OBSERVABILIDADE.md) (PT) | Burn-rate alerts, traces, metrics |
 | [Load test](docs/CARGA.md), [Limits and degradation](docs/LIMITES-E-DEGRADACAO.md) (PT) | One local run with caveats, 429 and 503 contract |
 | [Roadmap](docs/ROADMAP.md) (history), [Product roadmap](docs/ROADMAP-PRODUTO.md) (PT) | Phases 0 to 11 and 12 to 22 |

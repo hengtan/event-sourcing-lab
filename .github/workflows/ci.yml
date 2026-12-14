@@ -23,6 +23,15 @@ jobs:
         run: make slo-test
       - name: Kubernetes manifests render
         run: kubectl kustomize deploy/k8s > /dev/null
+      - name: Kubernetes and KEDA manifests pass the schemas, and no ScaledObject goes past the partition count (offline, no cluster)
+        env:
+          KUBECONFORM_VERSION: v0.6.7
+          KUBECONFORM_SHA256: 95f14e87aa28c09d5941f11bd024c1d02fdc0303ccaa23f61cef67bc92619d73
+        run: |
+          curl -fsSL -o /tmp/kubeconform.tar.gz "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  /tmp/kubeconform.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/kubeconform.tar.gz -C /tmp kubeconform
+          KUBECONFORM=/tmp/kubeconform make k8s-check
       - name: Azure Bicep compiles and passes the linter (no subscription, so no deploy and no what-if)
         env:
           BICEP_VERSION: v0.49.2

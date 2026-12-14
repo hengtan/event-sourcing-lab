@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="848" height="1128" viewBox="0 0 848 1128" role="img" aria-labelledby="title-requirements-roadmap.pt desc-requirements-roadmap.pt">
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="848" height="912" viewBox="0 0 848 912" role="img" aria-labelledby="title-requirements-roadmap.pt desc-requirements-roadmap.pt">
   <title id="title-requirements-roadmap.pt">Para onde o backlog vai</title>
-  <desc id="desc-requirements-roadmap.pt">Agora, com código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável, a ordem por conta, o feed de eventos por tenant, ler o que escreveu com X-Min-Revision, a exportação assíncrona de extrato para o MinIO e a conta quente, cujos créditos caem em shards varridos para a principal. Depois, só desenho: a escala por KEDA pelo atraso do Kafka.</desc>
+  <desc id="desc-requirements-roadmap.pt">Todos os itens já têm código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável, a ordem por conta, o feed de eventos por tenant, ler o que escreveu com X-Min-Revision, a exportação assíncrona de extrato para o MinIO, a conta quente, cujos créditos caem em shards varridos para a principal, e o KEDA escalando dois consumidores do checkout pelo atraso do Kafka no k3s local.</desc>
   <style>
     text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
     .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
@@ -140,13 +140,11 @@
       <circle cx="21" cy="12" r="1.6" fill="#0a6e94" stroke="none"/>
     </symbol>
   </defs>
-  <rect width="848" height="1128" fill="#ffffff"/>
+  <rect width="848" height="912" fill="#ffffff"/>
   <text x="40" y="64" class="title" data-max="768">Para onde o backlog vai</text>
-  <text x="40" y="92" class="subtitle" data-max="768">Treze itens na ordem do backlog. A faixa de cima já tem código; a de baixo ainda está no papel.</text>
-  <rect class="zone" x="40" y="128" width="768" height="592" rx="16"/>
+  <text x="40" y="92" class="subtitle" data-max="768">Treze itens na ordem do backlog, e todos já têm código.</text>
+  <rect class="zone" x="40" y="128" width="768" height="680" rx="16"/>
   <text x="64" y="156" class="zone-label">AGORA: JÁ TEM CÓDIGO</text>
-  <rect class="zone" x="40" y="760" width="768" height="152" rx="16"/>
-  <text x="64" y="788" class="zone-label">DEPOIS: SÓ DESENHO</text>
   <rect class="box" data-id="money" x="64" y="184" width="352" height="72" rx="12"/>
   <use href="#i-ledger" x="80" y="204" width="32" height="32" class="icon"/>
   <text x="128" y="215.5" class="node-title" data-max="276">Objeto de valor Money</text>
@@ -202,22 +200,15 @@
   <text x="496" y="655.5" class="node-title" data-max="276">Conta quente</text>
   <text x="496" y="675.5" class="node-detail" data-max="276">shards varridos para a principal</text>
   <text x="772" y="644" class="tag" text-anchor="end">EM PARTE</text>
-  <rect class="box-planned" data-id="keda" x="64" y="816" width="352" height="72" rx="12"/>
-  <use href="#i-kubernetes" x="80" y="836" width="32" height="32" class="icon"/>
-  <text x="128" y="847.5" class="node-title" data-max="276">KEDA pelo atraso do Kafka</text>
-  <text x="128" y="867.5" class="node-detail" data-max="276">escalar consumidores pelo atraso</text>
-  <text x="404" y="836" class="tag" text-anchor="end">SÓ DESENHO</text>
+  <rect class="box" data-id="keda" x="64" y="712" width="352" height="72" rx="12"/>
+  <use href="#i-kubernetes" x="80" y="732" width="32" height="32" class="icon"/>
+  <text x="128" y="743.5" class="node-title" data-max="276">KEDA pelo atraso do Kafka</text>
+  <text x="128" y="763.5" class="node-detail" data-max="276">de 1 a 6 réplicas, só no k3s local</text>
+  <text x="404" y="732" class="tag" text-anchor="end">EM PARTE</text>
   <rect class="box" data-id="export" x="64" y="624" width="352" height="72" rx="12"/>
   <use href="#i-logs" x="80" y="644" width="32" height="32" class="icon"/>
   <text x="128" y="655.5" class="node-title" data-max="276">Exportação de extrato</text>
   <text x="128" y="675.5" class="node-detail" data-max="276">CSV no MinIO, fora da demo</text>
   <text x="404" y="644" class="tag" text-anchor="end">EM PARTE</text>
-  <path class="edge" stroke="#0a6e94" d="M424 720L424 760" marker-end="url(#m-accent)"/>
-  <rect class="box" x="40" y="944" width="373" height="112" rx="12"/>
-  <text x="64" y="976" class="zone-label">LEGENDA</text>
-  <path class="edge" stroke="#0a6e94" d="M64 1006L112 1006" marker-end="url(#m-accent)"/>
-  <text x="128" y="1010" class="text" data-max="269">requisição ou caminho principal, em ordem</text>
-  <rect class="box-planned" x="64" y="1026" width="48" height="16" rx="5"/>
-  <text x="128" y="1038" class="text" data-max="269">planejado, ainda não implantado</text>
-  <text x="40" y="1088" class="src mono">Derivado de: docs/REQUISITOS.md, docs/ROADMAP-PRODUTO.md</text>
+  <text x="40" y="872" class="src mono">Derivado de: docs/REQUISITOS.md, docs/ROADMAP-PRODUTO.md, docs/ESCALA-KEDA.md</text>
 </svg>

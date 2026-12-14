@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | checkout | Consumers scale on Kafka lag in the local cluster
+
+On the local k3s, KEDA now watches the lag of the anti-fraud and invoice consumer groups and adds replicas as they fall behind, up to 6, the partition count of each topic, then removes them once the backlog is gone. In a live run with 150,000 orders, anti-fraud went from 1 to 6 replicas within 27 seconds, drained about twice as fast once all 6 were ready, was back to 1 replica 85 seconds after the backlog hit zero, and wrote exactly one fraud flag per order. CI validates every manifest against the Kubernetes and KEDA schemas and fails if a ceiling goes past the partition count. It was one node shared with other workloads, so it shows how the scaling behaves, not how much it can take, and the demo still runs one replica of each consumer.
+
+Read the [Checkout module](area:checkout).
+
 ## 2026-12-13 | accounts | Export a statement as CSV
 
 `POST /accounts/{id}/statement-exports` takes a date range and answers 202 with an export id, and a worker builds the CSV in the background and stores it in MinIO. `GET /statement-exports/{id}` tells you when it's ready and hands you a pre-signed URL that expires after 5 minutes, and the bucket deletes the file after 7 days. Amounts keep the currency's exact decimals and cells that would run as spreadsheet formulas are neutralised. Tests against real EventStoreDB, Mongo and MinIO download the file through the URL, watch the URL stop working once it expires, and finish a job that a worker abandoned halfway before a restart. The public demo has no object store yet, so it answers 503 there.

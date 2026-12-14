@@ -98,6 +98,6 @@ O tenant vem do token, e toda barreira depois dele é por tenant: a cota de escr
 
 ## Etapa 5: gargalos e evolução
 
-O primeiro gargalo real foi o executor da saga, que concluía bem menos transferências do que a API aceitava até passar a rodar em paralelo atrás de um teto de admissão. O backlog tem ordem e cada item está marcado como construído, em parte ou só desenho: o objeto de valor `Money` está construído nas bordas dos serviços, com o formato de fio ainda em `decimal`, a cota por tenant está construída para escritas, e o banco por tenant, o razão que segue o catálogo de tenants e as reservas de saldo com expiração durável estão em parte, testados mas fora da demo.
+O primeiro gargalo real foi o executor da saga, que concluía bem menos transferências do que a API aceitava até passar a rodar em paralelo atrás de um teto de admissão. O backlog tem ordem e cada item está marcado como construído, em parte ou só desenho: o objeto de valor `Money` está construído nas bordas dos serviços, com o formato de fio ainda em `decimal`, a cota por tenant está construída para escritas, e o banco por tenant, o razão que segue o catálogo de tenants e as reservas de saldo com expiração durável estão em parte, testados mas fora da demo. A escala dos consumidores pelo atraso do Kafka também está em parte: no k3s local, o KEDA levou o consumidor do antifraude de 1 a 6 réplicas, o número de partições do tópico, sob um backlog de 150.000 mensagens, e o trouxe de volta a 1 quando a fila esvaziou, mas num nó só e fora da demo.
 
 @figure requirements-roadmap

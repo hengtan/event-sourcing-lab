@@ -1,0 +1,181 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: antifraud
+  namespace: lab
+  labels:
+    app: antifraud
+    lab/kafka-consumer: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: antifraud
+  template:
+    metadata:
+      labels:
+        app: antifraud
+        lab/kafka-consumer: "true"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: antifraud
+          image: lab/antifraud:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ASPNETCORE_URLS
+              value: http://+:8080
+            - name: DOTNET_gcServer
+              value: "0"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: lab-scaling-secrets
+                  key: POSTGRES_PASSWORD
+            - name: Postgres__ConnectionString
+              value: Host=postgres;Port=5432;Username=lab;Password=$(POSTGRES_PASSWORD);Database=ledger
+            - name: Kafka__BootstrapServers
+              value: kafka.lab.svc.cluster.local:9092
+            - name: KAFKA_TOPIC_PARTITIONS
+              value: "6"
+            - name: Broker__Provider
+              value: Kafka
+            - name: Auth__SigningKey
+              valueFrom:
+                secretKeyRef:
+                  name: lab-secrets
+                  key: AUTH_SIGNING_KEY
+            - name: Auth__Audience
+              value: lab
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: invoices
+  namespace: lab
+  labels:
+    app: invoices
+    lab/kafka-consumer: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: invoices
+  template:
+    metadata:
+      labels:
+        app: invoices
+        lab/kafka-consumer: "true"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: invoices
+          image: lab/invoices:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ASPNETCORE_URLS
+              value: http://+:8080
+            - name: DOTNET_gcServer
+              value: "0"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: lab-scaling-secrets
+                  key: POSTGRES_PASSWORD
+            - name: Postgres__ConnectionString
+              value: Host=postgres;Port=5432;Username=lab;Password=$(POSTGRES_PASSWORD);Database=ledger
+            - name: Kafka__BootstrapServers
+              value: kafka.lab.svc.cluster.local:9092
+            - name: KAFKA_TOPIC_PARTITIONS
+              value: "6"
+            - name: Broker__Provider
+              value: Kafka
+            - name: Auth__SigningKey
+              valueFrom:
+                secretKeyRef:
+                  name: lab-secrets
+                  key: AUTH_SIGNING_KEY
+            - name: Auth__Audience
+              value: lab
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

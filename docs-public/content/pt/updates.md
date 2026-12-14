@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | checkout | Consumidores escalam pelo atraso do Kafka no cluster local
+
+No k3s local, o KEDA agora acompanha o atraso dos grupos do antifraude e da nota fiscal e acrescenta réplicas quando eles ficam para trás, até 6, o número de partições de cada tópico, e depois as retira quando a fila esvazia. Numa execução ao vivo com 150.000 pedidos, o antifraude foi de 1 a 6 réplicas em 27 segundos, esvaziou a fila cerca de duas vezes mais rápido com as 6 prontas, voltou a 1 réplica 85 segundos depois de a fila zerar e gravou exatamente uma marcação de fraude por pedido. O CI valida todos os manifestos contra os esquemas do Kubernetes e do KEDA e falha se um teto passar do número de partições. Foi um nó só, dividido com outras cargas, então isso mostra como a escala se comporta, não quanto ela aguenta, e a demo continua com uma réplica de cada consumidor.
+
+Leia o [módulo Checkout](area:checkout).
+
 ## 2026-12-13 | accounts | Exporte o extrato em CSV
 
 `POST /accounts/{id}/statement-exports` recebe um intervalo de datas e responde 202 com o id da exportação, e um worker monta o CSV em segundo plano e grava no MinIO. `GET /statement-exports/{id}` avisa quando ficou pronto e entrega uma URL pré-assinada que expira em 5 minutos, e o bucket apaga o arquivo depois de 7 dias. Os valores mantêm as casas exatas da moeda e as células que virariam fórmula na planilha são neutralizadas. Os testes contra EventStoreDB, Mongo e MinIO reais baixam o arquivo pela URL, veem a URL parar de funcionar quando vence e terminam um job que um worker abandonou pela metade antes de um restart. A demo pública ainda não tem armazenamento de objetos, por isso lá a resposta é 503.

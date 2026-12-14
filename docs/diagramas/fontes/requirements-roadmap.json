@@ -1,8 +1,8 @@
 {
   "type": "architecture",
   "title": "Where the backlog goes next",
-  "subtitle": "Thirteen items in backlog order. The top band already has code; the one below is still on paper.",
-  "description": "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed, read-your-writes with X-Min-Revision, an asynchronous statement export to MinIO and a hot account whose credits land on shards swept into the primary. Next, design only: KEDA scaling on Kafka lag.",
+  "subtitle": "Thirteen items in backlog order, and every one of them already has code.",
+  "description": "Every item now has code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed, read-your-writes with X-Min-Revision, an asynchronous statement export to MinIO, a hot account whose credits land on shards swept into the primary, and KEDA scaling two checkout consumers on Kafka lag in the local k3s.",
   "width": 848,
   "zones": [
     {
@@ -11,15 +11,7 @@
       "x": 40,
       "y": 128,
       "w": 768,
-      "h": 592
-    },
-    {
-      "id": "znext",
-      "label": "NEXT: DESIGN ONLY",
-      "x": 40,
-      "y": 760,
-      "w": 768,
-      "h": 152
+      "h": 680
     }
   ],
   "nodes": [
@@ -136,13 +128,12 @@
     {
       "id": "keda",
       "x": 64,
-      "y": 816,
+      "y": 712,
       "w": 352,
       "icon": "kubernetes",
       "title": "KEDA on Kafka lag",
-      "tag": "DESIGN ONLY",
-      "detail": "scale the consumers on lag",
-      "planned": true
+      "tag": "PARTLY BUILT",
+      "detail": "1 to 6 replicas, local k3s only"
     },
     {
       "id": "export",
@@ -155,16 +146,11 @@
       "detail": "CSV to MinIO, not on the demo"
     }
   ],
-  "edges": [
-    {
-      "from": "znow",
-      "to": "znext",
-      "kind": "main"
-    }
-  ],
+  "edges": [],
   "sources": [
     "docs/REQUISITOS.md",
-    "docs/ROADMAP-PRODUTO.md"
+    "docs/ROADMAP-PRODUTO.md",
+    "docs/ESCALA-KEDA.md"
   ],
   "pt": {
     "Where the backlog goes next": "Para onde o backlog vai",
@@ -187,18 +173,16 @@
     "durable expiry, not on the demo": "expiração durável, fora da demo",
     "Ordering per account": "Ordem por conta",
     "rebalance never drilled": "rebalance nunca ensaiado",
-    "NEXT: DESIGN ONLY": "DEPOIS: SÓ DESENHO",
     "Hot account": "Conta quente",
-    "DESIGN ONLY": "SÓ DESENHO",
     "Event feed per tenant": "Feed de eventos por tenant",
     "KEDA on Kafka lag": "KEDA pelo atraso do Kafka",
-    "scale the consumers on lag": "escalar consumidores pelo atraso",
     "Read-your-writes": "Ler o que escreveu",
     "Statement export": "Exportação de extrato",
     "balance and statement, bounded wait": "saldo e extrato, espera limitada",
-    "Thirteen items in backlog order. The top band already has code; the one below is still on paper.": "Treze itens na ordem do backlog. A faixa de cima já tem código; a de baixo ainda está no papel.",
     "CSV to MinIO, not on the demo": "CSV no MinIO, fora da demo",
-    "Now, with code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed, read-your-writes with X-Min-Revision, an asynchronous statement export to MinIO and a hot account whose credits land on shards swept into the primary. Next, design only: KEDA scaling on Kafka lag.": "Agora, com código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável, a ordem por conta, o feed de eventos por tenant, ler o que escreveu com X-Min-Revision, a exportação assíncrona de extrato para o MinIO e a conta quente, cujos créditos caem em shards varridos para a principal. Depois, só desenho: a escala por KEDA pelo atraso do Kafka.",
-    "shards swept into the primary": "shards varridos para a principal"
+    "shards swept into the primary": "shards varridos para a principal",
+    "Thirteen items in backlog order, and every one of them already has code.": "Treze itens na ordem do backlog, e todos já têm código.",
+    "Every item now has code: the Money value object, the per-tenant quota in Redis, a bank per tenant, a ledger that follows the tenant catalog, Bicep compiled in CI, ledger cells, fund holds with a durable expiry, ordering per account, a per-tenant event feed, read-your-writes with X-Min-Revision, an asynchronous statement export to MinIO, a hot account whose credits land on shards swept into the primary, and KEDA scaling two checkout consumers on Kafka lag in the local k3s.": "Todos os itens já têm código: o objeto de valor Money, a cota por tenant no Redis, o banco por tenant, o razão que segue o catálogo de tenants, o Bicep compilado no CI, as células do razão, as reservas de saldo com expiração durável, a ordem por conta, o feed de eventos por tenant, ler o que escreveu com X-Min-Revision, a exportação assíncrona de extrato para o MinIO, a conta quente, cujos créditos caem em shards varridos para a principal, e o KEDA escalando dois consumidores do checkout pelo atraso do Kafka no k3s local.",
+    "1 to 6 replicas, local k3s only": "de 1 a 6 réplicas, só no k3s local"
   }
 }

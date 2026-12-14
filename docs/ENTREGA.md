@@ -6,6 +6,7 @@ Esta página mostra como o código vira imagem, como ele roda num cluster, como 
 |---|---|---|
 | Imagens dos serviços | workflow escrito, build conferido, publicação só por tag | `.github/workflows/images.yml` |
 | Cluster local | provado num k3s em contêiner | `deploy/k8s/`, `make k8s-up` |
+| Escala pelo atraso do Kafka | KEDA visto ao vivo num nó, manifestos validados no CI | `deploy/k8s/scaling/`, `make k8s-keda`, [ESCALA-KEDA.md](ESCALA-KEDA.md) |
 | Alertmanager e SLOs | provado com testes de regra e com falha real | `infra/observability/`, [SLO.md](SLO.md) |
 | Desenho para o Azure | compilado e verificado pelo linter no CI, **não implantado** | `deploy/azure/main.bicep`, `make bicep-check` |
 
@@ -22,7 +23,7 @@ O `images.yml` constrói 8 imagens (accounts, ledger, agenttools, alertsink, fak
 
 O `make k8s-up` sobe um k3s dentro de um contêiner Docker (`rancher/k3s`, versão fixa), constrói as três imagens, importa todas no cluster, cria o segredo a partir do seu `.env` e aplica os manifestos. Com as imagens em cache, isso leva cerca de 70 segundos, e o `make k8s-down` remove o cluster.
 
-Lá dentro rodam o **ledger**, o **fakebank** e o **agenttools**, o suficiente para o fluxo do agente de ponta a ponta.
+Lá dentro rodam o **ledger**, o **fakebank** e o **agenttools**, o suficiente para o fluxo do agente de ponta a ponta. O `make k8s-keda` acrescenta, no mesmo cluster, o KEDA, um Kafka, um Postgres e os consumidores `antifraud` e `invoices` com escala pelo atraso, como mostra o [ESCALA-KEDA.md](ESCALA-KEDA.md).
 
 ### O que os manifestos impõem
 
@@ -41,10 +42,10 @@ Lá dentro rodam o **ledger**, o **fakebank** e o **agenttools**, o suficiente p
 
 ### O que não está provado
 
-- O cluster é um k3s num contêiner privilegiado, não um Kubernetes de produção, e tem um nó só. Por isso nada se afirma sobre alta disponibilidade, atualização gradual ou escala.
+- O cluster é um k3s num contêiner privilegiado, não um Kubernetes de produção, e tem um nó só. Por isso nada se afirma sobre alta disponibilidade nem atualização gradual. A escala dos dois consumidores pelo atraso foi vista ao vivo, mas num nó só, então ela prova o comportamento do KEDA, não capacidade.
 - O Ledger roda em memória lá dentro. Como não há EventStoreDB nem Postgres no cluster, o estado some quando o pod reinicia, e levar a persistência para o cluster é trabalho à parte.
-- Só 3 dos 14 serviços foram para o cluster.
-- Não há Ingress, TLS nem HPA, e o acesso foi feito por `port-forward`.
+- Só 5 dos 14 serviços foram para o cluster: os 3 da base e os 2 consumidores da escala.
+- Não há Ingress nem TLS, e o acesso foi feito por `port-forward`. O único HPA é o que o KEDA cria para cada consumidor.
 - O filtro de rede do k3s responde "conexão recusada", e não "tempo esgotado". O bloqueio é o mesmo, mas outros plugins de rede podem se comportar de outro jeito.
 
 ## Alertmanager e SLOs

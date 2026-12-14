@@ -1,4 +1,4 @@
-.PHONY: seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
+.PHONY: seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -32,6 +32,12 @@ k8s-up:
 	/bin/bash scripts/k8s-up.sh
 k8s-down:
 	/bin/bash scripts/k8s-down.sh
+k8s-keda:
+	/bin/bash scripts/k8s-keda.sh
+k8s-keda-proof:
+	/bin/bash scripts/k8s-keda-proof.sh
+k8s-check:
+	/bin/bash scripts/k8s-check.sh
 slo-test:
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 check rules /o/slo.yml /o/alerts.yml
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 test rules /o/tests/slo_test.yml /o/tests/alerts_test.yml

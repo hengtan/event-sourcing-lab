@@ -6,6 +6,8 @@ sources:
   - docs/MENSAGERIA.md
   - docs/en/MULTITENANCY.md
   - src/Services/Checkout
+  - docs/en/KEDA-SCALING.md
+  - deploy/k8s/scaling/scaledobjects.yaml
 ---
 ## Fundamentals
 
@@ -30,3 +32,5 @@ A message that keeps failing goes to a dead letter queue instead of blocking the
 ## Scope and limits
 
 Following one order across six databases and six topics is harder than reading one saga table, and that cost is exactly why Transfers uses orchestration instead. Orders and Checkout are isolated by the customer who owns them, but not yet by tenant.
+
+On the local k3s, KEDA scales the anti-fraud and invoice consumers on their group's lag, from 1 replica up to 6, which is the partition count of the topic each one reads: a seventh consumer would get no partition. With a backlog of 150,000 orders, anti-fraud reached 6 replicas within 27 seconds, drained about twice as fast as with one, dropped back to 1 replica 85 seconds after the backlog hit zero, and wrote exactly one fraud flag per order. That run was on one node shared with other workloads, only anti-fraud got a backlog, and the demo and Compose still run one replica of each consumer.

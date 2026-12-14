@@ -190,6 +190,7 @@ export function header(d) {
 export function legendBlock(x, y, usedKinds, overrides = {}, extras = [], lang = "en") {
   const items = [...usedKinds].map((k) => ({ kind: k, text: overrides[k] ?? ui[lang].kinds[k] }));
   const rows = items.length + extras.length;
+  if (rows === 0) return { svg: [], w: 0, h: 0 };
   const w = Math.max(360, Math.ceil(88 + Math.max(0, ...items.concat(extras).map((it) => textWidth(it.text, 12.5))) + 24));
   const h = 56 + rows * 28;
   const out = [`<rect class="box" x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/>`, textEl(x + 24, y + 32, ui[lang].legend, "zone-label")];

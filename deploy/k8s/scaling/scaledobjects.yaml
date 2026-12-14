@@ -1,0 +1,67 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: antifraud
+  namespace: lab
+  annotations:
+    lab/replica-ceiling: "maxReplicaCount is 6 because orders.events has 6 partitions (KAFKA_TOPIC_PARTITIONS); a 7th consumer in the group would get no partition and sit idle"
+spec:
+  scaleTargetRef:
+    name: antifraud
+  pollingInterval: 5
+  cooldownPeriod: 60
+  minReplicaCount: 1
+  maxReplicaCount: 6
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 60
+          policies:
+            - type: Pods
+              value: 2
+              periodSeconds: 15
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka.lab.svc.cluster.local:9092
+        consumerGroup: antifraud
+        topic: orders.events
+        lagThreshold: "500"
+        activationLagThreshold: "0"
+        offsetResetPolicy: earliest
+        allowIdleConsumers: "false"
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: invoices
+  namespace: lab
+  annotations:
+    lab/replica-ceiling: "maxReplicaCount is 6 because payments.events has 6 partitions (KAFKA_TOPIC_PARTITIONS); a 7th consumer in the group would get no partition and sit idle"
+spec:
+  scaleTargetRef:
+    name: invoices
+  pollingInterval: 5
+  cooldownPeriod: 60
+  minReplicaCount: 1
+  maxReplicaCount: 6
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 60
+          policies:
+            - type: Pods
+              value: 2
+              periodSeconds: 15
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka.lab.svc.cluster.local:9092
+        consumerGroup: invoices
+        topic: payments.events
+        lagThreshold: "500"
+        activationLagThreshold: "0"
+        offsetResetPolicy: earliest
+        allowIdleConsumers: "false"
