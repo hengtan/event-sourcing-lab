@@ -47,10 +47,12 @@ public class TransferReceiptTests
         return await harness.Transfers.SendAsync(request);
     }
 
-    private static async Task<string> CodeOf(HttpResponseMessage response)
+    private static async Task<string> CodeOf(HttpResponseMessage response) => (await StartedAsync(response)).ReceiptCode.ShouldNotBeNull();
+
+    private static async Task<TransferResponse> StartedAsync(HttpResponseMessage response)
     {
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
-        return (await response.Content.ReadFromJsonAsync<TransferResponse>())!.ReceiptCode.ShouldNotBeNull();
+        return (await response.Content.ReadFromJsonAsync<TransferResponse>())!;
     }
 
     [RequiresInfraFact(5432)]
@@ -62,12 +64,13 @@ public class TransferReceiptTests
         var to = await harness.OpenAccountAsync(0m);
         var key = Guid.NewGuid();
 
-        var first = await CodeOf(await PostAsync(harness, from, to, key));
+        var started = await StartedAsync(await PostAsync(harness, from, to, key));
+        var first = started.ReceiptCode.ShouldNotBeNull();
         var retried = await CodeOf(await PostAsync(harness, from, to, key));
 
         retried.ShouldBe(first);
         ReceiptCodes.IsWellFormed(first).ShouldBeTrue();
-        (await harness.TransferAsync(key))!.ReceiptCode.ShouldBe(first);
+        (await harness.TransferAsync(started.TransferId))!.ReceiptCode.ShouldBe(first);
         (await harness.CountAsync("transfer_receipts")).ShouldBe(1);
     }
 
@@ -121,7 +124,9 @@ public class TransferReceiptTests
         var from = await harness.OpenAccountAsync(100m);
         var to = await harness.OpenAccountAsync(0m);
         var key = Guid.NewGuid();
-        var code = await CodeOf(await PostAsync(harness, from, to, key, Token("alice", LabRoles.Service, "default")));
+        var started = await StartedAsync(await PostAsync(harness, from, to, key, Token("alice", LabRoles.Service, "default")));
+        var code = started.ReceiptCode.ShouldNotBeNull();
+        var transferId = started.TransferId;
         var ukCode = await CodeOf(await PostAsync(harness, from, to, Guid.NewGuid(), Token("alice", LabRoles.Service, "uk")));
         var alice = Token("alice", LabRoles.Customer, "default");
 
@@ -129,7 +134,7 @@ public class TransferReceiptTests
         mine.StatusCode.ShouldBe(HttpStatusCode.OK);
         var receipt = (await mine.Content.ReadFromJsonAsync<ReceiptResponse>())!;
         receipt.Code.ShouldBe(code);
-        receipt.TransferId.ShouldBe(key);
+        receipt.TransferId.ShouldBe(transferId);
         receipt.FromAccountId.ShouldBe(from);
         receipt.Amount.ShouldBe(1m);
 
@@ -144,15 +149,17 @@ public class TransferReceiptTests
 
         var notFound = await (await GetAsync(harness, $"/receipts/{code}", Token("bob", LabRoles.Customer, "default"))).Content.ReadFromJsonAsync<JsonElement>();
         notFound.GetProperty("title").GetString().ShouldBe("receipt.not_found");
-        notFound.GetRawText().ShouldNotContain(key.ToString());
+        notFound.GetRawText().ShouldNotContain(transferId.ToString());
 
         var replayedElsewhere = await PostAsync(harness, from, to, key, Token("bob", LabRoles.Service, "uk"));
-        (await replayedElsewhere.Content.ReadFromJsonAsync<TransferResponse>())?.ReceiptCode.ShouldBeNull();
+        var bobsOwn = (await replayedElsewhere.Content.ReadFromJsonAsync<TransferResponse>())!;
+        bobsOwn.TransferId.ShouldNotBe(transferId);
+        bobsOwn.ReceiptCode.ShouldNotBe(code);
 
-        var asBob = await GetAsync(harness, $"/transfers/{key}", Token("bob", LabRoles.Customer, "default"));
-        asBob.StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await asBob.Content.ReadFromJsonAsync<TransferResponse>())!.ReceiptCode.ShouldBeNull();
-        var asAlice = await GetAsync(harness, $"/transfers/{key}", alice);
+        var asBob = await GetAsync(harness, $"/transfers/{transferId}", Token("bob", LabRoles.Customer, "default"));
+        asBob.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await asBob.Content.ReadAsStringAsync()).ShouldNotContain(from.ToString());
+        var asAlice = await GetAsync(harness, $"/transfers/{transferId}", alice);
         (await asAlice.Content.ReadFromJsonAsync<TransferResponse>())!.ReceiptCode.ShouldBe(code);
     }
 

@@ -121,7 +121,7 @@ const actions = {
     fetch(`${urls.accounts}/accounts/${u.account}/deposits`, { method: "POST", headers: { ...u.headers, "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ amount: 1 }) }).then(async (r) => (await r.arrayBuffer(), { status: r.status })),
   transfers: (u, peer) => {
     const id = crypto.randomUUID();
-    return fetch(`${urls.transfers}/transfers`, { method: "POST", headers: { ...u.headers, "Idempotency-Key": id }, body: JSON.stringify({ fromAccountId: u.account, toAccountId: peer.account, amount: 1 }) }).then(async (r) => (await r.arrayBuffer(), { status: r.status, id: r.status === 202 ? id : undefined }));
+    return fetch(`${urls.transfers}/transfers`, { method: "POST", headers: { ...u.headers, "Idempotency-Key": id }, body: JSON.stringify({ fromAccountId: u.account, toAccountId: peer.account, amount: 1 }) }).then(async (r) => ({ status: r.status, id: r.status === 202 ? (await r.json()).transferId : (await r.arrayBuffer(), undefined) }));
   },
 };
 

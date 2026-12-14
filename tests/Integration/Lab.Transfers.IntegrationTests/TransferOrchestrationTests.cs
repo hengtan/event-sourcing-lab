@@ -192,10 +192,10 @@ public class TransferOrchestrationTests
         await harness.StartTransfersAsync();
         var from = await harness.OpenAccountAsync(1_000m);
         var to = await harness.OpenAccountAsync(0m);
-        var id = Guid.NewGuid();
+        var key = Guid.NewGuid();
 
-        await harness.StartTransferAsync(from, to, 300m, id);
-        await harness.StartTransferAsync(from, to, 300m, id);
+        var id = await harness.StartTransferAsync(from, to, 300m, key);
+        (await harness.StartTransferAsync(from, to, 300m, key)).ShouldBe(id);
 
         (await InTerminalAsync(harness, id)).Status.ShouldBe("Completed");
         (await harness.LedgerAsync(from)).Balance.ShouldBe(700m);
@@ -245,7 +245,9 @@ public class TransferOrchestrationTests
         var from = await harness.OpenAccountAsync(1_000m);
         var to = await harness.OpenAccountAsync(0m);
         var first = Guid.NewGuid();
-        (await harness.PostTransferAsync(from, to, 10m, first)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var original = await harness.PostTransferAsync(from, to, 10m, first);
+        original.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var firstId = (await original.Content.ReadFromJsonAsync<TransferResponse>())!.TransferId;
         (await harness.PostTransferAsync(from, to, 10m, Guid.NewGuid())).StatusCode.ShouldBe(HttpStatusCode.Accepted);
 
         var refused = await harness.PostTransferAsync(from, to, 10m, Guid.NewGuid());
@@ -259,7 +261,7 @@ public class TransferOrchestrationTests
         var repeated = await harness.PostTransferAsync(from, to, 10m, first);
 
         repeated.StatusCode.ShouldBe(HttpStatusCode.Accepted);
-        (await repeated.Content.ReadFromJsonAsync<TransferResponse>())!.TransferId.ShouldBe(first);
+        (await repeated.Content.ReadFromJsonAsync<TransferResponse>())!.TransferId.ShouldBe(firstId);
     }
 
     [RequiresInfraFact(5432)]

@@ -93,8 +93,9 @@ internal sealed class TransferHarness : IAsyncDisposable
             request.Headers.Add("X-Correlation-Id", correlationId);
         }
 
-        (await Transfers.SendAsync(request)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
-        return id;
+        var response = await Transfers.SendAsync(request);
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        return (await response.Content.ReadFromJsonAsync<TransferResponse>())!.TransferId;
     }
 
     public async Task<HttpResponseMessage> PostTransferAsync(Guid from, Guid to, decimal amount, Guid transferId)

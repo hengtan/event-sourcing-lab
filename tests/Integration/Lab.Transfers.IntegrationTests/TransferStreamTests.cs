@@ -45,7 +45,7 @@ public class TransferStreamTests
         await harness.StartTransfersAsync(decorate: inner => new HeldDebitGateway(inner, release), extra: Secured);
         var from = await harness.OpenAccountAsync(1_000m);
         var to = await harness.OpenAccountAsync(0m);
-        harness.Transfers.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("tester", LabRoles.Service, "default"));
+        harness.Transfers.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("customer-1", LabRoles.Service, "default"));
         var id = await harness.StartTransferAsync(from, to, 100m);
         harness.Transfers.DefaultRequestHeaders.Authorization = null;
         return (harness, id);
@@ -115,12 +115,14 @@ public class TransferStreamTests
 
         using var anonymous = await SseReader.OpenAsync(harness.Transfers, url);
         using var foreign = await SseReader.OpenAsync(harness.Transfers, url, Token("customer-2", LabRoles.Customer, "uk"));
+        using var neighbour = await SseReader.OpenAsync(harness.Transfers, url, Token("customer-3", LabRoles.Customer, "default"));
         using var unknown = await SseReader.OpenAsync(harness.Transfers, $"/transfers/{Guid.NewGuid()}/stream", mine);
         using var one = await SseReader.OpenAsync(harness.Transfers, url, mine);
         using var two = await SseReader.OpenAsync(harness.Transfers, url, mine);
 
         anonymous.Status.ShouldBe(HttpStatusCode.Unauthorized);
         foreign.Status.ShouldBe(HttpStatusCode.NotFound);
+        neighbour.Status.ShouldBe(HttpStatusCode.NotFound);
         unknown.Status.ShouldBe(HttpStatusCode.NotFound);
         one.Status.ShouldBe(HttpStatusCode.OK);
         two.Status.ShouldBe(HttpStatusCode.OK);

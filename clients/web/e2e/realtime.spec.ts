@@ -90,12 +90,12 @@ test("a deposit made through the API appears in the open console without a reloa
 test("a transfer receipt follows the saga over its own stream until it completes", async ({ page, request }) => {
   const from = await openAccount(request, 100);
   const to = await openAccount(request);
-  const transferId = crypto.randomUUID();
   const started = await request.post(`/api/transfers/transfers`, {
-    headers: { "Idempotency-Key": transferId },
+    headers: { "Idempotency-Key": crypto.randomUUID() },
     data: { fromAccountId: from, toAccountId: to, amount: 30 },
   });
   expect(started.status()).toBe(202);
+  const { transferId } = (await started.json()) as { transferId: string };
   const streamRequest = page.waitForRequest((r) => isStream(r) && r.url().includes(`/transfers/${transferId}/`));
 
   await page.goto(`/#/transfers/${transferId}`);
@@ -122,8 +122,8 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     const from = await openAccount(request, 80);
     const to = await openAccount(request);
-    const transferId = crypto.randomUUID();
-    await request.post(`/api/transfers/transfers`, { headers: { "Idempotency-Key": transferId }, data: { fromAccountId: from, toAccountId: to, amount: 10 } });
+    const started = await request.post(`/api/transfers/transfers`, { headers: { "Idempotency-Key": crypto.randomUUID() }, data: { fromAccountId: from, toAccountId: to, amount: 10 } });
+    const { transferId } = (await started.json()) as { transferId: string };
 
     await page.goto(`/#/accounts/${from}`);
     await expect(page.locator('.badge[data-live="true"]')).toBeVisible();

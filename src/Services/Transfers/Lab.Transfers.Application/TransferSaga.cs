@@ -3,7 +3,11 @@ using Lab.SharedKernel;
 
 namespace Lab.Transfers.Application;
 
-public sealed record TransferContext(Guid TransferId, Guid FromAccountId, Guid ToAccountId, decimal Amount, string TenantId = "default")
+/// <summary>
+/// Owner is the caller that started the transfer (the token subject). Only that caller, a service of the same tenant or a platform service may
+/// read the transfer back. It is null on transfers stored before the field existed; their owner is then the one on the receipt.
+/// </summary>
+public sealed record TransferContext(Guid TransferId, Guid FromAccountId, Guid ToAccountId, decimal Amount, string TenantId = "default", string? Owner = null)
 {
     public void Trace() =>
         LabTelemetry.Tags(

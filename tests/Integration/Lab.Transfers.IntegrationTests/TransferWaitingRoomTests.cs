@@ -86,9 +86,10 @@ public class TransferWaitingRoomTests
 
         started.StatusCode.ShouldBe(HttpStatusCode.Accepted);
         repeated.StatusCode.ShouldBe(HttpStatusCode.Accepted);
-        (await repeated.Content.ReadFromJsonAsync<TransferResponse>())!.TransferId.ShouldBe(key);
+        var transferId = (await started.Content.ReadFromJsonAsync<TransferResponse>())!.TransferId;
+        (await repeated.Content.ReadFromJsonAsync<TransferResponse>())!.TransferId.ShouldBe(transferId);
         (await harness.CountAsync("sagas")).ShouldBe(2);
-        await Eventually.AsyncValue(async () => await harness.TransferAsync(key) is { Status: "Completed" } t ? t : null, TimeSpan.FromSeconds(30));
+        await Eventually.AsyncValue(async () => await harness.TransferAsync(transferId) is { Status: "Completed" } t ? t : null, TimeSpan.FromSeconds(30));
         (await harness.LedgerAsync(from)).Balance.ShouldBe(980m);
         (await harness.LedgerAsync(to)).Balance.ShouldBe(20m);
     }

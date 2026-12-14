@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Json;
 using Lab.Auth;
+using Lab.EventSourcing;
 using Lab.Postgres;
 using Lab.SharedKernel;
 using Lab.Sagas;
@@ -82,14 +83,14 @@ public static class TransfersService
     {
         app.MapPost("/transfers", async (
             HttpRequest http, ClaimsPrincipal user, IConfiguration configuration, IHttpClientFactory clients,
-            StartTransferRequest body, SagaOrchestrator<TransferContext> orchestrator, TransferGate gate, ReceiptStore receipts,
+            StartTransferRequest body, SagaOrchestrator<TransferContext> orchestrator, TransferGate gate, ReceiptStore receipts, ISagaStateStore store,
             [FromHeader(Name = TransferGate.HeaderName)] string? queueToken, CancellationToken ct) =>
         {
-            if (!http.Headers.TryGetValue("Idempotency-Key", out var key) || !Guid.TryParse(key, out var transferId))
+            if (!http.Headers.TryGetValue("Idempotency-Key", out var header) || !Guid.TryParse(header, out var key))
             {
                 return Results.Problem(
                     title: "Idempotency-Key must be a GUID",
-                    detail: "The key is the transfer id, so a retried request returns the same transfer.",
+                    detail: "The transfer id is derived from the key, your tenant and you, so a retried request returns the same transfer.",
                     statusCode: StatusCodes.Status400BadRequest);
             }
 
@@ -98,7 +99,10 @@ public static class TransfersService
                 return Error.Validation("transfer.invalid", "The amount must be positive and the accounts must differ.").ToProblem();
             }
 
-            if (await gate.CheckAsync(transferId, user.Tenant() ?? "default", user.CustomerKey(), queueToken, ct) is { } held)
+            var tenant = user.Tenant() ?? "default";
+            var owner = user.CustomerKey();
+            var transferId = await ResolveIdAsync(key, tenant, owner, store, receipts, ct);
+            if (await gate.CheckAsync(transferId, tenant, owner, queueToken, ct) is { } held)
             {
                 return held;
             }
@@ -108,9 +112,9 @@ public static class TransfersService
                 return refused;
             }
 
-            var code = await receipts.AssignAsync(transferId, user.Tenant() ?? "default", user.CustomerKey(), ct);
+            var code = await receipts.AssignAsync(transferId, tenant, owner, ct);
             var saga = await orchestrator.StartAsync(
-                transferId, new TransferContext(transferId, body.FromAccountId, body.ToAccountId, body.Amount, user.Tenant() ?? "default"), ct);
+                transferId, new TransferContext(transferId, body.FromAccountId, body.ToAccountId, body.Amount, tenant, owner), ct);
             return Results.Accepted($"/transfers/{transferId}", ToResponse(saga, ReadContext(saga), code));
         })
             .RequiresIdempotencyKey().RequireCustomer()
@@ -130,8 +134,9 @@ public static class TransfersService
 
         app.MapGet("/transfers/{id:guid}", async (
             Guid id, ClaimsPrincipal user, IConfiguration configuration, ISagaStateStore store, ReceiptStore receipts, CancellationToken ct) =>
-            await store.LoadAsync(id, ct) is { } saga && ReadContext(saga) is { } context && user.TenantAllows(configuration, context.TenantId)
-                ? Results.Ok(ToResponse(saga, context, OwnCode(await receipts.FindByTransferAsync(id, ct), user)))
+            await store.LoadAsync(id, ct) is { } saga && ReadContext(saga) is { } context
+            && await receipts.FindByTransferAsync(id, ct) is var receipt && MaySee(user, configuration, context, receipt)
+                ? Results.Ok(ToResponse(saga, context, OwnCode(receipt, user)))
                 : Error.NotFound("transfer.not_found", $"Transfer '{id}' was not found.").ToProblem())
             .RequireCustomer()
             .Produces<TransferResponse>()
@@ -145,6 +150,7 @@ public static class TransfersService
             && await store.LoadAsync(receipt.TransferId, ct) is { } saga
             && ReadContext(saga) is { } context
             && string.Equals(ReceiptCodes.NormalizeTenant(context.TenantId), receipt.Tenant, StringComparison.Ordinal)
+            && (context.Owner is null || string.Equals(context.Owner, receipt.Owner, StringComparison.Ordinal))
                 ? Results.Ok(new ReceiptResponse(
                     receipt.Code, saga.Id, saga.Status.ToString(), receipt.IssuedAt, context.Amount, context.FromAccountId, context.ToAccountId, saga.StartedAt))
                 : Error.NotFound("receipt.not_found", "No receipt with this code was found.").ToProblem())
@@ -163,9 +169,10 @@ public static class TransfersService
     }
 
     private static async Task<IResult> StreamAsync(
-        Guid id, HttpContext http, ClaimsPrincipal user, IConfiguration configuration, ISagaStateStore store, StreamLimiter limiter)
+        Guid id, HttpContext http, ClaimsPrincipal user, IConfiguration configuration, ISagaStateStore store, ReceiptStore receipts, StreamLimiter limiter)
     {
-        if (await store.LoadAsync(id, http.RequestAborted) is not { } first || ReadContext(first) is not { } context || !user.TenantAllows(configuration, context.TenantId))
+        if (await store.LoadAsync(id, http.RequestAborted) is not { } first || ReadContext(first) is not { } context
+            || !MaySee(user, configuration, context, await receipts.FindByTransferAsync(id, http.RequestAborted)))
         {
             return Error.NotFound("transfer.not_found", $"Transfer '{id}' was not found.").ToProblem();
         }
@@ -232,6 +239,41 @@ public static class TransfersService
             _ => LabRateLimiting.Retryable(StatusCodes.Status503ServiceUnavailable, "accounts.unavailable", "The source account could not be checked.", 1),
         };
     }
+
+    /// <summary>
+    /// The transfer id for an Idempotency-Key: derived from the tenant, the caller and the key, so the same key sent by two tenants or two customers
+    /// names two transfers. A transfer stored under the bare key before ids were derived still answers a retry, but only from the caller its receipt
+    /// names. See docs/MULTITENANCY.md.
+    /// </summary>
+    public static Guid IdFor(string tenant, string owner, Guid key) =>
+        DerivedId.For("transfer", $"{Uri.EscapeDataString(ReceiptCodes.NormalizeTenant(tenant))}/{Uri.EscapeDataString(owner)}", key.ToString("D"));
+
+    private static async Task<Guid> ResolveIdAsync(Guid key, string tenant, string owner, ISagaStateStore store, ReceiptStore receipts, CancellationToken ct)
+    {
+        var id = IdFor(tenant, owner, key);
+        if (await store.LoadAsync(id, ct) is not null)
+        {
+            return id;
+        }
+
+        return await store.LoadAsync(key, ct) is { } legacy && ReadContext(legacy) is { Owner: null } context
+            && string.Equals(ReceiptCodes.NormalizeTenant(context.TenantId), ReceiptCodes.NormalizeTenant(tenant), StringComparison.Ordinal)
+            && await receipts.FindByTransferAsync(key, ct) is { } receipt
+            && receipt.Tenant == ReceiptCodes.NormalizeTenant(tenant) && string.Equals(receipt.Owner, owner, StringComparison.Ordinal)
+                ? key
+                : id;
+    }
+
+    /// <summary>
+    /// The caller that started the transfer, a service of its tenant and a platform service may read it; auth-off runs see everything. A transfer
+    /// with no owner recorded falls back to the owner on its receipt, and one with neither is shown only to services.
+    /// </summary>
+    private static bool MaySee(ClaimsPrincipal user, IConfiguration configuration, TransferContext context, StoredReceipt? receipt) =>
+        user.TenantAllows(configuration, context.TenantId)
+        && (!configuration.IsEnabled() || user.IsService() || (context.Owner ?? LegacyOwner(context, receipt)) is { } owner && string.Equals(owner, user.CustomerKey(), StringComparison.Ordinal));
+
+    private static string? LegacyOwner(TransferContext context, StoredReceipt? receipt) =>
+        receipt is not null && receipt.Tenant == ReceiptCodes.NormalizeTenant(context.TenantId) ? receipt.Owner : null;
 
     private static TransferContext? ReadContext(SagaInstance saga)
     {

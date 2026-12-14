@@ -53,15 +53,13 @@ step "2. Saga orquestrada: transferencia com compensacao"
 SRC=$ACC
 DST=$(curl -fsS -H "$AUTH" -X POST $ACCOUNTS/accounts -H "$JSON" -H "Idempotency-Key: $(uuid)" \
   -d "{\"holderId\":\"$CUSTOMER\",\"currency\":\"BRL\"}" | field "['accountId']")
-T1=$(uuid)
-curl -fsS -H "$AUTH" -o /dev/null -X POST $TRANSFERS/transfers -H "$JSON" -H "Idempotency-Key: $T1" -H "X-Correlation-Id: demo-transfer" \
-  -d "{\"fromAccountId\":\"$SRC\",\"toAccountId\":\"$DST\",\"amount\":200}"
+T1=$(curl -fsS -H "$AUTH" -X POST $TRANSFERS/transfers -H "$JSON" -H "Idempotency-Key: $(uuid)" -H "X-Correlation-Id: demo-transfer" \
+  -d "{\"fromAccountId\":\"$SRC\",\"toAccountId\":\"$DST\",\"amount\":200}" | field "['transferId']")
 wait_for $TRANSFERS/transfers/$T1 "['status']" Completed
 show "transferencia 200 para conta nova:" "Completed"
 show "origem / destino:" "$(curl -fsS -H "$AUTH" $ACCOUNTS/accounts/$SRC/ledger | field "['balance']") / $(curl -fsS -H "$AUTH" $ACCOUNTS/accounts/$DST/ledger | field "['balance']")"
-T2=$(uuid)
-curl -fsS -H "$AUTH" -o /dev/null -X POST $TRANSFERS/transfers -H "$JSON" -H "Idempotency-Key: $T2" \
-  -d "{\"fromAccountId\":\"$SRC\",\"toAccountId\":\"$(uuid)\",\"amount\":100}"
+T2=$(curl -fsS -H "$AUTH" -X POST $TRANSFERS/transfers -H "$JSON" -H "Idempotency-Key: $(uuid)" \
+  -d "{\"fromAccountId\":\"$SRC\",\"toAccountId\":\"$(uuid)\",\"amount\":100}" | field "['transferId']")
 wait_for $TRANSFERS/transfers/$T2 "['status']" Compensated
 show "destino que nao existe:" "Compensated"
 show "origem depois do estorno:" "$(curl -fsS -H "$AUTH" $ACCOUNTS/accounts/$SRC/ledger | field "['balance']") (o debito foi devolvido)"
