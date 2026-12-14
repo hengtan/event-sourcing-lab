@@ -198,7 +198,7 @@ O desenho abaixo é o quadro branco do sistema: quem entra, qual serviço é don
 
 ### Onde cada dado mora, e por quê
 
-O razão está no Postgres porque dinheiro precisa de transação, restrição e consulta relacional: um lançamento grava várias linhas que somam zero, ou nenhuma. Os eventos de conta estão no EventStoreDB porque o modelo é um log por agregado, com controle de concorrência otimista nativo (revisão esperada) e assinatura para projetar. As projeções ficam no Mongo porque são documentos de leitura descartáveis, já no formato da tela, que podem ser reconstruídos a qualquer momento, e o Kafka carrega os eventos entre serviços com ordem por chave. Vale dizer que nenhuma dessas escolhas foi comparada sob carga com uma alternativa, então elas seguem o modelo de dados, não um benchmark.
+O razão está no Postgres porque dinheiro precisa de transação, restrição e consulta relacional: um lançamento grava várias linhas que somam zero, ou nenhuma. Os eventos de conta estão no EventStoreDB porque o modelo é um log por agregado, com controle de concorrência otimista nativo (revisão esperada) e assinatura para projetar. As projeções ficam no Mongo porque são documentos de leitura descartáveis, já no formato da tela, que podem ser reconstruídos a qualquer momento, e o Kafka carrega os eventos entre serviços com ordem por chave. Vale dizer que nenhuma dessas escolhas foi comparada sob carga com uma alternativa, então elas seguem o modelo de dados, não um benchmark. Também vale dizer que a distribuição em serviços é o objeto de estudo: um time pequeno começando este produto partiria de um monolito modular com um schema por módulo, e a decisão, com os critérios para extrair um serviço, está em [MONOLITO-MODULAR.md](MONOLITO-MODULAR.md).
 
 ## Etapa 4: aprofundando nos pontos críticos
 
@@ -207,6 +207,8 @@ Num sistema que move dinheiro, dois pontos decidem se o desenho se sustenta: a c
 ### Consistência e concorrência
 
 Uma transferência atravessa duas contas e pode falhar em qualquer ponto, por isso a garantia não vem de uma transação gigante. Ela vem de três peças que se completam: a `Idempotency-Key` impede que uma repetição gere um segundo efeito, a revisão esperada no stream impede que dois escritores ganhem ao mesmo tempo, e a saga orquestrada debita, credita e, se algo der errado, compensa com um evento novo. No razão, cada lançamento é uma transação Postgres que soma zero ou é recusada, de modo que o balancete sempre fecha.
+
+O que cada leitura promete, forte ou eventual, de que armazenamento e com quanto atraso, está numa tabela por operação em [CONSISTENCIA-POR-OPERACAO.md](CONSISTENCIA-POR-OPERACAO.md), que também explica por que o saldo exibido é cacheado sem que o débito leia o cache. Já a comparação entre o motor de saga do lab e um motor de workflow durável fica em [SAGA-VS-TEMPORAL.md](SAGA-VS-TEMPORAL.md).
 
 ![Dinheiro não anda duas vezes, e a conta sempre fecha](imagens/diagramas/requirements-consistency.pt.png)
 
@@ -234,7 +236,7 @@ Boa parte do material já existe e seria reaproveitada: o 503 com `Retry-After`,
 
 ## Etapa 5: gargalos e evolução
 
-O primeiro gargalo real apareceu no teste de carga: o `POST /transfers` aceitava cerca de 758 pedidos por segundo enquanto o executor serial da saga concluía cerca de 30, e a fila crescia por minutos. A correção, com 32 sagas em paralelo e um teto de admissão, levou a vazão a 129,6 por segundo num degrau pequeno. Os próximos suspeitos são o caminho de escrita, que ainda não teve perfil, e o fato de tudo rodar num nó só.
+O primeiro gargalo real apareceu no teste de carga: o `POST /transfers` aceitava cerca de 758 pedidos por segundo enquanto o executor serial da saga concluía cerca de 30, e a fila crescia por minutos. A correção, com 32 sagas em paralelo e um teto de admissão, levou a vazão a 129,6 por segundo num degrau pequeno. Os próximos suspeitos são o caminho de escrita, que ainda não teve perfil, e o fato de tudo rodar num nó só. O caminho para sair de um nó e de uma região, com réplicas, metas de RPO e RTO e o roteiro de failover, está desenhado, mas não implantado, em [MULTI-REGIAO-E-DR.md](MULTI-REGIAO-E-DR.md).
 
 ![Para onde o backlog vai](imagens/diagramas/requirements-roadmap.pt.png)
 

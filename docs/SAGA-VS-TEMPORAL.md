@@ -1,0 +1,52 @@
+# O motor de saga do lab contra o Temporal
+
+Aqui você vê, lado a lado, o que o motor de saga escrito no lab já faz, conferido no código, o que um motor de workflow durável como o Temporal acrescentaria e em que ponto valeria a pena trocar. A pergunta "por que não usar o Temporal?" fica respondida sem construir nada.
+
+Versão em inglês: [en/SAGA-VS-TEMPORAL.md](en/SAGA-VS-TEMPORAL.md).
+
+## O que o motor já tem
+
+O motor mora em `src/BuildingBlocks/Lab.Sagas` (cerca de 300 linhas) e `Lab.Sagas.Postgres`, e hoje roda uma saga só, a de transferência (`TransferSaga`: debitar a origem, creditar o destino, avisar os participantes).
+
+| Capacidade | Como o código faz | Prova |
+|---|---|---|
+| Estado persistido | `SagaOrchestrator` grava a instância depois de cada transição, na tabela `sagas` do Postgres, com versão otimista (`UPDATE ... WHERE version = @expected`) | `PostgresSagaStateStore` |
+| Retomada depois de queda | Não existe um caminho separado de recuperação: o `SagaRunnerService` lista as sagas abertas (`ListOpenAsync`) e chama `ResumeAsync`, que continua do último passo gravado | `A_crashed_runner_resumes_without_repeating_finished_steps` (unidade), `Killing_the_service_mid_saga_and_restarting_it_finishes_the_transfer_without_debiting_twice` (integração) |
+| Compensação | Uma falha antes do pivô desfaz os passos anteriores em ordem inversa, com retry; se a compensação também se esgota, a saga para em `NeedsAttention` | `Pivot_failure_compensates_earlier_steps_in_reverse`, `Compensation_is_retried_and_parks_the_saga_when_it_keeps_failing` |
+| Tipos de passo | `SagaDefinition.Create` recusa uma definição fora da ordem compensável, pivô, retentável; um passo retentável que falha nunca desfaz a saga | `Definition_enforces_compensable_pivot_retryable_order`, `Retryable_failure_after_the_pivot_never_undoes_the_saga` |
+| Idempotência por passo | `SagaStepContext.IdempotencyKey` é `{SagaId}:{StepName}`, igual em todo retry e toda retomada, e o Accounts não repete o efeito | `An_unreachable_accounts_service_is_retried_and_the_debit_still_happens_once` |
+| Retry com espera | `SagaRetryPolicy.Exponential`, 5 tentativas a partir de 100 ms por padrão (`Transfers:RetryAttempts`) | `Retryable_step_recovers_after_transient_failures` |
+| Dois executores sem corromper | Cada gravação confere a versão; o perdedor recebe `SagaConcurrencyException` e desiste | `SagaRunnerService` |
+| Visibilidade | Histórico com horário de cada passo (`Timeline`), `GET /transfers/{id}`, SSE em `/transfers/{id}/stream`, spans por passo e métricas de passo e de fim de saga | `TransferStreamTests`, `The_credit_names_the_source_as_counterparty_and_every_step_is_timestamped_in_order` |
+| Teto por tenant | `CountOpenAsync` conta as sagas abertas de um tenant, e acima do teto o `POST /transfers` responde 503 | `Past_the_cap_on_open_transfers_a_new_one_is_refused_with_503_and_a_repeated_key_still_returns_the_original` |
+
+## O que o motor não tem
+
+- Timeout. O motor não tem prazo próprio por passo nem por saga: um passo só termina quando a chamada volta ou lança exceção, e o limite vem do cliente HTTP. Uma saga que espera para sempre não é detectada pelo motor.
+- Timer durável. A espera entre tentativas é um `Task.Delay` em memória. Se o processo cai no meio da espera, a retomada repete o passo com a contagem de tentativas zerada, ou seja, o retry não sobrevive à queda, só o passo. E não há como dizer "espere três dias e então continue", que é o que um prazo de liquidação pediria.
+- Sinal externo. A saga não pausa esperando um evento de fora, como a confirmação de um banco; ela só chama e espera a resposta.
+- Versionamento de workflow. A instância guarda o índice do próximo passo (`NextStep`) e o contexto em JSON. Mudar a ordem dos passos ou o formato de `TransferContext` com sagas em andamento faz essas sagas continuarem num passo errado ou falharem ao ler o contexto, e nada no motor impede isso.
+- Ferramenta de operação. Uma saga em `NeedsAttention` fica parada sem endpoint para repetir, pular ou compensar, e não existe busca entre sagas nem tela para ver o histórico de todas.
+
+Vale lembrar que o lab já resolve um timer durável em outro lugar: a expiração de uma reserva de saldo no razão é uma linha numa agenda no Postgres, lida por um worker com `FOR UPDATE SKIP LOCKED` ([LEDGER.md](LEDGER.md)). O padrão existe, só não está no motor de saga.
+
+## O que o Temporal traria
+
+- Timers duráveis. `workflow.Sleep` de minutos ou meses sobrevive a qualquer queda, porque o timer mora no servidor do Temporal e não no processo.
+- Timeouts de primeira classe, por atividade (do agendamento ao início, do início ao fim, batimento) e por workflow, com o retry da atividade guardado no servidor, então a contagem de tentativas sobrevive à queda.
+- Sinais e consultas, para pausar o workflow até um evento de fora e perguntar o estado dele sem ler o banco.
+- Versionamento de workflow (`GetVersion` e o versionamento por build do worker), que permite mudar o código com execuções em andamento sem quebrá-las.
+- Visibilidade: o histórico completo de eventos de cada execução, busca por atributos, uma interface web e reset de uma execução para um ponto anterior.
+
+O preço também é real. O Temporal é um cluster a mais para operar (o servidor e o banco dele), ou um serviço pago, o código do workflow precisa ser determinístico, já que é reexecutado a partir do histórico, e a lógica da saga passa a depender do SDK. Além disso, ele não substitui nada do que protege o dinheiro: a idempotência no Accounts, a revisão esperada e o razão que soma zero continuam necessários, porque o Temporal também entrega uma atividade pelo menos uma vez.
+
+## Quando trocar
+
+O motor próprio basta enquanto as sagas forem poucas, curtas (segundos) e sem espera longa, que é o caso da transferência. A troca passa a compensar quando aparecer pelo menos um destes sinais:
+
+1. Um fluxo que espera horas ou dias, como liquidação, chargeback ou onboarding com análise manual, e precisaria de timer durável.
+2. Um fluxo que espera um evento de fora no meio do caminho, como o webhook do banco confirmando um payout.
+3. Mudanças frequentes na definição das sagas com execuções em andamento, que pediriam versionamento.
+4. Mais de uns poucos tipos de saga, quando a falta de busca, tela e ferramenta de operação começa a custar horas de plantão.
+
+Antes disso, dá para fechar as lacunas mais baratas dentro do próprio motor: um prazo por passo, a espera entre tentativas gravada numa agenda no Postgres, como a das reservas, e um número de versão da definição gravado em cada instância.

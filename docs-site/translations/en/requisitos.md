@@ -198,7 +198,7 @@ The diagram below is the system's whiteboard: who comes in, which service owns w
 
 ### Where each piece of data lives, and why
 
-The ledger is in Postgres because money needs transactions, constraints and relational queries: a journal writes several lines that sum to zero, or none at all. The account events are in EventStoreDB because the model is a log per aggregate, with native optimistic concurrency (expected revision) and a subscription to project from. The projections live in Mongo because they are disposable read documents already shaped like the screen, which you can rebuild at any time, and Kafka carries events between services with ordering by key. None of these choices was compared under load with an alternative, so they follow the data model, not a benchmark.
+The ledger is in Postgres because money needs transactions, constraints and relational queries: a journal writes several lines that sum to zero, or none at all. The account events are in EventStoreDB because the model is a log per aggregate, with native optimistic concurrency (expected revision) and a subscription to project from. The projections live in Mongo because they are disposable read documents already shaped like the screen, which you can rebuild at any time, and Kafka carries events between services with ordering by key. None of these choices was compared under load with an alternative, so they follow the data model, not a benchmark. It's also worth saying that splitting into services is the thing being studied: a small team starting this product would begin with a modular monolith with one schema per module, and the decision, with the criteria for pulling a service out, is in [MODULAR-MONOLITH.md](en/MODULAR-MONOLITH.md).
 
 ## Step 4: deep dive into the hard parts
 
@@ -207,6 +207,8 @@ In a system that moves money, two things decide whether the design holds up: con
 ### Consistency and concurrency
 
 A transfer touches two accounts and can fail at any point, so the guarantee does not come from one giant transaction. It comes from three pieces that work together: the `Idempotency-Key` keeps a retry from causing a second effect, the expected revision on the stream keeps two writers from both winning, and the orchestrated saga debits, credits and, if something goes wrong, compensates with a new event. In the ledger, each journal is a Postgres transaction that sums to zero or is refused, so the trial balance always closes.
+
+What each read promises, strong or eventual, from which store and with how much lag, is laid out as one table row per operation in [CONSISTENCY-PER-OPERATION.md](en/CONSISTENCY-PER-OPERATION.md), which also explains why the displayed balance is cached while the debit never reads the cache. The comparison between the lab's saga engine and a durable workflow engine is in [SAGA-VS-TEMPORAL.md](en/SAGA-VS-TEMPORAL.md).
 
 ![Money never moves twice, and the books always close](imagens/diagramas/requirements-consistency.png)
 
@@ -234,7 +236,7 @@ A good part of it already exists and would be reused: the 503 with `Retry-After`
 
 ## Step 5: bottlenecks and evolution
 
-The first real bottleneck showed up in the load test: `POST /transfers` accepted about 758 requests per second while the serial saga runner finished about 30, so the queue grew for minutes. The fix, with 32 sagas in parallel and an admission cap, brought throughput to 129.6 per second at a small step. The next suspects are the write path, which has not been profiled yet, and the fact that everything runs on a single node.
+The first real bottleneck showed up in the load test: `POST /transfers` accepted about 758 requests per second while the serial saga runner finished about 30, so the queue grew for minutes. The fix, with 32 sagas in parallel and an admission cap, brought throughput to 129.6 per second at a small step. The next suspects are the write path, which has not been profiled yet, and the fact that everything runs on a single node. The way off one node and one region, with replicas, RPO and RTO targets and a failover runbook, is designed but not deployed in [MULTI-REGION-AND-DR.md](en/MULTI-REGION-AND-DR.md).
 
 ![Where the backlog goes next](imagens/diagramas/requirements-roadmap.png)
 

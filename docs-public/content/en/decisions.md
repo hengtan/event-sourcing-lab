@@ -1,6 +1,6 @@
 ---
 title: Decisions
-lead: Seventeen trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
+lead: Twenty-one trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -16,6 +16,10 @@ sources:
   - docs/CACHE-QUENTE.md
   - docs/en/STATEMENT-EXPORT.md
   - docs/en/HOT-ACCOUNT.md
+  - docs/en/CONSISTENCY-PER-OPERATION.md
+  - docs/en/MODULAR-MONOLITH.md
+  - docs/en/MULTI-REGION-AND-DR.md
+  - docs/en/SAGA-VS-TEMPORAL.md
 ---
 Each decision below is short on purpose: what pushed us, what we chose and what we pay for it. The linked pages hold the detail and the tests that check it.
 
@@ -154,3 +158,35 @@ A merchant account that takes hundreds of credits at once turns its own stream i
 So a hot account sends each credit to one of K shard streams, picked from the credit's reference or idempotency key so a retry lands where the first try did, and sweeps the shards into the account's own stream with one append that carries a watermark per shard. Debits stay on the account's own stream and sweep first when they run short, because spreading a payout across shards would need a reservation on several streams and a saga for a plain withdrawal.
 
 The price is a balance that is the sum of several streams, so reads cost one extra read per shard, and a statement and journal that show sweeps instead of individual credits. Under a burst p95 doesn't improve, because the time that went into a 409 turns into queueing. The flag is set through configuration, with no endpoint, and it can't be undone.
+
+## Each read says how fresh it is, and the debit never trusts a cache {#consistency-per-operation}
+
+A banking API mixes reads that must be exact with reads that only need to be fast, and treating them all the same either makes every screen slow or lets a stale number decide something.
+
+So every operation has a stated model. Debits and credits load the aggregate from the event store and append at the expected revision, ledger postings are one Postgres transaction, and `/ledger`, `balance-at` and the wallet reads are strong. The balance on screen, the statement, the journal, monthly spending and the tenant feed come from projections and are eventual, and a client that needs its own write back sends `X-Min-Revision`. The displayed balance is cached on purpose, because the screen can show a number a few seconds old while the decision to debit never reads the cache.
+
+The price is lag nobody has a target for yet: projection lag has no alert, and every row was checked on single-node stores, never under a network partition.
+
+## Distributed to study it, a modular monolith to start a product {#modular-monolith}
+
+Dual writes, compensating sagas, at-least-once delivery and lagging projections only show up once there are several processes and several databases, and those are the problems the lab exists to study.
+
+So the lab stays split into services, each with its own database. A small team starting the same product would begin with a modular monolith instead: one process, one schema per module, boundaries locked by architecture tests and events leaving through an outbox. A module would only move out when a measured signal shows up, such as a different scale, a different release pace, failure isolation, a security boundary or a dedicated team.
+
+The price of the lab's choice is more processes, contracts and failure points than the product needs on day one. The modular monolith is a recommendation and has not been built.
+
+## One writer per account, even with two regions {#multi-region}
+
+Losing a region must not lose money, but two regions that both accept debits on the same account would each approve a withdrawal against the same balance.
+
+So the design is a primary and a secondary region with asynchronous replicas, a runbook that freezes writes, promotes the replicas and checks that every currency's trial balance comes to zero before reopening, and no active-active for money. Active-active only works per tenant, with each tenant writing in its home region.
+
+None of this is deployed: the Bicep describes one region with no high availability, the RPO and RTO figures are targets, and no failover has been rehearsed.
+
+## A small saga engine of our own, until a flow needs to wait {#saga-engine}
+
+A transfer needs state that survives a crash, a refund when the credit fails and steps that never run twice, and a full workflow platform is one more cluster to run.
+
+So transfers run on an engine of about 300 lines that saves the saga after every step in Postgres with an optimistic version, resumes open sagas through the same loop that starts them, compensates in reverse and parks the saga for a person when compensation runs out.
+
+The engine has no timeouts, no durable timers, no external signals, no workflow versioning and no operator tooling. Once a flow has to wait hours or days, or wait for an outside event, a durable workflow engine such as Temporal earns its cost.

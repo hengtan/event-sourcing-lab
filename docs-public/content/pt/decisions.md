@@ -1,6 +1,6 @@
 ---
 title: Decisões
-lead: Dezessete trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
+lead: Vinte e um trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -16,6 +16,10 @@ sources:
   - docs/CACHE-QUENTE.md
   - docs/en/STATEMENT-EXPORT.md
   - docs/en/HOT-ACCOUNT.md
+  - docs/en/CONSISTENCY-PER-OPERATION.md
+  - docs/en/MODULAR-MONOLITH.md
+  - docs/en/MULTI-REGION-AND-DR.md
+  - docs/en/SAGA-VS-TEMPORAL.md
 ---
 Decisão de arquitetura sempre cobra um preço, e cada uma aqui é curta de propósito: diz o problema, a escolha e o que ela custa. O detalhe e os testes que a verificam ficam nas páginas ligadas.
 
@@ -156,3 +160,35 @@ Uma conta de lojista que recebe centenas de créditos ao mesmo tempo vira uma fi
 Por isso a conta quente manda cada crédito para um de K streams de shard, escolhido pela referência ou pela chave de idempotência do crédito, de modo que uma repetição cai onde caiu a primeira tentativa, e varre os shards para o stream da própria conta num append só, com uma marca d'água por shard. Os débitos ficam no stream da conta e varrem antes quando falta saldo, porque espalhar um repasse por vários shards exigiria uma reserva em vários streams e uma saga para um saque simples.
 
 O custo é um saldo que soma vários streams, então a leitura paga uma leitura a mais por shard, e um extrato e um diário que mostram varreduras em vez de cada crédito. Numa rajada o p95 não melhora, porque o tempo que ia para o 409 vira fila. A marca é ligada pela configuração, sem endpoint, e não tem volta.
+
+## Cada leitura diz o quanto está fresca, e o débito nunca confia num cache {#consistency-per-operation}
+
+Uma API bancária mistura leituras que precisam ser exatas com leituras que só precisam ser rápidas, e tratar todas do mesmo jeito deixa toda tela lenta ou deixa um número velho decidir alguma coisa.
+
+Por isso cada operação tem um modelo declarado. Débito e crédito carregam o agregado do event store e gravam com a revisão esperada, o lançamento do razão é uma transação Postgres, e `/ledger`, `balance-at` e as leituras da carteira são fortes. O saldo da tela, o extrato, o diário, o gasto mensal e o feed do tenant vêm de projeções e são eventuais, e quem precisa ver a própria escrita manda `X-Min-Revision`. O saldo exibido é cacheado de propósito, já que a tela pode mostrar um número de alguns segundos atrás enquanto a decisão de debitar nunca lê o cache.
+
+O preço é um atraso que ainda não tem meta: o atraso das projeções não tem alerta, e cada linha foi conferida com armazenamentos de um nó só, nunca sob partição de rede.
+
+## Distribuído para estudar, monolito modular para começar um produto {#modular-monolith}
+
+Escrita dupla, saga que compensa, entrega pelo menos uma vez e projeção atrasada só aparecem quando há vários processos e vários bancos, e são esses os problemas que o lab existe para estudar.
+
+Por isso o lab continua dividido em serviços, cada um com o próprio banco. Um time pequeno começando o mesmo produto partiria de um monolito modular: um processo, um schema por módulo, fronteiras travadas por teste de arquitetura e eventos saindo por um outbox. Um módulo só sairia quando aparecesse um sinal medido, como escala diferente, ritmo de implantação diferente, isolamento de falha, fronteira de segurança ou um time dedicado.
+
+O preço da escolha do lab é ter mais processos, contratos e pontos de falha do que o produto precisa no primeiro dia. O monolito modular é uma recomendação e não foi construído.
+
+## Um escritor por conta, mesmo com duas regiões {#multi-region}
+
+Perder uma região não pode perder dinheiro, mas duas regiões aceitando débito na mesma conta aprovariam, cada uma, um saque do mesmo saldo.
+
+Por isso o desenho tem uma região primária e uma secundária com réplicas assíncronas, um roteiro que congela a escrita, promove as réplicas e confere se o balancete de cada moeda dá zero antes de reabrir, e nenhum ativo-ativo para dinheiro. Ativo-ativo só funciona por tenant, com cada tenant escrevendo na sua região de casa.
+
+Nada disso está implantado: o Bicep descreve uma região, sem alta disponibilidade, os números de RPO e RTO são metas, e nenhum failover foi ensaiado.
+
+## Um motor de saga pequeno e próprio, até um fluxo precisar esperar {#saga-engine}
+
+Uma transferência precisa de estado que sobreviva a uma queda, de estorno quando o crédito falha e de passos que nunca rodam duas vezes, e uma plataforma de workflow completa é mais um cluster para operar.
+
+Por isso as transferências rodam num motor de cerca de 300 linhas que grava a saga depois de cada passo no Postgres com versão otimista, retoma as sagas abertas pelo mesmo laço que as inicia, compensa em ordem inversa e deixa a saga parada para uma pessoa quando a compensação se esgota.
+
+O motor não tem timeout, timer durável, sinal externo, versionamento de workflow nem ferramenta de operação. Quando um fluxo precisar esperar horas ou dias, ou esperar um evento de fora, um motor de workflow durável como o Temporal passa a valer o custo.
