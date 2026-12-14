@@ -176,7 +176,8 @@ public sealed class HotAccountContentionTests(ITestOutputHelper output)
 
     /// <summary>
     /// The same race, now with payouts, retried credits and sweeps on a background timer, over the real event store. A checker reconciles the
-    /// account while it runs; afterwards the read model, the journal and the event streams must all agree with what was accepted.
+    /// account while it runs, and half of the requests wait for its first sample so it always looks at least once mid-flight. Afterwards the
+    /// read model, the journal and the event streams must all agree with what was accepted.
     /// </summary>
     [RequiresInfraFact(2113)]
     public Task Money_is_conserved_on_a_hot_account_under_concurrent_credits_payouts_retries_and_sweeps() => ConservedAsync(queuePerShard: true);
@@ -201,27 +202,19 @@ public sealed class HotAccountContentionTests(ITestOutputHelper output)
             var payouts = Enumerable.Range(0, 20).Select(i => (Key: Guid.NewGuid().ToString(), Amount: random.Next(100, 4000) / 100m)).ToList();
             var accepted = new ConcurrentDictionary<string, decimal>();
             var paid = new ConcurrentDictionary<string, decimal>();
-            var samples = new ConcurrentBag<HotReconciliation>();
-            using var stop = new CancellationTokenSource();
+            await using var checker = BackgroundSampler<HotReconciliation>.Start(async () => (await WithHot(host, h => h.ReconcileAsync(id, default)))!,
+                TimeSpan.FromMilliseconds(100));
+            Task Launch(int index, Func<Task> operation) => index % 2 == 0 ? operation() : checker.RunAfterFirstSampleAsync(operation);
 
-            var checker = Task.Run(async () =>
-            {
-                while (!stop.IsCancellationRequested)
-                {
-                    samples.Add((await WithHot(host, h => h.ReconcileAsync(id, default)))!);
-                    await Task.Delay(100);
-                }
-            });
-
-            await Task.WhenAll(credits.SelectMany(c => new[] { c, c }).Select(async c =>
+            await Task.WhenAll(credits.SelectMany((c, i) => new[] { c, c }.Select(copy => Launch(i, async () =>
             {
                 await Task.Yield();
-                using var response = await client.SendAsync(Post($"/accounts/{id}/deposits", new MoneyRequest(c.Amount), c.Key));
+                using var response = await client.SendAsync(Post($"/accounts/{id}/deposits", new MoneyRequest(copy.Amount), copy.Key));
                 if (response.StatusCode == HttpStatusCode.OK)
                 {
-                    accepted.TryAdd(c.Key, c.Amount);
+                    accepted.TryAdd(copy.Key, copy.Amount);
                 }
-            }).Concat(payouts.Select(async p =>
+            }))).Concat(payouts.Select((p, i) => Launch(i, async () =>
             {
                 await Task.Yield();
                 using var response = await client.SendAsync(Post($"/accounts/{id}/withdrawals", new MoneyRequest(p.Amount), p.Key));
@@ -229,10 +222,10 @@ public sealed class HotAccountContentionTests(ITestOutputHelper output)
                 {
                     paid.TryAdd(p.Key, p.Amount);
                 }
-            })));
+            }))));
 
-            await stop.CancelAsync();
-            await checker;
+            var sampledDuringWork = checker.Count;
+            var samples = await checker.StopAsync();
             await WithHot(host, h => h.SweepAsync(id, default));
 
             var expected = 100m + accepted.Values.Sum() - paid.Values.Sum();
@@ -240,6 +233,7 @@ public sealed class HotAccountContentionTests(ITestOutputHelper output)
             output.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"queue={queuePerShard} iteration {iteration}: credits accepted={accepted.Count}/150 payouts={paid.Count}/20 samples={samples.Count} balance={final.Reported}"));
 
+            sampledDuringWork.ShouldBeGreaterThan(0);
             samples.Where(s => !s.Healthy).Select(s => string.Join(",", s.Problems)).ShouldBeEmpty();
             final.Healthy.ShouldBeTrue(string.Join(", ", final.Problems));
             final.LowestPrimary.ShouldBeGreaterThanOrEqualTo(0m);

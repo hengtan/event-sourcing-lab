@@ -198,8 +198,9 @@ public class HotAccountTests
 
     /// <summary>
     /// Credits, retried credits, credits that repeat a reference, debits and sweeps all race on one hot account, while a checker reconciles it
-    /// over and over. Every sample must be healthy, and at the end the account holds exactly what the accepted operations add up to. Without
-    /// the queue per shard the credits also race each other on every shard, which is what writers in separate processes do.
+    /// over and over. Every sample must be healthy, and at the end the account holds exactly what the accepted operations add up to. Half of
+    /// the operations wait for the checker's first sample, so at least one sample is always taken while work is still in flight. Without the
+    /// queue per shard the credits also race each other on every shard, which is what writers in separate processes do.
     /// </summary>
     [Theory]
     [InlineData(true)]
@@ -219,41 +220,32 @@ public class HotAccountTests
             var debits = Enumerable.Range(0, 30).Select(i => (Key: $"d-{iteration}-{i}", Amount: (decimal)random.Next(1, 3000) / 100m)).ToList();
             var accepted = new ConcurrentDictionary<string, decimal>();
             var acceptedDebits = new ConcurrentDictionary<string, decimal>();
-            var samples = new ConcurrentBag<HotReconciliation>();
-            using var stop = new CancellationTokenSource();
+            await using var checker = BackgroundSampler<HotReconciliation>.Start(async () => (await WithHot(sp, h => h.ReconcileAsync(id, default)))!);
+            Task Launch(int index, Func<Task> operation) => index % 2 == 0 ? operation() : checker.RunAfterFirstSampleAsync(operation);
 
-            var checker = Task.Run(async () =>
+            var work = credits.SelectMany((c, i) => new[] { c, c }.Select(copy => Launch(i, async () =>
             {
-                while (!stop.IsCancellationRequested)
-                {
-                    samples.Add((await WithHot(sp, h => h.ReconcileAsync(id, default)))!);
-                    await Task.Yield();
-                }
-            });
-
-            var work = credits.SelectMany(c => new[] { c, c }).Select(async c =>
-            {
-                var result = await DepositAsync(sp, id, c.Amount, c.Key, c.Reference);
+                var result = await DepositAsync(sp, id, copy.Amount, copy.Key, copy.Reference);
                 if (result.IsSuccess)
                 {
-                    accepted.TryAdd(c.Reference is null ? c.Key : $"ref:{c.Reference}", c.Amount);
+                    accepted.TryAdd(copy.Reference is null ? copy.Key : $"ref:{copy.Reference}", copy.Amount);
                 }
-            }).Concat(debits.Select(async d =>
+            }))).Concat(debits.Select((d, i) => Launch(i, async () =>
             {
                 if ((await WithdrawAsync(sp, id, d.Amount, d.Key)).IsSuccess)
                 {
                     acceptedDebits.TryAdd(d.Key, d.Amount);
                 }
-            })).Concat(Enumerable.Range(0, 10).Select(_ => WithHot(sp, h => h.SweepAsync(id, default))));
+            }))).Concat(Enumerable.Range(0, 10).Select(i => Launch(i, () => WithHot(sp, h => h.SweepAsync(id, default)))));
 
             await Task.WhenAll(work);
-            await stop.CancelAsync();
-            await checker;
+            var sampledDuringWork = checker.Count;
+            var samples = await checker.StopAsync();
             await WithHot(sp, h => h.SweepAsync(id, default));
 
             var final = (await WithHot(sp, h => h.ReconcileAsync(id, default)))!;
             var expected = 50m + accepted.Values.Sum() - acceptedDebits.Values.Sum();
-            samples.ShouldNotBeEmpty();
+            sampledDuringWork.ShouldBeGreaterThan(0);
             samples.Where(s => !s.Healthy).Select(s => string.Join(",", s.Problems)).ShouldBeEmpty();
             final.Healthy.ShouldBeTrue(string.Join(", ", final.Problems));
             final.Reported.ShouldBe(expected, $"iteration {iteration}");
