@@ -519,6 +519,13 @@ async function operations(tenant: string) {
   const read = await call("getOpsItem", () => lab.ledger.GET("/ops/items/{id}", { params: { path: { id: item!.id }, header: {} }, headers: staff }));
   expect(read.data?.dueAt !== undefined && read.data.history[0]?.action === "opened", "getOpsItem");
 
+  const evidence = await call("getDivergenceEvidence", () =>
+    lab.ledger.GET("/ops/divergence-evidence", { params: { query: { itemId: item!.id, maxEvents: 5 }, header: {} }, headers: staff }));
+  expect(evidence.data?.kind === "UnknownAtLedger" && evidence.data.bankLine.found && evidence.data.bankLine.amountMinor === 1234 && !evidence.data.payout.found && evidence.data.bankStatement === "read",
+    "getDivergenceEvidence rebuilds the stray transfer as a bank line with no payout behind it");
+  const unbounded = await lab.ledger.GET("/ops/divergence-evidence", { params: { query: { itemId: item!.id, maxEvents: 500 }, header: {} }, headers: staff });
+  expect(unbounded.response.status === 400 && errorCode(unbounded.error) === "evidence.bounds_exceeded", "the evidence refuses more events than its ceiling");
+
   const tooEarly = await lab.ledger.POST("/ops/items/{id}/resolve", { params: { path: { id: item!.id }, header: key() }, body: { resolution: "closing it unowned" }, headers: staff });
   expect(tooEarly.response.status === 422 && errorCode(tooEarly.error) === "ops.needs_owner", "an item nobody owns cannot be closed");
 

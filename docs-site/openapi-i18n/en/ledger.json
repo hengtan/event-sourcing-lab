@@ -117,6 +117,10 @@
       "summary": "Get a work item with its history",
       "description": "Returns one work item with its kind, subject, detail, owner, deadline, resolution and full history. Staff only: requires a Bearer token with the `operator` or `admin` role. An item that does not exist, or belongs to another tenant, answers 404 `ops.not_found`."
     },
+    "getDivergenceEvidence": {
+      "summary": "Get the evidence behind a divergence, as of an instant",
+      "description": "Read-only. Pass `itemId`, or `currency` and `reference`, and optionally `asOf` and `revision`. Returns the payout rebuilt from its own events up to that instant or stream revision, its journals, the clearing balance on that date, the clearing journals around it and the bank statement line, read as it is now. `maxEvents` goes from 1 to 200 (default 50) and `windowHours` from 1 to 168 (default 24); a value out of range answers 400 `evidence.bounds_exceeded`. Nothing is opened, closed or posted, even when the bank cannot be read. Staff only: requires a Bearer token with the `operator` or `admin` role. An item that does not exist, or belongs to another tenant, answers 404 `ops.not_found`."
+    },
     "assignOpsItem": {
       "summary": "Take ownership of a work item",
       "description": "Sets the owner and moves the item to `InProgress`, recording who did it. Assigning again to the same owner changes nothing. Staff only (`operator` or `admin`) with `Idempotency-Key`. An empty owner gives 400 `ops.owner_required`, a resolved item 409 `ops.already_resolved`, and a concurrent edit 409 `ops.concurrent_update` (reload and retry)."

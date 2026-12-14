@@ -117,6 +117,10 @@
       "summary": "Consulta um item de trabalho com o histórico",
       "description": "Devolve um item de trabalho com tipo, assunto, detalhe, dono, prazo, resolução e histórico completo. Só para a equipe: exige token Bearer com o papel `operator` ou `admin`. Item que não existe, ou de outro tenant, responde 404 `ops.not_found`."
     },
+    "getDivergenceEvidence": {
+      "summary": "Consulta a evidência de uma divergência numa data",
+      "description": "Somente leitura. Informe `itemId`, ou `currency` e `reference`, e opcionalmente `asOf` e `revision`. Devolve o payout reconstruído dos próprios eventos até aquela data ou revisão do stream, os lançamentos dele, o saldo da conta de liquidação na data, os lançamentos da liquidação em volta e a linha do extrato do banco, lida como está agora. `maxEvents` vai de 1 a 200 (padrão 50) e `windowHours` de 1 a 168 (padrão 24); valor fora da faixa responde 400 `evidence.bounds_exceeded`. Nada é aberto, fechado ou lançado, nem quando o banco não pode ser lido. Só para a equipe: exige token Bearer com o papel `operator` ou `admin`. Item que não existe, ou de outro tenant, responde 404 `ops.not_found`."
+    },
     "assignOpsItem": {
       "summary": "Assume um item de trabalho",
       "description": "Define o dono e leva o item a `InProgress`, registrando quem fez. Assumir de novo com o mesmo dono não muda nada. Só para a equipe (`operator` ou `admin`), com `Idempotency-Key`. Dono vazio dá 400 `ops.owner_required`, item resolvido dá 409 `ops.already_resolved` e edição concorrente dá 409 `ops.concurrent_update` (recarregue e tente de novo)."

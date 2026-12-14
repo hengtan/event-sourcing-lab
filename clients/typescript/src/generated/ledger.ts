@@ -260,6 +260,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ops/divergence-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDivergenceEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ops/items": {
         parameters: {
             query?: never;
@@ -509,6 +525,35 @@ export interface components {
             /** Format: int32 */
             termDays: number;
         };
+        DivergenceEvidenceResponse: {
+            /** Format: date-time */
+            asOf: string;
+            bankLine: components["schemas"]["EvidenceBankLineResponse"];
+            bankStatement: string;
+            /** Format: int64 */
+            bookSettledMinor: number | null;
+            /** Format: int64 */
+            clearingBalanceAsOfMinor: number | null;
+            /** Format: int32 */
+            clearingJournalsApplied: number;
+            clearingJournalsNearby: components["schemas"]["EvidenceClearingJournalResponse"][];
+            currency: string | null;
+            item: components["schemas"]["EvidenceItemResponse"];
+            kind: string;
+            /** Format: int32 */
+            maxEvents: number;
+            payout: components["schemas"]["EvidencePayoutResponse"];
+            payoutJournals: components["schemas"]["EvidenceJournalResponse"][];
+            reference: string;
+            /** Format: int64 */
+            revision: number | null;
+            tenantId: string;
+            truncated: boolean;
+            /** Format: date-time */
+            windowFrom: string;
+            /** Format: date-time */
+            windowTo: string;
+        };
         DivergenceResponse: {
             /** Format: int64 */
             bankMinor: number | null;
@@ -517,6 +562,72 @@ export interface components {
             detail: string;
             kind: string;
             subject: string;
+        };
+        EvidenceBankLineResponse: {
+            /** Format: int64 */
+            amountMinor: number | null;
+            /** Format: date-time */
+            bookedAt: string | null;
+            currency: string | null;
+            found: boolean;
+            reference: string | null;
+            transferId: string | null;
+        };
+        EvidenceClearingJournalResponse: {
+            afterAsOf: boolean;
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            clearingMinor: number;
+            reference: string;
+        };
+        EvidenceItemResponse: {
+            detail: string | null;
+            found: boolean;
+            /** Format: uuid */
+            id: string | null;
+            kind: string | null;
+            /** Format: date-time */
+            openedAt: string | null;
+            status: string | null;
+            subject: string | null;
+        };
+        EvidenceJournalResponse: {
+            afterAsOf: boolean;
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            clearingMinor: number;
+            reference: string;
+        };
+        EvidencePayoutEventResponse: {
+            applied: boolean;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: int64 */
+            revision: number;
+            type: string;
+        };
+        EvidencePayoutResponse: {
+            /** Format: int64 */
+            amountMinor: number | null;
+            currency: string | null;
+            /** Format: uuid */
+            customerId: string | null;
+            destination: string | null;
+            events: components["schemas"]["EvidencePayoutEventResponse"][];
+            /** Format: int32 */
+            eventsApplied: number;
+            /** Format: int32 */
+            eventsTotal: number;
+            failureReason: string | null;
+            found: boolean;
+            /** Format: uuid */
+            id: string | null;
+            /** Format: int64 */
+            lastRevisionApplied: number | null;
+            statusAsOf: string | null;
+            transferId: string | null;
         };
         FundHoldResponse: {
             /** Format: int64 */
@@ -3351,6 +3462,143 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
+            };
+            /** @description Any other error. The body is a problem document whose title is the stable error code to branch on. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
+            };
+        };
+    };
+    getDivergenceEvidence: {
+        parameters: {
+            query?: {
+                itemId?: string;
+                currency?: string;
+                reference?: string;
+                asOf?: string;
+                revision?: number;
+                maxEvents?: number;
+                windowHours?: number;
+            };
+            header?: {
+                /** @description Optional. Ties this call to everything it causes. The same id is returned on the response. */
+                "X-Correlation-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DivergenceEvidenceResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

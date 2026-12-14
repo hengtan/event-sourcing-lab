@@ -163,6 +163,107 @@
         ],
         "type": "object"
       },
+      "DivergenceEvidenceResponse": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "bankLine": {
+            "$ref": "#/components/schemas/EvidenceBankLineResponse"
+          },
+          "bankStatement": {
+            "type": "string"
+          },
+          "bookSettledMinor": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "clearingBalanceAsOfMinor": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "clearingJournalsApplied": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "clearingJournalsNearby": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceClearingJournalResponse"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "nullable": true,
+            "type": "string"
+          },
+          "item": {
+            "$ref": "#/components/schemas/EvidenceItemResponse"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "maxEvents": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "payout": {
+            "$ref": "#/components/schemas/EvidencePayoutResponse"
+          },
+          "payoutJournals": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceJournalResponse"
+            },
+            "type": "array"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "windowFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "windowTo": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId",
+          "kind",
+          "reference",
+          "currency",
+          "asOf",
+          "revision",
+          "windowFrom",
+          "windowTo",
+          "maxEvents",
+          "item",
+          "payout",
+          "payoutJournals",
+          "bookSettledMinor",
+          "clearingBalanceAsOfMinor",
+          "clearingJournalsApplied",
+          "clearingJournalsNearby",
+          "truncated",
+          "bankStatement",
+          "bankLine"
+        ],
+        "type": "object"
+      },
       "DivergenceResponse": {
         "properties": {
           "bankMinor": {
@@ -191,6 +292,239 @@
           "detail",
           "bookMinor",
           "bankMinor"
+        ],
+        "type": "object"
+      },
+      "EvidenceBankLineResponse": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "bookedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "nullable": true,
+            "type": "string"
+          },
+          "found": {
+            "type": "boolean"
+          },
+          "reference": {
+            "nullable": true,
+            "type": "string"
+          },
+          "transferId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "found",
+          "reference",
+          "transferId",
+          "amountMinor",
+          "currency",
+          "bookedAt"
+        ],
+        "type": "object"
+      },
+      "EvidenceClearingJournalResponse": {
+        "properties": {
+          "afterAsOf": {
+            "type": "boolean"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "clearingMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "at",
+          "clearingMinor",
+          "afterAsOf"
+        ],
+        "type": "object"
+      },
+      "EvidenceItemResponse": {
+        "properties": {
+          "detail": {
+            "nullable": true,
+            "type": "string"
+          },
+          "found": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "nullable": true,
+            "type": "string"
+          },
+          "openedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "nullable": true,
+            "type": "string"
+          },
+          "subject": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "found",
+          "id",
+          "kind",
+          "subject",
+          "status",
+          "detail",
+          "openedAt"
+        ],
+        "type": "object"
+      },
+      "EvidenceJournalResponse": {
+        "properties": {
+          "afterAsOf": {
+            "type": "boolean"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "clearingMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "at",
+          "clearingMinor",
+          "afterAsOf"
+        ],
+        "type": "object"
+      },
+      "EvidencePayoutEventResponse": {
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "type",
+          "occurredAt",
+          "applied"
+        ],
+        "type": "object"
+      },
+      "EvidencePayoutResponse": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "currency": {
+            "nullable": true,
+            "type": "string"
+          },
+          "customerId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "destination": {
+            "nullable": true,
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EvidencePayoutEventResponse"
+            },
+            "type": "array"
+          },
+          "eventsApplied": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "eventsTotal": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "failureReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "found": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "lastRevisionApplied": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "statusAsOf": {
+            "nullable": true,
+            "type": "string"
+          },
+          "transferId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "found",
+          "id",
+          "customerId",
+          "currency",
+          "amountMinor",
+          "destination",
+          "statusAsOf",
+          "transferId",
+          "failureReason",
+          "eventsApplied",
+          "lastRevisionApplied",
+          "eventsTotal",
+          "events"
         ],
         "type": "object"
       },
@@ -5304,6 +5638,255 @@
         ],
         "tags": [
           "Ledger"
+        ]
+      }
+    },
+    "/ops/divergence-evidence": {
+      "get": {
+        "operationId": "getDivergenceEvidence",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "itemId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reference",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asOf",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxEvents",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "windowHours",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DivergenceEvidenceResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "tags": [
+          "Operations"
         ]
       }
     },

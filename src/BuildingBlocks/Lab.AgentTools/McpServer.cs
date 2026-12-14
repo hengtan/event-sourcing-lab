@@ -7,6 +7,8 @@ public sealed record McpTool(string Name, string Description, string RequiredSco
 
 public sealed class ToolInputException(string message) : Exception(message);
 
+public sealed class ToolForbiddenException(string message) : Exception(message);
+
 public sealed class McpServer(IReadOnlyList<McpTool> tools, IAuditLog audit)
 {
     public const string ProtocolVersion = "2025-06-18";
@@ -99,10 +101,21 @@ public sealed class McpServer(IReadOnlyList<McpTool> tools, IAuditLog audit)
             await LogAsync(agent, "tools/call", tool.Name, argumentText, AuditOutcome.Error, $"invalid arguments: {ex.Message}", ct);
             return Result(id, ToolResult($"invalid_arguments: {ex.Message}", isError: true));
         }
+        catch (ToolForbiddenException ex)
+        {
+            await LogAsync(agent, "tools/call", tool.Name, argumentText, AuditOutcome.Denied, ex.Message, ct);
+            return Result(id, ToolResult($"forbidden: {ex.Message}", isError: true));
+        }
         catch (LedgerReadException ex)
         {
             await LogAsync(agent, "tools/call", tool.Name, argumentText, AuditOutcome.Error, $"ledger answered {ex.Status}", ct);
-            return Result(id, ToolResult($"ledger_unavailable: the ledger answered {ex.Status}", isError: true));
+            var text = ex.Status switch
+            {
+                404 => "not_found: the ledger has nothing by that id for this tenant",
+                400 => "invalid_arguments: the ledger refused the arguments",
+                _ => $"ledger_unavailable: the ledger answered {ex.Status}",
+            };
+            return Result(id, ToolResult(text, isError: true));
         }
     }
 

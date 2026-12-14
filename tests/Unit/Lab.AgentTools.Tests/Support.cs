@@ -31,6 +31,22 @@ public sealed class RecordingLedger : ILedgerReader
     public Task<string> TrialBalanceAsync(string tenant, CancellationToken ct) => Answer($"trial:{tenant}");
 
     public Task<string> OpsSummaryAsync(string tenant, CancellationToken ct) => Answer($"ops:{tenant}");
+
+    public string? Evidence { get; set; }
+
+    public DivergenceRequest? LastDivergence { get; private set; }
+
+    public Task<string> DivergenceEvidenceAsync(string tenant, DivergenceRequest request, CancellationToken ct)
+    {
+        LastDivergence = request;
+        Calls.Add($"divergence:{tenant}");
+        if (Fail is not null)
+        {
+            return Task.FromException<string>(Fail);
+        }
+
+        return Task.FromResult(Evidence ?? "{\"tenantId\":\"" + tenant + "\",\"kind\":\"None\",\"reference\":\"r\",\"bankStatement\":\"read\",\"payoutJournals\":[],\"clearingJournalsNearby\":[]}");
+    }
 }
 
 public sealed class Rig

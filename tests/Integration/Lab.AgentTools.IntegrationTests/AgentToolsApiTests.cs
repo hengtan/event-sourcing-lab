@@ -171,13 +171,43 @@ public sealed class AgentToolsApiTests : IAsyncLifetime
             ("get_wallet_statement", $"{{\"customerId\":\"{customer}\",\"currency\":\"GBP\"}}"),
             ("get_trial_balance", "{}"),
             ("get_ops_summary", "{}"),
+            ("explain_divergence", "{\"currency\":\"GBP\",\"reference\":\"abc\",\"asOf\":\"2026-03-02T09:00:00Z\"}"),
         })
         {
             (await McpAsync(token, Call(tool, args))).Body!["result"]!["isError"]!.GetValue<bool>().ShouldBeFalse(tool);
         }
 
-        _methodsSeenByLedger.Count.ShouldBe(4);
+        _methodsSeenByLedger.Count.ShouldBe(5);
         _methodsSeenByLedger.ShouldAllBe(m => m == "GET");
+    }
+
+    [Fact]
+    public async Task Explain_divergence_reads_the_real_ledger_as_of_an_instant_and_says_when_the_bank_cannot_be_read()
+    {
+        var customer = Guid.NewGuid();
+        await FundAsync(customer, 40_00);
+        var token = await MintAsync("uk", [AgentScopes.ReconciliationRead]);
+        var asOf = DateTimeOffset.UtcNow.AddMinutes(1).ToString("O");
+
+        var (_, body) = await McpAsync(token, Call("explain_divergence", $"{{\"currency\":\"GBP\",\"reference\":\"{Guid.NewGuid():N}\",\"asOf\":\"{asOf}\",\"maxEvents\":5}}"));
+
+        body!["result"]!["isError"]!.GetValue<bool>().ShouldBeFalse(body.ToJsonString());
+        var output = JsonNode.Parse(body["result"]!["content"]![0]!["text"]!.GetValue<string>())!;
+        output["tenant"]!.GetValue<string>().ShouldBe("uk");
+        output["balanceAsOf"]!["amountMinor"]!.GetValue<long>().ShouldBeLessThanOrEqualTo(-40_00);
+        output["bankLine"]!["statement"]!.GetValue<string>().ShouldBe("unavailable");
+        output["explanation"]!["likelyCause"]!.GetValue<string>().ShouldBe("bank_statement_unavailable");
+        (await AuditAsync())["entries"]!.AsArray().Any(e => e!["tool"]?.GetValue<string>() == "explain_divergence" && e["outcome"]!.GetValue<string>() == "ok").ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Explain_divergence_reports_not_found_for_an_item_this_tenant_cannot_see()
+    {
+        var token = await MintAsync("us", [AgentScopes.ReconciliationRead]);
+
+        var (_, body) = await McpAsync(token, Call("explain_divergence", $"{{\"itemId\":\"{Guid.NewGuid()}\"}}"));
+
+        body!["result"]!["content"]![0]!["text"]!.GetValue<string>().ShouldStartWith("not_found");
     }
 
     [Fact]

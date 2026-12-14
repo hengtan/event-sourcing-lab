@@ -16,6 +16,8 @@ public interface ILedgerReader
     Task<string> TrialBalanceAsync(string tenant, CancellationToken ct);
 
     Task<string> OpsSummaryAsync(string tenant, CancellationToken ct);
+
+    Task<string> DivergenceEvidenceAsync(string tenant, DivergenceRequest request, CancellationToken ct);
 }
 
 public static class LedgerTools
@@ -46,6 +48,7 @@ public static class LedgerTools
             AgentScopes.ReconciliationRead,
             EmptySchema(),
             (_, agent, ct) => reader.OpsSummaryAsync(agent.Tenant, ct)),
+        DivergenceTool.Create(reader),
     ];
 
     private static Guid Customer(JsonObject args) =>

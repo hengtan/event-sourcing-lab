@@ -56,6 +56,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton<ParkedClearings>()
             .AddSingleton<ICardDirectory, InMemoryCardDirectory>()
             .AddScoped<ReconciliationService>()
+            .AddScoped<DivergenceEvidenceService>()
             .AddScoped<ILedgerQueries, LedgerQueries>();
     }
 }

@@ -48,7 +48,7 @@ public class McpServerTests
         var tools = LedgerTools.Create(new RecordingLedger());
 
         tools.ShouldAllBe(t => AgentScopes.All.Contains(t.RequiredScope));
-        tools.Select(t => t.Name).ShouldAllBe(n => n.StartsWith("get_", StringComparison.Ordinal));
+        tools.Select(t => t.Name).ShouldAllBe(n => n.StartsWith("get_", StringComparison.Ordinal) || n.StartsWith("explain_", StringComparison.Ordinal));
         await Task.CompletedTask;
     }
 

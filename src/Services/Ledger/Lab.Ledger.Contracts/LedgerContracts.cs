@@ -56,3 +56,23 @@ public sealed record AssignOpsItemRequest(string Owner);
 public sealed record ResolveOpsItemRequest(string Resolution);
 
 public sealed record OpsSummaryResponse(int Open, int InProgress, int Overdue, int Resolved, int ResolvedInTime);
+
+public sealed record EvidenceItemResponse(bool Found, Guid? Id, string? Kind, string? Subject, string? Status, string? Detail, DateTimeOffset? OpenedAt);
+
+public sealed record EvidencePayoutEventResponse(long Revision, string Type, DateTimeOffset OccurredAt, bool Applied);
+
+public sealed record EvidencePayoutResponse(
+    bool Found, Guid? Id, Guid? CustomerId, string? Currency, long? AmountMinor, string? Destination, string? StatusAsOf, string? TransferId, string? FailureReason,
+    int EventsApplied, long? LastRevisionApplied, int EventsTotal, IReadOnlyList<EvidencePayoutEventResponse> Events);
+
+public sealed record EvidenceJournalResponse(string Reference, DateTimeOffset At, long ClearingMinor, bool AfterAsOf);
+
+public sealed record EvidenceClearingJournalResponse(string Reference, DateTimeOffset At, long ClearingMinor, bool AfterAsOf);
+
+public sealed record EvidenceBankLineResponse(bool Found, string? Reference, string? TransferId, long? AmountMinor, string? Currency, DateTimeOffset? BookedAt);
+
+public sealed record DivergenceEvidenceResponse(
+    string TenantId, string Kind, string Reference, string? Currency, DateTimeOffset AsOf, long? Revision, DateTimeOffset WindowFrom, DateTimeOffset WindowTo,
+    int MaxEvents, EvidenceItemResponse Item, EvidencePayoutResponse Payout, IReadOnlyList<EvidenceJournalResponse> PayoutJournals, long? BookSettledMinor,
+    long? ClearingBalanceAsOfMinor, int ClearingJournalsApplied, IReadOnlyList<EvidenceClearingJournalResponse> ClearingJournalsNearby, bool Truncated,
+    string BankStatement, EvidenceBankLineResponse BankLine);

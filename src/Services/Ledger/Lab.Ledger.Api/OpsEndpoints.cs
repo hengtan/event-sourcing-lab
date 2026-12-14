@@ -18,6 +18,8 @@ public static partial class LedgerEndpoints
         ops.MapGet("/summary", OpsSummaryAsync).WithName("getOpsSummary").Produces<OpsSummaryResponse>();
         ops.MapGet("/items", ListOpsItemsAsync).WithName("listOpsItems").Produces<IReadOnlyList<OpsItemResponse>>().ProducesProblem(StatusCodes.Status400BadRequest);
         ops.MapGet("/items/{id:guid}", GetOpsItemAsync).WithName("getOpsItem").Produces<OpsItemResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        ops.MapGet("/divergence-evidence", GetDivergenceEvidenceAsync).WithName("getDivergenceEvidence").Produces<DivergenceEvidenceResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
         ops.MapPost("/items/{id:guid}/assign", AssignOpsItemAsync).WithName("assignOpsItem").RequiresIdempotencyKey()
             .Produces<OpsItemResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status400BadRequest);
         ops.MapPost("/items/{id:guid}/resolve", ResolveOpsItemAsync).WithName("resolveOpsItem").RequiresIdempotencyKey()
@@ -88,6 +90,29 @@ public static partial class LedgerEndpoints
 
     private static async Task<IResult> GetOpsItemAsync(Guid id, HttpContext http, IOpsStore store, TimeProvider time, CancellationToken ct) =>
         await store.GetAsync(id, ct) is { } item && item.TenantId == TenantOf(http.User) ? Results.Ok(Map(item, time.GetUtcNow())) : OpsErrors.NotFound.ToProblem();
+
+    private static async Task<IResult> GetDivergenceEvidenceAsync(
+        Guid? itemId, string? currency, string? reference, DateTimeOffset? asOf, long? revision, int? maxEvents, int? windowHours,
+        HttpContext http, DivergenceEvidenceService evidence, CancellationToken ct)
+    {
+        var query = new EvidenceQuery(
+            itemId, currency, reference, asOf, revision, maxEvents ?? EvidenceBounds.DefaultEvents, windowHours ?? EvidenceBounds.DefaultWindowHours);
+        var result = await evidence.GetAsync(TenantOf(http.User), query, ct);
+        return result.IsFailure ? result.Error.ToProblem() : Results.Ok(Map(result.Value));
+    }
+
+    private static DivergenceEvidenceResponse Map(DivergenceEvidence e) =>
+        new(e.TenantId, e.Kind, e.Reference, e.Currency, e.AsOf, e.Revision, e.WindowFrom, e.WindowTo, e.MaxEvents,
+            e.Item is { } i ? new EvidenceItemResponse(true, i.Id, i.Kind, i.Subject, i.Status, i.Detail, i.OpenedAt) : new EvidenceItemResponse(false, null, null, null, null, null, null),
+            e.Payout is { } p
+                ? new EvidencePayoutResponse(true, p.Id, p.CustomerId, p.Currency, p.AmountMinor, p.Destination, p.StatusAsOf, p.TransferId, p.FailureReason,
+                    p.EventsApplied, p.LastRevisionApplied, p.EventsTotal, [.. p.Events.Select(x => new EvidencePayoutEventResponse(x.Revision, x.Type, x.OccurredAt, x.Applied))])
+                : new EvidencePayoutResponse(false, null, null, null, null, null, null, null, null, 0, null, 0, []),
+            [.. e.PayoutJournals.Select(Map)], e.BookSettledMinor, e.ClearingBalanceAsOfMinor, e.ClearingJournalsApplied, [.. e.ClearingJournalsNearby.Select(j => new EvidenceClearingJournalResponse(j.Reference, j.At, j.ClearingMinor, j.AfterAsOf))],
+            e.Truncated, e.BankStatement,
+            e.BankLine is { } b ? new EvidenceBankLineResponse(true, b.Reference, b.TransferId, b.AmountMinor, b.Currency, b.BookedAt) : new EvidenceBankLineResponse(false, null, null, null, null, null));
+
+    private static EvidenceJournalResponse Map(EvidenceJournal j) => new(j.Reference, j.At, j.ClearingMinor, j.AfterAsOf);
 
     private static async Task<IResult> AssignOpsItemAsync(
         Guid id, AssignOpsItemRequest body, HttpContext http, OpsService ops, IOpsStore store, TimeProvider time, CancellationToken ct)

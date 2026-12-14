@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using Lab.Auth;
 
@@ -24,6 +25,41 @@ public sealed class HttpLedgerReader(HttpClient http, TokenIssuer issuer) : ILed
     public Task<string> TrialBalanceAsync(string tenant, CancellationToken ct) => GetAsync(tenant, "/ledger/trial-balance", ct);
 
     public Task<string> OpsSummaryAsync(string tenant, CancellationToken ct) => GetAsync(tenant, "/ops/summary", ct);
+
+    public Task<string> DivergenceEvidenceAsync(string tenant, DivergenceRequest request, CancellationToken ct)
+    {
+        var query = new List<string>
+        {
+            $"maxEvents={request.MaxEvents.ToString(CultureInfo.InvariantCulture)}",
+            $"windowHours={request.WindowHours.ToString(CultureInfo.InvariantCulture)}",
+        };
+        if (request.ItemId is { } item)
+        {
+            query.Add($"itemId={item}");
+        }
+
+        if (request.Currency is { } currency)
+        {
+            query.Add($"currency={Uri.EscapeDataString(currency)}");
+        }
+
+        if (request.Reference is { } reference)
+        {
+            query.Add($"reference={Uri.EscapeDataString(reference)}");
+        }
+
+        if (request.AsOf is { } asOf)
+        {
+            query.Add($"asOf={Uri.EscapeDataString(asOf.ToString("O", CultureInfo.InvariantCulture))}");
+        }
+
+        if (request.Revision is { } revision)
+        {
+            query.Add($"revision={revision.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        return GetAsync(tenant, $"/ops/divergence-evidence?{string.Join('&', query)}", ct);
+    }
 
     private async Task<string> GetAsync(string tenant, string path, CancellationToken ct)
     {
