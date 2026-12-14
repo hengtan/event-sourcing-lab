@@ -14,6 +14,7 @@ O lab é um núcleo bancário orientado a eventos, multi-tenant, em .NET 9. Ele 
 |---|---|---|
 | Cliente | Ver saldo e extrato, depositar, sacar, transferir, acompanhar em tempo real | Console web pelo BFF (cookie), ou token Bearer na API |
 | Operador | Fila de conciliação, itens com dono e prazo, balancete do tenant | Console com papel `operator`, ou API |
+| Administrador do tenant | Quanto o banco movimentou por semana e tipo, comparado com o ano anterior | Console com papel `admin` e claim `tenant`, ou API |
 | Integrador | Contratos estáveis, idempotência, erros com código, webhooks assinados | Os onze contratos em `contracts/openapi/` e o cliente TypeScript gerado |
 | Banco parceiro (tenant) | Moeda, fuso, idioma e limites próprios, sem enxergar outro tenant | Claim `tenant` no token, catálogo em `Lab.Tenancy` |
 | Agente de IA | Ler saldo, extrato e conciliação, e entender uma divergência, sem poder escrever | Token de agente com escopo, em `POST /mcp` |
@@ -45,6 +46,7 @@ Tudo o que está nesta caixa vem dos contratos em `contracts/openapi/*.json`, do
 > 19. **Ferramentas de administração:** O operador da plataforma reconstrói uma projeção e confere as contas contra o stream.
 > 20. **Console bilíngue:** Cliente e operador usam o console em pt-BR e em inglês, com navegação por papel.
 > 21. **Onboarding de KYC e KYB:** A plataforma conduz a verificação de pessoa e de empresa como uma máquina de estados atrás de uma porta.
+> 22. **Analytics do tenant:** O administrador do tenant vê, por semana e por tipo de movimentação, quantas movimentações houve e quanto somaram, ao lado da mesma semana do ano anterior.
 
 #### Como provamos os requisitos funcionais
 
@@ -73,6 +75,7 @@ O número de cada linha é o mesmo da caixa. A coluna do meio diz o que o teste 
 | 19 | `POST /admin/projections/{name}/rebuild`, `GET /admin/reconciliation` | Sem chave de administração configurada, o endpoint fica desligado | `AccountsApiTests.cs` (`Admin_rebuild_is_disabled_without_a_configured_key`) |
 | 20 | Console web | Fluxos de conta, transferência e operações passam ponta a ponta com axe | `clients/web/e2e/console.spec.ts`, `clients/web/e2e/operations.spec.ts` |
 | 21 | Sem endpoint HTTP: existe como biblioteca e testes | Resultados aprovado, recusado e pendente, com revisão manual | `tests/Unit/Lab.Providers.Tests/OnboardingTests.cs` |
+| 22 | `GET /tenant-admin/analytics` | Só o administrador do próprio tenant lê (cliente, operador, serviço e admin sem tenant recebem 403), e o tenant vem do token. Valores em inteiro de unidade menor, separados por moeda. Semana sem movimentação vem com zero e semana sem equivalente no ano anterior vem com `null`. A projeção (`accounts-tenant-analytics`) grava o checkpoint na mesma transação da linha e é reconstruída pelo replay; com `Analytics:ConnectionString` ela mora no Postgres, sem isso fica em memória, que é como roda hoje no Compose ([ANALYTICS-DO-TENANT.md](ANALYTICS-DO-TENANT.md)) | `tests/Unit/Lab.Accounts.Tests/TenantAnalyticsTests.cs`, `tests/Integration/Lab.Accounts.IntegrationTests/TenantAnalyticsTests.cs`, `tests/Unit/Lab.Replay.Tests/ReplayTests.cs` (`Tenant_analytics_*`), `clients/web/src/features/analytics/analytics.test.tsx` |
 
 As divergências conhecidas entre contrato e código estão em `docs-site/CONTRACT-FINDINGS.md`. Por exemplo, as leituras de estoque, pagamento, nota, notificação e antifraude não exigem token, e por isso elas também aparecem como dívida na etapa 5.
 

@@ -78,6 +78,7 @@ On later calls (`/api/{service}/...`), the BFF sets the `Authorization: Bearer` 
 | `GET /transfers/{id}` | token |
 | `POST /orders`, `GET /orders/{id}`, `DELETE /customers/{id}/personal-data` | token, and the order's customer must be the token's customer |
 | `/admin/**` | `X-Admin-Key` |
+| `/tenant-admin/**` | a token with the `admin` role and a `tenant` claim; the answer is always about the token's tenant |
 | `/health`, `/openapi/v1.json`, signup and login | nothing |
 
 Account ownership comes from the aggregate itself (`HolderId`), so there's no permissions table to keep in sync. Trying to open an account for another holder returns 403.

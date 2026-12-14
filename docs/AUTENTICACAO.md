@@ -78,6 +78,7 @@ Nas chamadas seguintes (`/api/{serviço}/...`), o BFF coloca o `Authorization: B
 | `GET /transfers/{id}` | token |
 | `POST /orders`, `GET /orders/{id}`, `DELETE /customers/{id}/personal-data` | token, e o cliente do pedido tem de ser o do token |
 | `/admin/**` | `X-Admin-Key` |
+| `/tenant-admin/**` | token com papel `admin` e claim `tenant`; o tenant da resposta é o do token |
 | `/health`, `/openapi/v1.json`, cadastro e login | nada |
 
 A titularidade de uma conta vem do próprio agregado (`HolderId`), então não existe tabela de permissões para manter em sincronia. Tentar abrir uma conta para outro titular dá 403.

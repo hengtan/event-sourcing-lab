@@ -18,7 +18,7 @@ links:
   - Scope and limits | step:9
   - Decisions | decisions
 ---
-Start here to see what the platform does, how well it does it and what it leaves out. The page follows the order of a system design conversation, and the full document covers 21 functional and 22 non-functional requirements, each one linked to the file that proves it and the backlog item that moves it forward.
+Start here to see what the platform does, how well it does it and what it leaves out. The page follows the order of a system design conversation, and the full document covers 22 functional and 22 non-functional requirements, each one linked to the file that proves it and the backlog item that moves it forward.
 
 ## Step 1: understand the problem and set the requirements
 

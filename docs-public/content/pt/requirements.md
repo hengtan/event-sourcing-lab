@@ -18,7 +18,7 @@ links:
   - Escopo e limites | step:9
   - Decisões | decisions
 ---
-Aqui você vê, numa página só, o que a plataforma faz, com que qualidade e o que ficou de fora. A página segue a ordem de uma conversa de desenho de sistema, e o documento completo detalha 21 requisitos funcionais e 22 não funcionais, cada um apontando o arquivo que o prova e o item do backlog que o faz avançar.
+Aqui você vê, numa página só, o que a plataforma faz, com que qualidade e o que ficou de fora. A página segue a ordem de uma conversa de desenho de sistema, e o documento completo detalha 22 requisitos funcionais e 22 não funcionais, cada um apontando o arquivo que o prova e o item do backlog que o faz avançar.
 
 ## Etapa 1: entenda o problema e estabeleça os requisitos
 

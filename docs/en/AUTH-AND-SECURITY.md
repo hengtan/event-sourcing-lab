@@ -385,6 +385,7 @@ SECURITY_BASE_URL=http://localhost:4173 npx playwright test e2e/security.spec.ts
 | `GET /transfers/{id}` | token |
 | `POST /orders`, `GET /orders/{id}`, `DELETE /customers/{id}/personal-data` | token, and the order's customer must be the token's |
 | `/admin/**` | `X-Admin-Key` |
+| `/tenant-admin/**` | a token with the `admin` role and a `tenant` claim; the answer is always about the token's tenant |
 | `/health`, `/openapi/v1.json`, sign-up and login | nothing |
 
 Account ownership comes from the aggregate itself (`HolderId`), so there's no permissions table to keep in sync, and opening an account for another holder is 403. The transfer saga talks to Accounts with a short-lived (5 minutes) token with role `service`, never with the customer's identity. Before it starts the saga, Transfers checks the source ownership by calling Accounts with the customer's own token.
