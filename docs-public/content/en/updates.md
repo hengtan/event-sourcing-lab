@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | accounts | Old events are replayed against approved files in CI
+
+A recorded corpus of 88 events and 29 journals, with transfers that fail and pay back, card captures and refunds, fund holds that expire, a hot account with shards and sweeps, two ledger cells and one account stored in the old v1 deposit format, now goes through every Accounts projector, the Accounts and Ledger aggregate folds and the upcaster chain on every build. Each result has to match an approved file, and any difference fails CI with a diff. Breaking the deposit upcaster or the monthly spending projector on purpose failed exactly the matching file. The corpus was recorded from in-memory scenarios that run the real handlers and sagas, not captured from a live event store, and it needs no infrastructure to run.
+
+Read the [Accounts module](area:accounts).
+
 ## 2026-12-14 | checkout | Consumers scale on Kafka lag in the local cluster
 
 On the local k3s, KEDA now watches the lag of the anti-fraud and invoice consumer groups and adds replicas as they fall behind, up to 6, the partition count of each topic, then removes them once the backlog is gone. In a live run with 150,000 orders, anti-fraud went from 1 to 6 replicas within 27 seconds, drained about twice as fast once all 6 were ready, was back to 1 replica 85 seconds after the backlog hit zero, and wrote exactly one fraud flag per order. CI validates every manifest against the Kubernetes and KEDA schemas and fails if a ceiling goes past the partition count. It was one node shared with other workloads, so it shows how the scaling behaves, not how much it can take, and the demo still runs one replica of each consumer.

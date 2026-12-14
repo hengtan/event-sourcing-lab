@@ -54,6 +54,8 @@ jobs:
           npm run test:static
           npm run test:links
       - run: dotnet build EventSourcingLab.sln --nologo -warnaserror
+      - name: Replay the recorded corpus through every projector and upcaster and compare with the approved golden files
+        run: dotnet test tests/Unit/Lab.Replay.Tests --no-build --nologo
       - name: Tests (the ones that need real infrastructure skip themselves)
         run: dotnet test EventSourcingLab.sln --no-build --nologo
 

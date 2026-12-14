@@ -1,6 +1,6 @@
 ---
 title: Decisões
-lead: Vinte e um trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
+lead: Vinte e dois trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -20,6 +20,7 @@ sources:
   - docs/en/MODULAR-MONOLITH.md
   - docs/en/MULTI-REGION-AND-DR.md
   - docs/en/SAGA-VS-TEMPORAL.md
+  - docs/en/EVENT-REPLAY.md
 ---
 Decisão de arquitetura sempre cobra um preço, e cada uma aqui é curta de propósito: diz o problema, a escolha e o que ela custa. O detalhe e os testes que a verificam ficam nas páginas ligadas.
 
@@ -192,3 +193,11 @@ Uma transferência precisa de estado que sobreviva a uma queda, de estorno quand
 Por isso as transferências rodam num motor de cerca de 300 linhas que grava a saga depois de cada passo no Postgres com versão otimista, retoma as sagas abertas pelo mesmo laço que as inicia, compensa em ordem inversa e deixa a saga parada para uma pessoa quando a compensação se esgota.
 
 O motor não tem timeout, timer durável, sinal externo, versionamento de workflow nem ferramenta de operação. Quando um fluxo precisar esperar horas ou dias, ou esperar um evento de fora, um motor de workflow durável como o Temporal passa a valer o custo.
+
+## Eventos antigos são reprocessados contra arquivos aprovados a cada build {#event-replay}
+
+Evento gravado nunca é reescrito, por isso toda versão futura de um projetor ou de um upcaster lê de novo os mesmos eventos, e uma mudança pequena num padrão ou numa dobra pode alterar sem alarde o saldo ou o diário de contas antigas.
+
+Por isso um corpus pequeno e gravado, anonimizado e com uma conta ainda no formato v1, passa no CI por todo projetor, pelas dobras dos agregados e pela cadeia de upcasters, e cada resultado precisa bater byte a byte com um arquivo aprovado. Uma diferença derruba o build com um diff legível, e aprovar uma saída nova é um passo deliberado numa estação, que depois passa por revisão. Quebrar de propósito o upcaster de depósito ou a projeção de gasto mensal derrubou exatamente o arquivo que dependia deles.
+
+O preço é um passo de aprovação sempre que uma projeção deve mudar, e uma cobertura que vai só até onde vai o corpus: ele foi gravado de cenários em memória, não capturado de um event store real, e os mapeamentos do Mongo e do Postgres não passam pelo replay.

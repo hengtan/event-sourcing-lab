@@ -1,6 +1,6 @@
 ---
 title: Decisions
-lead: Twenty-one trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
+lead: Twenty-two trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -20,6 +20,7 @@ sources:
   - docs/en/MODULAR-MONOLITH.md
   - docs/en/MULTI-REGION-AND-DR.md
   - docs/en/SAGA-VS-TEMPORAL.md
+  - docs/en/EVENT-REPLAY.md
 ---
 Each decision below is short on purpose: what pushed us, what we chose and what we pay for it. The linked pages hold the detail and the tests that check it.
 
@@ -190,3 +191,11 @@ A transfer needs state that survives a crash, a refund when the credit fails and
 So transfers run on an engine of about 300 lines that saves the saga after every step in Postgres with an optimistic version, resumes open sagas through the same loop that starts them, compensates in reverse and parks the saga for a person when compensation runs out.
 
 The engine has no timeouts, no durable timers, no external signals, no workflow versioning and no operator tooling. Once a flow has to wait hours or days, or wait for an outside event, a durable workflow engine such as Temporal earns its cost.
+
+## Old events are replayed against approved files on every build {#event-replay}
+
+Stored events are never rewritten, so every future version of a projector or an upcaster reads the same events again, and a small change to a default or a fold can quietly change the balance or the journal of old accounts.
+
+So a small recorded corpus, anonymized and with one account still in the v1 format, goes through every projector, the aggregate folds and the upcaster chain in CI, and each result has to match an approved file byte for byte. A difference fails the build with a readable diff, and approving a new output is a deliberate step on a workstation that then goes through review. Breaking the deposit upcaster or the monthly spending projector on purpose failed exactly the file that depended on it.
+
+The price is an approval step whenever a projection is meant to change, and coverage that stops where the corpus stops: it was recorded from in-memory scenarios, not captured from a real event store, and Mongo and Postgres mappings don't go through the replay.

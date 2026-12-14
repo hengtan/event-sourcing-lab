@@ -122,6 +122,7 @@ EN means the document exists in English. PT means the original is in Portuguese,
 | [Concepts](docs/CONCEITOS.md) (PT) | The ideas behind event sourcing, CQRS and sagas, in plain steps |
 | [Orchestration vs choreography](docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md) ([PT](docs/ORQUESTRACAO-VS-COREOGRAFIA.md)) | Two ways to run a saga, compared with evidence |
 | [Hardening](docs/HARDENING.md) (PT) | Event versioning, personal-data shredding, dead letter, correlation id |
+| [Event replay against approved files](docs/en/EVENT-REPLAY.md) ([PT](docs/REPLAY-DE-EVENTOS.md)) | A recorded, anonymized corpus of 88 events and 29 journals replayed through every projector, aggregate fold and upcaster in CI, compared with golden files |
 | [Code organization findings](docs/ORGANIZACAO-DO-CODIGO.md) (PT) | A read-only audit of how the repository is laid out |
 
 ### Money and ledger

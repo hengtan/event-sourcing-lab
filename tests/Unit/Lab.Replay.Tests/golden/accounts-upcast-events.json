@@ -1,0 +1,44 @@
+[
+  {
+    "data": {
+      "amount": 400.00,
+      "channel": "legacy",
+      "counterpartyAccountId": null,
+      "eventId": "00000000-0000-4000-8000-000000000024",
+      "occurredAt": "2026-01-05T09:08:00+00:00",
+      "reference": "pix-legacy-001"
+    },
+    "position": 7,
+    "readType": "account.money-deposited.v2",
+    "storedType": "account.money-deposited.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000016"
+  },
+  {
+    "data": {
+      "amount": 250.50,
+      "channel": "legacy",
+      "counterpartyAccountId": null,
+      "eventId": "00000000-0000-4000-8000-000000000026",
+      "occurredAt": "2026-01-05T09:09:00+00:00",
+      "reference": "pix-legacy-002"
+    },
+    "position": 8,
+    "readType": "account.money-deposited.v2",
+    "storedType": "account.money-deposited.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000016"
+  },
+  {
+    "data": {
+      "amount": 75.25,
+      "channel": "legacy",
+      "counterpartyAccountId": null,
+      "eventId": "00000000-0000-4000-8000-000000000049",
+      "occurredAt": "2026-01-05T09:59:00+00:00",
+      "reference": "pix-legacy-003"
+    },
+    "position": 21,
+    "readType": "account.money-deposited.v2",
+    "storedType": "account.money-deposited.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000016"
+  }
+]

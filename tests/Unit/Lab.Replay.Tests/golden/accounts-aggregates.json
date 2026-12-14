@@ -1,0 +1,179 @@
+{
+  "account-00000000-0000-4000-8000-000000000001": {
+    "state": {
+      "balance": 5506.05,
+      "currency": "GBP",
+      "holderId": "00000000-0000-4000-8000-000000000003",
+      "hotShards": 0,
+      "id": "00000000-0000-4000-8000-000000000001",
+      "references": [
+        "00000000000040008000000000000037:debit-source:debit",
+        "00000000000040008000000000000040:credit-destination:credit",
+        "00000000000040008000000000000043:debit-source:debit",
+        "00000000000040008000000000000047:debit-source:debit",
+        "00000000000040008000000000000047:debit-source:refund",
+        "00000000000040008000000000000058:credit-destination:credit",
+        "card:merchant-cafe-02",
+        "card:merchant-energy-03",
+        "card:merchant-grocer-01",
+        "salary-2026-01",
+        "salary-2026-02"
+      ],
+      "sweptTotal": null,
+      "sweptUpTo": null,
+      "tenantId": "uk"
+    },
+    "version": 11
+  },
+  "account-00000000-0000-4000-8000-000000000005": {
+    "state": {
+      "balance": 1172.01,
+      "currency": "GBP",
+      "holderId": "00000000-0000-4000-8000-000000000007",
+      "hotShards": 0,
+      "id": "00000000-0000-4000-8000-000000000005",
+      "references": [
+        "00000000000040008000000000000037:credit-destination:credit",
+        "00000000000040008000000000000040:debit-source:debit",
+        "00000000000040008000000000000058:debit-source:debit",
+        "atm-0001",
+        "card:merchant-stream-04",
+        "salary-2026-01"
+      ],
+      "sweptTotal": null,
+      "sweptUpTo": null,
+      "tenantId": "uk"
+    },
+    "version": 6
+  },
+  "account-00000000-0000-4000-8000-000000000009": {
+    "state": {
+      "balance": 300.00,
+      "currency": "GBP",
+      "holderId": "00000000-0000-4000-8000-000000000003",
+      "hotShards": 0,
+      "id": "00000000-0000-4000-8000-000000000009",
+      "references": [
+        "00000000000040008000000000000043:credit-destination:credit"
+      ],
+      "sweptTotal": null,
+      "sweptUpTo": null,
+      "tenantId": "uk"
+    },
+    "version": 1
+  },
+  "account-00000000-0000-4000-8000-000000000012": {
+    "state": {
+      "balance": 5325.80,
+      "currency": "BRL",
+      "holderId": "00000000-0000-4000-8000-000000000014",
+      "hotShards": 4,
+      "id": "00000000-0000-4000-8000-000000000012",
+      "references": [
+        "payout-run-0001",
+        "settlement-0001"
+      ],
+      "sweptTotal": [
+        447.70,
+        222.70,
+        123.60,
+        431.80
+      ],
+      "sweptUpTo": [
+        5,
+        3,
+        4,
+        4
+      ],
+      "tenantId": "br"
+    },
+    "version": 9
+  },
+  "account-00000000-0000-4000-8000-000000000016": {
+    "state": {
+      "balance": 605.75,
+      "currency": "BRL",
+      "holderId": "00000000-0000-4000-8000-000000000018",
+      "hotShards": 0,
+      "id": "00000000-0000-4000-8000-000000000016",
+      "references": [
+        "atm-0002",
+        "pix-legacy-001",
+        "pix-legacy-002",
+        "pix-legacy-003"
+      ],
+      "sweptTotal": null,
+      "sweptUpTo": null,
+      "tenantId": "default"
+    },
+    "version": 4
+  },
+  "accountshard-00000000-0000-4000-8000-000000000012.0": {
+    "state": {
+      "accountId": "00000000-0000-4000-8000-000000000012",
+      "credited": 447.70,
+      "currency": "BRL",
+      "id": "00000000-0000-4000-8000-000000000012.0",
+      "shard": 0,
+      "tenantId": "br",
+      "tokens": [
+        "ref:sale-0004",
+        "ref:sale-0007",
+        "ref:sale-0011",
+        "ref:sale-0014",
+        "ref:sale-0016"
+      ]
+    },
+    "version": 5
+  },
+  "accountshard-00000000-0000-4000-8000-000000000012.1": {
+    "state": {
+      "accountId": "00000000-0000-4000-8000-000000000012",
+      "credited": 222.70,
+      "currency": "BRL",
+      "id": "00000000-0000-4000-8000-000000000012.1",
+      "shard": 1,
+      "tenantId": "br",
+      "tokens": [
+        "ref:sale-0005",
+        "ref:sale-0008",
+        "ref:sale-0009"
+      ]
+    },
+    "version": 3
+  },
+  "accountshard-00000000-0000-4000-8000-000000000012.2": {
+    "state": {
+      "accountId": "00000000-0000-4000-8000-000000000012",
+      "credited": 123.60,
+      "currency": "BRL",
+      "id": "00000000-0000-4000-8000-000000000012.2",
+      "shard": 2,
+      "tenantId": "br",
+      "tokens": [
+        "ref:sale-0001",
+        "ref:sale-0002",
+        "ref:sale-0003",
+        "ref:sale-0006"
+      ]
+    },
+    "version": 4
+  },
+  "accountshard-00000000-0000-4000-8000-000000000012.3": {
+    "state": {
+      "accountId": "00000000-0000-4000-8000-000000000012",
+      "credited": 431.80,
+      "currency": "BRL",
+      "id": "00000000-0000-4000-8000-000000000012.3",
+      "shard": 3,
+      "tenantId": "br",
+      "tokens": [
+        "ref:sale-0010",
+        "ref:sale-0012",
+        "ref:sale-0013",
+        "ref:sale-0015"
+      ]
+    },
+    "version": 4
+  }
+}

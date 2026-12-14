@@ -1,0 +1,28 @@
+{
+  "cells": {
+    "shared": {
+      "uk": {
+        "uk:clearing:bank:GBP": -160000,
+        "uk:deposit:00000000000040008000000000000107:GBP": 0,
+        "uk:hold:00000000000040008000000000000107:GBP": 0,
+        "uk:hold:00000000000040008000000000000113:GBP": 0,
+        "uk:merchant:merchant-grocer-01:GBP": 0,
+        "uk:reward:merchant-bank-07:GBP": -1000,
+        "uk:wallet:00000000000040008000000000000107:GBP": 121000,
+        "uk:wallet:00000000000040008000000000000113:GBP": 40000
+      }
+    },
+    "us-1": {
+      "us": {
+        "us:clearing:bank:USD": -790800,
+        "us:deposit:00000000000040008000000000000118:USD": 0,
+        "us:hold:00000000000040008000000000000118:USD": 0,
+        "us:merchant:merchant-diner-03:USD": 0,
+        "us:merchant:merchant-rental-05:USD": 42000,
+        "us:reward:merchant-bank-08:USD": 0,
+        "us:wallet:00000000000040008000000000000118:USD": 748800
+      }
+    }
+  },
+  "journals": 29
+}

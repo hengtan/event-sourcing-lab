@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | accounts | Eventos antigos são reprocessados contra arquivos aprovados no CI
+
+Um corpus gravado de 88 eventos e 29 lançamentos, com transferências que falham e devolvem, capturas e reembolsos de cartão, reservas de saldo que vencem, uma conta quente com shards e varreduras, duas células do razão e uma conta guardada no formato antigo v1 de depósito, agora passa a cada build por todo projetor do Accounts, pelas dobras dos agregados do Accounts e do Ledger e pela cadeia de upcasters. Cada resultado precisa bater com um arquivo aprovado, e qualquer diferença derruba o CI com um diff. Quebrar de propósito o upcaster de depósito ou o projetor de gasto mensal derrubou exatamente o arquivo correspondente. O corpus foi gravado de cenários em memória que rodam os handlers e as sagas reais, não capturado de um event store no ar, e roda sem infraestrutura.
+
+Leia o [módulo Accounts](area:accounts).
+
 ## 2026-12-14 | checkout | Consumidores escalam pelo atraso do Kafka no cluster local
 
 No k3s local, o KEDA agora acompanha o atraso dos grupos do antifraude e da nota fiscal e acrescenta réplicas quando eles ficam para trás, até 6, o número de partições de cada tópico, e depois as retira quando a fila esvazia. Numa execução ao vivo com 150.000 pedidos, o antifraude foi de 1 a 6 réplicas em 27 segundos, esvaziou a fila cerca de duas vezes mais rápido com as 6 prontas, voltou a 1 réplica 85 segundos depois de a fila zerar e gravou exatamente uma marcação de fraude por pedido. O CI valida todos os manifestos contra os esquemas do Kubernetes e do KEDA e falha se um teto passar do número de partições. Foi um nó só, dividido com outras cargas, então isso mostra como a escala se comporta, não quanto ela aguenta, e a demo continua com uma réplica de cada consumidor.

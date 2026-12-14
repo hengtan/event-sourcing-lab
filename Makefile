@@ -1,4 +1,4 @@
-.PHONY: seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
+.PHONY: replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -69,6 +69,17 @@ clean:
 	$(C) --profile core --profile saga --profile checkout --profile services --profile transfers down -v
 test:
 	dotnet test EventSourcingLab.sln
+
+replay-test:
+	dotnet test tests/Unit/Lab.Replay.Tests --nologo
+
+replay-approve:
+	REPLAY_APPROVE=1 dotnet test tests/Unit/Lab.Replay.Tests --nologo
+	git status --short tests/Unit/Lab.Replay.Tests/golden
+
+replay-record:
+	REPLAY_RECORD=1 dotnet test tests/Unit/Lab.Replay.Tests --nologo --filter FullyQualifiedName~CorpusRecorder
+	git status --short tests/Unit/Lab.Replay.Tests/corpus
 
 key:
 	@openssl rand -base64 32

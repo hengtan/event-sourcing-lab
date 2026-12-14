@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Services\Accounts\Lab.Accounts.Application\Lab.Accounts.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Ledger\Lab.Ledger.Application\Lab.Ledger.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Ledger\Lab.Ledger.Infrastructure\Lab.Ledger.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Transfers\Lab.Transfers.Application\Lab.Transfers.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.InMemory\Lab.InMemory.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Banking\Lab.Banking.csproj" />
+    <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+</Project>

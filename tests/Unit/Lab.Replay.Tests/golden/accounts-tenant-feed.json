@@ -1,0 +1,452 @@
+{
+  "br": [
+    {
+      "id": "br:0000000000000000003",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000012",
+        "data": {
+          "currency": "BRL",
+          "holderId": "00000000-0000-4000-8000-000000000014"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000013",
+        "occurredAt": "2026-01-05T09:04:00+00:00",
+        "type": "account.opened.v1",
+        "version": 0
+      },
+      "position": 3
+    },
+    {
+      "id": "br:0000000000000000027",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000012",
+        "data": {
+          "amount": 5000.00,
+          "reference": "settlement-0001"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000060",
+        "occurredAt": "2026-02-05T10:12:00+00:00",
+        "type": "account.money-deposited.v1",
+        "version": 1
+      },
+      "position": 27
+    },
+    {
+      "id": "br:0000000000000000053",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000012",
+        "data": {
+          "amount": 900.00,
+          "reference": "payout-run-0001"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000103",
+        "occurredAt": "2026-02-05T10:35:00+00:00",
+        "type": "account.money-withdrawn.v1",
+        "version": 7
+      },
+      "position": 53
+    }
+  ],
+  "default": [
+    {
+      "id": "default:0000000000000000004",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000016",
+        "data": {
+          "currency": "BRL",
+          "holderId": "00000000-0000-4000-8000-000000000018"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000017",
+        "occurredAt": "2026-01-05T09:05:00+00:00",
+        "type": "account.opened.v1",
+        "version": 0
+      },
+      "position": 4
+    },
+    {
+      "id": "default:0000000000000000007",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000016",
+        "data": {
+          "amount": 400.00,
+          "reference": "pix-legacy-001"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000024",
+        "occurredAt": "2026-01-05T09:08:00+00:00",
+        "type": "account.money-deposited.v1",
+        "version": 1
+      },
+      "position": 7
+    },
+    {
+      "id": "default:0000000000000000008",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000016",
+        "data": {
+          "amount": 250.50,
+          "reference": "pix-legacy-002"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000026",
+        "occurredAt": "2026-01-05T09:09:00+00:00",
+        "type": "account.money-deposited.v1",
+        "version": 2
+      },
+      "position": 8
+    },
+    {
+      "id": "default:0000000000000000012",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000016",
+        "data": {
+          "amount": 120.00,
+          "reference": "atm-0002"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000034",
+        "occurredAt": "2026-01-05T09:13:00+00:00",
+        "type": "account.money-withdrawn.v1",
+        "version": 3
+      },
+      "position": 12
+    },
+    {
+      "id": "default:0000000000000000021",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000016",
+        "data": {
+          "amount": 75.25,
+          "reference": "pix-legacy-003"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000049",
+        "occurredAt": "2026-01-05T09:59:00+00:00",
+        "type": "account.money-deposited.v1",
+        "version": 4
+      },
+      "position": 21
+    }
+  ],
+  "uk": [
+    {
+      "id": "uk:0000000000000000000",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "currency": "GBP",
+          "holderId": "00000000-0000-4000-8000-000000000003"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000002",
+        "occurredAt": "2026-01-05T09:01:00+00:00",
+        "type": "account.opened.v1",
+        "version": 0
+      },
+      "position": 0
+    },
+    {
+      "id": "uk:0000000000000000001",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000005",
+        "data": {
+          "currency": "GBP",
+          "holderId": "00000000-0000-4000-8000-000000000007"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000006",
+        "occurredAt": "2026-01-05T09:02:00+00:00",
+        "type": "account.opened.v1",
+        "version": 0
+      },
+      "position": 1
+    },
+    {
+      "id": "uk:0000000000000000002",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000009",
+        "data": {
+          "currency": "GBP",
+          "holderId": "00000000-0000-4000-8000-000000000003"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000010",
+        "occurredAt": "2026-01-05T09:03:00+00:00",
+        "type": "account.opened.v1",
+        "version": 0
+      },
+      "position": 2
+    },
+    {
+      "id": "uk:0000000000000000005",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "amount": 2980.00,
+          "reference": "salary-2026-01"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000020",
+        "occurredAt": "2026-01-05T09:06:00+00:00",
+        "type": "account.money-deposited.v1",
+        "version": 1
+      },
+      "position": 5
+    },
+    {
+      "id": "uk:0000000000000000006",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000005",
+        "data": {
+          "amount": 1250.00,
+          "reference": "salary-2026-01"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000022",
+        "occurredAt": "2026-01-05T09:07:00+00:00",
+        "type": "account.money-deposited.v1",
+        "version": 1
+      },
+      "position": 6
+    },
+    {
+      "id": "uk:0000000000000000009",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "amount": 58.20,
+          "merchant": "merchant-grocer-01",
+          "reference": "card:merchant-grocer-01"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000028",
+        "occurredAt": "2026-01-05T09:10:00+00:00",
+        "type": "account.card-purchase-authorized.v1",
+        "version": 2
+      },
+      "position": 9
+    },
+    {
+      "id": "uk:0000000000000000010",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "amount": 4.35,
+          "merchant": "merchant-cafe-02",
+          "reference": "card:merchant-cafe-02"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000030",
+        "occurredAt": "2026-01-05T09:11:00+00:00",
+        "type": "account.card-purchase-authorized.v1",
+        "version": 3
+      },
+      "position": 10
+    },
+    {
+      "id": "uk:0000000000000000011",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000005",
+        "data": {
+          "amount": 60.00,
+          "reference": "atm-0001"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000032",
+        "occurredAt": "2026-01-05T09:12:00+00:00",
+        "type": "account.money-withdrawn.v1",
+        "version": 2
+      },
+      "position": 11
+    },
+    {
+      "id": "uk:0000000000000000013",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "amount": 45.00,
+          "destinationAccountId": "00000000-0000-4000-8000-000000000005",
+          "reference": "00000000000040008000000000000037:debit-source:debit"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000036",
+        "occurredAt": "2026-01-05T09:21:00+00:00",
+        "type": "account.money-transferred.v1",
+        "version": 4
+      },
+      "position": 13
+    },
+    {
+      "id": "uk:0000000000000000014",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000005",
+        "data": {
+          "amount": 45.00,
+          "reference": "00000000000040008000000000000037:credit-destination:credit"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000038",
+        "occurredAt": "2026-01-05T09:22:00+00:00",
+        "type": "account.money-deposited.v1",
+        "version": 3
+      },
+      "position": 14
+    },
+    {
+      "id": "uk:0000000000000000015",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000005",
+        "data": {
+          "amount": 30.00,
+          "destinationAccountId": "00000000-0000-4000-8000-000000000001",
+          "reference": "00000000000040008000000000000040:debit-source:debit"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000039",
+        "occurredAt": "2026-01-05T09:30:00+00:00",
+        "type": "account.money-transferred.v1",
+        "version": 4
+      },
+      "position": 15
+    },
+    {
+      "id": "uk:0000000000000000016",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "amount": 30.00,
+          "reference": "00000000000040008000000000000040:credit-destination:credit"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000041",
+        "occurredAt": "2026-01-05T09:31:00+00:00",
+        "type": "account.money-deposited.v1",
+        "version": 5
+      },
+      "position": 16
+    },
+    {
+      "id": "uk:0000000000000000017",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "amount": 300.00,
+          "destinationAccountId": "00000000-0000-4000-8000-000000000009",
+          "reference": "00000000000040008000000000000043:debit-source:debit"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000042",
+        "occurredAt": "2026-01-05T09:39:00+00:00",
+        "type": "account.money-transferred.v1",
+        "version": 6
+      },
+      "position": 17
+    },
+    {
+      "id": "uk:0000000000000000018",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000009",
+        "data": {
+          "amount": 300.00,
+          "reference": "00000000000040008000000000000043:credit-destination:credit"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000044",
+        "occurredAt": "2026-01-05T09:40:00+00:00",
+        "type": "account.money-deposited.v1",
+        "version": 1
+      },
+      "position": 18
+    },
+    {
+      "id": "uk:0000000000000000019",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "amount": 120.00,
+          "destinationAccountId": "00000000-0000-4000-8000-000000000045",
+          "reference": "00000000000040008000000000000047:debit-source:debit"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000046",
+        "occurredAt": "2026-01-05T09:48:00+00:00",
+        "type": "account.money-transferred.v1",
+        "version": 7
+      },
+      "position": 19
+    },
+    {
+      "id": "uk:0000000000000000020",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "amount": 120.00,
+          "reference": "00000000000040008000000000000047:debit-source:refund"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000048",
+        "occurredAt": "2026-01-05T09:50:00+00:00",
+        "type": "account.money-deposited.v1",
+        "version": 8
+      },
+      "position": 20
+    },
+    {
+      "id": "uk:0000000000000000022",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "amount": 96.40,
+          "merchant": "merchant-energy-03",
+          "reference": "card:merchant-energy-03"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000051",
+        "occurredAt": "2026-02-05T10:00:00+00:00",
+        "type": "account.card-purchase-authorized.v1",
+        "version": 9
+      },
+      "position": 22
+    },
+    {
+      "id": "uk:0000000000000000023",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000005",
+        "data": {
+          "amount": 12.99,
+          "merchant": "merchant-stream-04",
+          "reference": "card:merchant-stream-04"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000053",
+        "occurredAt": "2026-02-05T10:01:00+00:00",
+        "type": "account.card-purchase-authorized.v1",
+        "version": 5
+      },
+      "position": 23
+    },
+    {
+      "id": "uk:0000000000000000024",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "amount": 2980.00,
+          "reference": "salary-2026-02"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000055",
+        "occurredAt": "2026-02-05T10:02:00+00:00",
+        "type": "account.money-deposited.v1",
+        "version": 10
+      },
+      "position": 24
+    },
+    {
+      "id": "uk:0000000000000000025",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000005",
+        "data": {
+          "amount": 20.00,
+          "destinationAccountId": "00000000-0000-4000-8000-000000000001",
+          "reference": "00000000000040008000000000000058:debit-source:debit"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000057",
+        "occurredAt": "2026-02-05T10:10:00+00:00",
+        "type": "account.money-transferred.v1",
+        "version": 6
+      },
+      "position": 25
+    },
+    {
+      "id": "uk:0000000000000000026",
+      "payload": {
+        "accountId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "amount": 20.00,
+          "reference": "00000000000040008000000000000058:credit-destination:credit"
+        },
+        "eventId": "00000000-0000-4000-8000-000000000059",
+        "occurredAt": "2026-02-05T10:11:00+00:00",
+        "type": "account.money-deposited.v1",
+        "version": 11
+      },
+      "position": 26
+    }
+  ]
+}

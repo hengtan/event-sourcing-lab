@@ -1,0 +1,38 @@
+{
+  "accounts": 5,
+  "at": "2026-02-05T10:38:00+00:00",
+  "balanced": true,
+  "credits": 16443.49,
+  "debits": 16443.49,
+  "divergences": [],
+  "entries": 30,
+  "healthy": true,
+  "inTransit": 0.00,
+  "lagging": 0,
+  "trial": [
+    {
+      "credit": 1080.00,
+      "debit": 14161.55,
+      "ledger": "1010",
+      "name": "Caixa e liquidação"
+    },
+    {
+      "credit": 14676.55,
+      "debit": 1766.94,
+      "ledger": "2010",
+      "name": "Depósitos de clientes"
+    },
+    {
+      "credit": 171.94,
+      "debit": 0,
+      "ledger": "2020",
+      "name": "Rede do cartão a pagar"
+    },
+    {
+      "credit": 515.00,
+      "debit": 515.00,
+      "ledger": "2040",
+      "name": "Compensação de transferências"
+    }
+  ]
+}
