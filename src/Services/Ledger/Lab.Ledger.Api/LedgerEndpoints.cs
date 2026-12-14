@@ -19,7 +19,8 @@ public static partial class LedgerEndpoints
         var wallets = app.MapGroup("/wallets").WithTags("Wallets").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
         wallets.MapPost("/fund", FundAsync).WithName("fundWallet").RequiresIdempotencyKey()
             .Produces<WalletResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         wallets.MapGet("/{customerId:guid}/{currency}", WalletAsync).WithName("getWallet")
             .Produces<WalletResponse>().ProducesProblem(StatusCodes.Status403Forbidden);
         wallets.MapGet("/{customerId:guid}/{currency}/statement", StatementAsync).WithName("getWalletStatement")
@@ -28,7 +29,8 @@ public static partial class LedgerEndpoints
         var deposits = app.MapGroup("/deposits").WithTags("Term deposits").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
         deposits.MapPost("/", OpenDepositAsync).WithName("openDeposit").RequiresIdempotencyKey()
             .Produces<DepositResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         deposits.MapGet("/{id:guid}", GetDepositAsync).WithName("getDeposit")
             .Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         deposits.MapPost("/{id:guid}/advance", (Guid id, HttpContext http, ICommandHandler<AdvanceDepositCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
@@ -46,7 +48,8 @@ public static partial class LedgerEndpoints
         var cards = app.MapGroup("/card-payments").WithTags("Card payments").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
         cards.MapPost("/", AuthorizeCardAsync).WithName("authorizeCardPayment").RequiresIdempotencyKey()
             .Produces<CardPaymentResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         cards.MapGet("/{id:guid}", GetCardAsync).WithName("getCardPayment")
             .Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         cards.MapPost("/{id:guid}/capture", (Guid id, CaptureCardRequest body, HttpContext http, ICommandHandler<CaptureCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>

@@ -2,7 +2,7 @@
   "strings": {
     "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.": "Documento de problema RFC 9457. O campo title traz o código de erro estável, por exemplo account.insufficient_funds.",
     "Human-readable explanation.": "Explicação legível por pessoas.",
-    "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.": "Só em 429 e 503: segundos de espera, o mesmo valor do cabeçalho Retry-After.",
+    "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.": "Só em 429, 503 e num 409 idempotency.in_progress: segundos de espera, o mesmo valor do cabeçalho Retry-After.",
     "Stable, machine-readable error code.": "Código de erro estável, legível por máquina.",
     "Seconds to wait before trying again.": "Segundos de espera antes de tentar de novo.",
     "Optional. Ties this call to everything it causes. The same id is returned on the response.": "Opcional. Liga esta chamada a tudo o que ela causa. O mesmo id volta na resposta.",
@@ -34,6 +34,7 @@
     "Only on tenant_quota_exceeded: length of the quota window in seconds.": "Só em tenant_quota_exceeded: duração da janela da cota, em segundos.",
     "Optional. The version a write of yours returned. The read waits a short, bounded time for the projection to reach it, then answers with data at least that fresh or a 409.": "Opcional. A versão que uma escrita sua devolveu. A leitura espera um tempo curto e limitado até a projeção chegar a ela e responde com dados pelo menos tão novos quanto isso, ou com 409.",
     "The projection did not reach X-Min-Revision within the wait bound. The title is projection.behind and the body names minRevision and currentRevision. Retry after the time in Retry-After, or read /ledger for the current value.": "A projeção não chegou ao X-Min-Revision dentro do tempo de espera. O título é projection.behind e o corpo traz minRevision e currentRevision. Tente de novo depois do tempo em Retry-After, ou leia /ledger para ter o valor atual.",
-    "Seconds to wait before reading again.": "Segundos de espera antes de ler de novo."
+    "Seconds to wait before reading again.": "Segundos de espera antes de ler de novo.",
+    "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.": "Conflito. Um title idempotency.in_progress quer dizer que uma requisição anterior com a mesma Idempotency-Key ainda segura a reserva: nada novo foi feito, então repita a mesma requisição com a mesma chave depois do tempo indicado em Retry-After. Qualquer outro title é um conflito com o estado do recurso."
   }
 }

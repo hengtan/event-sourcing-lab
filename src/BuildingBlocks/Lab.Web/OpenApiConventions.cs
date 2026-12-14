@@ -106,6 +106,12 @@ public static class OpenApiConventions
 
                 if (context.Description.ActionDescriptor.EndpointMetadata.OfType<IdempotencyKeyRequired>().Any())
                 {
+                    if (operation.Responses.TryGetValue("409", out var conflict))
+                    {
+                        Throttle(operation, "409", InProgressDescription);
+                        conflict.Description = InProgressDescription;
+                    }
+
                     Throttle(operation, "503", "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated, or tenant_quota_unavailable when the tenant quota store cannot answer and the service is set to fail closed.");
                 }
 
@@ -123,6 +129,9 @@ public static class OpenApiConventions
                 return Task.CompletedTask;
             });
         });
+
+    private const string InProgressDescription =
+        "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.";
 
     private static void Throttle(OpenApiOperation operation, string code, string description)
     {
@@ -165,7 +174,7 @@ public static class OpenApiConventions
             ["status"] = new() { Type = "integer", Format = "int32", Nullable = true },
             ["detail"] = new() { Type = "string", Nullable = true, Description = "Human-readable explanation." },
             ["instance"] = new() { Type = "string", Nullable = true },
-            [LabRateLimiting.RetryAfterField] = new() { Type = "integer", Format = "int32", Nullable = true, Description = "Only on 429 and 503: seconds to wait, the same value as the Retry-After header." },
+            [LabRateLimiting.RetryAfterField] = new() { Type = "integer", Format = "int32", Nullable = true, Description = "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header." },
             [LabTenantQuota.TenantField] = new() { Type = "string", Nullable = true, Description = "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up." },
             [LabTenantQuota.QuotaField] = new() { Type = "integer", Format = "int32", Nullable = true, Description = "Only on tenant_quota_exceeded: writes the tenant may make per window." },
             [LabTenantQuota.WindowField] = new() { Type = "integer", Format = "int32", Nullable = true, Description = "Only on tenant_quota_exceeded: length of the quota window in seconds." },

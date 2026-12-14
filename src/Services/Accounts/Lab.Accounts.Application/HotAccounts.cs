@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Security.Cryptography;
 using System.Text;
 using Lab.Accounts.Domain;
@@ -41,21 +42,27 @@ public static class HotShardRouter
 /// <summary>
 /// Which accounts are hot, remembered once seen. A hot account never turns cold again and its shard count never changes, so a positive entry
 /// never goes stale. It also holds one gate per shard, so the credits one process sends to a shard queue up instead of racing each other.
+/// Each entry keeps the derived event ids the primary held when it was seen hot. Once an account is hot every credit goes to a shard, so
+/// that set is final: a keyed credit whose first attempt landed on the primary before the account turned hot is found in it without a read.
 /// </summary>
 public sealed class HotAccountDirectory
 {
-    private readonly ConcurrentDictionary<Guid, int> _shards = new();
+    private sealed record Entry(int Shards, FrozenSet<Guid> KeyedBeforeHot);
+
+    private readonly ConcurrentDictionary<Guid, Entry> _entries = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new();
 
     public SemaphoreSlim GateFor(string shardId) => _gates.GetOrAdd(shardId, _ => new SemaphoreSlim(1, 1));
 
-    public int? ShardsOf(Guid accountId) => _shards.TryGetValue(accountId, out var k) ? k : null;
+    public int? ShardsOf(Guid accountId) => _entries.TryGetValue(accountId, out var e) ? e.Shards : null;
 
-    public void Remember(Guid accountId, int shards)
+    public bool HeldBeforeHot(Guid accountId, Guid eventId) => _entries.TryGetValue(accountId, out var e) && e.KeyedBeforeHot.Contains(eventId);
+
+    public void Remember(Account account)
     {
-        if (shards > 0)
+        if (account.IsHot)
         {
-            _shards.TryAdd(accountId, shards);
+            _entries.TryAdd(account.Id, new Entry(account.HotShards, account.KeyedEvents.ToFrozenSet()));
         }
     }
 }
@@ -113,7 +120,7 @@ public sealed class HotAccounts(
             await EnsureShardAsync(account, k, ct);
         }
 
-        directory.Remember(accountId, account.HotShards);
+        directory.Remember(account);
         return Result.Success();
     }
 
@@ -191,7 +198,7 @@ public sealed class HotAccounts(
             return 0m;
         }
 
-        directory.Remember(accountId, primary.HotShards);
+        directory.Remember(primary);
         var positions = view.Shards.Where(s => s.Revision >= 0).Select(s => new ShardPosition(s.Shard, s.Revision, s.Credited)).ToList();
         if (positions.Count == 0 || view.Pending == 0m)
         {

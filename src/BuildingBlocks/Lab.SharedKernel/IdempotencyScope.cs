@@ -16,7 +16,23 @@ public sealed class IdempotencyScope : IDisposable
 
     public bool Replayed { get; private set; }
 
+    /// <summary>
+    /// The tenant and the caller whose keys this request uses, so the same Idempotency-Key sent by two tenants, or by two customers of one
+    /// tenant, names two different writes. Null outside a request, where keys keep the scope they always had.
+    /// </summary>
+    public string? Owner { get; private set; }
+
+    public static string? CurrentOwner => Active.Value?.Owner;
+
     public static IdempotencyScope Begin() => new();
+
+    public static void OwnedBy(string tenant, string caller)
+    {
+        if (Active.Value is { } scope)
+        {
+            scope.Owner = $"{Uri.EscapeDataString(tenant)}/{Uri.EscapeDataString(caller)}";
+        }
+    }
 
     public static void MarkReplayed()
     {

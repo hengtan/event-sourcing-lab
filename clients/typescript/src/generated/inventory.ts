@@ -101,7 +101,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -136,7 +136,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -202,7 +202,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -237,7 +237,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */

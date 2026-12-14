@@ -763,6 +763,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -791,7 +802,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -828,7 +839,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -863,7 +874,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -950,7 +961,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -985,7 +996,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1070,9 +1081,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1107,7 +1120,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1144,7 +1157,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1179,7 +1192,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1260,9 +1273,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1288,7 +1303,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1325,7 +1340,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1360,7 +1375,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1441,9 +1456,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1469,7 +1486,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1506,7 +1523,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1541,7 +1558,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1622,9 +1639,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1650,7 +1669,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1687,7 +1706,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1722,7 +1741,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1796,6 +1815,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -1824,7 +1854,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1861,7 +1891,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1896,7 +1926,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -1983,7 +2013,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2018,7 +2048,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2099,9 +2129,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2136,7 +2168,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2173,7 +2205,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2208,7 +2240,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2289,9 +2321,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2317,7 +2351,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2354,7 +2388,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2389,7 +2423,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2470,9 +2504,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2507,7 +2543,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2544,7 +2580,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2579,7 +2615,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2653,6 +2689,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -2681,7 +2728,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2718,7 +2765,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2753,7 +2800,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2840,7 +2887,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2875,7 +2922,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -2960,9 +3007,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2997,7 +3046,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3034,7 +3083,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3069,7 +3118,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3150,9 +3199,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3178,7 +3229,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3215,7 +3266,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3250,7 +3301,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3326,7 +3377,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3361,7 +3412,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3448,7 +3499,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3483,7 +3534,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3570,7 +3621,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3605,7 +3656,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3690,9 +3741,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3718,7 +3771,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3755,7 +3808,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3790,7 +3843,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3875,9 +3928,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3912,7 +3967,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3949,7 +4004,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -3984,7 +4039,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4086,7 +4141,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4132,7 +4187,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4208,7 +4263,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4243,7 +4298,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4317,6 +4372,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -4345,7 +4411,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4382,7 +4448,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4417,7 +4483,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4504,7 +4570,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4539,7 +4605,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4620,9 +4686,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Conflict */
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
             409: {
                 headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4657,7 +4725,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4694,7 +4762,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4729,7 +4797,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4803,6 +4871,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -4831,7 +4910,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4868,7 +4947,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4903,7 +4982,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -4982,7 +5061,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -5017,7 +5096,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -5096,7 +5175,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */
@@ -5131,7 +5210,7 @@ export interface operations {
                         quota?: number | null;
                         /**
                          * Format: int32
-                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
                          */
                         retryAfterSeconds?: number | null;
                         /** Format: int32 */

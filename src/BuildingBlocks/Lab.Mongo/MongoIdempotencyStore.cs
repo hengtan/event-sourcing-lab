@@ -16,7 +16,11 @@ internal sealed class IdempotencyDocument
     public DateTimeOffset StartedAt { get; set; }
 }
 
-/// <summary>Durable: a retry with an old key still replays the stored result after a restart.</summary>
+/// <summary>
+/// Durable: a retry with an old key still replays the stored result after a restart. The document id is the scope and the key; the scope
+/// carries the command and, for a request, the tenant and the caller. Documents written before that scoping keep their old id and are
+/// only read through <see cref="FindUnscopedResultAsync"/>, which answers a request with exactly the same hash.
+/// </summary>
 public sealed class MongoIdempotencyStore : IIdempotencyStore
 {
     private static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(30);
@@ -48,7 +52,7 @@ public sealed class MongoIdempotencyStore : IIdempotencyStore
             var existing = await _collection.Find(d => d.Id == id).FirstOrDefaultAsync(ct);
             if (existing is null)
             {
-                return new IdempotencyBegin(IdempotencyState.InProgress);
+                return new IdempotencyBegin(IdempotencyState.InProgress, RetryAfter: TimeSpan.FromSeconds(1));
             }
 
             if (existing.Hash != requestHash)
@@ -63,7 +67,7 @@ public sealed class MongoIdempotencyStore : IIdempotencyStore
 
             if (now - existing.StartedAt < StaleAfter)
             {
-                return new IdempotencyBegin(IdempotencyState.InProgress);
+                return new IdempotencyBegin(IdempotencyState.InProgress, RetryAfter: StaleAfter - (now - existing.StartedAt));
             }
 
             var taken = await _collection.ReplaceOneAsync(
@@ -71,8 +75,17 @@ public sealed class MongoIdempotencyStore : IIdempotencyStore
                 new IdempotencyDocument { Id = id, Hash = requestHash, StartedAt = now },
                 cancellationToken: ct);
 
-            return new IdempotencyBegin(taken.ModifiedCount == 1 ? IdempotencyState.Started : IdempotencyState.InProgress);
+            return taken.ModifiedCount == 1
+                ? new IdempotencyBegin(IdempotencyState.Started)
+                : new IdempotencyBegin(IdempotencyState.InProgress, RetryAfter: StaleAfter);
         }
+    }
+
+    public async Task<string?> FindUnscopedResultAsync(string scope, string key, string requestHash, CancellationToken ct)
+    {
+        var id = IdOf(scope, key);
+        var stored = await _collection.Find(d => d.Id == id && d.Hash == requestHash && d.Payload != null).FirstOrDefaultAsync(ct);
+        return stored?.Payload;
     }
 
     public Task CompleteAsync(string scope, string key, string payload, CancellationToken ct)

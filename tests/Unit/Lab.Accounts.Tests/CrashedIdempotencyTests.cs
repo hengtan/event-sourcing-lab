@@ -138,6 +138,39 @@ public sealed class StallFirstAppend(IEventStore inner) : IEventStore
     }
 }
 
+/// <summary>Every account opening that reached the shared store, whichever process appended it.</summary>
+public sealed class RecordOpenings(IEventStore inner) : IEventStore
+{
+    private readonly List<AccountOpened> _appended = [];
+
+    public IReadOnlyList<AccountOpened> Appended
+    {
+        get
+        {
+            lock (_appended)
+            {
+                return [.. _appended];
+            }
+        }
+    }
+
+    public Task<IReadOnlyList<StoredEvent>> ReadStreamAsync(StreamId stream, long fromRevision, CancellationToken ct) =>
+        inner.ReadStreamAsync(stream, fromRevision, ct);
+
+    public Task<StoredEvent?> ReadLastAsync(StreamId stream, CancellationToken ct) => inner.ReadLastAsync(stream, ct);
+
+    public async Task<long> AppendAsync(StreamId stream, ExpectedRevision expected, IReadOnlyList<NewEvent> events, CancellationToken ct)
+    {
+        var revision = await inner.AppendAsync(stream, expected, events, ct);
+        lock (_appended)
+        {
+            _appended.AddRange(events.Select(e => e.Data).OfType<AccountOpened>());
+        }
+
+        return revision;
+    }
+}
+
 /// <summary>
 /// Two processes share the event store and the key store, as two Accounts replicas share EventStoreDB and Mongo. The first one dies in the
 /// window between the append and the completion of the key; the second one gets the retry with the same key.
@@ -157,15 +190,20 @@ public class CrashedIdempotencyTests
         public InMemoryEventStore Events { get; } = new();
         public InMemorySnapshotStore Snapshots { get; } = new();
         public ExpiringIdempotencyStore Keys { get; }
+        public RecordOpenings Openings { get; }
 
-        public Shared() => Keys = new ExpiringIdempotencyStore(Clock);
+        public Shared()
+        {
+            Keys = new ExpiringIdempotencyStore(Clock);
+            Openings = new RecordOpenings(Events);
+        }
 
         public ServiceProvider Process(Func<IIdempotencyStore, IIdempotencyStore>? keys = null, Func<IEventStore, IEventStore>? events = null)
         {
             var services = new ServiceCollection();
             services.AddAccountsApplication(snapshotEvery: 3, runProjections: false);
             services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock));
-            services.Replace(ServiceDescriptor.Singleton(events?.Invoke(Events) ?? Events));
+            services.Replace(ServiceDescriptor.Singleton<IEventStore>(events?.Invoke(Openings) ?? Openings));
             services.AddSingleton<ISnapshotStore>(Snapshots);
             services.AddSingleton(keys?.Invoke(Keys) ?? Keys);
             return services.BuildServiceProvider();
@@ -313,6 +351,100 @@ public class CrashedIdempotencyTests
         (await Send<DepositCommand, Unit>(restarted, new DepositCommand(account, 25m, "before-hot"))).IsSuccess.ShouldBeTrue();
 
         (await BalanceOf(restarted, account)).ShouldBe(125m);
+    }
+
+    [Fact]
+    public async Task A_retry_that_reaches_a_process_which_already_knows_the_account_is_hot_does_not_credit_a_shard_again()
+    {
+        var shared = new Shared();
+        var (account, _) = await SeedAsync(shared.Process(), hot: false);
+
+        var crashed = shared.Process(keys: store => new CrashBeforeCompleting(store));
+        await Should.ThrowAsync<ProcessCrashedException>(() => Send<DepositCommand, Unit>(crashed, new DepositCommand(account, 25m, "before-hot")));
+
+        var survivor = shared.Process();
+        using (var scope = survivor.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<HotAccounts>().EnableAsync(account, 4, default)).IsSuccess.ShouldBeTrue();
+        }
+
+        survivor.GetRequiredService<HotAccountDirectory>().ShardsOf(account).ShouldBe(4);
+        shared.Clock.Advance(ExpiringIdempotencyStore.StaleAfter + TimeSpan.FromSeconds(1));
+        (await Send<DepositCommand, Unit>(survivor, new DepositCommand(account, 25m, "before-hot"))).IsSuccess.ShouldBeTrue();
+        (await Send<DepositCommand, Unit>(survivor, new DepositCommand(account, 25m, "after-hot"))).IsSuccess.ShouldBeTrue();
+
+        (await BalanceOf(survivor, account)).ShouldBe(150m);
+    }
+
+    private static Task<Result<Guid>> Open(IServiceProvider sp, Guid holder, string key, string currency = "BRL", string tenant = "default") =>
+        Send<OpenAccountCommand, Guid>(sp, new OpenAccountCommand(holder, currency, key, tenant));
+
+    private static Task<int> AccountsOpenedFor(Shared shared, Guid holder) =>
+        Task.FromResult(shared.Openings.Appended.Count(e => e.HolderId == holder));
+
+    [Fact]
+    public async Task Opening_an_account_retried_after_a_crash_returns_the_same_account_instead_of_opening_a_second_one()
+    {
+        var shared = new Shared();
+        var holder = Guid.NewGuid();
+
+        var crashed = shared.Process(keys: store => new CrashBeforeCompleting(store));
+        await Should.ThrowAsync<ProcessCrashedException>(() => Open(crashed, holder, "open-key"));
+
+        var survivor = shared.Process();
+        (await Open(survivor, holder, "open-key")).Error.Code.ShouldBe("idempotency.in_progress");
+        shared.Clock.Advance(ExpiringIdempotencyStore.StaleAfter + TimeSpan.FromSeconds(1));
+        var first = await Open(survivor, holder, "open-key");
+        var again = await Open(survivor, holder, "open-key");
+
+        first.IsSuccess.ShouldBeTrue();
+        again.Value.ShouldBe(first.Value);
+        (await AccountsOpenedFor(shared, holder)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Opening_an_account_retried_after_an_error_that_followed_the_append_returns_the_same_account()
+    {
+        var shared = new Shared();
+        var holder = Guid.NewGuid();
+
+        var flaky = shared.Process(keys: store => new FailCompletingOnce(store));
+        await Should.ThrowAsync<TimeoutException>(() => Open(flaky, holder, "open-flaky"));
+        var retried = await Open(flaky, holder, "open-flaky");
+
+        retried.IsSuccess.ShouldBeTrue();
+        (await AccountsOpenedFor(shared, holder)).ShouldBe(1);
+        (await Open(flaky, holder, "open-flaky")).Value.ShouldBe(retried.Value);
+    }
+
+    [Fact]
+    public async Task An_opening_key_belongs_to_one_tenant_and_one_customer()
+    {
+        var shared = new Shared();
+        var alice = Guid.NewGuid();
+        var bob = Guid.NewGuid();
+
+        ServiceProvider OwnKeys() => shared.Process(keys: _ => new ExpiringIdempotencyStore(shared.Clock));
+
+        var aliceUk = (await Open(OwnKeys(), alice, "same-key", "GBP", "uk")).Value;
+        var bobUk = (await Open(OwnKeys(), bob, "same-key", "GBP", "uk")).Value;
+        var aliceUs = (await Open(OwnKeys(), alice, "same-key", "USD", "us")).Value;
+        (await Open(OwnKeys(), alice, "same-key", "GBP", "uk")).Value.ShouldBe(aliceUk);
+
+        new[] { aliceUk, bobUk, aliceUs }.Distinct().Count().ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task An_opening_key_released_after_an_error_and_sent_again_with_another_currency_is_refused_as_key_reuse()
+    {
+        var shared = new Shared();
+        var holder = Guid.NewGuid();
+
+        var flaky = shared.Process(keys: store => new FailCompletingOnce(store));
+        await Should.ThrowAsync<TimeoutException>(() => Open(flaky, holder, "open-reuse"));
+
+        (await Open(flaky, holder, "open-reuse", "USD")).Error.Code.ShouldBe("idempotency.key_reuse");
+        (await AccountsOpenedFor(shared, holder)).ShouldBe(1);
     }
 
     [Fact]

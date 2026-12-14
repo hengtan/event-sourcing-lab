@@ -865,6 +865,25 @@
             },
             "description": "Forbidden"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -897,7 +916,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -965,7 +984,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -1033,7 +1052,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -1159,7 +1178,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -1227,7 +1246,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -1376,7 +1395,16 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -1410,7 +1438,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -1478,7 +1506,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -1546,7 +1574,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -1685,7 +1713,16 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
           },
           "429": {
             "content": {
@@ -1709,7 +1746,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -1777,7 +1814,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -1845,7 +1882,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -1984,7 +2021,16 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
           },
           "429": {
             "content": {
@@ -2008,7 +2054,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -2076,7 +2122,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -2144,7 +2190,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -2283,7 +2329,16 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
           },
           "429": {
             "content": {
@@ -2307,7 +2362,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -2375,7 +2430,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -2443,7 +2498,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -2565,6 +2620,25 @@
             },
             "description": "Forbidden"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -2597,7 +2671,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -2665,7 +2739,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -2733,7 +2807,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -2859,7 +2933,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -2927,7 +3001,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -3066,7 +3140,16 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -3100,7 +3183,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -3168,7 +3251,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -3236,7 +3319,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -3375,7 +3458,16 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
           },
           "429": {
             "content": {
@@ -3399,7 +3491,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -3467,7 +3559,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -3535,7 +3627,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -3674,7 +3766,16 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -3708,7 +3809,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -3776,7 +3877,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -3844,7 +3945,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -3966,6 +4067,25 @@
             },
             "description": "Forbidden"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -3998,7 +4118,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -4066,7 +4186,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -4134,7 +4254,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -4260,7 +4380,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -4328,7 +4448,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -4477,7 +4597,16 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -4511,7 +4640,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -4579,7 +4708,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -4647,7 +4776,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -4786,7 +4915,16 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
           },
           "429": {
             "content": {
@@ -4810,7 +4948,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -4878,7 +5016,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -4946,7 +5084,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -5053,7 +5191,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -5121,7 +5259,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -5248,7 +5386,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -5316,7 +5454,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -5442,7 +5580,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -5510,7 +5648,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -5659,7 +5797,16 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
           },
           "429": {
             "content": {
@@ -5683,7 +5830,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -5751,7 +5898,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -5819,7 +5966,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -5968,7 +6115,16 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -6002,7 +6158,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -6070,7 +6226,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -6138,7 +6294,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -6292,7 +6448,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -6379,7 +6535,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -6486,7 +6642,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -6554,7 +6710,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -6676,6 +6832,25 @@
             },
             "description": "Forbidden"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -6708,7 +6883,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -6776,7 +6951,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -6844,7 +7019,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -6970,7 +7145,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -7038,7 +7213,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -7177,7 +7352,16 @@
                 }
               }
             },
-            "description": "Conflict"
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -7211,7 +7395,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -7279,7 +7463,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -7347,7 +7531,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -7469,6 +7653,25 @@
             },
             "description": "Forbidden"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "422": {
             "content": {
               "application/problem+json": {
@@ -7501,7 +7704,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -7569,7 +7772,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -7637,7 +7840,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -7761,7 +7964,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -7829,7 +8032,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -7953,7 +8156,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -8021,7 +8224,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"

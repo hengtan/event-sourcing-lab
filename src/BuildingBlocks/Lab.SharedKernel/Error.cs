@@ -4,6 +4,9 @@ public enum ErrorType { Failure, Validation, NotFound, Conflict, BusinessRule, U
 
 public sealed record Error(string Code, string Message, ErrorType Type = ErrorType.Failure)
 {
+    /// <summary>Set when the caller should repeat the same request later: the HTTP answer then carries it as Retry-After.</summary>
+    public TimeSpan? RetryAfter { get; init; }
+
     public static Error Failure(string code, string message) => new(code, message, ErrorType.Failure);
     public static Error Validation(string code, string message) => new(code, message, ErrorType.Validation);
     public static Error NotFound(string code, string message) => new(code, message, ErrorType.NotFound);

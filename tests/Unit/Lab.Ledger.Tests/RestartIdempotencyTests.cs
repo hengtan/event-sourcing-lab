@@ -84,4 +84,38 @@ public class RestartIdempotencyTests
         (await after.Wallet(customer)).ShouldBe(1_020_00);
         (await after.Balanced()).ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task A_term_deposit_whose_open_failed_and_was_cancelled_answers_a_retry_with_an_error_not_a_success()
+    {
+        var (before, customer) = await FundedAsync(100_00);
+        var open = new OpenDepositCommand(Harness.Tenant, customer, Harness.Ccy, 1_000_00, 90, 200, "acme", "short-key");
+
+        var first = await before.Send<OpenDepositCommand, Guid>(open);
+        var retried = await before.Send<OpenDepositCommand, Guid>(open);
+        var afterRestart = await before.Restart().Send<OpenDepositCommand, Guid>(open);
+
+        first.Error.Code.ShouldBe("ledger.insufficient_funds");
+        retried.IsFailure.ShouldBeTrue();
+        retried.Error.Code.ShouldBe("deposit.cancelled");
+        retried.Error.Message.ShouldContain(DerivedId.For("term-deposit", Harness.Tenant, "short-key").ToString());
+        afterRestart.Error.Code.ShouldBe("deposit.cancelled");
+        (await before.Wallet(customer)).ShouldBe(100_00);
+        (await before.Journals.BalanceAsync(AccountCode.TermDeposit(Harness.Tenant, customer, Harness.Ccy), default)).ShouldBe(0);
+        (await before.Balanced()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_cancelled_term_deposit_does_not_burn_a_new_key()
+    {
+        var (h, customer) = await FundedAsync(100_00);
+        var open = new OpenDepositCommand(Harness.Tenant, customer, Harness.Ccy, 1_000_00, 90, 200, "acme", "burnt-key");
+        (await h.Send<OpenDepositCommand, Guid>(open)).IsFailure.ShouldBeTrue();
+
+        await h.Fund(customer, 1_000_00);
+        var fresh = await h.Send<OpenDepositCommand, Guid>(open with { IdempotencyKey = "fresh-key" });
+
+        fresh.IsSuccess.ShouldBeTrue();
+        (await h.Journals.BalanceAsync(AccountCode.TermDeposit(Harness.Tenant, customer, Harness.Ccy), default)).ShouldBe(1_000_00);
+    }
 }

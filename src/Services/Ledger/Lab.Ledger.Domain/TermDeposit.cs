@@ -189,6 +189,13 @@ public static class DepositErrors
     public static readonly Error Invalid = Error.Validation("deposit.invalid", "The deposit terms are not valid.");
     public static readonly Error NotYetMature = Error.BusinessRule("deposit.not_yet_mature", "The term has not ended yet.");
 
+    /// <summary>
+    /// The deposit this Idempotency-Key opened could not be funded and was cancelled, so the key's write ended without moving money. A retry
+    /// answers with this error, not with the deposit, because the first attempt failed too; another try needs a new key.
+    /// </summary>
+    public static Error CancelledOnOpen(Guid depositId) =>
+        Error.BusinessRule("deposit.cancelled", $"The deposit {depositId} opened with this Idempotency-Key was cancelled and holds no money. Send a new Idempotency-Key to open another one.");
+
     public static Error WrongState(TermDepositStatus status, string action) =>
         Error.Conflict("deposit.wrong_state", $"A deposit that is {status} cannot {action}.");
 }

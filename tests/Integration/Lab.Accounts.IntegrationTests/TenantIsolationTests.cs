@@ -137,4 +137,60 @@ public sealed class TenantIsolationTests : IClassFixture<WebApplicationFactory<P
         (await client.SendAsync(Request(HttpMethod.Get, $"/accounts/{ukAccount}/ledger", Token("ops-us", LabRoles.Operator, "us"))))
             .StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
+
+    private static HttpRequestMessage Keyed(HttpMethod method, string url, string token, object body, string key)
+    {
+        var request = Request(method, url, token, body);
+        request.Headers.Add("Idempotency-Key", key);
+        return request;
+    }
+
+    [Fact]
+    public async Task Two_tenants_using_the_same_idempotency_key_neither_block_nor_see_each_other()
+    {
+        using var client = _factory.CreateClient();
+        var key = "shared-" + Guid.NewGuid().ToString("N");
+        var ukHolder = Guid.NewGuid();
+        var usHolder = Guid.NewGuid();
+        var ukToken = Token(ukHolder.ToString(), LabRoles.Customer, "uk");
+        var usToken = Token(usHolder.ToString(), LabRoles.Customer, "us");
+
+        var ukOpen = await client.SendAsync(Keyed(HttpMethod.Post, "/accounts", ukToken, new OpenAccountRequest(ukHolder, "GBP"), key));
+        var usOpen = await client.SendAsync(Keyed(HttpMethod.Post, "/accounts", usToken, new OpenAccountRequest(usHolder, "USD"), key));
+
+        ukOpen.StatusCode.ShouldBe(HttpStatusCode.Created);
+        usOpen.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var uk = (await ukOpen.Content.ReadFromJsonAsync<AccountResponse>())!;
+        var us = (await usOpen.Content.ReadFromJsonAsync<AccountResponse>())!;
+        uk.AccountId.ShouldNotBe(us.AccountId);
+        (uk.TenantId, us.TenantId).ShouldBe(("uk", "us"));
+
+        var ukDeposit = await client.SendAsync(Keyed(HttpMethod.Post, $"/accounts/{uk.AccountId}/deposits", ukToken, new MoneyRequest(10m), key));
+        var usDeposit = await client.SendAsync(Keyed(HttpMethod.Post, $"/accounts/{us.AccountId}/deposits", usToken, new MoneyRequest(10m), key));
+        var usRetry = await client.SendAsync(Keyed(HttpMethod.Post, $"/accounts/{us.AccountId}/deposits", usToken, new MoneyRequest(10m), key));
+
+        ukDeposit.StatusCode.ShouldBe(HttpStatusCode.OK);
+        usDeposit.StatusCode.ShouldBe(HttpStatusCode.OK);
+        usDeposit.Headers.Contains("Idempotency-Replayed").ShouldBeFalse();
+        (await usDeposit.Content.ReadFromJsonAsync<AccountResponse>())!.Balance.ShouldBe(10m);
+        usRetry.StatusCode.ShouldBe(HttpStatusCode.OK);
+        usRetry.Headers.GetValues("Idempotency-Replayed").ShouldBe(["true"]);
+        (await usRetry.Content.ReadFromJsonAsync<AccountResponse>())!.Balance.ShouldBe(10m);
+    }
+
+    [Fact]
+    public async Task Two_customers_of_one_tenant_using_the_same_idempotency_key_do_not_block_each_other()
+    {
+        using var client = _factory.CreateClient();
+        var key = "shared-" + Guid.NewGuid().ToString("N");
+        var (_, alice, aliceToken) = await OpenAsync(client, "uk", "GBP");
+        var (_, bob, bobToken) = await OpenAsync(client, "uk", "GBP");
+
+        var first = await client.SendAsync(Keyed(HttpMethod.Post, $"/accounts/{alice}/deposits", aliceToken, new MoneyRequest(10m), key));
+        var second = await client.SendAsync(Keyed(HttpMethod.Post, $"/accounts/{bob}/deposits", bobToken, new MoneyRequest(20m), key));
+
+        first.StatusCode.ShouldBe(HttpStatusCode.OK);
+        second.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await second.Content.ReadFromJsonAsync<AccountResponse>())!.Balance.ShouldBe(20m);
+    }
 }

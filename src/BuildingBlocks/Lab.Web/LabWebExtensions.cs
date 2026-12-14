@@ -83,6 +83,11 @@ public static class LabWebExtensions
         });
         beforeAuth?.Invoke(app);
         app.UseLabAuth();
+        app.Use((context, next) =>
+        {
+            IdempotencyScope.OwnedBy(context.User.Tenant() ?? TenantContext.Default, context.User.Subject() ?? "anonymous");
+            return next();
+        });
         app.UseRateLimiter();
         LabTenantQuota.UseLabTenantQuota(app);
         WriteCapacity.UseLabWriteCapacity(app);
@@ -126,19 +131,21 @@ public static class LabWebExtensions
         Results.Problem(title: error.Code, detail: error.Message, statusCode: statusCode);
 
     public static IResult ToProblem(this Error error) =>
-        Results.Problem(
-            title: error.Code,
-            detail: error.Message,
-            statusCode: error.Type switch
-            {
-                ErrorType.Validation => StatusCodes.Status400BadRequest,
-                ErrorType.NotFound => StatusCodes.Status404NotFound,
-                ErrorType.Conflict => StatusCodes.Status409Conflict,
-                ErrorType.BusinessRule => StatusCodes.Status422UnprocessableEntity,
-                ErrorType.Unauthorized => StatusCodes.Status401Unauthorized,
-                ErrorType.Forbidden => StatusCodes.Status403Forbidden,
-                ErrorType.TooManyRequests => StatusCodes.Status429TooManyRequests,
-                ErrorType.Unavailable => StatusCodes.Status503ServiceUnavailable,
-                _ => StatusCodes.Status500InternalServerError,
-            });
+        error.RetryAfter is { } wait
+            ? LabRateLimiting.Retryable(StatusOf(error), error.Code, error.Message, Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)))
+            : Results.Problem(title: error.Code, detail: error.Message, statusCode: StatusOf(error));
+
+    private static int StatusOf(Error error) =>
+        error.Type switch
+        {
+            ErrorType.Validation => StatusCodes.Status400BadRequest,
+            ErrorType.NotFound => StatusCodes.Status404NotFound,
+            ErrorType.Conflict => StatusCodes.Status409Conflict,
+            ErrorType.BusinessRule => StatusCodes.Status422UnprocessableEntity,
+            ErrorType.Unauthorized => StatusCodes.Status401Unauthorized,
+            ErrorType.Forbidden => StatusCodes.Status403Forbidden,
+            ErrorType.TooManyRequests => StatusCodes.Status429TooManyRequests,
+            ErrorType.Unavailable => StatusCodes.Status503ServiceUnavailable,
+            _ => StatusCodes.Status500InternalServerError,
+        };
 }

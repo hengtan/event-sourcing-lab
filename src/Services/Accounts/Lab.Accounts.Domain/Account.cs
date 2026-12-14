@@ -43,6 +43,8 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
     /// <summary>True when a keyed command without a reference already raised this derived event id (<see cref="DerivedId"/>).</summary>
     public bool HasKeyedEvent(Guid? eventId) => eventId is { } id && _keyedEvents.Contains(id);
 
+    public IReadOnlyCollection<Guid> KeyedEvents => _keyedEvents;
+
     public static Account FromHistory(IEnumerable<IDomainEvent> history)
     {
         var account = new Account();

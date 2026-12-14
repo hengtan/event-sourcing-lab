@@ -167,7 +167,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -235,7 +235,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -372,7 +372,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -440,7 +440,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -508,7 +508,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -627,7 +627,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"
@@ -695,7 +695,7 @@
                       "type": "integer"
                     },
                     "retryAfterSeconds": {
-                      "description": "Only on 429 and 503: seconds to wait, the same value as the Retry-After header.",
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
                       "format": "int32",
                       "nullable": true,
                       "type": "integer"

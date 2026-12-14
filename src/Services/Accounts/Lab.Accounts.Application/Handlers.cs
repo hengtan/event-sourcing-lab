@@ -5,20 +5,46 @@ using Lab.SharedKernel;
 
 namespace Lab.Accounts.Application;
 
-public sealed class OpenAccountHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time)
+/// <summary>
+/// The account id comes from the tenant, the customer and the Idempotency-Key, so an opening repeated after the key's result was lost
+/// (a crash, or an error after the append) finds the account the first attempt opened instead of opening a second one.
+/// </summary>
+public sealed class OpenAccountHandler(AggregateExecutor<Account, Guid> executor, IAggregateRepository<Account, Guid> accounts, TimeProvider time)
     : ICommandHandler<OpenAccountCommand, Guid>
 {
+    private static readonly Error KeyReused = Error.BusinessRule("idempotency.key_reuse", "This Idempotency-Key was already used with a different request.");
+
+    public static Guid IdFor(string tenantId, Guid holderId, string idempotencyKey) =>
+        DerivedId.For("open-account", $"{tenantId}/{holderId}", idempotencyKey);
+
     public async Task<Result<Guid>> HandleAsync(OpenAccountCommand command, CancellationToken ct)
     {
-        var account = Account.Open(Guid.CreateVersion7(), command.HolderId, command.Currency, time.GetUtcNow(), command.TenantId);
+        var id = IdFor(command.TenantId, command.HolderId, command.IdempotencyKey);
+        if (await accounts.LoadAsync(id, ct) is { } known)
+        {
+            return SameOpening(known, command) ? id : KeyReused;
+        }
+
+        var account = Account.Open(id, command.HolderId, command.Currency, time.GetUtcNow(), command.TenantId);
         if (account.IsFailure)
         {
             return account.Error;
         }
 
         var saved = await executor.CreateAsync(account.Value, new EventMetadata(CausationId: command.IdempotencyKey), ct);
-        return saved.IsSuccess ? account.Value.Id : saved.Error;
+        if (saved.IsSuccess)
+        {
+            return id;
+        }
+
+        return saved.Error.Code == "aggregate.already_exists" && await accounts.LoadAsync(id, ct) is { } raced
+            ? SameOpening(raced, command) ? id : KeyReused
+            : saved.Error;
     }
+
+    private static bool SameOpening(Account account, OpenAccountCommand command) =>
+        account.HolderId == command.HolderId && account.TenantId == command.TenantId
+        && string.Equals(account.Currency, command.Currency, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -33,7 +59,8 @@ public static class KeyedEventIds
 
 /// <summary>
 /// An ordinary account takes the credit on its own stream. A hot one routes it to a shard chosen by the credit's token; the primary is read
-/// only to learn that it is hot (remembered after the first time) and to keep a no-op a reference or a derived event id it already holds.
+/// only to learn that it is hot (remembered after the first time, with the derived event ids it held then) and to keep a no-op a reference
+/// it already holds.
 /// </summary>
 public sealed class DepositHandler(
     AggregateExecutor<Account, Guid> executor, TimeProvider time, HotAccounts? hot = null, HotAccountDirectory? directory = null)
@@ -57,7 +84,7 @@ public sealed class DepositHandler(
                         return account.Deposit(command.Amount, time.GetUtcNow(), command.Reference, command.CounterpartyAccountId, eventId);
                     }
 
-                    directory?.Remember(account.Id, account.HotShards);
+                    directory?.Remember(account);
                     shards = account.HotShards;
                     return account.HasReference(command.Reference) || account.HasKeyedEvent(eventId) ? Result.Success() : RouteToShard;
                 },
@@ -72,7 +99,8 @@ public sealed class DepositHandler(
             return result.IsSuccess ? Unit.Value : result.Error;
         }
 
-        if (command.Reference is not null && await hot!.PrimaryHoldsReferenceAsync(command.AccountId, command.Reference, ct))
+        if (directory!.HeldBeforeHot(command.AccountId, eventId)
+            || (command.Reference is not null && await hot!.PrimaryHoldsReferenceAsync(command.AccountId, command.Reference, ct)))
         {
             return Unit.Value;
         }

@@ -50,7 +50,7 @@ public sealed class DepositHandlers(
         var id = DerivedId.For("term-deposit", c.TenantId, c.IdempotencyKey);
         if (await deposits.LoadAsync(id, ct) is { } known)
         {
-            return SameDeposit(known, c) ? await DriveOrCancelAsync(id, ct) : LedgerErrors.KeyReused;
+            return await ResumeAsync(known, c, ct);
         }
 
         var deposit = TermDeposit.Open(id, c.CustomerId, c.TenantId, c.Currency, c.PrincipalMinor, c.TermDays, c.RewardBasisPoints, c.Merchant, time.GetUtcNow());
@@ -63,12 +63,18 @@ public sealed class DepositHandlers(
         if (created.IsFailure)
         {
             return created.Error.Code == "aggregate.already_exists" && await deposits.LoadAsync(id, ct) is { } raced
-                ? SameDeposit(raced, c) ? await DriveOrCancelAsync(id, ct) : LedgerErrors.KeyReused
+                ? await ResumeAsync(raced, c, ct)
                 : created.Error;
         }
 
         return await DriveOrCancelAsync(id, ct);
     }
+
+    /// <summary>A repeat of the same opening takes the deposit on from where it stopped. One that was cancelled stays an error, as its first attempt was.</summary>
+    private async Task<Result<Guid>> ResumeAsync(TermDeposit known, OpenDepositCommand c, CancellationToken ct) =>
+        !SameDeposit(known, c) ? LedgerErrors.KeyReused
+        : known.Status == TermDepositStatus.Cancelled ? DepositErrors.CancelledOnOpen(known.Id)
+        : await DriveOrCancelAsync(known.Id, ct);
 
     private async Task<Result<Guid>> DriveOrCancelAsync(Guid id, CancellationToken ct)
     {

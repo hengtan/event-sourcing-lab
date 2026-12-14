@@ -14,7 +14,8 @@ public static partial class LedgerEndpoints
         var holds = app.MapGroup("/fund-holds").WithTags("Fund holds").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
         holds.MapPost("/", PlaceFundHoldAsync).WithName("placeFundHold").RequiresIdempotencyKey()
             .Produces<FundHoldResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         holds.MapGet("/{id:guid}", GetFundHoldAsync).WithName("getFundHold")
             .Produces<FundHoldResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         holds.MapPost("/{id:guid}/capture", (Guid id, CaptureFundHoldRequest body, HttpContext http, ICommandHandler<CaptureFundHoldCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
