@@ -7,6 +7,7 @@ sources:
   - docs/BANCO-SIMULADO.md
   - src/Services/Ledger
   - docs/en/FAIL-CLOSED.md
+  - docs/en/CACHE-STAMPEDE.md
 ---
 ## Fundamentals
 
@@ -22,7 +23,7 @@ The ledger only serves a tenant that the tenant catalog knows and keeps enabled.
 
 A fund hold sets wallet money aside until a deadline, much like a card authorization. The wallet balance is the available balance and the `hold` account holds what is set aside, so a hold can never take the available balance below zero. Before the deadline you can capture it in full or in part, with the rest going back to the wallet, or release it. After the deadline a worker returns the money. The due time is a row in Postgres written before any money moves and read by every replica after every restart, never a timer in memory or a Redis TTL. Capture, release and expiry all book under one close reference, so when two of them race, exactly one moves the money. Card payments close the same way: capture and reverse share the reference `card:{id}:close`, so a capture racing a reversal can't release another authorization that the same customer has on the `hold` account.
 
-You can also split the journals into cells. Each cell is its own Postgres database or schema with its own pool and write bulkhead, and the tenant catalog places each tenant in one of them, `shared` by default. When a cell is locked, its writes use up only that cell's slots and the next ones get 503 `ledger.cell_saturated` right away, while tenants in other cells keep writing. To move a tenant, run the `cells move TENANT CELL` command of the Ledger binary. It freezes the tenant's writes, copies its journals and flips the placement only when both cells give the same checksum, the same sums per account and currency and a zero trial balance. Journal latency and errors are reported per cell.
+You can also split the journals into cells. Each cell is its own Postgres database or schema with its own pool and write bulkhead, and the tenant catalog places each tenant in one of them, `shared` by default. Each instance caches where a tenant lives for a couple of seconds, and concurrent lookups for the same tenant share one read of the placement directory. When a cell is locked, its writes use up only that cell's slots and the next ones get 503 `ledger.cell_saturated` right away, while tenants in other cells keep writing. To move a tenant, run the `cells move TENANT CELL` command of the Ledger binary. It freezes the tenant's writes, copies its journals and flips the placement only when both cells give the same checksum, the same sums per account and currency and a zero trial balance. Journal latency and errors are reported per cell.
 
 @operations
 

@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | accounts | Uma rajada de leituras da mesma conta não vira mais uma rajada de leituras no banco
+
+Quando muitas requisições da mesma conta encontram o cache de saldo vazio ao mesmo tempo, cada instância agora lê o MongoDB uma vez só e entrega a mesma resposta a todas, e uma leitura que falha chega a todas as requisições que esperavam sem ficar guardada, de modo que a próxima simplesmente tenta de novo. As entradas do cache agora vivem 5 segundos, 20% para mais ou para menos, por isso contas cacheadas juntas deixam de expirar no mesmo instante. Isso também quer dizer que um saldo cacheado que perdeu uma atualização pode ficar até 6 segundos atrasado, e não mais 5. O cache de alocação de tenants do Ledger funciona do mesmo jeito. Nos testes, 200 falhas simultâneas fizeram exatamente uma leitura. A divisão acontece dentro de cada instância, não entre instâncias, e ainda não foi medida sob carga real. Leituras com `X-Min-Revision` e débitos continuam sem usar o cache.
+
+Leia o [módulo Accounts](area:accounts).
+
 ## 2026-12-14 | ledger | Resposta ilegível do banco nunca liquida nem devolve nada
 
 Um timeout depois do envio do payout, um corpo que não é JSON, um status desconhecido, uma transferência que não é a que mandamos e um webhook assinado que não dá para aplicar agora deixam o dinheiro retido, abrem um item na fila de operações e contam na métrica `lab.external.outcome_unknown`. Antes, alguns desses casos estouravam com 500, um redirecionamento era lido como recusa e devolvia o dinheiro, e um extrato vazio podia fechar itens reais da conciliação. Um lançamento que levaria um saldo além de 64 bits é recusado inteiro antes de gravar, o que testes de propriedade com sementes fixas conferem contra aritmética exata, e uma vez contra o Postgres. Um estorno de cartão que chega antes da autorização fica estacionado em vez de ignorado, e Transferências não estorna mais um crédito que Contas ainda está processando com a mesma chave. Os testes usam respostas montadas na mão, não um banco real.

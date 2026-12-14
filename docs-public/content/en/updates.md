@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-14 | accounts | A burst of reads for one account no longer turns into a burst of database reads
+
+When many requests miss the balance cache for the same account at once, each instance now reads MongoDB once and hands the same answer to all of them, and a failed read reaches every waiting request without being cached, so the next one simply tries again. Cache entries now live 5 seconds give or take 20%, so accounts cached together stop expiring in the same instant, which also means a cached balance that missed an update can now lag by up to 6 seconds instead of 5. The Ledger's tenant placement cache works the same way. In tests, 200 simultaneous misses made exactly one read. The sharing happens inside each instance, not across instances, and it hasn't been measured under real load. Reads with `X-Min-Revision` and debits still never use the cache.
+
+Read the [Accounts module](area:accounts).
+
 ## 2026-12-14 | ledger | An answer from the bank that can't be read never settles or refunds anything
 
 A timeout after a payout went out, a body that doesn't parse, an unknown status, a transfer that isn't the one we sent, and a signed webhook that can't be applied now each keep the money held, open an item in the ops queue and bump the `lab.external.outcome_unknown` metric. Before, some of these crashed with a 500, one read a redirect as a refusal and refunded the money, and an empty statement could close real reconciliation items. A journal that would take a balance past 64 bits is refused whole before anything is written, which is checked against exact arithmetic by seeded property tests and once against Postgres. A card reversal that arrives before its authorization is parked instead of ignored, and Transfers no longer compensates a credit that Accounts is still running under the same key. The tests use hand-built responses, not a real bank.

@@ -6,6 +6,7 @@ sources:
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
   - docs/CACHE-QUENTE.md
+  - docs/en/CACHE-STAMPEDE.md
   - docs/en/STATEMENT-EXPORT.md
   - docs/CONTA-QUENTE.md
   - docs/en/HOT-ACCOUNT.md
@@ -16,7 +17,7 @@ sources:
 
 Uma conta é um agregado guardado como stream no EventStoreDB. O agregado decide, e o append só dá certo se o stream ainda estiver na revisão que o agregado leu. Se duas escritas disputam a mesma conta, a que chega depois recebe um conflito e tenta de novo.
 
-As leituras nunca tocam o stream: uma subscription monta um modelo de leitura no MongoDB, com um cache quente na frente. Toda escrita devolve a `version` a que o stream chegou, e, se você mandar esse número em `X-Min-Revision` ao ler o saldo ou o extrato, a leitura espera a projeção por até um segundo. Se ela não chegar, a resposta é 409 `projection.behind` com `Retry-After`, nunca um dado velho.
+As leituras nunca tocam o stream: uma subscription monta um modelo de leitura no MongoDB, com um cache quente na frente. Quando muitas requisições da mesma conta encontram esse cache vazio ao mesmo tempo, cada instância lê o MongoDB uma vez só e divide a resposta, e cada entrada vive 5 segundos, 20% para mais ou para menos, para que entradas gravadas juntas não expirem no mesmo instante. Toda escrita devolve a `version` a que o stream chegou, e, se você mandar esse número em `X-Min-Revision` ao ler o saldo ou o extrato, a leitura espera a projeção por até um segundo. Se ela não chegar, a resposta é 409 `projection.behind` com `Retry-After`, nunca um dado velho.
 
 Uma conta de lojista que recebe centenas de créditos ao mesmo tempo pode virar quente. Os créditos dela passam a cair em um de K streams de sub-saldo, escolhido pelo hash da `reference` ou da `Idempotency-Key`, de modo que uma repetição sempre chega ao mesmo shard, e uma varredura leva esse dinheiro para o stream da própria conta num append só, com efeito exatamente uma vez. O débito continua gastando só o stream da conta, que varre antes quando falta saldo, por isso ela nunca fica a descoberto. O saldo que você lê é o da conta mais o que os shards têm e ainda não foi varrido. Nenhuma conta é quente se a operação não a listar em `HotAccounts:Accounts`, e, depois de ligada, a marca fica no stream.
 

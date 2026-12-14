@@ -16,7 +16,8 @@ Configuration comes from environment variables, where `__` becomes `:`:
 | Key | Default | Effect |
 |---|---|---|
 | `Redis__ConnectionString` | empty | Empty: everything in memory. Set: both Redis adapters. |
-| `Cache__HotRead__TtlSeconds` | 5 | Maximum lifetime of an entry since the last accepted write. |
+| `Cache__HotRead__TtlSeconds` | 5 | Lifetime of an entry since the last accepted write, before jitter. |
+| `Cache__HotRead__TtlJitter` | 0.2 | Spreads each TTL by ±20%, so with 5 s an entry lives between 4 s and 6 s ([CACHE-STAMPEDE.md](en/CACHE-STAMPEDE.md)). |
 
 In Compose, `ACCOUNTS_REDIS_CONNECTION=redis:6379` connects `accounts-api` to the `redis` service (profile `core`, 128 MB, `allkeys-lru`, no persistence, since it's a cache), and `ACCOUNTS_HOT_CACHE_TTL_SECONDS` changes the TTL.
 
@@ -31,13 +32,13 @@ Here's the exact rule, which avoids checking the revision against Mongo on every
 1. Only the `AccountReadModelProjection` projection writes to the cache on purpose, and only after Mongo has confirmed. The order is Mongo, cache, notifier, so whoever receives the SSE signal and rereads already finds a revision in the cache equal to or greater than the one in the signal.
 2. The write is `SetIfNewer`: it only writes if the revision is strictly greater than the stored one. In Redis that's a Lua script (`HGET rev`, compare, `HSET`, `PEXPIRE`), atomic on the server; in the in-memory adapter it's an `AddOrUpdate` with the same comparison. So the revision never regresses, neither with concurrent writers nor with a slow fill that read Mongo earlier.
 3. Reads are read-through. A hit returns the cache value without touching Mongo, while a miss reads Mongo and fills the cache with the same `SetIfNewer` rule. A nonexistent account is not stored.
-4. Only an accepted write renews the TTL, and reading doesn't. That's why an entry that missed an update dies at most `TtlSeconds` after the last accepted write, and the next read goes to Mongo.
+4. Only an accepted write renews the TTL, and reading doesn't. That's why an entry that missed an update dies at most `TtlSeconds × (1 + TtlJitter)` after the last accepted write (6 s with the defaults), and the next read goes to Mongo. Concurrent misses for the same account in one process share a single Mongo read and a single fill, as [CACHE-STAMPEDE.md](en/CACHE-STAMPEDE.md) explains.
 5. When Redis is down, the read falls back to Mongo and the write is discarded, so it never becomes an error for the client. Each call has a 250 ms timeout (`OperationTimeout`) and goes through a `CircuitBreaker` (`Lab.Resilience`): 3 consecutive failures open it for 5 s, and during that time the cache is skipped at no cost. After that, the breaker lets a probe call through.
 
 What the rule guarantees, and what it doesn't:
 
 - The revision in the cache never moves backward and never gets ahead of what Mongo has already had, except after a projection rebuild (item below).
-- A cache response is at most `TtlSeconds` stale relative to the last accepted write, even if Redis has lost writes since then.
+- A cache response is at most `TtlSeconds × (1 + TtlJitter)` stale relative to the last accepted write, even if Redis has lost writes since then.
 - The rule doesn't guarantee strong reads. Between the commit in Mongo and the write to the cache there's a window of milliseconds in which a read returns the previous revision, and if the cache write fails (Redis down), the old entry can be served for up to the TTL. If you need a strong read, use `GET /accounts/{id}/ledger`, which reads from EventStoreDB and doesn't go through the cache; the body carries `version`, so the client can compare.
 - The rule doesn't cover rebuilds either. `POST /admin/projections/{name}/rebuild` wipes Mongo and reprojects, but the cache is not invalidated. Because the replay reproduces the same revisions, the stored value stays the same, unless the projector logic changed between versions; in that case, the old entry lives until the TTL. There is no `InvalidateAll`.
 - The cache stores only `AccountView` (balance, revision, currency, holder, tenant). The statement, the monthly spend and the daily spend don't go through it, and the tenant and owner check still happens after the read, on top of the `AccountView` that came from the cache.

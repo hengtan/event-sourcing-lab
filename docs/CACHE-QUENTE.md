@@ -16,7 +16,8 @@ A configuração vem de variáveis de ambiente, em que `__` vira `:`:
 | Chave | Padrão | Efeito |
 |---|---|---|
 | `Redis__ConnectionString` | vazio | Vazio: tudo em memória. Preenchido: os dois adaptadores de Redis. |
-| `Cache__HotRead__TtlSeconds` | 5 | Vida máxima de uma entrada desde a última escrita aceita. |
+| `Cache__HotRead__TtlSeconds` | 5 | Vida de uma entrada desde a última escrita aceita, antes do jitter. |
+| `Cache__HotRead__TtlJitter` | 0,2 | Espalha cada TTL em ±20%, de modo que, com 5 s, a entrada vive entre 4 s e 6 s ([CACHE-STAMPEDE.md](CACHE-STAMPEDE.md)). |
 
 No Compose, `ACCOUNTS_REDIS_CONNECTION=redis:6379` liga o `accounts-api` ao serviço `redis` (perfil `core`, 128 MB, `allkeys-lru`, sem persistência, já que é cache), e `ACCOUNTS_HOT_CACHE_TTL_SECONDS` muda o TTL.
 
@@ -31,13 +32,13 @@ Esta é a regra exata, que dispensa conferir a revisão no Mongo a cada leitura:
 1. Só a projeção `AccountReadModelProjection` escreve de propósito no cache, e só depois que o Mongo confirmou. A ordem é Mongo, cache, notificador, por isso quem recebe o sinal do SSE e relê já encontra no cache uma revisão igual ou maior que a do sinal.
 2. A escrita é `SetIfNewer`: só grava se a revisão for estritamente maior que a guardada. No Redis, isso é um script Lua (`HGET rev`, compara, `HSET`, `PEXPIRE`), atômico no servidor; no adaptador em memória, é um `AddOrUpdate` com a mesma comparação. Assim a revisão nunca regride, nem com escritores concorrentes, nem com um preenchimento lento que leu o Mongo antes.
 3. A leitura é read-through. No acerto, o valor sai do cache sem tocar no Mongo; na falha, a leitura vai ao Mongo e preenche o cache com a mesma regra `SetIfNewer`. Conta inexistente não é guardada.
-4. Só uma escrita aceita renova o TTL, e ler não renova. Por isso uma entrada que perdeu uma atualização morre no máximo `TtlSeconds` depois da última escrita aceita, e a leitura seguinte vai ao Mongo.
+4. Só uma escrita aceita renova o TTL, e ler não renova. Por isso uma entrada que perdeu uma atualização morre no máximo `TtlSeconds × (1 + TtlJitter)` depois da última escrita aceita (6 s com os padrões), e a leitura seguinte vai ao Mongo. Falhas simultâneas da mesma conta num processo compartilham uma única leitura ao Mongo e um único preenchimento, como explica [CACHE-STAMPEDE.md](CACHE-STAMPEDE.md).
 5. Com o Redis fora do ar, a leitura cai para o Mongo e a escrita é descartada, sem nunca virar erro para o cliente. Cada chamada tem timeout de 250 ms (`OperationTimeout`) e passa por um `CircuitBreaker` (`Lab.Resilience`): 3 falhas seguidas o abrem por 5 s, e nesse tempo o cache é pulado sem custo. Depois disso, o breaker deixa passar uma chamada de teste.
 
 O que essa regra garante, e o que ela não garante:
 
 - A revisão no cache nunca anda para trás e nunca passa a que o Mongo já teve, exceto depois de um rebuild de projeção (item abaixo).
-- Uma resposta do cache tem no máximo `TtlSeconds` de defasagem em relação à última escrita aceita, mesmo que depois disso o Redis tenha perdido escritas.
+- Uma resposta do cache tem no máximo `TtlSeconds × (1 + TtlJitter)` de defasagem em relação à última escrita aceita, mesmo que depois disso o Redis tenha perdido escritas.
 - A regra não garante leitura forte. Entre o commit no Mongo e a escrita no cache há uma janela de milissegundos em que uma leitura devolve a revisão anterior, e, se a escrita no cache falha (Redis fora), a entrada antiga pode ser servida por até o TTL. Quem precisa de leitura forte usa `GET /accounts/{id}/ledger`, que lê do EventStoreDB e não passa pelo cache; o corpo traz `version`, e o cliente pode comparar.
 - A regra também não cobre rebuild. `POST /admin/projections/{name}/rebuild` zera o Mongo e reprojeta, mas o cache não é invalidado. Como o replay reproduz as mesmas revisões, o valor guardado continua o mesmo, a menos que a lógica do projetor tenha mudado entre as versões; nesse caso, a entrada antiga vive até o TTL. Não existe `InvalidateAll`.
 - O cache guarda só `AccountView` (saldo, revisão, moeda, titular, tenant). O extrato, o gasto mensal e o diário não passam por ele, e a checagem de tenant e de dono continua acontecendo depois da leitura, em cima do `AccountView` que veio do cache.

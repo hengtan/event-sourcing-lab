@@ -7,6 +7,7 @@ sources:
   - docs/BANCO-SIMULADO.md
   - src/Services/Ledger
   - docs/en/FAIL-CLOSED.md
+  - docs/en/CACHE-STAMPEDE.md
 ---
 ## Fundamentos
 
@@ -24,7 +25,7 @@ Uma reserva de fundos separa dinheiro da carteira até um prazo, mais ou menos c
 
 Depois do prazo, um worker devolve o dinheiro. A hora de vencimento é uma linha no Postgres gravada antes de qualquer dinheiro se mover e lida por toda réplica depois de todo reinício, nunca um timer em memória nem um TTL do Redis. Capturar, liberar e expirar lançam todos numa mesma referência de fechamento, ou seja, quando dois deles disputam, exatamente um move o dinheiro. O pagamento de cartão fecha do mesmo jeito: captura e estorno dividem a referência `card:{id}:close`, então uma captura disputando com um estorno não consegue liberar outra autorização que o mesmo cliente tenha na conta `hold`.
 
-Os lançamentos também podem ser divididos em células. Cada célula é um banco ou schema Postgres próprio, com pool e bulkhead de escrita próprios, e o catálogo de tenants coloca cada tenant numa delas (`shared` por padrão). Quando uma célula trava, as escritas presas ocupam só as vagas dela e as seguintes recebem 503 `ledger.cell_saturated` na hora, enquanto os tenants das outras células seguem escrevendo normalmente.
+Os lançamentos também podem ser divididos em células. Cada célula é um banco ou schema Postgres próprio, com pool e bulkhead de escrita próprios, e o catálogo de tenants coloca cada tenant numa delas (`shared` por padrão). Cada instância guarda por alguns segundos onde o tenant mora, e consultas simultâneas do mesmo tenant dividem uma única leitura do diretório de alocação. Quando uma célula trava, as escritas presas ocupam só as vagas dela e as seguintes recebem 503 `ledger.cell_saturated` na hora, enquanto os tenants das outras células seguem escrevendo normalmente.
 
 Para mudar um tenant de célula, use o comando `cells move TENANT CELULA` do binário do Ledger. Ele congela as escritas do tenant, copia os lançamentos e só troca a alocação quando as duas células batem no mesmo checksum, nas mesmas somas por conta e moeda e no balancete zero. A latência e os erros dos lançamentos são medidos por célula.
 
