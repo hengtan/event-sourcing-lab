@@ -182,6 +182,11 @@ public class RealInfraTests
         await new MongoClient(RequiresInfraFactAttribute.MongoConnection).DropDatabaseAsync(database);
     }
 
+    /// <summary>
+    /// Reads the account's messages until <paramref name="expected"/> distinct event ids arrived, or two minutes pass. The publisher is at
+    /// least once, so a restart may send an event again with the same id; counting raw messages would let that copy stand in for an event
+    /// that has not arrived yet. Copies are dropped here, keeping the first arrival of each id.
+    /// </summary>
     private static List<AccountIntegrationEvent> ReadTopic(string topic, Guid account, int expected)
     {
         using var consumer = new Confluent.Kafka.ConsumerBuilder<string?, string>(new Confluent.Kafka.ConsumerConfig
@@ -194,13 +199,16 @@ public class RealInfraTests
         consumer.Subscribe(topic);
 
         var found = new List<AccountIntegrationEvent>();
+        var seen = new HashSet<Guid>();
         var deadline = DateTime.UtcNow.AddSeconds(120);
         while (found.Count < expected && DateTime.UtcNow < deadline)
         {
             var result = consumer.Consume(TimeSpan.FromMilliseconds(500));
-            if (result?.Message.Key == account.ToString())
+            if (result?.Message.Key == account.ToString()
+                && System.Text.Json.JsonSerializer.Deserialize<AccountIntegrationEvent>(result.Message.Value, System.Text.Json.JsonSerializerOptions.Web) is { } message
+                && seen.Add(message.EventId))
             {
-                found.Add(System.Text.Json.JsonSerializer.Deserialize<AccountIntegrationEvent>(result.Message.Value, System.Text.Json.JsonSerializerOptions.Web)!);
+                found.Add(message);
             }
         }
 
@@ -214,6 +222,7 @@ public class RealInfraTests
         var topic = "lab.test." + Guid.NewGuid().ToString("N")[..10];
         await Lab.Kafka.KafkaTopics.EnsureAsync(RequiresInfraFactAttribute.KafkaBootstrap, topic);
         Guid id;
+        Guid[] publishedBeforeRestart;
 
         await using (var first = NewHost(database, kafkaTopic: topic))
         {
@@ -223,6 +232,7 @@ public class RealInfraTests
             var before = ReadTopic(topic, id, expected: 2);
             before.Select(e => e.Type).ShouldBe([AccountEventTypes.Opened, AccountEventTypes.MoneyDeposited]);
             before[1].Data.GetProperty("amount").GetDecimal().ShouldBe(10_000m);
+            publishedBeforeRestart = [.. before.Select(e => e.EventId)];
         }
 
         await using (var second = NewHost(database, kafkaTopic: topic))
@@ -231,10 +241,10 @@ public class RealInfraTests
             (await client.SendAsync(Post($"/accounts/{id}/withdrawals", new MoneyRequest(1_500m)))).EnsureSuccessStatusCode();
 
             var after = ReadTopic(topic, id, expected: 3);
-            after.Select(e => e.Type).Distinct().ShouldBe(
+            after.Select(e => e.Type).ShouldBe(
                 [AccountEventTypes.Opened, AccountEventTypes.MoneyDeposited, AccountEventTypes.MoneyWithdrawn], ignoreOrder: true);
-            after.Select(e => e.EventId).Distinct().Count().ShouldBe(3);
-            after.Select(e => e.Version).Distinct().Order().ShouldBe([0L, 1L, 2L]);
+            publishedBeforeRestart.ShouldBeSubsetOf(after.Select(e => e.EventId));
+            after.Select(e => e.Version).Order().ShouldBe([0L, 1L, 2L]);
         }
 
         await new MongoClient(RequiresInfraFactAttribute.MongoConnection).DropDatabaseAsync(database);
