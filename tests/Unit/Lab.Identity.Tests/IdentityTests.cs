@@ -14,28 +14,8 @@ public sealed class FixedClock(DateTimeOffset start) : TimeProvider
     public void Advance(TimeSpan by) => _now += by;
 }
 
-public sealed class PasswordAndTotpTests
+public sealed class TotpTests
 {
-    [Fact]
-    public void A_password_verifies_only_against_its_own_hash_and_each_hash_has_its_own_salt()
-    {
-        var first = Passwords.Hash("correct horse battery");
-        var second = Passwords.Hash("correct horse battery");
-
-        Passwords.Verify("correct horse battery", first).ShouldBeTrue();
-        Passwords.Verify("correct horse batterz", first).ShouldBeFalse();
-        first.ShouldNotBe(second);
-        first.ShouldStartWith("pbkdf2-sha256$600000$");
-        first.ShouldNotContain("correct");
-    }
-
-    [Fact]
-    public void A_malformed_stored_hash_never_verifies()
-    {
-        Passwords.Verify("x", "plain-text").ShouldBeFalse();
-        Passwords.Verify("x", "md5$1$a$b").ShouldBeFalse();
-    }
-
     [Theory]
     [InlineData(1L, "287082")]
     [InlineData(37037036L, "081804")]
@@ -67,7 +47,7 @@ public sealed class IdentityServiceTests
     private readonly IdentityService _identity;
 
     public IdentityServiceTests() =>
-        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock, emailSender: _outbox);
+        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock, emailSender: _outbox, passwords: TestHashers.Fast);
 
     private Task<Guid> RegisterAsync(string email = "ana@example.com") =>
         _identity.RegisterConfirmedAsync(_outbox, email, Password);

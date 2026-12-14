@@ -29,6 +29,7 @@ touch "$env_file"; chmod 600 "$env_file"
 ensure() { grep -q "^$1=" "$env_file" || printf '%s=%s\n' "$1" "$2" >> "$env_file"; }
 ensure AUTH_SIGNING_KEY "$(openssl rand -base64 48 | tr -d '\n')"
 ensure BFF_SESSION_KEY "$(openssl rand -base64 48 | tr -d '\n')"
+ensure PASSWORD_PEPPER "$(openssl rand -base64 32 | tr -d '\n')"
 ensure ADMIN_API_KEY "$(openssl rand -hex 24)"
 ensure POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 ensure DEMO_PASSWORD "lab-$(openssl rand -hex 6)"

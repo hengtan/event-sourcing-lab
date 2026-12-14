@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Konscious.Security.Cryptography.Argon2" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Auth\Lab.Auth.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.SharedKernel\Lab.SharedKernel.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Tenancy\Lab.Tenancy.csproj" />

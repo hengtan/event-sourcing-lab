@@ -66,7 +66,8 @@ public sealed class IdentityService(
     ILogger<IdentityService>? logger = null,
     IEmailSender? emailSender = null,
     IConfirmationTokenStore? confirmationTokens = null,
-    EmailFlowSettings? emailFlow = null)
+    EmailFlowSettings? emailFlow = null,
+    PasswordHasher? passwords = null)
 {
     public const string EmailTakenCode = "identity.email_taken";
     public const string InvalidConfirmationCode = "identity.invalid_confirmation_token";
@@ -77,8 +78,6 @@ public sealed class IdentityService(
     public static readonly TimeSpan DefaultSessionLifetime = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan DefaultRefreshLifetime = TimeSpan.FromHours(8);
 
-    private static readonly string DummyHash = Passwords.Hash("not-a-real-password");
-
     private static readonly Error Invalid = Error.Unauthorized("identity.invalid_credentials", "The e-mail or the password is wrong.");
 
     private static readonly Error Locked = Error.TooManyRequests("identity.locked", "Too many failed attempts. Try again later.");
@@ -87,6 +86,7 @@ public sealed class IdentityService(
 
     private static readonly Error InvalidConfirmation = Error.Validation(InvalidConfirmationCode, "The confirmation link is invalid, expired or already used. Ask for a new one.");
 
+    private readonly PasswordHasher _passwords = WarmUp(passwords ?? new PasswordHasher(Argon2Parameters.Default, PepperKeyRing.Ephemeral()));
     private readonly IEmailSender _email = emailSender ?? new InMemoryEmailSender();
     private readonly IConfirmationTokenStore _confirmations = confirmationTokens ?? new InMemoryConfirmationTokenStore(time);
     private readonly EmailFlowSettings _flow = emailFlow ?? EmailFlowSettings.Default;
@@ -118,7 +118,7 @@ public sealed class IdentityService(
             return Error.Validation("identity.weak_password", $"The password needs {Passwords.MinimumLength} to 128 characters.");
         }
 
-        var customer = new Customer(Guid.CreateVersion7(), normalized, Passwords.Hash(password), null, false, 0, 0, null, tenantId, Pending: true);
+        var customer = new Customer(Guid.CreateVersion7(), normalized, _passwords.Hash(password), null, false, 0, 0, null, tenantId, Pending: true);
         if (await store.TryInsertAsync(customer, ct))
         {
             if (_sendBudget.TryTake(normalized))
@@ -237,7 +237,7 @@ public sealed class IdentityService(
                 return Locked;
             }
 
-            Passwords.Verify(password ?? string.Empty, DummyHash);
+            _passwords.Verify(password ?? string.Empty, _passwords.DummyHash);
             _unknown.RecordFailure(normalized);
             return Invalid;
         }
@@ -247,7 +247,8 @@ public sealed class IdentityService(
             return Locked;
         }
 
-        if (!Passwords.Verify(password ?? string.Empty, customer.PasswordHash))
+        var check = _passwords.Verify(password ?? string.Empty, customer.PasswordHash);
+        if (check == PasswordCheck.Failed)
         {
             await RecordFailureAsync(customer, now, ct);
             return Invalid;
@@ -270,7 +271,14 @@ public sealed class IdentityService(
             lastStep = step;
         }
 
-        await store.SaveAsync(customer with { FailedAttempts = 0, LockedUntil = null, LastTotpStep = lastStep }, ct);
+        var passwordHash = customer.PasswordHash;
+        if (check == PasswordCheck.ValidButOutdated)
+        {
+            passwordHash = _passwords.Hash(password!);
+            _logger.LogInformation("A password hash was upgraded from {Scheme} to the current Argon2id parameters.", customer.PasswordHash.Split('$')[0]);
+        }
+
+        await store.SaveAsync(customer with { FailedAttempts = 0, LockedUntil = null, LastTotpStep = lastStep, PasswordHash = passwordHash }, ct);
         return await IssueSessionAsync(customer, Guid.CreateVersion7(), now + _refreshLifetime, now, RefreshTokens.NewValue(), ct);
     }
 
@@ -369,6 +377,12 @@ public sealed class IdentityService(
 
         await store.SaveAsync(customer with { TotpEnabled = true, LastTotpStep = step }, ct);
         return Result.Success();
+    }
+
+    private static PasswordHasher WarmUp(PasswordHasher hasher)
+    {
+        _ = hasher.DummyHash;
+        return hasher;
     }
 
     private Task RecordFailureAsync(Customer customer, DateTimeOffset now, CancellationToken ct)

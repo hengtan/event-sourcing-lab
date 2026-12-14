@@ -74,6 +74,7 @@ jobs:
           sed -i "s|^PRIVACY_MASTER_KEY=.*|PRIVACY_MASTER_KEY=$(openssl rand -base64 32)|" .env
           sed -i "s|^AUTH_SIGNING_KEY=.*|AUTH_SIGNING_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
           sed -i "s|^BFF_SESSION_KEY=.*|BFF_SESSION_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
+          sed -i "s|^PASSWORD_PEPPER=.*|PASSWORD_PEPPER=$(openssl rand -base64 32 | tr -d '\n')|" .env
       - name: Start EventStoreDB, MongoDB, Postgres, Kafka, Redis and MinIO
         run: make up-infra
       - name: Wait for the ports

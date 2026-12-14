@@ -114,9 +114,15 @@ public static class EmailRegistration
 
     public static bool IsProduction(IConfiguration configuration)
     {
-        var name = configuration["ASPNETCORE_ENVIRONMENT"] ?? configuration["DOTNET_ENVIRONMENT"] ?? configuration["environment"];
+        var name = EnvironmentName(configuration);
         return string.IsNullOrWhiteSpace(name) || string.Equals(name, "Production", StringComparison.OrdinalIgnoreCase);
     }
+
+    public static bool IsDevelopment(IConfiguration configuration) =>
+        string.Equals(EnvironmentName(configuration), "Development", StringComparison.OrdinalIgnoreCase);
+
+    private static string? EnvironmentName(IConfiguration configuration) =>
+        configuration["ASPNETCORE_ENVIRONMENT"] ?? configuration["DOTNET_ENVIRONMENT"] ?? configuration["environment"];
 
     public static bool DevOutboxEnabled(IConfiguration configuration) =>
         string.Equals(configuration["Email:Provider"], FakeProvider, StringComparison.OrdinalIgnoreCase)

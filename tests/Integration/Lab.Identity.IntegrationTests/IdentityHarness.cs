@@ -41,6 +41,8 @@ internal static class Harness
     public const string SigningKey = "identity-integration-test-signing-key-0123456789";
     public const string Password = "a long enough password";
 
+    public static readonly string TestPepper = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+
     public static WebApplicationFactory<Program> IdentityFactory(
         Dictionary<string, string?>? config = null, ITokenRevocationStore? revocations = null, TimeProvider? clock = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
@@ -54,6 +56,11 @@ internal static class Harness
             b.UseSetting("RateLimit:Refresh:Permit", "100000");
             b.UseSetting("RateLimit:Confirm:Permit", "100000");
             b.UseSetting("RateLimit:Resend:Permit", "100000");
+            b.UseSetting("PasswordHashing:Argon2:MemoryKiB", "19456");
+            b.UseSetting("PasswordHashing:Argon2:Iterations", "2");
+            b.UseSetting("PasswordHashing:Argon2:Parallelism", "1");
+            b.UseSetting("PasswordHashing:Pepper:Keys:0:Id", "test");
+            b.UseSetting("PasswordHashing:Pepper:Keys:0:Secret", TestPepper);
             foreach (var (key, value) in config ?? [])
             {
                 b.UseSetting(key, value);

@@ -12,7 +12,7 @@ public sealed class IdentityTenantTests
     private readonly IdentityService _identity;
 
     public IdentityTenantTests() =>
-        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(new AuthSettings(new string('k', 48)), _clock), _clock, emailSender: _outbox);
+        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(new AuthSettings(new string('k', 48)), _clock), _clock, emailSender: _outbox, passwords: TestHashers.Fast);
 
     [Fact]
     public async Task A_customer_registered_at_a_bank_gets_a_token_that_carries_that_bank()

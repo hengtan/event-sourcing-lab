@@ -37,6 +37,7 @@ public static class IdentityHost
             services.AddSingleton<IConfirmationTokenStore>(_ => new MongoConfirmationTokenStore(new MongoClient(mongo), database));
         }
 
+        var passwords = PasswordHashing.From(configuration);
         services.AddIdentityRateLimiting(configuration);
         var flow = services.AddIdentityEmail(configuration);
         var session = TimeSpan.FromMinutes(configuration.GetValue("Auth:SessionMinutes", (int)IdentityService.DefaultSessionLifetime.TotalMinutes));
@@ -62,7 +63,8 @@ public static class IdentityHost
             sp.GetRequiredService<ILogger<IdentityService>>(),
             sp.GetRequiredService<IEmailSender>(),
             sp.GetRequiredService<IConfirmationTokenStore>(),
-            flow));
+            flow,
+            passwords));
     }
 
     private static void MapEndpoints(WebApplication app)

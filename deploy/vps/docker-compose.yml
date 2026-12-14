@@ -140,6 +140,13 @@ services:
       Auth__RequireHttpsMetadata: "false"
       Auth__SessionMinutes: "5"
       Auth__RefreshHours: "8"
+      PasswordHashing__Pepper__Keys__0__Id: ${PASSWORD_PEPPER_KEY_ID:-p1}
+      PasswordHashing__Pepper__Keys__0__Secret: ${PASSWORD_PEPPER:?}
+      PasswordHashing__Pepper__Keys__1__Id: ${PASSWORD_PEPPER_PREVIOUS_KEY_ID:-}
+      PasswordHashing__Pepper__Keys__1__Secret: ${PASSWORD_PEPPER_PREVIOUS:-}
+      PasswordHashing__Argon2__MemoryKiB: "19456"
+      PasswordHashing__Argon2__Iterations: "2"
+      PasswordHashing__Argon2__Parallelism: "1"
       RateLimit__Global__Permit: ${IDENTITY_GLOBAL_PERMIT:-120}
       RateLimit__Global__WindowSeconds: "60"
       RateLimit__Login__Permit: ${IDENTITY_LOGIN_PERMIT:-6}

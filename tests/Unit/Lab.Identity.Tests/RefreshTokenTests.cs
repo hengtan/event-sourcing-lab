@@ -274,7 +274,7 @@ public sealed class RefreshTokenTests
     [Fact]
     public async Task The_refresh_lifetime_follows_configuration()
     {
-        var identity = new IdentityService(_customers, new TokenIssuer(Settings, _clock), _clock, null, TimeSpan.FromMinutes(2), _refreshes, TimeSpan.FromHours(3), null, _outbox);
+        var identity = new IdentityService(_customers, new TokenIssuer(Settings, _clock), _clock, null, TimeSpan.FromMinutes(2), _refreshes, TimeSpan.FromHours(3), null, _outbox, passwords: TestHashers.Fast);
 
         var session = await LoginAsync(identity);
 

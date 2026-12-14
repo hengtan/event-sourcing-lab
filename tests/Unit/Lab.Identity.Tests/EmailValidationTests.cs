@@ -102,7 +102,7 @@ public sealed class RegistrationEmailTests
     private readonly IdentityService _identity;
 
     public RegistrationEmailTests() =>
-        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock);
+        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock, passwords: TestHashers.Fast);
 
     [Theory]
     [InlineData("<img/src=x/onerror=alert(1)>@example.com")]
@@ -139,7 +139,7 @@ public sealed class LoginEnumerationTests
     private readonly IdentityService _identity;
 
     public LoginEnumerationTests() =>
-        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock, emailSender: _outbox);
+        _identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock, emailSender: _outbox, passwords: TestHashers.Fast);
 
     private async Task<Error> Attempt(string email, int times, string password = "wrong password here")
     {
@@ -209,7 +209,7 @@ public sealed class LoginEnumerationTests
     [Fact]
     public async Task The_session_lifetime_is_configurable_and_reported_in_seconds()
     {
-        var identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock, sessionLifetime: TimeSpan.FromMinutes(5), emailSender: _outbox);
+        var identity = new IdentityService(new InMemoryCustomerStore(), new TokenIssuer(Settings, _clock), _clock, sessionLifetime: TimeSpan.FromMinutes(5), emailSender: _outbox, passwords: TestHashers.Fast);
         await identity.RegisterConfirmedAsync(_outbox, "ana@example.com", Password);
 
         (await identity.LoginAsync("ana@example.com", Password, null, CancellationToken.None)).Value.ExpiresInSeconds.ShouldBe(300);

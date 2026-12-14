@@ -126,6 +126,13 @@ services:
       Auth__RequireHttpsMetadata: "false"
       Auth__SessionMinutes: ${AUTH_SESSION_MINUTES:-5}
       Auth__RefreshHours: ${AUTH_REFRESH_HOURS:-8}
+      PasswordHashing__Pepper__Keys__0__Id: ${PASSWORD_PEPPER_KEY_ID:-p1}
+      PasswordHashing__Pepper__Keys__0__Secret: ${PASSWORD_PEPPER:?set PASSWORD_PEPPER in .env (openssl rand -base64 32)}
+      PasswordHashing__Pepper__Keys__1__Id: ${PASSWORD_PEPPER_PREVIOUS_KEY_ID:-}
+      PasswordHashing__Pepper__Keys__1__Secret: ${PASSWORD_PEPPER_PREVIOUS:-}
+      PasswordHashing__Argon2__MemoryKiB: ${PASSWORD_ARGON2_MEMORY_KIB:-65536}
+      PasswordHashing__Argon2__Iterations: ${PASSWORD_ARGON2_ITERATIONS:-3}
+      PasswordHashing__Argon2__Parallelism: ${PASSWORD_ARGON2_PARALLELISM:-4}
       RateLimit__Global__Permit: ${RATE_LIMIT_GLOBAL_PERMIT:-300}
       RateLimit__Global__WindowSeconds: ${RATE_LIMIT_GLOBAL_WINDOW_SECONDS:-60}
       RateLimit__Login__Permit: ${RATE_LIMIT_LOGIN_PERMIT:-10}
