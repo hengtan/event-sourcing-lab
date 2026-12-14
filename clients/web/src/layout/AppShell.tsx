@@ -9,6 +9,7 @@ interface Props {
   current: string;
   crumbs: readonly Crumb[];
   staff: boolean;
+  admin?: boolean;
   details: boolean;
   engineeringOn: boolean;
   onEngineering: (on: boolean) => void;

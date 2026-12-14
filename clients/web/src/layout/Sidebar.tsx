@@ -2,11 +2,12 @@ import { brand } from "../brand";
 import { t } from "../lib/i18n";
 import { jaegerUrl } from "../lib/lab";
 import { Mark, Switch, UserMenu } from "../ui";
-import { account, commerce, engineering, money, operations, TracesIcon, type NavItem } from "./nav";
+import { account, commerce, engineering, money, operations, tenantAdmin, TracesIcon, type NavItem } from "./nav";
 
 interface Props {
   current: string;
   staff: boolean;
+  admin?: boolean;
   details: boolean;
   engineeringOn: boolean;
   onEngineering: (on: boolean) => void;
@@ -30,7 +31,7 @@ function Group({ label, items, current, onNavigate, extra }: { label: string; it
   );
 }
 
-export function Sidebar({ current, staff, details, engineeringOn, onEngineering, email, onSignOut, onNavigate }: Props) {
+export function Sidebar({ current, staff, admin = false, details, engineeringOn, onEngineering, email, onSignOut, onNavigate }: Props) {
   return (
     <>
       <div className="brand"><span className="brand-mark"><Mark size={24} /></span><span>{brand.name}</span></div>
@@ -39,6 +40,7 @@ export function Sidebar({ current, staff, details, engineeringOn, onEngineering,
         {commerce.length > 0 && <Group label={t("nav.commerce")} items={commerce} current={current} onNavigate={onNavigate} />}
         <Group label={t("nav.account")} items={account} current={current} onNavigate={onNavigate} />
         {staff && <Group label={t("nav.operations")} items={operations} current={current} onNavigate={onNavigate} />}
+        {admin && <Group label={t("nav.tenantAdmin")} items={tenantAdmin} current={current} onNavigate={onNavigate} />}
         {details && (
           <Group
             label={t("nav.engineering")}

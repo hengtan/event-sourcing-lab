@@ -5,6 +5,8 @@ import { SecurityScreen } from "./features/auth/SecurityScreen";
 import { SignInScreen } from "./features/auth/SignInScreen";
 import { AccountPicker } from "./features/account/AccountPicker";
 import { AccountScreen } from "./features/account/AccountScreen";
+import { AnalyticsScreen } from "./features/analytics/AnalyticsScreen";
+import { isTenantAdmin } from "./features/analytics/model";
 import { CommandBar } from "./features/command/CommandBar";
 import { OrderForm } from "./features/order/OrderForm";
 import { OperationsScreen } from "./features/operations/OperationsScreen";
@@ -23,11 +25,11 @@ import { isAccountId } from "./lib/money";
 import { endSession, useSession, useSessionReady } from "./lib/session";
 import { forgetAccount, knownAccounts, rememberAccount, rememberOrder } from "./lib/storage";
 
-export type Route = { page: "home" } | { page: "stock" } | { page: "privacy" } | { page: "workshop" } | { page: "operations" } | { page: "security" } | { page: "account"; id: string } | { page: "transfers"; id?: string; from?: string } | { page: "orders"; id?: string };
+export type Route = { page: "home" } | { page: "stock" } | { page: "privacy" } | { page: "workshop" } | { page: "operations" } | { page: "analytics" } | { page: "security" } | { page: "account"; id: string } | { page: "transfers"; id?: string; from?: string } | { page: "orders"; id?: string };
 
 export function parseRoute(hash: string): Route {
   const [path = "", query = ""] = hash.split("?");
-  const match = /^#\/(accounts|transfers|orders|stock|privacy|workshop|security|operations)(?:\/([^/]+))?$/.exec(path);
+  const match = /^#\/(accounts|transfers|orders|stock|privacy|workshop|security|operations|analytics)(?:\/([^/]+))?$/.exec(path);
   const fromParam = new URLSearchParams(query).get("from") ?? "";
   const id = match?.[2] && isAccountId(match[2]) ? match[2].toLowerCase() : undefined;
   if (match?.[1] === "accounts" && id) return { page: "account", id };
@@ -37,6 +39,7 @@ export function parseRoute(hash: string): Route {
   if (match?.[1] === "privacy") return { page: "privacy" };
   if (match?.[1] === "workshop") return { page: "workshop" };
   if (match?.[1] === "operations") return { page: "operations" };
+  if (match?.[1] === "analytics") return { page: "analytics" };
   if (match?.[1] === "security") return { page: "security" };
   return { page: "home" };
 }
@@ -61,6 +64,7 @@ const titles: Record<Route["page"], Key> = {
   privacy: "page.privacy",
   workshop: "page.workshop",
   operations: "page.operations",
+  analytics: "page.analytics",
   security: "page.security",
 };
 
@@ -160,6 +164,7 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
   }
 
   const staff = isStaff(claimsOf(session));
+  const admin = isTenantAdmin(claimsOf(session));
   const forget = (x: string) => setKnown(forgetAccount(x));
 
   return (
@@ -168,6 +173,7 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
         current={route.page === "account" ? "home" : route.page}
         crumbs={crumbsOf(route)}
         staff={staff}
+        admin={admin}
         details={engineering || staff}
         engineeringOn={engineering}
         onEngineering={setEngineeringShown}
@@ -186,6 +192,7 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
         {route.page === "workshop" && <WorkshopScreen api={api} />}
         {route.page === "operations" && <OperationsScreen api={api} staff={staff} me={session.email} />}
         {route.page === "security" && <SecurityScreen api={api} />}
+        {route.page === "analytics" && <AnalyticsScreen api={api} tenantAdmin={admin} />}
       </AppShell>
     </Fragment>
   );
