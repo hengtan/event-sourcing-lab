@@ -532,6 +532,8 @@ services:
       Transfers__Admission__MaxInFlight: ${TRANSFERS_MAX_IN_FLIGHT:-5000}
       Transfers__Admission__MaxInFlightPerTenant: ${TRANSFERS_MAX_IN_FLIGHT_PER_TENANT:-2000}
       Transfers__Admission__RetryAfterSeconds: ${TRANSFERS_ADMISSION_RETRY_AFTER_SECONDS:-5}
+      Transfers__WaitingRoom__Enabled: ${TRANSFERS_WAITING_ROOM_ENABLED:-true}
+      Transfers__WaitingRoom__BatchSize: ${TRANSFERS_WAITING_ROOM_BATCH:-50}
       TenantQuota__Enabled: ${TENANT_QUOTA_ENABLED:-true}
       TenantQuota__Redis: ${TENANT_QUOTA_REDIS:-redis:6379}
       TenantQuota__DefaultWriteQuota: ${TENANT_WRITE_QUOTA:-3000}

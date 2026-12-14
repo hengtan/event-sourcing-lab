@@ -10,7 +10,7 @@ public static class ProxyRules
 
     public static readonly IReadOnlyList<string> ForwardedRequestHeaders =
     [
-        "Accept", "Accept-Language", "Content-Type", "Idempotency-Key", "X-Correlation-Id", "X-Admin-Key", "Last-Event-ID",
+        "Accept", "Accept-Language", "Content-Type", "Idempotency-Key", "Queue-Token", "X-Correlation-Id", "X-Admin-Key", "Last-Event-ID",
         "traceparent", "tracestate", "baggage", "If-Match", "If-None-Match", "User-Agent",
     ];
 

@@ -36,5 +36,7 @@ export function useStart<I, R>(send: (input: I, key: string) => Promise<Sent<R>>
     [send],
   );
 
-  return { start, busy, error };
+  const clear = useCallback(() => setError(undefined), []);
+
+  return { start, busy, error, clear };
 }

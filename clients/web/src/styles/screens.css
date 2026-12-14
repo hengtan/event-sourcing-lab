@@ -128,6 +128,9 @@
 .rt-name { font-weight: 500; }
 .ok-t { color: var(--accent); }
 .review-steps { display: flex; flex-direction: column; gap: 8px; }
+.queue-panel { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line-2); border-radius: 12px; }
+.queue-panel h3 { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.queue-panel [data-testid="queue-position"] { font-weight: 500; color: var(--t1); }
 .note { display: flex; gap: var(--sp-2); align-items: flex-start; padding-top: var(--sp-3); box-shadow: 0 -1px 0 var(--line); font-size: var(--fs-sm); line-height: 20px; color: var(--t2); }
 .note svg { flex: none; margin-top: 2px; color: var(--accent); }
 .note strong { color: var(--t1); font-weight: 600; }

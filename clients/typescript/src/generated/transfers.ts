@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transfers/waiting-room": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWaitingRoomTicket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transfers/{id}": {
         parameters: {
             query?: never;
@@ -122,6 +138,21 @@ export interface components {
             at: string | null;
             entry: string;
         };
+        WaitingRoomTicketResponse: {
+            /** Format: int32 */
+            estimatedWaitSeconds: number;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: int32 */
+            pollAfterSeconds: number;
+            /** Format: int32 */
+            position: number;
+            /** Format: int32 */
+            queued: number;
+            state: string;
+            /** Format: date-time */
+            submitBefore: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -135,6 +166,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                "Queue-Token"?: string;
                 /** @description Optional. Ties this call to everything it causes. The same id is returned on the response. */
                 "X-Correlation-Id"?: string;
                 /** @description Unique key of this write. Repeating it returns the first result instead of doing the work again. */
@@ -183,6 +215,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Too many requests. The title is rate_limited when this caller passed its own limit, or tenant_quota_exceeded when the whole tenant used its shared write quota (the body then names tenant, quota and windowSeconds). Wait the time in Retry-After and try again. */
             429: {
                 headers: {
@@ -222,6 +263,134 @@ export interface operations {
             };
             /** @description The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated, or tenant_quota_unavailable when the tenant quota store cannot answer and the service is set to fail closed. */
             503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
+            };
+            /** @description Any other error. The body is a problem document whose title is the stable error code to branch on. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429 and 503: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
+            };
+        };
+    };
+    getWaitingRoomTicket: {
+        parameters: {
+            query?: never;
+            header: {
+                "Queue-Token": string;
+                /** @description Optional. Ties this call to everything it causes. The same id is returned on the response. */
+                "X-Correlation-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitingRoomTicketResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token is valid but may not act on this resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
+            429: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
                     "Retry-After"?: number;

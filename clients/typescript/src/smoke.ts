@@ -541,6 +541,9 @@ async function transfers(from: string, to: string) {
   expect(started.response.status === 202, "startTransfer");
   const repeated = await lab.transfers.POST("/transfers", { params: { header: { "Idempotency-Key": id } }, body: { fromAccountId: from, toAccountId: to, amount: 20 } });
   expect(repeated.response.status === 202 && repeated.data?.transferId === started.data!.transferId, "repeating the key of an accepted transfer returns the original, never a 503");
+  const forged = await call("getWaitingRoomTicket", () =>
+    lab.transfers.GET("/transfers/waiting-room", { params: { header: { "Queue-Token": "smoke.not-a-ticket" } } }));
+  expect(forged.response.status === 403 && errorCode(forged.error) === "queue_token_invalid", "a queue token the service did not sign is refused with 403 queue_token_invalid");
   await transferStream(started.data!.transferId);
   const done = await eventually("transfer completed", async () => {
     const r = await call("getTransfer", () => lab.transfers.GET("/transfers/{id}", { params: { path: { id: started.data!.transferId }, header: {} } }));

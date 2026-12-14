@@ -33,17 +33,32 @@ public sealed class TransferAdmission(TransferAdmissionSettings settings, ISagaS
 {
     public const string FullDetail = "Too many transfers are in flight. Nothing was started, so the same Idempotency-Key can be retried after the time in the Retry-After header.";
 
+    public TransferAdmissionSettings Settings => settings;
+
     public async Task<IResult?> RefuseAsync(Guid transferId, string tenantId, CancellationToken ct)
     {
-        if (!settings.Enabled || await store.LoadAsync(transferId, ct) is not null)
+        if (!settings.Enabled || await AlreadyStartedAsync(transferId, ct))
         {
             return null;
         }
 
-        var full = (settings.MaxInFlight > 0 && await store.CountOpenAsync(null, settings.MaxInFlight, ct) >= settings.MaxInFlight)
-            || (settings.MaxInFlightPerTenant > 0 && await store.CountOpenAsync(tenantId, settings.MaxInFlightPerTenant, ct) >= settings.MaxInFlightPerTenant);
-        return full
-            ? LabRateLimiting.Retryable(StatusCodes.Status503ServiceUnavailable, WriteCapacity.SaturatedCode, FullDetail, settings.RetryAfterSeconds)
-            : null;
+        return await IsFullAsync(tenantId, 0, 0, ct) ? Saturated() : null;
     }
+
+    public async Task<bool> AlreadyStartedAsync(Guid transferId, CancellationToken ct) => await store.LoadAsync(transferId, ct) is not null;
+
+    /// <summary>True when the open sagas plus the slots already promised to released queue tickets reach a cap, globally or for the tenant.</summary>
+    public async Task<bool> IsFullAsync(string tenantId, int reservedGlobal, int reservedTenant, CancellationToken ct) =>
+        (settings.MaxInFlight > 0 && await store.CountOpenAsync(null, settings.MaxInFlight, ct) + reservedGlobal >= settings.MaxInFlight)
+        || (settings.MaxInFlightPerTenant > 0 && await store.CountOpenAsync(tenantId, settings.MaxInFlightPerTenant, ct) + reservedTenant >= settings.MaxInFlightPerTenant);
+
+    /// <summary>How many more sagas fit under the global cap and under the tenant cap, after the reserved slots. Int.MaxValue when a cap is off.</summary>
+    public async Task<int> FreeAsync(string? tenantId, int reserved, CancellationToken ct)
+    {
+        var cap = tenantId is null ? settings.MaxInFlight : settings.MaxInFlightPerTenant;
+        return cap > 0 ? Math.Max(0, cap - await store.CountOpenAsync(tenantId, cap, ct) - reserved) : int.MaxValue;
+    }
+
+    public IResult Saturated() =>
+        LabRateLimiting.Retryable(StatusCodes.Status503ServiceUnavailable, WriteCapacity.SaturatedCode, FullDetail, settings.RetryAfterSeconds);
 }

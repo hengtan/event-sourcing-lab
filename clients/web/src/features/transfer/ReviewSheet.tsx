@@ -1,7 +1,8 @@
-import { Check, ShieldCheck, Wallet } from "lucide-react";
+import { Check, Hourglass, ShieldCheck, Wallet } from "lucide-react";
 import { t } from "../../lib/i18n";
 import { Amount, Button, Notice, Sheet, Stepper, type StepperItem } from "../../ui";
 import { maskOf } from "../account/useAccounts";
+import type { QueueTicket } from "./waitingRoom";
 
 export interface Side {
   id: string;
@@ -17,7 +18,32 @@ interface Props {
   to: Side;
   busy: boolean;
   error?: string;
+  queue?: QueueTicket;
+  left?: boolean;
+  onLeaveQueue?: () => void;
   onConfirm: () => void;
+}
+
+function QueuePanel({ queue, onLeave }: { queue: QueueTicket; onLeave?: () => void }) {
+  const waiting = queue.state === "waiting";
+  return (
+    <section className="queue-panel" data-testid="transfer-queue" aria-labelledby="transfer-queue-title">
+      <h3 id="transfer-queue-title" className="review-label">
+        <Hourglass size={16} aria-hidden="true" /> {t("queue.title")}
+      </h3>
+      <p role="status" aria-live="polite" aria-atomic="true" data-testid="queue-position">
+        {waiting
+          ? `${t("queue.position", { position: queue.position, queued: Math.max(queue.queued, queue.position) })} ${t("queue.eta", { seconds: queue.estimatedWaitSeconds })}`
+          : t("queue.released")}
+      </p>
+      <p className="note">{t("queue.keepOpen")}</p>
+      {waiting && (
+        <div>
+          <Button variant="secondary" onClick={onLeave} data-testid="queue-cancel">{t("queue.cancel")}</Button>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function Leg({ label, side, currency }: { label: string; side: Side; currency?: string }) {
@@ -38,7 +64,7 @@ function Leg({ label, side, currency }: { label: string; side: Side; currency?: 
   );
 }
 
-export function ReviewSheet({ open, onOpenChange, amount, currency, from, to, busy, error, onConfirm }: Props) {
+export function ReviewSheet({ open, onOpenChange, amount, currency, from, to, busy, error, queue, left, onLeaveQueue, onConfirm }: Props) {
   const steps: StepperItem[] = [
     { key: "debit-source", label: t("transfer.step.debit-source"), state: "waiting", status: maskOf(from.id) },
     { key: "credit-destination", label: t("transfer.step.credit-destination"), state: "waiting", status: maskOf(to.id) },
@@ -54,7 +80,7 @@ export function ReviewSheet({ open, onOpenChange, amount, currency, from, to, bu
       footer={
         <>
           <Button variant="secondary" size="lg" onClick={() => onOpenChange(false)} disabled={busy}>{t("common.back")}</Button>
-          <Button variant="primary" size="lg" loading={busy} onClick={onConfirm}>{busy ? t("common.sending") : t("transfer.confirm")}</Button>
+          <Button variant="primary" size="lg" loading={busy} disabled={queue !== undefined} onClick={onConfirm}>{busy ? t("common.sending") : t("transfer.confirm")}</Button>
         </>
       }
     >
@@ -78,6 +104,8 @@ export function ReviewSheet({ open, onOpenChange, amount, currency, from, to, bu
         <ShieldCheck size={16} aria-hidden="true" />
         <span><strong>{t("transfer.idemTitle")}</strong> {t("transfer.idemText")}</span>
       </p>
+      {queue && <QueuePanel queue={queue} onLeave={onLeaveQueue} />}
+      {left && !queue && <Notice tone="info">{t("queue.left")}</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
     </Sheet>
   );

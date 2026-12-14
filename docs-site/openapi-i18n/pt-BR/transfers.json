@@ -10,7 +10,7 @@
   "operations": {
     "startTransfer": {
       "summary": "Iniciar uma transferência",
-      "description": "Inicia a saga de transferência e responde `202 Accepted` com a transferência e o header `Location`; o dinheiro se move depois, então leia o resultado em `GET /transfers/{id}`. Exige token Bearer e `Idempotency-Key` que precisa ser um GUID, o qual vira o id da transferência, e por isso repetir a chave devolve a mesma transferência. Erros: `transfer.invalid` (400, valor não positivo ou mesma conta), `transfer.forbidden` (403, origem de outro cliente), `account.not_found` (404) e `503` com `Retry-After` quando há transferências demais em andamento."
+      "description": "Inicia a saga de transferência e responde `202 Accepted` com a transferência e o header `Location`; o dinheiro se move depois, então leia o resultado em `GET /transfers/{id}`. Exige token Bearer e `Idempotency-Key` que precisa ser um GUID, o qual vira o id da transferência, e por isso repetir a chave devolve a mesma transferência. Erros: `transfer.invalid` (400, valor não positivo ou mesma conta), `transfer.forbidden` (403, origem de outro cliente), `account.not_found` (404) e `503` com `Retry-After` quando há transferências demais em andamento. Com a sala de espera ligada, o 503 tem o título `transfer_queued` e traz um `queueToken` assinado e a posição; quando liberado, envie o mesmo pedido com a mesma `Idempotency-Key` e o header `Queue-Token`. Um token falsificado ou emprestado é `queue_token_invalid` (403), e um vencido é `queue_token_expired` (410)."
     },
     "getTransfer": {
       "summary": "Consultar uma transferência",
@@ -19,6 +19,10 @@
     "streamTransfer": {
       "summary": "Acompanhar o andamento da transferência (SSE)",
       "description": "Abre um `text/event-stream` que envia um evento `transfer` (state, step, at, revision, failureReason) a cada mudança da saga, com a versão dela como `id` do evento. O servidor consulta a saga a cada 250 ms, aproximadamente, encerra com um evento `end` quando a transferência chega a um estado final e manda um comentário `: heartbeat` após 15 s de silêncio. Exige token Bearer, permite 5 streams abertos por cliente (`429 stream.too_many`) e aceita `Last-Event-ID`."
+    },
+    "getWaitingRoomTicket": {
+      "summary": "Consultar um bilhete da sala de espera",
+      "description": "Diz em que ponto está uma transferência na fila: `state` (`waiting`, `released` ou `admitted`), `position`, `queued`, `estimatedWaitSeconds`, `pollAfterSeconds`, `expiresAt` e, depois da liberação, `submitBefore`. Mande o `queueToken` da resposta `transfer_queued` no header `Queue-Token`. Um token assinado para outro cliente ou tenant, ou não assinado pelo serviço, é `queue_token_invalid` (403); um bilhete vencido, ou que saiu da fila, é `queue_token_expired` (410). A posição pode aumentar, porque a liberação é justa entre tenants."
     }
   }
 }

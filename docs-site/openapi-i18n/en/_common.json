@@ -20,6 +20,7 @@
     "Access token from POST /sessions on the identity service.": "Access token from POST /sessions on the identity service.",
     "Too Many Requests": "Too Many Requests",
     "Forbidden": "Forbidden",
+    "Gone": "Gone",
     "Unauthorized": "Unauthorized",
     "No Content": "No Content",
     "Accepted": "Accepted",

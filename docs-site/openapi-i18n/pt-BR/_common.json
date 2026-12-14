@@ -20,6 +20,7 @@
     "Access token from POST /sessions on the identity service.": "Token de acesso obtido em POST /sessions no serviço de identidade.",
     "Too Many Requests": "Requisições demais",
     "Forbidden": "Proibido",
+    "Gone": "Não existe mais",
     "Unauthorized": "Não autorizado",
     "No Content": "Sem conteúdo",
     "Accepted": "Aceito",

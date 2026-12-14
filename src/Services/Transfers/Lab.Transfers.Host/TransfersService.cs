@@ -15,6 +15,7 @@ using Lab.Transfers.Contracts;
 using Lab.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -57,6 +58,21 @@ public static class TransfersService
             sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(TransferAdmissionSettings.From(configuration));
         services.AddSingleton<TransferAdmission>();
+        var room = WaitingRoomSettings.From(configuration);
+        services.AddSingleton(room);
+        services.AddSingleton(sp => new WaitingRoom(room, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(new QueueTokens(QueueTokens.KeyFrom(configuration)));
+        services.AddSingleton(sp =>
+        {
+            var quota = sp.GetService<TenantQuota>();
+            var catalog = sp.GetRequiredService<Lab.Tenancy.TenantCatalog>();
+            return new TransferGate(
+                sp.GetRequiredService<TransferAdmission>(), sp.GetRequiredService<WaitingRoom>(), sp.GetRequiredService<QueueTokens>(), room,
+                tenant => quota?.RuleFor(tenant).Permit ?? catalog.Find(tenant)?.WriteQuota ?? TenantQuotaSettings.SafeDefaultWriteQuota,
+                sp.GetRequiredService<TimeProvider>());
+        });
+        services.AddSingleton<WaitingRoomReleaser>();
+        services.AddHostedService(sp => sp.GetRequiredService<WaitingRoomReleaser>());
         services.AddHostedService<SagaRunnerService>();
     }
 
@@ -64,7 +80,8 @@ public static class TransfersService
     {
         app.MapPost("/transfers", async (
             HttpRequest http, ClaimsPrincipal user, IConfiguration configuration, IHttpClientFactory clients,
-            StartTransferRequest body, SagaOrchestrator<TransferContext> orchestrator, TransferAdmission admission, CancellationToken ct) =>
+            StartTransferRequest body, SagaOrchestrator<TransferContext> orchestrator, TransferGate gate,
+            [FromHeader(Name = TransferGate.HeaderName)] string? queueToken, CancellationToken ct) =>
         {
             if (!http.Headers.TryGetValue("Idempotency-Key", out var key) || !Guid.TryParse(key, out var transferId))
             {
@@ -79,9 +96,9 @@ public static class TransfersService
                 return Error.Validation("transfer.invalid", "The amount must be positive and the accounts must differ.").ToProblem();
             }
 
-            if (await admission.RefuseAsync(transferId, user.Tenant() ?? "default", ct) is { } full)
+            if (await gate.CheckAsync(transferId, user.Tenant() ?? "default", user.CustomerKey(), queueToken, ct) is { } held)
             {
-                return full;
+                return held;
             }
 
             if (configuration.IsEnabled() && !user.IsService() && await OwnershipProblemAsync(http, clients, body.FromAccountId, ct) is { } refused)
@@ -96,7 +113,17 @@ public static class TransfersService
             .RequiresIdempotencyKey().RequireCustomer()
             .Produces<TransferResponse>(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status410Gone)
             .WithName("startTransfer");
+
+        app.MapGet("/transfers/waiting-room", (
+            [FromHeader(Name = TransferGate.HeaderName)] string queueToken, ClaimsPrincipal user, TransferGate gate) =>
+            gate.Status(queueToken, user.Tenant() ?? "default", user.CustomerKey()))
+            .RequireCustomer()
+            .Produces<WaitingRoomTicketResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status410Gone)
+            .WithName("getWaitingRoomTicket");
 
         app.MapGet("/transfers/{id:guid}", async (Guid id, ClaimsPrincipal user, IConfiguration configuration, ISagaStateStore store, CancellationToken ct) =>
             await store.LoadAsync(id, ct) is { } saga && ReadContext(saga) is { } context && user.TenantAllows(configuration, context.TenantId)

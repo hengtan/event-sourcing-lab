@@ -11,3 +11,11 @@ public sealed record TransferResponse(
     DateTimeOffset? UpdatedAt = null, IReadOnlyList<TransferStepResponse>? Steps = null, string? CorrelationId = null);
 
 public sealed record TransferStateEvent(string State, string? Step, DateTimeOffset At, long Revision, string? FailureReason);
+
+/// <summary>
+/// Where a queued transfer stands in the waiting room. State is waiting, released or admitted. Position counts from 1 and can grow when a tenant
+/// with fewer tickets in line arrives, because release is fair across tenants. Once released, submit the same transfer with the same Idempotency-Key
+/// and the Queue-Token header before SubmitBefore.
+/// </summary>
+public sealed record WaitingRoomTicketResponse(
+    string State, int Position, int Queued, int EstimatedWaitSeconds, int PollAfterSeconds, DateTimeOffset ExpiresAt, DateTimeOffset? SubmitBefore);

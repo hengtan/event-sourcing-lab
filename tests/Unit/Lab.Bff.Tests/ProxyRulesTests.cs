@@ -107,6 +107,7 @@ public sealed class ProxyRulesTests
     [InlineData("Accept-Encoding", false)]
     [InlineData("Idempotency-Key", true)]
     [InlineData("idempotency-key", true)]
+    [InlineData("Queue-Token", true)]
     [InlineData("traceparent", true)]
     [InlineData("X-Correlation-Id", true)]
     [InlineData("Last-Event-ID", true)]

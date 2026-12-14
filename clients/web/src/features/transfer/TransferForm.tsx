@@ -1,6 +1,7 @@
 import { ArrowUpDown } from "lucide-react";
-import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { AccountsApi, TransfersApi } from "../../lib/lab";
+import { messageFor } from "../../lib/errors";
 import { t } from "../../lib/i18n";
 import { currencySymbol, formatMoney, isAccountId, parseAmount, toCents } from "../../lib/money";
 import type { KnownAccount } from "../../lib/storage";
@@ -9,6 +10,7 @@ import { Button, ErrorState, Input, MoneyInput, Notice, PageGrid, PageHeader, Se
 import { maskOf, useAccountRows } from "../account/useAccounts";
 import { rememberDraft } from "./draft";
 import { ReviewSheet } from "./ReviewSheet";
+import { QUEUE_HEADER, queuedFrom, ticketFrom, type QueueTicket } from "./waitingRoom";
 
 interface Input {
   fromAccountId: string;
@@ -21,11 +23,14 @@ interface Props {
   known: readonly KnownAccount[];
   from?: string;
   onStarted: (transferId: string) => void;
+  wait?: (ms: number) => Promise<void>;
 }
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const OTHER = "other";
 
-export function TransferForm({ api, known, from: preset, onStarted }: Props) {
+export function TransferForm({ api, known, from: preset, onStarted, wait = sleep }: Props) {
   const { rows, loading, failed, retry } = useAccountRows(api, known);
   const own = useMemo(() => rows.filter((r) => r.own), [rows]);
   const hasOwn = own.length > 0;
@@ -44,11 +49,25 @@ export function TransferForm({ api, known, from: preset, onStarted }: Props) {
   const currency = sourceRow?.currency;
   const amount = parseAmount(value);
 
+  const queueToken = useRef<string | undefined>(undefined);
+  const [ticket, setTicket] = useState<QueueTicket>();
+  const [queueProblem, setQueueProblem] = useState<string>();
+  const [left, setLeft] = useState(false);
+
   const send = useCallback(
-    (input: Input, key: string) => api.transfers.POST("/transfers", { params: { header: { "Idempotency-Key": key } }, body: input }),
+    async (input: Input, key: string) => {
+      const token = queueToken.current;
+      const result = await api.transfers.POST("/transfers", { params: { header: token ? { "Idempotency-Key": key, [QUEUE_HEADER]: token } : { "Idempotency-Key": key } }, body: input });
+      const queued = result.error ? queuedFrom(result.error) : undefined;
+      if (queued || result.error) {
+        queueToken.current = queued?.token;
+        setTicket(queued);
+      }
+      return result;
+    },
     [api],
   );
-  const { start, busy, error } = useStart(send);
+  const { start, busy, error, clear } = useStart(send);
 
   const option = (r: (typeof own)[number]): SelectOption => ({
     value: r.id,
@@ -71,12 +90,63 @@ export function TransferForm({ api, known, from: preset, onStarted }: Props) {
 
   async function confirm() {
     if (amount === undefined) return;
+    setQueueProblem(undefined);
+    setLeft(false);
     const started = await start({ fromAccountId: sourceId, toAccountId: targetId, amount });
     if (!started) return;
+    queueToken.current = undefined;
+    setTicket(undefined);
     rememberDraft(started.transferId, { fromAccountId: sourceId, toAccountId: targetId, amount, currency, startedAt: new Date().toISOString() });
     setReviewing(false);
     onStarted(started.transferId);
   }
+
+  const confirmRef = useRef(confirm);
+  confirmRef.current = confirm;
+
+  useEffect(() => {
+    if (!ticket || ticket.state !== "waiting") return;
+    let live = true;
+    void (async () => {
+      await wait(ticket.pollAfterSeconds * 1000);
+      if (!live) return;
+      try {
+        const result = await api.transfers.GET("/transfers/waiting-room", { params: { header: { [QUEUE_HEADER]: ticket.token } } });
+        if (!live) return;
+        if (result.data) {
+          const next = ticketFrom(ticket.token, result.data);
+          setTicket(next);
+          if (next.state !== "waiting") void confirmRef.current();
+        } else if (result.response.status === 403 || result.response.status === 410) {
+          queueToken.current = undefined;
+          setTicket(undefined);
+          setQueueProblem(messageFor(result.error));
+        } else {
+          setTicket({ ...ticket });
+        }
+      } catch {
+        if (live) setTicket({ ...ticket });
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [ticket, api, wait]);
+
+  function leaveQueue() {
+    queueToken.current = undefined;
+    setTicket(undefined);
+    setQueueProblem(undefined);
+    setLeft(true);
+    clear();
+  }
+
+  function onSheetChange(open: boolean) {
+    if (!open && ticket) leaveQueue();
+    setReviewing(open);
+  }
+
+  const sheetError = ticket ? undefined : (queueProblem ?? error);
 
   const after = (balance: number | undefined, sign: 1 | -1): number | undefined => (balance === undefined || amount === undefined ? undefined : (toCents(balance) + sign * toCents(amount)) / 100);
 
@@ -114,20 +184,23 @@ export function TransferForm({ api, known, from: preset, onStarted }: Props) {
             <div>
               <Button variant="primary" size="lg" type="submit">{t("transfer.review")}</Button>
             </div>
-            {(problem ?? (reviewing ? undefined : error)) && <Notice tone="error">{problem ?? error}</Notice>}
+            {(problem ?? (reviewing || ticket ? undefined : (queueProblem ?? error))) && <Notice tone="error">{problem ?? queueProblem ?? error}</Notice>}
           </form>
         )}
       </PageGrid>
       {amount !== undefined && isAccountId(sourceId) && isAccountId(targetId) && (
         <ReviewSheet
           open={reviewing}
-          onOpenChange={setReviewing}
+          onOpenChange={onSheetChange}
           amount={amount}
           currency={currency}
           from={{ id: sourceId, balanceAfter: after(sourceRow?.balance, -1) }}
           to={{ id: targetId, balanceAfter: after(targetRow?.balance, 1) }}
           busy={busy}
-          error={error}
+          error={sheetError}
+          queue={ticket}
+          left={left}
+          onLeaveQueue={leaveQueue}
           onConfirm={() => void confirm()}
         />
       )}
