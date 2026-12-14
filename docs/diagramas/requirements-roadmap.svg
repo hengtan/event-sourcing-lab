@@ -183,8 +183,8 @@
   <rect class="box" data-id="order" x="432" y="448" width="352" height="72" rx="12"/>
   <use href="#i-kafka-topic" x="448" y="468" width="32" height="32" class="icon"/>
   <text x="496" y="479.5" class="node-title" data-max="276">Ordering per account</text>
-  <text x="496" y="499.5" class="node-detail" data-max="276">rebalance never drilled</text>
-  <text x="772" y="468" class="tag" text-anchor="end">PARTLY BUILT</text>
+  <text x="496" y="499.5" class="node-detail" data-max="276">survives a rebalance and a SIGKILL</text>
+  <text x="772" y="468" class="tag" text-anchor="end">BUILT</text>
   <rect class="box" data-id="feed" x="64" y="536" width="352" height="72" rx="12"/>
   <use href="#i-stream" x="80" y="556" width="32" height="32" class="icon"/>
   <text x="128" y="567.5" class="node-title" data-max="276">Event feed per tenant</text>

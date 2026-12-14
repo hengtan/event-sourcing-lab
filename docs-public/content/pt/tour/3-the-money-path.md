@@ -18,4 +18,4 @@ Um depósito chega à API de Contas com uma chave de idempotência. O agregado d
 
 As projeções transformam o stream em modelos de leitura no MongoDB e em lançamentos balanceados. Como tudo sai do stream, dá para apagar uma projeção e reconstruí-la reproduzindo os eventos.
 
-Quando a informação precisa cruzar serviços, o serviço grava a própria linha e a linha do outbox na mesma transação do Postgres. Um relay publica pelo menos uma vez, e o consumidor descarta as duplicatas pela caixa de entrada (inbox).
+Quando a informação precisa cruzar serviços, o serviço grava a própria linha e a linha do outbox na mesma transação do Postgres. Um relay publica pelo menos uma vez, e o consumidor descarta as duplicatas pela caixa de entrada (inbox). As mensagens de um agregado compartilham a chave, por isso mantêm a ordem entre as partições do Kafka, mesmo quando consumidores entram, saem ou são mortos no meio do fluxo.

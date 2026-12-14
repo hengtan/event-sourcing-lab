@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>false</IsTestProject>
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Kafka\Lab.Kafka.csproj" />
+    <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Postgres\Lab.Postgres.csproj" />
+  </ItemGroup>
+</Project>

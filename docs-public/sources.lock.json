@@ -13,18 +13,18 @@
     },
     "requirements": {
       "pages": {
-        "en": "fe8bd7e68cdaff1f",
-        "pt": "f1afa6cfbbf5533a"
+        "en": "c25ab6fa17e8eb87",
+        "pt": "45d10b4d34fc289c"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "59e40058b962af404eb780db065f1e9400b05298471e830b4fecd839e161f3e9",
+        "docs-site/translations/en/requisitos.md": "336de949e3ec6604a3ae352e74c74a0b21a00e07625ddf690c195afcda87c73b",
         "docs/CARGA.md": "dc45c6a67d7ce66efa2065a1b130b56f21bf886cbbcf664dac862c09c83c6527",
         "docs/diagramas/fontes/requirements-consistency.json": "59492cf57cf1bab138c80df2f342dc60d3c365b2b9a41aec0aa040cd20e82480",
         "docs/diagramas/fontes/requirements-high-level.json": "6baa89fc11e577af37659c4e408c00eb935c2a3187892750564a72870d064708",
-        "docs/diagramas/fontes/requirements-roadmap.json": "012d611afdc45cc3307c74ffb57a7c47640e3cfc1cae07f351b00df8b272e141",
+        "docs/diagramas/fontes/requirements-roadmap.json": "7af79e52523cd7e0056f149e3ddbd8c1215e84e36f21e07d72175b8a370542cb",
         "docs/diagramas/fontes/requirements-tenancy.json": "eb57b0b02d6df7c647062904a428b413aa61b02a4aee8c9ad9f3c28b0e53661e",
         "docs/LIMITES-E-DEGRADACAO.md": "71f74ac0f0fdc5c1ab9db51ec98a6315dc2fc377c55404e1882f81a0a4ab042c",
-        "docs/REQUISITOS.md": "625ec544adf33a8532e9714c0c1850d4bee1478d6592885376af586c780427fc",
+        "docs/REQUISITOS.md": "38b766a2db95ed6c908e85a06c5d40c4fe93df7354b3a3790f12ed40238e3654",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
         "README.md": "06acdc1c3b2f399acc5949d53d6341c4f20f31604f64a566c840b4f6755574ef"
       }
@@ -134,15 +134,15 @@
     },
     "tour/3-the-money-path": {
       "pages": {
-        "en": "aab81383f3b96d88",
-        "pt": "25931cc5d92a9983"
+        "en": "71b0ff30dfef3baf",
+        "pt": "cb58e4b1c3baf208"
       },
       "sources": {
         "docs/diagramas/fontes/account-write-path.json": "abfcf7f383f1dc3f8df5987c8981491801e23c9da14491aed1c4652f375aa3de",
         "docs/diagramas/fontes/checkout-outbox.json": "1be41bf10402813f666865d0c4042e366e569ca1fa775534cc6ed76c498b367a",
         "docs/DUAL-WRITE.md": "f0d120094486706cf8b03d09691d33125928ad051ba1e7955069f8d27b20764e",
         "docs/en/ARCHITECTURE.md": "9cab5a0265d31dbcc8d4f595481e5b339bcbf71c8a5b675a640710e1cae14052",
-        "docs/MENSAGERIA.md": "42c32584b49b98034c5dfce4e283de012a1dce6439bfd22cec6ed85aaa01533e"
+        "docs/MENSAGERIA.md": "60d0401f2322a02c2b519194e60fff60f7549cba8b5eb1228e3b65ce3ba186ba"
       }
     },
     "tour/4-a-transfer-that-fails": {
@@ -206,8 +206,8 @@
     },
     "tour/9-scope-and-limits": {
       "pages": {
-        "en": "ebf18665575510cb",
-        "pt": "9d11e95a6c999984"
+        "en": "2000ad90914e764b",
+        "pt": "b0b96397a0ca4695"
       },
       "sources": {
         "docs/AGENTES.md": "de0b9fb88eafdcb953c7a52a618b25e35949cad124cdac726ba59a928a5a2098",
@@ -249,15 +249,15 @@
     },
     "areas/checkout": {
       "pages": {
-        "en": "e5152fe7a048ebb6",
-        "pt": "ac7e670841ef9932"
+        "en": "7db8d8e364a9ee16",
+        "pt": "c8d4fd5db473ef8c"
       },
       "sources": {
         "deploy/k8s/scaling/scaledobjects.yaml": "387c2b5a965a6c9e224c128bf0d972ad2a32700804b5b0ed95a6f72df1beb01c",
         "docs/en/KEDA-SCALING.md": "235fbde075c649ae8340c16d8c94027f04e5663b15dd5f200ca05f881e1fb034",
         "docs/en/MULTITENANCY.md": "a9a3e6ac31ccca3090791f4d67e267aa40fcd671db6970634532b07e38c30c31",
         "docs/en/SAGA-CHECKOUT.md": "caf16892c303474dcf8aeb5c8670fd63c2dd744e189e837df86b03d6e4ac0546",
-        "docs/MENSAGERIA.md": "42c32584b49b98034c5dfce4e283de012a1dce6439bfd22cec6ed85aaa01533e",
+        "docs/MENSAGERIA.md": "60d0401f2322a02c2b519194e60fff60f7549cba8b5eb1228e3b65ce3ba186ba",
         "src/Services/Checkout": "b79d4ecf67fafc8ead456290937ac32a2097c886b82c8b048dff8837c4d4c944"
       }
     },

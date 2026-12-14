@@ -114,11 +114,35 @@ Os testes ficam em `tests/Integration/Lab.Messaging.IntegrationTests/KafkaPartit
 | commit | handler bloqueado e cancelado: a mensagem volta para o mesmo grupo; depois de processada, não volta | passa; trocar a ordem para commit antes do handler faz o teste falhar |
 | partições | tópico novo nasce com o número pedido; um com 1 sobe para 6 uma vez; pedir menos não diminui | passa |
 
+### Ordem por conta com rebalance
+
+Os testes acima publicam direto no produtor. Para provar a ordem pelo caminho inteiro, `KafkaOrderingAndRebalanceTests.cs` grava os eventos no outbox do Postgres, em transações de 1 a 3 eventos da mesma conta (com `outbox.EmitAsync`, como os serviços fazem), deixa o `OutboxRelayService` publicar pelo `BrokerPublisher` num tópico de 6 partições e consome pelo `KafkaBroker.CreateConsumer` com o `TransactionalMessageHandler` e o `PostgresInbox`, ou seja, a mesma montagem do `AddChoreographyService`. Cada entrega e cada efeito ficam numa tabela com sequência, por isso a ordem conferida é a ordem em que o efeito foi gravado, e não a de uma lista na memória.
+
+O primeiro teste, de ordem, usa 64 contas com 25 revisões cada (1.600 eventos) e dois consumidores que já dividiram as partições antes do relay começar. Cada conta precisa chegar e ter o efeito aplicado na ordem 1 a 25, sem entrega repetida, e uma leitura do tópico inteiro confere que cada conta caiu numa partição só.
+
+O segundo teste, de rebalance, monta primeiro um backlog de 3.000 eventos (60 contas x 50 revisões) e só depois liga os consumidores, cada efeito levando 20 ms para que as mudanças de grupo caiam no meio do fluxo. O roteiro tem quatro passos:
+
+1. A, B e K (K é um processo filho, `tests/Support/Lab.KafkaConsumerProcess`, rodando o mesmo `KafkaConsumerHost`) dividem as 6 partições.
+2. C entra no grupo.
+3. B sai de forma limpa (`StopAsync`, que cancela o efeito em andamento e fecha o consumidor).
+4. K é armado para morrer logo depois de gravar um efeito e antes do commit do offset, e o teste mata o processo com SIGKILL. Nos 10 s seguintes, nenhuma partição de K pode ter dono, o que prova que K não saiu de forma limpa (a saída limpa de B é absorvida em poucos segundos), e A e C só assumem as partições dele quando a sessão expira (o padrão do librdkafka, 45 s).
+
+No fim, o teste exige exatamente 3.000 efeitos, 3.000 ids distintos e 3.000 linhas no inbox, o efeito da mensagem em que K morreu gravado uma vez só e entregue de novo a outro membro, e as 50 revisões de cada conta na ordem em que os efeitos foram gravados.
+
+A ordem continua valendo com a troca de dono porque cada membro trata uma partição em sequência e o efeito de uma mensagem só começa depois que o da anterior foi gravado ou recusado como duplicata. Um membro novo recomeça do último offset confirmado, então ele reprocessa o que o anterior já tinha aplicado sem confirmar, e o inbox, que grava a marca e o efeito na mesma transação, recusa essas repetições. Essa garantia é do `PostgresInbox.ProcessOnceAsync`. O `InboxMessageHandler` genérico registra a marca e só depois roda o efeito, em passos separados, então dois membros entregando a mesma mensagem ao mesmo tempo poderiam ver a marca antes de o efeito existir; esse caminho não foi testado aqui.
+
+Escrever o teste mostrou duas armadilhas do cliente, nenhuma delas defeito do produto. `Dispose` no consumidor do Confluent.Kafka não é uma queda, já que ele sai do grupo de forma limpa, por isso a queda é simulada com um processo separado e SIGKILL. A prova de que a queda não foi limpa é a janela de 10 s sem dono para as partições de K, que não depende do `DescribeConsumerGroups` do cliente admin, uma chamada que não se mostrou confiável neste teste. Além disso, um commit de offset pode falhar no meio de um rebalance, e o `KafkaConsumerHost` já trata isso registrando um aviso e seguindo, ou seja, a mensagem é entregue de novo e o inbox a recusa. Nenhuma asserção precisou mudar e nenhum código de `src/` mudou.
+
+| Teste | Execuções | Resultado |
+|---|---|---|
+| ordem por conta pelo outbox | 22 locais, 10 delas com os 8 núcleos ocupados por laços de CPU | 22 de 22 aprovadas; 1.600 de 1.600 na ordem, cada conta numa partição só, 6 de 6 partições usadas em todas |
+| rebalance com entrada, saída limpa e SIGKILL | as mesmas 22 | 22 de 22 aprovadas; 3.000 efeitos uma vez e na ordem, de 1 a 2 reentregas por execução, todas recusadas pelo inbox; A e C assumiram as partições de K entre 44,8 s e 47,8 s depois do SIGKILL |
+
 No ambiente vivo, quando os seis serviços do checkout subiram, os tópicos que estavam com 1 partição foram para 6 (`orders.events`, `payments.events`, `inventory.events`, `invoices.events`, `antifraud.events`, `notifications.events` e os `.dlq`), e cada grupo recebeu as 6 partições.
 
 ### Limites
 
-Há um broker só, com fator de replicação 1. Perder esse broker para tudo e pode perder dados, então as 6 partições provam divisão de trabalho e ordem por chave, não tolerância a falha. Os testes param um consumidor de forma limpa (`Close`), por isso o caminho de reentrega depois de uma queda abrupta, em que o inbox deduplica, não foi exercitado nesta medição (0 reentregas). Não há medição de vazão nem de tempo de rebalance. E numa das 4 execuções o teste de ordem usou 4 de 6 partições, porque com 12 chaves nem todas as partições são garantidas.
+Há um broker só, com fator de replicação 1. Perder esse broker para tudo e pode perder dados, então as 6 partições provam divisão de trabalho e ordem por chave, não tolerância a falha. O teste de escala de `KafkaPartitionTests` para um consumidor de forma limpa e mediu 0 reentregas. A queda abrupta, com reentrega absorvida pelo inbox, é coberta pelo teste de rebalance acima, mas só com um membro morto por vez, uma queda por execução e um broker só. A queda do broker, uma pausa longa de GC que transforma um membro num zumbi ainda processando, o rebalance cooperativo e mais de um relay por serviço não foram exercitados. Não há medição de vazão, e o tempo de troca de dono depois do SIGKILL só foi observado, não medido como alvo. E numa das 4 execuções o teste de ordem por chave de `KafkaPartitionTests` usou 4 de 6 partições, porque com 12 chaves nem todas as partições são garantidas.
 
 ## O que não está provado
 

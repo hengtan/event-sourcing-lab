@@ -207,6 +207,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lab.Replay.Tests", "tests\U
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lab.Providers.Tests", "tests\Unit\Lab.Providers.Tests\Lab.Providers.Tests.csproj", "{3B4629E1-564F-4F47-B5FF-7D4CAB04EB59}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lab.KafkaConsumerProcess", "tests\Support\Lab.KafkaConsumerProcess\Lab.KafkaConsumerProcess.csproj", "{CF5617B4-86BF-43CD-91F5-1010757BEEF2}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -1201,6 +1203,18 @@ Global
 		{3B4629E1-564F-4F47-B5FF-7D4CAB04EB59}.Release|x64.Build.0 = Release|Any CPU
 		{3B4629E1-564F-4F47-B5FF-7D4CAB04EB59}.Release|x86.ActiveCfg = Release|Any CPU
 		{3B4629E1-564F-4F47-B5FF-7D4CAB04EB59}.Release|x86.Build.0 = Release|Any CPU
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2}.Debug|x64.Build.0 = Debug|Any CPU
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2}.Debug|x86.Build.0 = Debug|Any CPU
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2}.Release|x64.ActiveCfg = Release|Any CPU
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2}.Release|x64.Build.0 = Release|Any CPU
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2}.Release|x86.ActiveCfg = Release|Any CPU
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -1302,5 +1316,6 @@ Global
 		{C5359D43-E237-45B4-A7BA-AF01424D5543} = {823D4020-332D-2C13-F261-6F510F11A57E}
 		{A9FA0B7F-95CE-4D2B-BDFF-86813878A6F5} = {9D556B49-86D1-93A7-9596-FFAAB74EC556}
 		{3B4629E1-564F-4F47-B5FF-7D4CAB04EB59} = {9D556B49-86D1-93A7-9596-FFAAB74EC556}
+		{CF5617B4-86BF-43CD-91F5-1010757BEEF2} = {D51A40EC-AA25-AA80-FF9D-A6CFE0DC4779}
 	EndGlobalSection
 EndGlobal

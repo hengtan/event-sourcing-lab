@@ -18,4 +18,4 @@ A deposit reaches the Accounts API with an idempotency key. The aggregate makes 
 
 Projections then turn the stream into read models in MongoDB and into balanced journals. Because they are derived, you can delete them and rebuild them by replaying the stream.
 
-Between services, a service writes its own row and its outbox row in a single Postgres transaction. A relay publishes the message at least once, and the consumer drops any duplicate through its inbox.
+Between services, a service writes its own row and its outbox row in a single Postgres transaction. A relay publishes the message at least once, and the consumer drops any duplicate through its inbox. Messages of one aggregate share a key, so they keep their order across Kafka partitions, even while consumers join, leave or are killed mid-stream.

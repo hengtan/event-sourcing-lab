@@ -17,6 +17,8 @@ Six services react to each other's events, so no service has to call another to 
 
 Creating an order starts the flow. From there, each consumer processes every message once through its inbox, even when the relay delivers the same message twice.
 
+Every message about an order carries the order id as its key, so it lands in one partition and reaches each consumer in the order it was written. That holds while instances of a consumer join, leave or crash: a messaging test with the same outbox, relay and inbox wiring kills one member in the middle of a backlog, and every effect is still applied once and in order, because the next owner replays from the last committed offset and the inbox refuses what was already applied.
+
 @operations
 
 ## Events

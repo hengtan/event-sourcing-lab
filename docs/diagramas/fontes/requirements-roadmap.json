@@ -92,8 +92,8 @@
       "w": 352,
       "icon": "kafka-topic",
       "title": "Ordering per account",
-      "tag": "PARTLY BUILT",
-      "detail": "rebalance never drilled"
+      "tag": "BUILT",
+      "detail": "survives a rebalance and a SIGKILL"
     },
     {
       "id": "feed",
@@ -172,7 +172,7 @@
     "Fund holds": "Reservas de saldo",
     "durable expiry, not on the demo": "expiração durável, fora da demo",
     "Ordering per account": "Ordem por conta",
-    "rebalance never drilled": "rebalance nunca ensaiado",
+    "survives a rebalance and a SIGKILL": "resiste a rebalance e SIGKILL",
     "Hot account": "Conta quente",
     "Event feed per tenant": "Feed de eventos por tenant",
     "KEDA on Kafka lag": "KEDA pelo atraso do Kafka",

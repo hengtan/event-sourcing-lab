@@ -17,6 +17,8 @@ Seis serviços reagem aos eventos uns dos outros, sem que nenhum precise chamar 
 
 O fluxo começa com um pedido. A partir daí, os consumidores processam cada mensagem uma única vez graças à caixa de entrada, mesmo quando o relay entrega a mesma mensagem duas vezes.
 
+Toda mensagem de um pedido leva o id do pedido como chave, por isso cai numa partição só e chega a cada consumidor na ordem em que foi gravada. Isso continua valendo quando instâncias de um consumidor entram, saem ou caem: um teste de mensageria com a mesma montagem de outbox, relay e inbox mata um membro no meio de um backlog e, mesmo assim, cada efeito é aplicado uma vez e na ordem, já que o novo dono recomeça do último offset confirmado e a caixa de entrada recusa o que já foi aplicado.
+
 @operations
 
 ## Eventos

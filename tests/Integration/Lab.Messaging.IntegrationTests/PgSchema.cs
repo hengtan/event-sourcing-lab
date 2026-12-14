@@ -15,13 +15,17 @@ internal sealed class PgSchema : IAsyncDisposable
 
     private readonly string _name;
 
-    private PgSchema(string name, NpgsqlDataSource dataSource)
+    private PgSchema(string name, string connectionString)
     {
         _name = name;
-        DataSource = dataSource;
+        ConnectionString = connectionString;
+        DataSource = NpgsqlDataSource.Create(connectionString);
     }
 
     public NpgsqlDataSource DataSource { get; }
+
+    /// <summary>Points at this schema, for a second process that has to share it.</summary>
+    public string ConnectionString { get; }
 
     public static async Task<PgSchema> CreateAsync()
     {
@@ -32,9 +36,9 @@ internal sealed class PgSchema : IAsyncDisposable
             await create.ExecuteNonQueryAsync();
         }
 
-        var dataSource = NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder(Admin) { SearchPath = name }.ConnectionString);
-        await PostgresSchema.EnsureAsync(dataSource, default, BusinessDdl);
-        return new PgSchema(name, dataSource);
+        var schema = new PgSchema(name, new NpgsqlConnectionStringBuilder(Admin) { SearchPath = name }.ConnectionString);
+        await PostgresSchema.EnsureAsync(schema.DataSource, default, BusinessDdl);
+        return schema;
     }
 
     public async Task<long> CountAsync(string table)
