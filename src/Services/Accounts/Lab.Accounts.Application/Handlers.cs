@@ -22,8 +22,18 @@ public sealed class OpenAccountHandler(AggregateExecutor<Account, Guid> executor
 }
 
 /// <summary>
+/// The id of the event a keyed write raises. Every attempt with the same key on the same account derives the same id, so an attempt whose
+/// key was never completed (the process died after the append) finds its own event in the aggregate and does nothing the second time.
+/// </summary>
+public static class KeyedEventIds
+{
+    public static Guid For(Guid accountId, string operation, string idempotencyKey) =>
+        DerivedId.For(operation, StreamId.For(ServiceCollectionExtensions.StreamCategory, accountId).Value, idempotencyKey);
+}
+
+/// <summary>
 /// An ordinary account takes the credit on its own stream. A hot one routes it to a shard chosen by the credit's token; the primary is read
-/// only to learn that it is hot (remembered after the first time) and, when there is a reference, to keep a reference it already holds a no-op.
+/// only to learn that it is hot (remembered after the first time) and to keep a no-op a reference or a derived event id it already holds.
 /// </summary>
 public sealed class DepositHandler(
     AggregateExecutor<Account, Guid> executor, TimeProvider time, HotAccounts? hot = null, HotAccountDirectory? directory = null)
@@ -34,6 +44,7 @@ public sealed class DepositHandler(
     public async Task<Result<Unit>> HandleAsync(DepositCommand command, CancellationToken ct)
     {
         var metadata = new EventMetadata(CausationId: command.IdempotencyKey);
+        var eventId = KeyedEventIds.For(command.AccountId, "deposit", command.IdempotencyKey);
         var shards = directory?.ShardsOf(command.AccountId);
         if (shards is null)
         {
@@ -43,12 +54,12 @@ public sealed class DepositHandler(
                 {
                     if (!account.IsHot || hot is null)
                     {
-                        return account.Deposit(command.Amount, time.GetUtcNow(), command.Reference, command.CounterpartyAccountId);
+                        return account.Deposit(command.Amount, time.GetUtcNow(), command.Reference, command.CounterpartyAccountId, eventId);
                     }
 
                     directory?.Remember(account.Id, account.HotShards);
                     shards = account.HotShards;
-                    return account.HasReference(command.Reference) ? Result.Success() : RouteToShard;
+                    return account.HasReference(command.Reference) || account.HasKeyedEvent(eventId) ? Result.Success() : RouteToShard;
                 },
                 metadata,
                 ct,
@@ -85,7 +96,7 @@ public sealed class WithdrawHandler(AggregateExecutor<Account, Guid> executor, T
     {
         var result = await HotAccounts.DebitAsync(hot, command.AccountId, () => executor.ExecuteAsync(
             command.AccountId,
-            account => account.Withdraw(command.Amount, time.GetUtcNow(), command.Reference),
+            account => account.Withdraw(command.Amount, time.GetUtcNow(), command.Reference, KeyedEventIds.For(command.AccountId, "withdraw", command.IdempotencyKey)),
             new EventMetadata(CausationId: command.IdempotencyKey),
             ct,
             [("command", "withdraw"), ("command.amount", (double)command.Amount)]), ct);
@@ -100,7 +111,8 @@ public sealed class AuthorizeCardPurchaseHandler(AggregateExecutor<Account, Guid
     {
         var result = await HotAccounts.DebitAsync(hot, command.AccountId, () => executor.ExecuteAsync(
             command.AccountId,
-            account => account.AuthorizeCardPurchase(command.Amount, command.Merchant, time.GetUtcNow(), command.Reference),
+            account => account.AuthorizeCardPurchase(
+                command.Amount, command.Merchant, time.GetUtcNow(), command.Reference, KeyedEventIds.For(command.AccountId, "card-purchase", command.IdempotencyKey)),
             new EventMetadata(CausationId: command.IdempotencyKey),
             ct,
             [("command", "card-purchase"), ("command.amount", (double)command.Amount), ("command.merchant", command.Merchant)]), ct);
@@ -120,7 +132,8 @@ public sealed class TransferOutHandler(
             command.AccountId,
             account => account.TransferOut(
                 command.DestinationAccountId, command.Amount, time.GetUtcNow(), command.Reference,
-                destination is not null && destination.TenantId == account.TenantId ? destination.Currency : null),
+                destination is not null && destination.TenantId == account.TenantId ? destination.Currency : null,
+                KeyedEventIds.For(command.AccountId, "transfer-out", command.IdempotencyKey)),
             new EventMetadata(CausationId: command.Reference),
             ct,
             [("command", "transfer-out"), ("command.amount", (double)command.Amount), ("command.destination", command.DestinationAccountId.ToString())]), ct);

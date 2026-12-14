@@ -173,7 +173,7 @@ public static class FundHoldErrors
     public static readonly Error Expired = Error.BusinessRule("fund_hold.expired", "The hold has expired; its money went back to the wallet and it can no longer be captured.");
     public static readonly Error NotDue = Error.Conflict("fund_hold.not_due", "The hold has not reached its expiry yet.");
     public static readonly Error AlreadyClosed = Error.Conflict("fund_hold.already_closed", "The hold was already closed by another request.");
-    public static readonly Error KeyReused = Error.BusinessRule("idempotency.key_reuse", "This Idempotency-Key was already used with a different request.");
+    public static readonly Error KeyReused = LedgerErrors.KeyReused;
 
     public static Error WrongState(FundHoldStatus status, string action) =>
         Error.Conflict("fund_hold.wrong_state", $"A hold that is {status} cannot {action}.");

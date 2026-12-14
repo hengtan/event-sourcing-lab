@@ -31,7 +31,8 @@ public sealed class FundWalletHandler(IJournalStore journals, TenantCatalog tena
     }
 }
 
-public sealed class DepositHandlers(LedgerExecutor<TermDeposit> executor, TenantCatalog tenants, TimeProvider time)
+public sealed class DepositHandlers(
+    LedgerExecutor<TermDeposit> executor, IAggregateRepository<TermDeposit, Guid> deposits, TenantCatalog tenants, TimeProvider time)
     : ICommandHandler<OpenDepositCommand, Guid>,
       ICommandHandler<AdvanceDepositCommand, Unit>,
       ICommandHandler<RedeemDepositCommand, Unit>,
@@ -46,7 +47,13 @@ public sealed class DepositHandlers(LedgerExecutor<TermDeposit> executor, Tenant
             return refused.Error;
         }
 
-        var deposit = TermDeposit.Open(Guid.CreateVersion7(), c.CustomerId, c.TenantId, c.Currency, c.PrincipalMinor, c.TermDays, c.RewardBasisPoints, c.Merchant, time.GetUtcNow());
+        var id = DerivedId.For("term-deposit", c.TenantId, c.IdempotencyKey);
+        if (await deposits.LoadAsync(id, ct) is { } known)
+        {
+            return SameDeposit(known, c) ? await DriveOrCancelAsync(id, ct) : LedgerErrors.KeyReused;
+        }
+
+        var deposit = TermDeposit.Open(id, c.CustomerId, c.TenantId, c.Currency, c.PrincipalMinor, c.TermDays, c.RewardBasisPoints, c.Merchant, time.GetUtcNow());
         if (deposit.IsFailure)
         {
             return deposit.Error;
@@ -55,18 +62,29 @@ public sealed class DepositHandlers(LedgerExecutor<TermDeposit> executor, Tenant
         var created = await executor.CreateAsync(deposit.Value, null, Meta(c.IdempotencyKey), ct);
         if (created.IsFailure)
         {
-            return created.Error;
+            return created.Error.Code == "aggregate.already_exists" && await deposits.LoadAsync(id, ct) is { } raced
+                ? SameDeposit(raced, c) ? await DriveOrCancelAsync(id, ct) : LedgerErrors.KeyReused
+                : created.Error;
         }
 
-        var driven = await DriveAsync(deposit.Value.Id, ct);
+        return await DriveOrCancelAsync(id, ct);
+    }
+
+    private async Task<Result<Guid>> DriveOrCancelAsync(Guid id, CancellationToken ct)
+    {
+        var driven = await DriveAsync(id, ct);
         if (driven.IsFailure)
         {
-            await executor.ExecuteAsync(deposit.Value.Id, d => d.Cancel(time.GetUtcNow()).Then(() => (Journal?)null), Meta(), ct);
+            await executor.ExecuteAsync(id, d => d.Cancel(time.GetUtcNow()).Then(() => (Journal?)null), Meta(), ct);
             return driven.Error;
         }
 
-        return deposit.Value.Id;
+        return id;
     }
+
+    private static bool SameDeposit(TermDeposit deposit, OpenDepositCommand c) =>
+        deposit.CustomerId == c.CustomerId && deposit.TenantId == c.TenantId && string.Equals(deposit.Currency, c.Currency, StringComparison.OrdinalIgnoreCase)
+        && deposit.Principal == c.PrincipalMinor && deposit.TermDays == c.TermDays && deposit.RewardBasisPoints == c.RewardBasisPoints && deposit.Merchant == c.Merchant;
 
     /// <summary>Takes a deposit as far as it can go on its own: Opened to Funded to Active. Safe to call again after a crash.</summary>
     private async Task<Result> DriveAsync(Guid id, CancellationToken ct)
@@ -168,8 +186,14 @@ public sealed class CardHandlers(
             return refused.Error;
         }
 
+        var id = c.PaymentId ?? DerivedId.For("card-payment", c.TenantId, c.IdempotencyKey);
+        if (await payments.LoadAsync(id, ct) is { } known)
+        {
+            return SameAuthorization(known, c) ? id : LedgerErrors.KeyReused;
+        }
+
         var now = time.GetUtcNow();
-        var payment = CardPayment.Authorize(c.PaymentId ?? Guid.CreateVersion7(), c.CustomerId, c.TenantId, c.Currency, c.AmountMinor, c.Merchant, now);
+        var payment = CardPayment.Authorize(id, c.CustomerId, c.TenantId, c.Currency, c.AmountMinor, c.Merchant, now);
         if (payment.IsFailure)
         {
             return payment.Error;
@@ -182,8 +206,17 @@ public sealed class CardHandlers(
         }
 
         var created = await executor.CreateAsync(payment.Value, hold.Value, Meta(c.IdempotencyKey), ct);
-        return created.IsSuccess ? payment.Value.Id : created.Error;
+        if (created.IsFailure && created.Error.Code == "aggregate.already_exists" && await payments.LoadAsync(id, ct) is { } raced)
+        {
+            return SameAuthorization(raced, c) ? id : LedgerErrors.KeyReused;
+        }
+
+        return created.IsSuccess ? id : created.Error;
     }
+
+    private static bool SameAuthorization(CardPayment payment, AuthorizeCardCommand c) =>
+        payment.CustomerId == c.CustomerId && payment.TenantId == c.TenantId && string.Equals(payment.Currency, c.Currency, StringComparison.OrdinalIgnoreCase)
+        && payment.Authorized == c.AmountMinor && payment.Merchant == c.Merchant;
 
     /// <summary>
     /// Capture and reverse close the authorization under one reference in the book, so when they race only the first one moves money and the

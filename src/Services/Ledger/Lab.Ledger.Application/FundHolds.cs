@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Lab.Application;
 using Lab.EventSourcing;
 using Lab.Ledger.Domain;
@@ -22,14 +20,7 @@ public static class FundHoldIds
     /// The hold id comes from the tenant and the Idempotency-Key, so a retry after a crash, even in another process with an empty idempotency
     /// cache, lands on the same hold and the same journal references instead of setting money aside twice.
     /// </summary>
-    public static Guid For(string tenantId, string idempotencyKey)
-    {
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"fund-hold\n{tenantId}\n{idempotencyKey}"));
-        var bytes = hash.AsSpan(0, 16).ToArray();
-        bytes[6] = (byte)((bytes[6] & 0x0F) | 0x80);
-        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
-        return new Guid(bytes, bigEndian: true);
-    }
+    public static Guid For(string tenantId, string idempotencyKey) => DerivedId.For("fund-hold", tenantId, idempotencyKey);
 }
 
 public sealed class FundHoldHandlers(

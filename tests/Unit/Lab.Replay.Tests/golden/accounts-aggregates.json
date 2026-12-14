@@ -6,6 +6,7 @@
       "holderId": "00000000-0000-4000-8000-000000000003",
       "hotShards": 0,
       "id": "00000000-0000-4000-8000-000000000001",
+      "keyedEvents": null,
       "references": [
         "00000000000040008000000000000037:debit-source:debit",
         "00000000000040008000000000000040:credit-destination:credit",
@@ -32,6 +33,7 @@
       "holderId": "00000000-0000-4000-8000-000000000007",
       "hotShards": 0,
       "id": "00000000-0000-4000-8000-000000000005",
+      "keyedEvents": null,
       "references": [
         "00000000000040008000000000000037:credit-destination:credit",
         "00000000000040008000000000000040:debit-source:debit",
@@ -53,6 +55,7 @@
       "holderId": "00000000-0000-4000-8000-000000000003",
       "hotShards": 0,
       "id": "00000000-0000-4000-8000-000000000009",
+      "keyedEvents": null,
       "references": [
         "00000000000040008000000000000043:credit-destination:credit"
       ],
@@ -69,6 +72,7 @@
       "holderId": "00000000-0000-4000-8000-000000000014",
       "hotShards": 4,
       "id": "00000000-0000-4000-8000-000000000012",
+      "keyedEvents": null,
       "references": [
         "payout-run-0001",
         "settlement-0001"
@@ -96,6 +100,7 @@
       "holderId": "00000000-0000-4000-8000-000000000018",
       "hotShards": 0,
       "id": "00000000-0000-4000-8000-000000000016",
+      "keyedEvents": null,
       "references": [
         "atm-0002",
         "pix-legacy-001",

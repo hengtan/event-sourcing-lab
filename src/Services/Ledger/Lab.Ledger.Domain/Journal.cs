@@ -59,4 +59,6 @@ public static class LedgerErrors
     public static readonly Error InsufficientFunds = Error.BusinessRule("ledger.insufficient_funds", "Insufficient funds.");
     public static readonly Error AmountOverflow = Error.Validation("ledger.amount_overflow", "The journal would take a balance beyond what a 64-bit amount can hold. Nothing was posted.");
     public static readonly Error ReferenceReused = Error.Conflict("ledger.reference_reused", "This reference was already used for a different journal.");
+
+    public static readonly Error KeyReused = Error.BusinessRule("idempotency.key_reuse", "This Idempotency-Key was already used with a different request.");
 }

@@ -5,7 +5,7 @@ namespace Lab.Accounts.Domain;
 
 public sealed record AccountState(
     Guid Id, Guid HolderId, string Currency, decimal Balance, string[] References, string TenantId = "default",
-    int HotShards = 0, decimal[]? SweptTotal = null, long[]? SweptUpTo = null);
+    int HotShards = 0, decimal[]? SweptTotal = null, long[]? SweptUpTo = null, Guid[]? KeyedEvents = null);
 
 /// <summary>What one sweep read from a shard: its last revision and everything it has received up to that revision.</summary>
 public sealed record ShardPosition(int Shard, long Revision, decimal Credited);
@@ -16,6 +16,7 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
     public const int MaxHotShards = 64;
 
     private readonly HashSet<string> _references = [];
+    private readonly HashSet<Guid> _keyedEvents = [];
     private decimal[] _sweptTotal = [];
     private long[] _sweptUpTo = [];
 
@@ -39,6 +40,9 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
 
     public bool HasReference(string? reference) => IsDuplicate(reference);
 
+    /// <summary>True when a keyed command without a reference already raised this derived event id (<see cref="DerivedId"/>).</summary>
+    public bool HasKeyedEvent(Guid? eventId) => eventId is { } id && _keyedEvents.Contains(id);
+
     public static Account FromHistory(IEnumerable<IDomainEvent> history)
     {
         var account = new Account();
@@ -47,7 +51,8 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
     }
 
     public AccountState CaptureSnapshot() =>
-        new(Id, HolderId, Currency, Balance, [.. _references], TenantId, HotShards, IsHot ? [.. _sweptTotal] : null, IsHot ? [.. _sweptUpTo] : null);
+        new(Id, HolderId, Currency, Balance, [.. _references], TenantId, HotShards, IsHot ? [.. _sweptTotal] : null, IsHot ? [.. _sweptUpTo] : null,
+            _keyedEvents.Count > 0 ? [.. _keyedEvents] : null);
 
     public void RestoreSnapshot(AccountState state)
     {
@@ -58,6 +63,8 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
         Balance = state.Balance;
         _references.Clear();
         _references.UnionWith(state.References);
+        _keyedEvents.Clear();
+        _keyedEvents.UnionWith(state.KeyedEvents ?? []);
         HotShards = state.HotShards;
         _sweptTotal = state.SweptTotal is { } swept ? [.. swept] : new decimal[state.HotShards];
         _sweptUpTo = state.SweptUpTo is { } upTo ? [.. upTo] : [.. Enumerable.Repeat(-1L, state.HotShards)];
@@ -80,15 +87,18 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
         return account;
     }
 
-    /// <summary>A repeated reference is a no-op, which keeps saga steps and retries idempotent inside the aggregate.</summary>
-    public Result Deposit(decimal amount, DateTimeOffset now, string? reference = null, Guid? counterpartyAccountId = null)
+    /// <summary>
+    /// A repeated reference is a no-op, which keeps saga steps and retries idempotent inside the aggregate. So is a repeated
+    /// <paramref name="eventId"/> derived from the Idempotency-Key, which covers a keyed write that has no reference.
+    /// </summary>
+    public Result Deposit(decimal amount, DateTimeOffset now, string? reference = null, Guid? counterpartyAccountId = null, Guid? eventId = null)
     {
         if (amount <= 0)
         {
             return AccountErrors.InvalidAmount;
         }
 
-        if (IsDuplicate(reference))
+        if (IsDuplicate(reference) || HasKeyedEvent(eventId))
         {
             return Result.Success();
         }
@@ -105,19 +115,19 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             return MoneyErrors.OutOfRange;
         }
 
-        Raise(new MoneyDeposited(Guid.CreateVersion7(), now, amount, reference, DepositChannels.Api, counterpartyAccountId));
+        Raise(new MoneyDeposited(eventId ?? Guid.CreateVersion7(), now, amount, reference, DepositChannels.Api, counterpartyAccountId));
         return Result.Success();
     }
 
-    public Result Withdraw(decimal amount, DateTimeOffset now, string? reference = null)
+    public Result Withdraw(decimal amount, DateTimeOffset now, string? reference = null, Guid? eventId = null)
     {
-        var check = CheckDebit(amount, reference, out var duplicate);
+        var check = CheckDebit(amount, reference, eventId, out var duplicate);
         if (check.IsFailure || duplicate)
         {
             return check;
         }
 
-        Raise(new MoneyWithdrawn(Guid.CreateVersion7(), now, amount, reference));
+        Raise(new MoneyWithdrawn(eventId ?? Guid.CreateVersion7(), now, amount, reference));
         return Result.Success();
     }
 
@@ -125,14 +135,15 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
     /// When the destination's currency is known it must be this account's: the same number of units in another currency is a different amount,
     /// so a transfer between currencies is refused before any money leaves.
     /// </summary>
-    public Result TransferOut(Guid destinationAccountId, decimal amount, DateTimeOffset now, string reference, string? destinationCurrency = null)
+    public Result TransferOut(
+        Guid destinationAccountId, decimal amount, DateTimeOffset now, string reference, string? destinationCurrency = null, Guid? eventId = null)
     {
         if (destinationAccountId == Id)
         {
             return AccountErrors.SameAccount;
         }
 
-        var check = CheckDebit(amount, reference, out var duplicate);
+        var check = CheckDebit(amount, reference, eventId, out var duplicate);
         if (check.IsFailure || duplicate)
         {
             return check;
@@ -143,24 +154,24 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             return AccountErrors.CurrencyMismatch;
         }
 
-        Raise(new MoneyTransferred(Guid.CreateVersion7(), now, amount, destinationAccountId, reference));
+        Raise(new MoneyTransferred(eventId ?? Guid.CreateVersion7(), now, amount, destinationAccountId, reference));
         return Result.Success();
     }
 
-    public Result AuthorizeCardPurchase(decimal amount, string merchant, DateTimeOffset now, string? reference = null)
+    public Result AuthorizeCardPurchase(decimal amount, string merchant, DateTimeOffset now, string? reference = null, Guid? eventId = null)
     {
         if (string.IsNullOrWhiteSpace(merchant))
         {
             return Error.Validation("card.merchant_required", "A card purchase needs the merchant name.");
         }
 
-        var check = CheckDebit(amount, reference, out var duplicate);
+        var check = CheckDebit(amount, reference, eventId, out var duplicate);
         if (check.IsFailure || duplicate)
         {
             return check;
         }
 
-        Raise(new CardPurchaseAuthorized(Guid.CreateVersion7(), now, amount, merchant, reference));
+        Raise(new CardPurchaseAuthorized(eventId ?? Guid.CreateVersion7(), now, amount, merchant, reference));
         return Result.Success();
     }
 
@@ -235,19 +246,19 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
                 break;
             case MoneyDeposited e:
                 Balance += e.Amount;
-                Track(e.Reference);
+                Track(e.Reference, e.EventId);
                 break;
             case MoneyWithdrawn e:
                 Balance -= e.Amount;
-                Track(e.Reference);
+                Track(e.Reference, e.EventId);
                 break;
             case MoneyTransferred e:
                 Balance -= e.Amount;
-                Track(e.Reference);
+                Track(e.Reference, e.EventId);
                 break;
             case CardPurchaseAuthorized e:
                 Balance -= e.Amount;
-                Track(e.Reference);
+                Track(e.Reference, e.EventId);
                 break;
             case HotAccountEnabled e:
                 HotShards = e.Shards;
@@ -264,9 +275,9 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
         }
     }
 
-    private Result CheckDebit(decimal amount, string? reference, out bool duplicate)
+    private Result CheckDebit(decimal amount, string? reference, Guid? eventId, out bool duplicate)
     {
-        duplicate = IsDuplicate(reference);
+        duplicate = IsDuplicate(reference) || HasKeyedEvent(eventId);
         if (amount <= 0)
         {
             return AccountErrors.InvalidAmount;
@@ -291,11 +302,16 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
 
     private bool IsDuplicate(string? reference) => reference is not null && _references.Contains(reference);
 
-    private void Track(string? reference)
+    /// <summary>A reference already makes a repeat a no-op, so only a derived id of an event without one is kept, which keeps the snapshot small.</summary>
+    private void Track(string? reference, Guid eventId)
     {
         if (reference is not null)
         {
             _references.Add(reference);
+        }
+        else if (DerivedId.IsDerived(eventId))
+        {
+            _keyedEvents.Add(eventId);
         }
     }
 }

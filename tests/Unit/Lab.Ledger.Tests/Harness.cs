@@ -6,6 +6,7 @@ using Lab.Ledger.Application;
 using Lab.Ledger.Domain;
 using Lab.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Lab.Ledger.Tests;
 
@@ -103,7 +104,7 @@ public sealed class ScriptedBank : IBankingProvider
 
 public sealed class Harness
 {
-    public ScriptedBank Bank { get; } = new();
+    public ScriptedBank Bank { get; }
 
     public const string Tenant = "uk";
     public const string Ccy = "GBP";
@@ -114,11 +115,19 @@ public sealed class Harness
 
     public IJournalStore Journals => Sp.GetRequiredService<IJournalStore>();
 
-    public Harness(IJournalStore? store = null, IBankingProviderRegistry? banks = null, Lab.Tenancy.TenantCatalog? tenants = null)
+    public Harness(
+        IJournalStore? store = null, IBankingProviderRegistry? banks = null, Lab.Tenancy.TenantCatalog? tenants = null,
+        InMemoryEventStore? events = null, ScriptedBank? bank = null)
     {
+        Bank = bank ?? new ScriptedBank();
         var services = new ServiceCollection();
         services.AddSingleton<TimeProvider>(Time);
         services.AddInMemoryEventStore().AddInMemoryIdempotency();
+        if (events is not null)
+        {
+            services.Replace(ServiceDescriptor.Singleton(events));
+        }
+
         services.AddSingleton(store ?? new Lab.Ledger.Infrastructure.InMemoryJournalStore());
         services.AddSingleton<IBankingProvider>(Bank);
         services.AddSingleton<IOpsStore, Lab.Ledger.Infrastructure.InMemoryOpsStore>();
@@ -137,6 +146,9 @@ public sealed class Harness
         services.AddLedgerApplication();
         Sp = services.BuildServiceProvider();
     }
+
+    /// <summary>A new process over the same event store, book and bank, with an empty idempotency cache, as after a crash and a restart.</summary>
+    public Harness Restart() => new(Journals, events: Sp.GetRequiredService<InMemoryEventStore>(), bank: Bank);
 
     public Task<Result<TResult>> Send<TCommand, TResult>(TCommand command)
         where TCommand : ICommand<TResult> =>

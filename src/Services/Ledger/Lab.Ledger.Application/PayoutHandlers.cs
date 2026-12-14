@@ -27,8 +27,14 @@ public sealed class PayoutHandlers(
             return BankRouteErrors.NotConfigured;
         }
 
+        var id = DerivedId.For("payout", c.TenantId, c.IdempotencyKey);
+        if (await payouts.LoadAsync(id, ct) is { } known)
+        {
+            return await ResumeAsync(known, c, ct);
+        }
+
         var now = time.GetUtcNow();
-        var payout = Payout.Request(Guid.CreateVersion7(), c.CustomerId, c.TenantId, c.Currency, c.AmountMinor, c.Destination, now);
+        var payout = Payout.Request(id, c.CustomerId, c.TenantId, c.Currency, c.AmountMinor, c.Destination, now);
         if (payout.IsFailure)
         {
             return payout.Error;
@@ -43,11 +49,27 @@ public sealed class PayoutHandlers(
         var created = await executor.CreateAsync(payout.Value, hold.Value, Meta(c.IdempotencyKey), ct);
         if (created.IsFailure)
         {
-            return created.Error;
+            return created.Error.Code == "aggregate.already_exists" && await payouts.LoadAsync(id, ct) is { } raced
+                ? await ResumeAsync(raced, c, ct)
+                : created.Error;
         }
 
-        await SubmitAsync(payout.Value.Id, ct);
-        return payout.Value.Id;
+        await SubmitAsync(id, ct);
+        return id;
+    }
+
+    /// <summary>The payout id comes from the tenant and the key, so a retry after a restart finds the payout the first attempt created and only sends it if that attempt did not.</summary>
+    private async Task<Result<Guid>> ResumeAsync(Payout known, RequestPayoutCommand c, CancellationToken ct)
+    {
+        var same = known.CustomerId == c.CustomerId && known.TenantId == c.TenantId && string.Equals(known.Currency, c.Currency, StringComparison.OrdinalIgnoreCase)
+            && known.Amount == c.AmountMinor && known.Destination == c.Destination;
+        if (!same)
+        {
+            return LedgerErrors.KeyReused;
+        }
+
+        await SubmitAsync(known.Id, ct);
+        return known.Id;
     }
 
     public async Task<Result<Unit>> HandleAsync(AdvancePayoutCommand c, CancellationToken ct)
