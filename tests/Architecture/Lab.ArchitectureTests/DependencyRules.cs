@@ -248,4 +248,11 @@ public class DependencyRules
         MustNotDependOn(typeof(Lab.Bff.Host.BffHost).Assembly,
             "Lab.Identity", "Lab.Accounts", "Lab.Transfers", "Lab.Orders", "Lab.Inventory", "Lab.Payments", "Lab.Invoices", "Lab.Notifications", "Lab.Antifraud", "Lab.Ledger", "Lab.Mongo", "Lab.Auth");
     }
+
+    [Fact]
+    public void The_gateway_reaches_replicas_only_over_http_and_knows_no_service_code_or_store()
+    {
+        MustNotDependOn(typeof(Lab.Gateway.GatewayHost).Assembly,
+            "Lab.Identity", "Lab.Accounts", "Lab.Transfers", "Lab.Orders", "Lab.Inventory", "Lab.Payments", "Lab.Invoices", "Lab.Notifications", "Lab.Antifraud", "Lab.Ledger", "Lab.Bff", "Lab.Mongo", "Lab.Postgres", "Lab.Kafka", "Lab.Auth");
+    }
 }

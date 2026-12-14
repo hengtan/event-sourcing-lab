@@ -8,6 +8,8 @@ name: event-sourcing-lab
 # Subir o checkout: make up-checkout
 #   observability -> Jaeger (traces), Prometheus (metricas) e Grafana. Veja docs/OBSERVABILIDADE.md
 #   transfers -> orquestrador de transferencias (exige core, saga e services)
+#   gateway -> segunda replica de Accounts e o gateway YARP na porta 5095 (exige core e services). Veja docs/GATEWAY.md
+# Subir o gateway: make up-gateway
 # Subir a orquestracao: make up-transfers
 # Subir tudo:      docker compose --profile core --profile saga up -d
 # Subir o basico:  docker compose --profile core up -d
@@ -99,6 +101,7 @@ services:
       Exports__RetentionDays: ${EXPORTS_RETENTION_DAYS:-7}
       Exports__UrlTtlSeconds: ${EXPORTS_URL_TTL_SECONDS:-300}
       Exports__MaxRows: ${EXPORTS_MAX_ROWS:-10000}
+      Shutdown__DrainSeconds: ${ACCOUNTS_DRAIN_SECONDS:-0}
     depends_on:
       eventstore:
         condition: service_started
@@ -110,6 +113,33 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${ACCOUNTS_API_PORT:-5080}:8080"
+    stop_grace_period: 40s
+
+  accounts-api-2:
+    extends: accounts-api
+    profiles: !override [gateway]
+    environment:
+      Projections__Run: "false"
+    ports: !reset []
+
+  gateway:
+    profiles: [gateway]
+    build:
+      context: ..
+      dockerfile: src/Services/Gateway/Lab.Gateway/Dockerfile
+    environment:
+      Shutdown__DrainSeconds: ${GATEWAY_DRAIN_SECONDS:-5}
+      Shutdown__GraceSeconds: ${GATEWAY_GRACE_SECONDS:-20}
+      ReverseProxy__Clusters__accounts__Destinations__a1__Address: http://accounts-api:8080
+      ReverseProxy__Clusters__accounts__Destinations__a2__Address: http://accounts-api-2:8080
+    depends_on:
+      accounts-api:
+        condition: service_started
+      accounts-api-2:
+        condition: service_started
+    stop_grace_period: 40s
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-5095}:8080"
 
   identity:
     profiles: [services]

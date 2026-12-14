@@ -1,4 +1,4 @@
-.PHONY: replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
+.PHONY: up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -16,6 +16,11 @@ up-bff:
 	timeout 120 bash -c 'until curl -fs http://localhost:5094/health >/dev/null; do sleep 2; done'
 logs-bff:
 	$(C) --profile core --profile services logs -f --tail=100 bff
+up-gateway:
+	ACCOUNTS_REDIS_CONNECTION=redis:6379 ACCOUNTS_DRAIN_SECONDS=5 $(C) --profile core --profile services --profile gateway up -d --build eventstore mongo redis minio accounts-api accounts-api-2 gateway
+	timeout 180 bash -c 'until curl -fs http://localhost:5095/health/ready >/dev/null; do sleep 2; done'
+down-gateway:
+	$(C) --profile core --profile services --profile gateway stop gateway accounts-api-2
 up-tracing:
 	$(C) --profile observability up -d --build jaeger prometheus alertmanager alertsink grafana
 up-infra:
@@ -58,7 +63,7 @@ up-ledger:
 down-checkout:
 	$(C) --profile core --profile checkout stop orders inventory payments invoices notifications antifraud
 down:
-	$(C) --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger down
+	$(C) --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger --profile gateway down
 logs:
 	$(C) --profile core --profile saga logs -f --tail=100
 ps:
