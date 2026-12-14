@@ -7,7 +7,7 @@
     },
     "responses": {
       "202": {
-        "transferId": "018f3c1e-8d5e-7f60-a172-3d4e5f607182",
+        "transferId": "6a1d9c4e-2b7f-8c30-a172-3d4e5f607182",
         "status": "Running",
         "failureReason": null,
         "history": [],
@@ -26,7 +26,7 @@
     "responses": {
       "200": {
         "code": "TRF-8kQ2xzAb",
-        "transferId": "018f3c1e-8d5e-7f60-a172-3d4e5f607182",
+        "transferId": "6a1d9c4e-2b7f-8c30-a172-3d4e5f607182",
         "status": "Completed",
         "issuedAt": "2026-12-11T20:41:13.327672+00:00",
         "amount": 250,

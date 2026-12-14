@@ -46,7 +46,7 @@ While anyone is waiting, a caller without a token joins the line even if a slot 
 
 ## Idempotency
 
-The line does not replace the `Idempotency-Key`, which is still required on a `POST` with a token (without it, 400). The ticket is bound to the key it was issued for, and the key is the transfer id. So a released token admits only that transfer, and repeating the same `POST` with the same token returns the original transfer with no new saga. A key that was already accepted never enters the line.
+The line does not replace the `Idempotency-Key`, which is still required on a `POST` with a token (without it, 400). The ticket is bound to the transfer id, which comes from the tenant, the customer and the key it was issued for ([MULTITENANCY.md](MULTITENANCY.md)). So a released token admits only that transfer, and repeating the same `POST` with the same token returns the original transfer with no new saga. A key that was already accepted never enters the line.
 
 ## State in the process, not in Redis
 

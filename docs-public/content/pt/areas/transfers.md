@@ -18,6 +18,8 @@ Cada chamada a Contas usa uma chave formada pelo id da saga e pelo passo, de mod
 
 Inicie uma transferência e consulte-a até o status ficar final. A resposta traz um id de correlação que acompanha a saga por todos os serviços.
 
+Leia o id da transferência na resposta, e não na sua chave. Ele é derivado do seu tenant, da sua identidade e da `Idempotency-Key`, por isso o seu retry sempre cai na mesma transferência, enquanto outro tenant ou outro cliente que mande a mesma chave por acaso ganha uma transferência independente e nunca vê a sua. O `GET /transfers/{id}` e o stream respondem só para quem iniciou a transferência, para um serviço do mesmo tenant e para um serviço da plataforma; qualquer outro recebe `404 transfer.not_found`, a mesma resposta de um id que não existe.
+
 A resposta também traz `receiptCode`, um código curto como `TRF-8kQ2xzAb` que você mostra no comprovante no lugar do GUID. Cada transferência recebe exatamente um, e um retry com a mesma `Idempotency-Key` recebe o mesmo. O código sai de um contador por tenant que passa por uma permutação com chave, por isso não parece sequencial e não revela o volume. O `GET /receipts/{code}` devolve o comprovante para o cliente que iniciou a transferência, dentro do tenant dele, e qualquer outra pessoa recebe `404 receipt.not_found`, a mesma resposta de um código que não existe.
 
 @example transfers startTransfer

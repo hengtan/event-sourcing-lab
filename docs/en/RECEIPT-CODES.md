@@ -6,7 +6,7 @@ Portuguese version: [../CODIGO-DE-COMPROVANTE.md](../CODIGO-DE-COMPROVANTE.md).
 
 ## The problem
 
-The transfer id is the `Idempotency-Key` itself, a 36-character GUID. That works well for machines and badly for people, because nobody reads a GUID out to a support agent. The obvious fix, a sequential number per tenant, solves the length but brings two new problems. The number tells any customer who compares two receipts how much volume the partner bank has, and the next number is somebody else's receipt, so adding one is all it takes to try your luck.
+The transfer id is a 36-character GUID derived from the tenant, the caller and the `Idempotency-Key` (see [MULTITENANCY.md](MULTITENANCY.md)). That works well for machines and badly for people, because nobody reads a GUID out to a support agent. The obvious fix, a sequential number per tenant, solves the length but brings two new problems. The number tells any customer who compares two receipts how much volume the partner bank has, and the next number is somebody else's receipt, so adding one is all it takes to try your luck.
 
 So the code has to be three things at once: short, unique within the tenant, and impossible to use for inferring either the sequence or the code of another transfer.
 
@@ -37,7 +37,7 @@ The choice takes the best of each row: the counter guarantees uniqueness without
 
 The receipt lives in the `transfer_receipts` table of the Transfers database (`ReceiptStore`), next to the saga state:
 
-- `transfer_id` is the primary key, so each transfer has at most one code. A retry with the same `Idempotency-Key` finds the row and returns the same code.
+- `transfer_id` is the primary key, so each transfer has at most one code. A retry from whoever sent the key lands on the same id, finds the row and returns the same code. Another tenant or customer with the same key lands on a different id, so it gets a receipt of its own.
 - The counter lives in `receipt_counters`, one row per tenant, incremented with `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` inside the receipt transaction. If the transaction rolls back, the number rolls back with it, so the sequence has no gaps.
 - Two requests with the same key at the same time wait for each other on the counter row. The second one finds the transfer already stored (`ON CONFLICT (transfer_id) DO NOTHING`), rolls back its own transaction and reads the first one's code.
 - The unique indexes on `(tenant, code)` and `(tenant, sequence)` have the final say. If a code is already taken, which only happens after a key change, the transaction rolls back to a savepoint and tries the next number, up to 8 times.
@@ -48,7 +48,7 @@ The receipt lives in the `transfer_receipts` table of the Transfers database (`R
 
 The code comes back as `receiptCode` in the `202` from `POST /transfers` and in `GET /transfers/{id}`. The public lookup is `GET /receipts/{code}`, which returns the transfer id, the status, the amount, the accounts and the time the code was issued.
 
-Only the customer who started the transfer, inside their own tenant, can read the receipt. Anyone else gets `404 receipt.not_found`, the same answer as for a code that does not exist, so the lookup does not even confirm that a code is valid. A malformed code is refused before it reaches the database, with the same 404. `GET /transfers/{id}` still checks only the tenant, as before, but it shows `receiptCode` to the owner alone.
+Only the customer who started the transfer, inside their own tenant, can read the receipt. Anyone else gets `404 receipt.not_found`, the same answer as for a code that does not exist, so the lookup does not even confirm that a code is valid. A malformed code is refused before it reaches the database, with the same 404. `GET /transfers/{id}` and the stream follow the same owner rule: another customer, even in the same tenant, gets `404 transfer.not_found`. A service of the tenant can still read the transfer, but `receiptCode` shows up for the owner alone.
 
 The lookup goes through the same limiter as every other route, the per-caller sliding window (`RateLimit:Global`, 600 per minute by default), and a burst gets `429` with `Retry-After`. Together with the size of the code space, that leaves blind guessing with no practical chance.
 
@@ -64,6 +64,7 @@ The transfer receipt shows the code above the operation id, with a copy button, 
 
 - `tests/Unit/Lab.Transfers.Tests/ReceiptCodesTests.cs`: the same tenant and number always give the same code; 100,000 numbers in one tenant give 100,000 distinct codes; a thousand consecutive codes are not in order, share less than half a character of prefix on average and never differ only in the last character; the same number in two tenants, or under two keys, gives different codes; malformed codes are refused; short keys are refused.
 - `tests/Integration/Lab.Transfers.IntegrationTests/TransferReceiptTests.cs`, against a real Postgres: a retry with the same `Idempotency-Key` returns the same code and stores a single row; 60 transfers requested three times each, 12 requests at a time in parallel, end with 60 distinct codes and the sequence from 1 to 60 with no gaps; a code that is already taken is skipped and the next number is used; the owner reads the receipt, while another customer in the same tenant, the same customer in another tenant, an unknown code, a lowercased code and arbitrary text all get 404; no token gets 401; the fourth lookup under a limit of 3 gets 429 with `Retry-After`.
+- `tests/Integration/Lab.Transfers.IntegrationTests/TransferKeyScopeTests.cs`, against a real Postgres: the same `Idempotency-Key` sent by another tenant, and by another customer of the same tenant, starts an independent transfer with its own accounts, amount and code, and each caller's retry returns its own.
 - `clients/web/src/features/flows.test.tsx`: the code shows on the receipt with the copy button in Portuguese and English, copying puts the code on the clipboard, and with no code from the server nothing shows.
 
 ## What is not proven yet
@@ -71,5 +72,4 @@ The transfer receipt shows the code above the operation id, with a copy button, 
 - The permutation is a 4-round Feistel over 40 bits built here, not a reviewed format-preserving encryption algorithm such as NIST FF1. It hides the sequence from someone looking at codes, but it has not been analysed against someone who deliberately collects many of them.
 - The counter row serializes issuing within each tenant. Its throughput has not been measured, including under the transfer load test.
 - Key rotation is proven only by the taken-code test, in one process. Replicas running with different keys at the same time have not been tested.
-- From reading the code, a `POST /transfers` with the `Idempotency-Key` of another tenant's transfer returns the existing saga, because the saga id is the unscoped key. The receipt code does not leak in that case, and the integration test confirms that `receiptCode` comes back null, but the saga response itself is not tested here.
 - The code has not been deployed to the public demo.

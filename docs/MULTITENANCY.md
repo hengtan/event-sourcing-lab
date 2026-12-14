@@ -36,6 +36,24 @@ O campo é novo, em vez de reaproveitar `Currency`, porque os dois dizem coisas 
 - A `Idempotency-Key` vale por tenant e por quem chama. Dois tenants, ou dois clientes do mesmo tenant, que escolham a mesma chave fazem duas escritas independentes: nenhum recebe o resultado guardado do outro nem o 422 `idempotency.key_reuse` por causa dele ([GATEWAY.md](GATEWAY.md#chaves-por-tenant-e-por-quem-chama)).
 - `GET /tenants/{id}/settings` é só para a equipe (401 sem token, 403 para cliente). Um operador lê apenas o próprio tenant, e pedir outro responde 404 `tenant.not_found`, igual a um tenant que não existe. Já um administrador de plataforma, sem claim de tenant, lê qualquer um.
 
+## Transferências: a chave não cruza tenant nem cliente
+
+Até esta correção, o id da saga de transferência era a própria `Idempotency-Key`, sem escopo nenhum. Por isso um `POST /transfers` que repetia a chave de outro tenant, ou de outro cliente do mesmo tenant, recebia de volta a saga existente, com contas, valor e status, e ainda travava a chave do dono, já que a transferência dele nunca chegava a começar. O `GET /transfers/{id}` e o stream checavam só o tenant, então qualquer cliente do tenant lia a transferência de outro se soubesse o id. O teste `TransferKeyScopeTests` foi escrito antes da correção e falhava nos dois cenários, porque o segundo chamador recebia o mesmo `transferId` do primeiro.
+
+Agora o id sai de `DerivedId.For("transfer", "<tenant>/<quem chama>", chave)`, o mesmo desenho da abertura de conta no Accounts. Ou seja:
+
+- O retry de quem mandou a chave cai no mesmo id e devolve a mesma transferência e o mesmo comprovante, inclusive pela sala de espera, cujo bilhete fica preso ao id derivado.
+- Outro tenant, ou outro cliente do mesmo tenant, com a mesma chave chega a outro id e ganha uma transferência independente, com código de comprovante próprio.
+- O id deixou de ser igual à chave, então quem chama lê o `transferId` da resposta (e o header `Location`), nunca da chave. O console, o `scripts/seed-demo.py` e o `scripts/smoke-public.py` já liam da resposta; o `scripts/demo.sh`, o teste de carga e um teste de ponta a ponta do console foram ajustados.
+- `GET /transfers/{id}` e `GET /transfers/{id}/stream` mostram a transferência só para quem a iniciou, para um serviço do mesmo tenant e para um serviço de plataforma. Qualquer outro recebe o mesmo `404 transfer.not_found` de um id que não existe. O dono fica gravado no contexto da saga (`TransferContext.Owner`), e `GET /receipts/{code}` também confere esse dono.
+
+### Sagas gravadas antes da correção
+
+Não há migração de dados. As sagas antigas continuam com o id igual à chave e sem o campo de dono, e o serviço lida com elas na leitura:
+
+- O dono de uma saga antiga é o que está no comprovante dela (`transfer_receipts`). O retry desse dono com a mesma chave encontra a saga antiga e a devolve, então uma repetição que atravesse a implantação não abre uma segunda transferência. Qualquer outro chamador com a mesma chave ganha uma transferência nova, sob o id derivado.
+- Uma saga antiga sem comprovante, ou seja, anterior aos códigos de comprovante, não tem dono conhecido. Ela fica visível só para serviços do tenant e da plataforma, e um retry da chave dela abre uma transferência nova.
+
 ## Razão e catálogo
 
 O `Lab.Ledger` admite o tenant em duas camadas:
@@ -101,6 +119,7 @@ O preço aparece na escrita e no espaço. Cada evento custa mais uma transação
 ## Como foi provado
 
 - O isolamento por tenant tem teste em Accounts, Identity e Transfers (`TenantIsolationTests`, `IdentityTenantTests`, `TransferTenantTests`).
+- Nas transferências, `TransferKeyScopeTests` (integração, Postgres real) prova que a mesma chave mandada por outro tenant e por outro cliente do mesmo tenant abre uma transferência independente, com contas, valor e código próprios, que o retry de cada um devolve a sua, que o outro cliente recebe 404 no `GET`, no stream e no comprovante, e que o dinheiro se move uma vez para cada um. O mesmo teste prova o caminho das sagas antigas: o retry do dono do comprovante devolve a saga gravada sob a chave, outro cliente ganha a própria e uma saga antiga sem comprovante só aparece para serviço do tenant. `TransferStreamTests` e `TransferReceiptTests` passaram a exigir 404 para outro cliente do mesmo tenant.
 - No razão, `LedgerTenantCatalogTests` (integração) prova 403 para tenant desconhecido e desligado em toda rota de escrita e de leitura, 422 para moeda fora da lista sem mover dinheiro, que um tenant conhecido funciona como antes e que o tenant `us` não lê carteira, extrato, depósito, cartão nem balancete do `uk`. `TenantBankTests` prova o mesmo para o pagamento ao banco, e `TenantCatalogTests` (unitário) prova a recusa nos quatro comandos e na rede de cartão.
 - Nas configurações do tenant, `TenantSettingsAccessTests` prova que o operador do `uk` recebe 404 ao pedir o `us`.
 - As células foram provadas contra o Postgres real, com um banco por célula, em `LedgerCellTests` (13 testes):
@@ -120,6 +139,9 @@ O preço aparece na escrita e no espaço. Cada evento custa mais uma transação
 ## O que não está provado
 
 - Checkout e Orders continuam isolados pelo dono do cliente, não por tenant.
+- Nas transferências, um serviço preso ao tenant lê qualquer transferência do tenant. Isso segue o `MayActFor` do Accounts, mas não foi revisto caso a caso.
+- Uma saga antiga sem comprovante não responde ao retry do dono depois da implantação: a repetição abre uma transferência nova. Nenhum teste mede se ainda existe saga assim em andamento num ambiente real.
+- O teste de ponta a ponta do console e o `scripts/demo.sh` foram ajustados para ler o id da resposta, mas não rodaram nesta mudança.
 - O feed de eventos cobre só o Accounts. Transfers, Ledger e Checkout não publicam nada nele, e não há envio de webhook para o integrador: o feed é a forma de buscar, não de receber.
 - O feed não tem retenção nem teste de volume. As páginas foram provadas com algumas centenas de eventos por tenant, não com milhões, e duas réplicas do Accounts projetando no mesmo Mongo não foram testadas.
 - Não há stream por tenant. Fora do razão, o isolamento é de aplicação e de read model, não de armazenamento.

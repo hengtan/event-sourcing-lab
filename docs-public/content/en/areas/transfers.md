@@ -18,6 +18,8 @@ Every call to Accounts uses a key built from the saga id and the step, which mea
 
 Start a transfer and then read it until its status is final. The response carries a correlation id that follows the saga across services.
 
+Read the transfer id from the response, not from your key. The id is derived from your tenant, your identity and the `Idempotency-Key`, so your retry always lands on the same transfer, while another tenant or another customer who happens to send the same key gets an independent transfer and never sees yours. `GET /transfers/{id}` and its stream answer only the caller that started the transfer, a service of the same tenant or a platform service; anyone else gets `404 transfer.not_found`, the same answer as for an id that doesn't exist.
+
 The response also carries `receiptCode`, a short code such as `TRF-8kQ2xzAb` that you can show on the receipt instead of the GUID. Each transfer gets exactly one, and a retry with the same `Idempotency-Key` gets the same one. The code comes from a per-tenant counter passed through a keyed permutation, so codes don't look sequential and don't reveal volume. `GET /receipts/{code}` returns the receipt to the customer who started the transfer, inside their tenant, and anyone else gets `404 receipt.not_found`, the same answer as for a code that doesn't exist.
 
 @example transfers startTransfer

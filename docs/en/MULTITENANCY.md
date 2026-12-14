@@ -45,6 +45,24 @@ The list is a new field rather than a reuse of `Currency` because the two mean d
 - An `Idempotency-Key` is scoped by tenant and by caller. Two tenants, or two customers of the same tenant, that pick the same key make two independent writes: neither gets the other one's stored result, nor a 422 `idempotency.key_reuse` because of it ([GATEWAY.md](GATEWAY.md#keys-scoped-by-tenant-and-by-caller)).
 - `GET /tenants/{id}/settings` is for staff only (401 without a token, 403 for a customer). An operator can only read their own tenant, and asking for another one answers 404 `tenant.not_found`, the same as for a tenant that doesn't exist. A platform admin, who has no tenant claim, can read any of them.
 
+## Transfers: a key never crosses tenants or customers
+
+Until this fix, the id of a transfer saga was the `Idempotency-Key` itself, with no scope at all. So a `POST /transfers` that reused another tenant's key, or another customer's key in the same tenant, got the existing saga back, accounts, amount and status included, and it also blocked the owner's key, because the owner's transfer never got to start. `GET /transfers/{id}` and the stream only checked the tenant, so any customer of the tenant could read someone else's transfer if they knew the id. `TransferKeyScopeTests` was written before the fix and failed in both scenarios, because the second caller got the first caller's `transferId`.
+
+Now the id comes from `DerivedId.For("transfer", "<tenant>/<caller>", key)`, the same design Accounts uses to open an account. That means:
+
+- A retry from whoever sent the key lands on the same id and returns the same transfer and the same receipt code, including through the waiting room, whose ticket is bound to the derived id.
+- Another tenant, or another customer of the same tenant, sending the same key lands on a different id and gets an independent transfer with a receipt code of its own.
+- The id is no longer the key, so callers read `transferId` from the response (or the `Location` header), never from the key. The console, `scripts/seed-demo.py` and `scripts/smoke-public.py` already read it from the response; `scripts/demo.sh`, the load test and one console end-to-end test were updated.
+- `GET /transfers/{id}` and `GET /transfers/{id}/stream` show a transfer only to the caller that started it, to a service of the same tenant and to a platform service. Everyone else gets the same `404 transfer.not_found` as an id that doesn't exist. The owner is stored in the saga context (`TransferContext.Owner`), and `GET /receipts/{code}` checks that owner too.
+
+### Sagas stored before the fix
+
+There is no data migration. Old sagas keep the key as their id and have no owner field, and the service handles them when it reads:
+
+- The owner of an old saga is the one on its receipt (`transfer_receipts`). That owner's retry with the same key finds the old saga and returns it, so a retry that spans the deploy doesn't open a second transfer. Any other caller with the same key gets a new transfer under the derived id.
+- An old saga with no receipt, which means one from before receipt codes existed, has no known owner. Only services of the tenant and platform services can see it, and a retry of its key opens a new transfer.
+
 ## Ledger and catalog
 
 `Lab.Ledger` admits the tenant in two layers:
@@ -110,6 +128,7 @@ You pay for it on writes and in storage. Each event costs one more Mongo transac
 ## How it was proven
 
 - Tenant isolation has tests in Accounts, Identity and Transfers (`TenantIsolationTests`, `IdentityTenantTests`, `TransferTenantTests`).
+- For transfers, `TransferKeyScopeTests` (integration, real Postgres) proves that the same key sent by another tenant, and by another customer of the same tenant, starts an independent transfer with its own accounts, amount and code, that each caller's retry returns its own, that the other customer gets 404 on the `GET`, the stream and the receipt, and that money moves once for each of them. The same test proves the path for old sagas: the receipt owner's retry returns the saga stored under the key, another customer gets their own, and an old saga with no receipt shows up only for a service of the tenant. `TransferStreamTests` and `TransferReceiptTests` now require 404 for another customer of the same tenant.
 - In the ledger, `LedgerTenantCatalogTests` (integration) proves 403 for an unknown and a disabled tenant on every write and read route, 422 for a currency outside the list without moving money, that a known tenant works as before, and that tenant `us` can't read the wallet, statement, deposit, card or trial balance of `uk`. `TenantBankTests` proves the same for payouts, and `TenantCatalogTests` (unit) proves the refusal in the four commands and on the card network.
 - For tenant settings, `TenantSettingsAccessTests` proves that the `uk` operator gets 404 when asking for `us`.
 - Cells were proven against real Postgres, with one database per cell, in `LedgerCellTests` (13 tests):
@@ -129,6 +148,9 @@ You pay for it on writes and in storage. Each event costs one more Mongo transac
 ## What is not proven
 
 - Checkout and Orders are still isolated by the customer who owns the data, not by tenant.
+- For transfers, a tenant-bound service can read any transfer in its tenant. That follows `MayActFor` in Accounts, but it hasn't been reviewed case by case.
+- An old saga with no receipt doesn't answer its owner's retry after the deploy: the retry opens a new transfer. No test measures whether any such saga is still in flight in a real environment.
+- The console end-to-end test and `scripts/demo.sh` were changed to read the id from the response, but they didn't run as part of this change.
 - The event feed covers Accounts only. Transfers, Ledger and Checkout publish nothing to it, and nothing pushes webhooks to the integrator: the feed is a way to fetch, not to receive.
 - The feed has no retention and no volume test. Paging was proven with a few hundred events per tenant, not millions, and two Accounts replicas projecting into the same Mongo were not tested.
 - There's no stream per tenant. Outside the ledger, isolation happens in the application and the read model, not in storage.

@@ -46,7 +46,7 @@ Enquanto houver alguém esperando, quem chega sem token entra na fila mesmo que 
 
 ## Idempotência
 
-A fila não substitui a `Idempotency-Key`, que continua obrigatória no `POST` com token (sem ela, 400). O bilhete fica preso à chave com que foi emitido, e a chave é o id da transferência. Por isso o token liberado admite só aquela transferência, e repetir o mesmo `POST` com o mesmo token devolve a transferência original, sem nova saga. Uma chave já aceita nunca entra na fila.
+A fila não substitui a `Idempotency-Key`, que continua obrigatória no `POST` com token (sem ela, 400). O bilhete fica preso ao id da transferência, que sai do tenant, do cliente e da chave com que o bilhete foi emitido ([MULTITENANCY.md](MULTITENANCY.md)). Por isso o token liberado admite só aquela transferência, e repetir o mesmo `POST` com o mesmo token devolve a transferência original, sem nova saga. Uma chave já aceita nunca entra na fila.
 
 ## Estado no processo, e não no Redis
 
