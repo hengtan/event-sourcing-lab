@@ -37,6 +37,7 @@ public static class LabWebExtensions
         services.AddSingleton(catalog);
         services.AddLabTenantQuota(configuration, catalog);
         services.AddHealthChecks();
+        services.AddShutdownDrain(configuration);
         if (!CorsDisabled(configuration))
         {
             services.AddCors(o => o.AddPolicy(CorsPolicy, p => p
@@ -86,7 +87,7 @@ public static class LabWebExtensions
         LabTenantQuota.UseLabTenantQuota(app);
         WriteCapacity.UseLabWriteCapacity(app);
         app.MapOpenApi();
-        app.MapHealthChecks("/health").WithName("health").WithTags("Ops");
+        app.MapHealthEndpoints();
         return app;
     }
 

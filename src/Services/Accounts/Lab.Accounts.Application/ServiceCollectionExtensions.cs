@@ -11,7 +11,7 @@ public static class ServiceCollectionExtensions
 {
     public const string StreamCategory = "account";
 
-    public static IServiceCollection AddAccountsApplication(this IServiceCollection services, int snapshotEvery = 50) =>
+    public static IServiceCollection AddAccountsApplication(this IServiceCollection services, int snapshotEvery = 50, bool runProjections = true) =>
         services
             .AddEventSourcing(typeof(Account).Assembly)
             .AddEventUpcasters(AccountUpcasters.All)
@@ -48,7 +48,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton<IStatementSearchStore, InMemoryStatementSearchStore>()
             .AddSingleton<IStatementSearchLanguage, PlatformSearchLanguage>()
             .AddSingleton<StatementSearch>()
-            .AddProjectionHost()
+            .AddProjectionHost(runProjections)
             .AddProjection<AccountReadModelProjection>(StreamCategory)
             .AddProjection<MonthlySpendingProjection>(StreamCategory)
             .AddProjection<HolderAccountsProjection>(StreamCategory)

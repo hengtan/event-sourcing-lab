@@ -79,6 +79,7 @@ public static class ServerSentEvents
     public const string ContentType = "text/event-stream";
     public const string LastEventIdHeader = "Last-Event-ID";
     public const string EndEvent = "end";
+    public const string DrainingReason = "draining";
 
     public static IServiceCollection AddLabStreams(this IServiceCollection services, IConfiguration configuration)
     {
@@ -104,7 +105,8 @@ public static class ServerSentEvents
         var revocation = http.RequestServices.GetService<ITokenRevocationStore>();
         var user = http.User;
         var aborted = http.RequestAborted;
-        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(aborted);
+        var closing = http.RequestServices.GetService<ShutdownDrain>()?.StreamsClosing ?? CancellationToken.None;
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(aborted, closing);
         var expiresAt = ExpiryOf(user);
         if (expiresAt is { } at)
         {
@@ -157,7 +159,7 @@ public static class ServerSentEvents
         }
         catch (OperationCanceledException) when (!aborted.IsCancellationRequested)
         {
-            await WriteEndAsync(http.Response, "token_expired");
+            await WriteEndAsync(http.Response, closing.IsCancellationRequested ? DrainingReason : "token_expired");
         }
         catch (OperationCanceledException)
         {

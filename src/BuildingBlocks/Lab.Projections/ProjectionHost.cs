@@ -132,11 +132,16 @@ public sealed class ProjectionHost(
 
 public static class ProjectionServiceCollectionExtensions
 {
-    public static IServiceCollection AddProjectionHost(this IServiceCollection services)
+    /// <summary>With <paramref name="run"/> false the projections are registered but never started, for a replica that only serves requests while another one projects.</summary>
+    public static IServiceCollection AddProjectionHost(this IServiceCollection services, bool run = true)
     {
         services.AddSingleton<ProjectionHost>();
         services.AddSingleton<IProjectionRebuilder>(sp => sp.GetRequiredService<ProjectionHost>());
-        services.AddHostedService(sp => sp.GetRequiredService<ProjectionHost>());
+        if (run)
+        {
+            services.AddHostedService(sp => sp.GetRequiredService<ProjectionHost>());
+        }
+
         return services;
     }
 

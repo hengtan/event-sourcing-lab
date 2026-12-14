@@ -6,7 +6,7 @@ using Lab.Web;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddLabWeb(builder.Configuration);
-builder.Services.AddAccountsApplication(builder.Configuration.GetValue("Snapshots:Every", 50));
+builder.Services.AddAccountsApplication(builder.Configuration.GetValue("Snapshots:Every", 50), builder.Configuration.GetValue("Projections:Run", true));
 builder.Services.AddAccountsInfrastructure(builder.Configuration);
 builder.Services.AddStatementSearchLanguages();
 builder.Services.AddSeedClock(builder.Configuration, builder.Environment);
