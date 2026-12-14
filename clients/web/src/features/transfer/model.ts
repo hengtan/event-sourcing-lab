@@ -12,6 +12,7 @@ export interface TransferView {
   updatedAt?: string | null;
   steps?: { entry: string; at?: string | null }[] | null;
   correlationId?: string | null;
+  receiptCode?: string | null;
 }
 
 const finalStatuses = ["Completed", "Compensated", "NeedsAttention"];

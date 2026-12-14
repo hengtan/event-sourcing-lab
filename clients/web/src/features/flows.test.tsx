@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { setLocale } from "../lib/i18n";
 import { parseRoute } from "../App";
 import {
   cancelledScene,
@@ -60,6 +61,36 @@ describe("TransferRun", () => {
     const steps = screen.getByRole("list", { name: "Etapas da transferência" });
     expect(steps.querySelectorAll("time")).toHaveLength(3);
     expect(screen.getByRole("button", { name: "Ver no extrato" })).toBeInTheDocument();
+  });
+
+  it("shows the receipt code with a copy button next to the operation id, in both languages", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { api } = fakeTransfers([transfer("Completed", completedHistory, null, "t-9", { receiptCode: "TRF-8kQ2xzAb" })]);
+    const { unmount } = render(<TransferRun api={api} id="t-9" wait={instant} />);
+    expect(await screen.findByTestId("receipt-code")).toHaveTextContent("TRF-8kQ2xzAb");
+    expect(screen.getByText("Código do comprovante")).toBeInTheDocument();
+    expect(screen.getByTestId("operation-id")).toHaveTextContent("t-9");
+    fireEvent.click(screen.getByRole("button", { name: "Copiar código do comprovante" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("TRF-8kQ2xzAb"));
+    unmount();
+
+    setLocale("en");
+    try {
+      render(<TransferRun api={api} id="t-9" wait={instant} />);
+      expect(await screen.findByText("Receipt code")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Copy receipt code" })).toBeInTheDocument();
+    } finally {
+      setLocale("pt-BR");
+    }
+  });
+
+  it("leaves the receipt code out while the server has none", async () => {
+    const { api } = fakeTransfers([transfer("Completed", completedHistory)]);
+    render(<TransferRun api={api} id="t-1" wait={instant} />);
+    expect(await screen.findByTestId("operation-id")).toHaveTextContent("t-1");
+    expect(screen.queryByTestId("receipt-code")).toBeNull();
+    expect(screen.queryByText("Código do comprovante")).toBeNull();
   });
 
   it("flags a saga that needs attention", async () => {

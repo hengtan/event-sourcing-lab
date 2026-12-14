@@ -541,6 +541,8 @@ async function transfers(from: string, to: string) {
   expect(started.response.status === 202, "startTransfer");
   const repeated = await lab.transfers.POST("/transfers", { params: { header: { "Idempotency-Key": id } }, body: { fromAccountId: from, toAccountId: to, amount: 20 } });
   expect(repeated.response.status === 202 && repeated.data?.transferId === started.data!.transferId, "repeating the key of an accepted transfer returns the original, never a 503");
+  const code = started.data!.receiptCode;
+  expect(!!code && /^TRF-[0-9A-Za-z]{8,12}$/.test(code) && repeated.data?.receiptCode === code, "the transfer gets a short receipt code, and the retry gets the same one");
   const forged = await call("getWaitingRoomTicket", () =>
     lab.transfers.GET("/transfers/waiting-room", { params: { header: { "Queue-Token": "smoke.not-a-ticket" } } }));
   expect(forged.response.status === 403 && errorCode(forged.error) === "queue_token_invalid", "a queue token the service did not sign is refused with 403 queue_token_invalid");
@@ -552,6 +554,11 @@ async function transfers(from: string, to: string) {
   expect(done.data!.history.includes("debit-source:done"), "the saga history is readable");
   expect(done.data!.amount === 20 && done.data!.fromAccountId === from && done.data!.toAccountId === to, "the transfer exposes amount and both accounts");
   expect(!!done.data!.startedAt && !!done.data!.updatedAt, "the transfer exposes when it started and last moved");
+  expect(done.data!.receiptCode === code, "reading the transfer shows its receipt code to the owner");
+  const receipt = await call("getReceipt", () => lab.transfers.GET("/receipts/{code}", { params: { path: { code: code! }, header: {} } }));
+  expect(receipt.response.status === 200 && receipt.data?.transferId === started.data!.transferId && receipt.data.code === code, "the owner looks the receipt up by its code");
+  const foreignReceipt = await fetch(`${localUrls.transfers}/receipts/${code}`, { headers: { Authorization: `Bearer ${serviceToken(crypto.randomUUID(), "customer", "uk")}` } });
+  expect(foreignReceipt.status === 404, "another tenant gets a 404 on someone else's receipt code");
   expect(done.data!.steps!.length === done.data!.history.length && done.data!.steps!.every((x) => !!x.at), "every step carries its timestamp");
   const landed = await eventually("transfer credit in the statement", async () => {
     const r = await call("getStatement", () => lab.accounts.GET("/accounts/{id}/statement", { params: { path: { id: to }, header: {} } }));

@@ -618,6 +618,8 @@ export const en: Record<Key, string> = {
   "transfer.receipt": "Receipt",
   "transfer.operationId": "Operation id",
   "transfer.copyId": "Copy operation id",
+  "transfer.receiptCode": "Receipt code",
+  "transfer.copyCode": "Copy receipt code",
   "transfer.viewStatement": "View in statement",
   "transfer.again": "New transfer",
   "transfer.valueSent": "Amount sent",

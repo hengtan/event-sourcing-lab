@@ -23,6 +23,10 @@
     "getWaitingRoomTicket": {
       "summary": "Consultar um bilhete da sala de espera",
       "description": "Diz em que ponto está uma transferência na fila: `state` (`waiting`, `released` ou `admitted`), `position`, `queued`, `estimatedWaitSeconds`, `pollAfterSeconds`, `expiresAt` e, depois da liberação, `submitBefore`. Mande o `queueToken` da resposta `transfer_queued` no header `Queue-Token`. Um token assinado para outro cliente ou tenant, ou não assinado pelo serviço, é `queue_token_invalid` (403); um bilhete vencido, ou que saiu da fila, é `queue_token_expired` (410). A posição pode aumentar, porque a liberação é justa entre tenants."
+    },
+    "getReceipt": {
+      "summary": "Consultar um comprovante pelo código",
+      "description": "Devolve o comprovante por trás de um código público curto como `TRF-8kQ2xzAb`: o id da transferência, o status, o valor, as contas e quando o código foi emitido. O código volta em `receiptCode` quando você inicia a transferência, e um retry com a mesma `Idempotency-Key` recebe o mesmo código. Exige token Bearer, e só o cliente que iniciou a transferência, dentro do tenant dele, consegue ler: para qualquer outro, para um código desconhecido ou malformado, a resposta é `404 receipt.not_found`. A consulta conta no mesmo limite de leitura por chamador das outras rotas, por isso uma rajada recebe `429` com `Retry-After`."
     }
   }
 }

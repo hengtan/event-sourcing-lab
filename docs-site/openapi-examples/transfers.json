@@ -17,7 +17,22 @@
         "startedAt": "2026-12-11T20:41:13.327672+00:00",
         "updatedAt": "2026-12-11T20:41:13.327672+00:00",
         "steps": [],
-        "correlationId": "95d344b0e847484f857692ff9903d66d"
+        "correlationId": "95d344b0e847484f857692ff9903d66d",
+        "receiptCode": "TRF-8kQ2xzAb"
+      }
+    }
+  },
+  "getReceipt": {
+    "responses": {
+      "200": {
+        "code": "TRF-8kQ2xzAb",
+        "transferId": "018f3c1e-8d5e-7f60-a172-3d4e5f607182",
+        "status": "Completed",
+        "issuedAt": "2026-12-11T20:41:13.327672+00:00",
+        "amount": 250,
+        "fromAccountId": "018f3c1e-6b3c-7d4e-8f50-1b2c3d4e5f60",
+        "toAccountId": "018f3c1e-7c4d-7e5f-9061-2c3d4e5f6071",
+        "startedAt": "2026-12-11T20:41:13.327672+00:00"
       }
     }
   }

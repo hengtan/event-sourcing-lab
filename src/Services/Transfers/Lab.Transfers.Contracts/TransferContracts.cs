@@ -8,7 +8,15 @@ public sealed record TransferStepResponse(string Entry, DateTimeOffset? At);
 public sealed record TransferResponse(
     Guid TransferId, string Status, string? FailureReason, IReadOnlyList<string> History,
     Guid? FromAccountId = null, Guid? ToAccountId = null, decimal? Amount = null, DateTimeOffset? StartedAt = null,
-    DateTimeOffset? UpdatedAt = null, IReadOnlyList<TransferStepResponse>? Steps = null, string? CorrelationId = null);
+    DateTimeOffset? UpdatedAt = null, IReadOnlyList<TransferStepResponse>? Steps = null, string? CorrelationId = null, string? ReceiptCode = null);
+
+/// <summary>
+/// The receipt behind a public code such as TRF-8kQ2xzAb. The code is short enough to read over the phone and reveals nothing by itself:
+/// only the customer who started the transfer, in its tenant, can look it up. Anyone else gets 404, as if the code did not exist.
+/// </summary>
+public sealed record ReceiptResponse(
+    string Code, Guid TransferId, string Status, DateTimeOffset IssuedAt,
+    decimal? Amount = null, Guid? FromAccountId = null, Guid? ToAccountId = null, DateTimeOffset? StartedAt = null);
 
 public sealed record TransferStateEvent(string State, string? Step, DateTimeOffset At, long Revision, string? FailureReason);
 

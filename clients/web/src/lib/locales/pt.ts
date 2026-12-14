@@ -616,6 +616,8 @@ export const pt = {
   "transfer.receipt": "Comprovante",
   "transfer.operationId": "Identificador da operação",
   "transfer.copyId": "Copiar identificador",
+  "transfer.receiptCode": "Código do comprovante",
+  "transfer.copyCode": "Copiar código do comprovante",
   "transfer.viewStatement": "Ver no extrato",
   "transfer.again": "Nova transferência",
   "transfer.valueSent": "Valor enviado",

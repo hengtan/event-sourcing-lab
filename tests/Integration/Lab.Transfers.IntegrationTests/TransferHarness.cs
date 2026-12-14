@@ -30,6 +30,8 @@ internal sealed class TransferHarness : IAsyncDisposable
 
     public HttpClient Transfers { get; private set; } = null!;
 
+    public IServiceProvider TransferServices => _transfersHost?.Services ?? throw new InvalidOperationException("Transfers is not running.");
+
     public async Task StartTransfersAsync(Func<IAccountsGateway, IAccountsGateway>? decorate = null, IReadOnlyDictionary<string, string?>? extra = null)
     {
         var config = new Dictionary<string, string?> { ["Postgres:Database"] = $"transfers_{_suffix}", ["Transfers:RetryAttempts"] = "3" };

@@ -97,6 +97,12 @@ export function TransferRun({ api, id, wait, streams }: Props) {
 
   const aside = (
     <Section title={t("transfer.receipt")} first>
+      {value?.receiptCode && (
+        <div className="receipt-id">
+          <span className="receipt-label">{t("transfer.receiptCode")}</span>
+          <span className="receipt-id-row"><code className="mono" data-testid="receipt-code">{value.receiptCode}</code><CopyButton value={value.receiptCode} label={t("transfer.copyCode")} /></span>
+        </div>
+      )}
       <div className="receipt-id">
         <span className="receipt-label">{t("transfer.operationId")}</span>
         <span className="receipt-id-row"><code className="mono" data-testid="operation-id">{id}</code><CopyButton value={id} label={t("transfer.copyId")} /></span>

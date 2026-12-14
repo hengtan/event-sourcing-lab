@@ -31,7 +31,7 @@ public static class TransfersService
 
     private const string CallerClient = "accounts-as-caller";
 
-    private const string Schema = SagaSchema.Ddl + """
+    private const string Schema = SagaSchema.Ddl + ReceiptStore.Ddl + """
         CREATE TABLE IF NOT EXISTS transfer_notifications (reference text PRIMARY KEY, transfer_id uuid NOT NULL, body text NOT NULL);
         """;
 
@@ -47,6 +47,8 @@ public static class TransfersService
         services.AddHostedService(sp => new SchemaInitializer(admin, database, sp.GetRequiredService<NpgsqlDataSource>()));
         services.AddSingleton<ISagaStateStore, PostgresSagaStateStore>();
         services.AddSingleton<ITransferNotifier, PostgresTransferNotifier>();
+        services.AddSingleton(new ReceiptCodes(ReceiptCodes.KeyFrom(configuration)));
+        services.AddSingleton<ReceiptStore>();
         services.AddHttpClient<IAccountsGateway, HttpAccountsGateway>(client =>
             client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "http://localhost:5080")).AddCorrelationPropagation().AddServiceToken(Name);
         services.AddHttpClient(CallerClient, client =>
@@ -80,7 +82,7 @@ public static class TransfersService
     {
         app.MapPost("/transfers", async (
             HttpRequest http, ClaimsPrincipal user, IConfiguration configuration, IHttpClientFactory clients,
-            StartTransferRequest body, SagaOrchestrator<TransferContext> orchestrator, TransferGate gate,
+            StartTransferRequest body, SagaOrchestrator<TransferContext> orchestrator, TransferGate gate, ReceiptStore receipts,
             [FromHeader(Name = TransferGate.HeaderName)] string? queueToken, CancellationToken ct) =>
         {
             if (!http.Headers.TryGetValue("Idempotency-Key", out var key) || !Guid.TryParse(key, out var transferId))
@@ -106,9 +108,10 @@ public static class TransfersService
                 return refused;
             }
 
+            var code = await receipts.AssignAsync(transferId, user.Tenant() ?? "default", user.CustomerKey(), ct);
             var saga = await orchestrator.StartAsync(
                 transferId, new TransferContext(transferId, body.FromAccountId, body.ToAccountId, body.Amount, user.Tenant() ?? "default"), ct);
-            return Results.Accepted($"/transfers/{transferId}", ToResponse(saga, ReadContext(saga)));
+            return Results.Accepted($"/transfers/{transferId}", ToResponse(saga, ReadContext(saga), code));
         })
             .RequiresIdempotencyKey().RequireCustomer()
             .Produces<TransferResponse>(StatusCodes.Status202Accepted)
@@ -125,14 +128,31 @@ public static class TransfersService
             .ProducesProblem(StatusCodes.Status410Gone)
             .WithName("getWaitingRoomTicket");
 
-        app.MapGet("/transfers/{id:guid}", async (Guid id, ClaimsPrincipal user, IConfiguration configuration, ISagaStateStore store, CancellationToken ct) =>
+        app.MapGet("/transfers/{id:guid}", async (
+            Guid id, ClaimsPrincipal user, IConfiguration configuration, ISagaStateStore store, ReceiptStore receipts, CancellationToken ct) =>
             await store.LoadAsync(id, ct) is { } saga && ReadContext(saga) is { } context && user.TenantAllows(configuration, context.TenantId)
-                ? Results.Ok(ToResponse(saga, context))
+                ? Results.Ok(ToResponse(saga, context, OwnCode(await receipts.FindByTransferAsync(id, ct), user)))
                 : Error.NotFound("transfer.not_found", $"Transfer '{id}' was not found.").ToProblem())
             .RequireCustomer()
             .Produces<TransferResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("getTransfer");
+
+        app.MapGet("/receipts/{code}", async (string code, ClaimsPrincipal user, ISagaStateStore store, ReceiptStore receipts, CancellationToken ct) =>
+            ReceiptCodes.IsWellFormed(code)
+            && await receipts.FindByCodeAsync(user.Tenant() ?? "default", code, ct) is { } receipt
+            && OwnCode(receipt, user) is not null
+            && await store.LoadAsync(receipt.TransferId, ct) is { } saga
+            && ReadContext(saga) is { } context
+            && string.Equals(ReceiptCodes.NormalizeTenant(context.TenantId), receipt.Tenant, StringComparison.Ordinal)
+                ? Results.Ok(new ReceiptResponse(
+                    receipt.Code, saga.Id, saga.Status.ToString(), receipt.IssuedAt, context.Amount, context.FromAccountId, context.ToAccountId, saga.StartedAt))
+                : Error.NotFound("receipt.not_found", "No receipt with this code was found.").ToProblem())
+            .RequireCustomer()
+            .Produces<ReceiptResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .WithName("getReceipt");
 
         app.MapGet("/transfers/{id:guid}/stream", StreamAsync)
             .RequireCustomer()
@@ -225,13 +245,16 @@ public static class TransfersService
         }
     }
 
-    private static TransferResponse ToResponse(SagaInstance saga, TransferContext? context)
+    private static string? OwnCode(StoredReceipt? receipt, ClaimsPrincipal user) =>
+        receipt is not null && receipt.Tenant == ReceiptCodes.NormalizeTenant(user.Tenant()) && receipt.Owner == user.CustomerKey() ? receipt.Code : null;
+
+    private static TransferResponse ToResponse(SagaInstance saga, TransferContext? context, string? receiptCode = null)
     {
         var timeline = saga.Timeline ?? [];
         var steps = saga.History.Select((entry, i) => new TransferStepResponse(entry, i < timeline.Count && timeline[i].Entry == entry ? timeline[i].At : null));
         return new TransferResponse(
             saga.Id, saga.Status.ToString(), saga.FailureReason, saga.History, context?.FromAccountId, context?.ToAccountId, context?.Amount,
-            saga.StartedAt, saga.UpdatedAt, [.. steps], saga.CorrelationId);
+            saga.StartedAt, saga.UpdatedAt, [.. steps], saga.CorrelationId, receiptCode);
     }
 
     private sealed class SchemaInitializer(string admin, string database, NpgsqlDataSource dataSource) : IHostedService

@@ -23,6 +23,10 @@
     "getWaitingRoomTicket": {
       "summary": "Read a waiting room ticket",
       "description": "Returns where a queued transfer stands: `state` (`waiting`, `released` or `admitted`), `position`, `queued`, `estimatedWaitSeconds`, `pollAfterSeconds`, `expiresAt` and, once released, `submitBefore`. Send the `queueToken` from the `transfer_queued` answer in the `Queue-Token` header. A token signed for another customer or tenant, or not signed by the service, is `queue_token_invalid` (403); an expired ticket, or one that left the line, is `queue_token_expired` (410). The position can grow, because release is fair across tenants."
+    },
+    "getReceipt": {
+      "summary": "Look up a receipt by its code",
+      "description": "Returns the receipt behind a short public code such as `TRF-8kQ2xzAb`: the transfer id, its status, the amount, the accounts and when the code was issued. The code comes back as `receiptCode` when you start the transfer, and a retry with the same `Idempotency-Key` gets the same code. Needs a Bearer token, and only the customer who started the transfer, inside its tenant, can read it: anyone else, an unknown code or a malformed one answers `404 receipt.not_found`. The lookup counts against the same per-caller read limit as every other route, so a burst answers `429` with `Retry-After`."
     }
   }
 }
