@@ -143,6 +143,12 @@ public static class PayoutErrors
     public static readonly Error AmountMismatch = Error.Conflict("payout.amount_mismatch", "The bank reports a different amount than the one we sent.");
     public static readonly Error BankUnavailable = Error.Conflict("payout.bank_unavailable", "The bank could not be reached. The money stays held and the payout will be tried again.");
 
+    public static readonly Error OutcomeUnknown = Error.Conflict(
+        "payout.bank_outcome_unknown", "The bank answered, but not with an outcome we can trust. The money stays held and the case is in the ops queue.");
+
+    public static readonly Error UnknownEventType = Error.Validation(
+        "payout.unknown_event_type", "The bank sent an event type this ledger does not know. Nothing moved and the event is in the ops queue.");
+
     public static Error ConflictingOutcome(PayoutStatus status, string reported) =>
         Error.Conflict("payout.conflicting_outcome", $"The bank says this payout {reported}, but it already {(status == PayoutStatus.Settled ? "settled" : "failed")}. No money moved. Reconciliation must decide.");
 }

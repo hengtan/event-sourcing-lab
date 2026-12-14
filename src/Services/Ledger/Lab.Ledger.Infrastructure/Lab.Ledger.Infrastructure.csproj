@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Lab.Ledger.Application\Lab.Ledger.Application.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.InMemory\Lab.InMemory.csproj" />

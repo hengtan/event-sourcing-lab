@@ -40,6 +40,8 @@ public static class LabMetrics
     private static readonly Histogram<double> BffUpstreamDuration = Meter.CreateHistogram<double>("lab.bff.upstream.duration", unit: "s", description: "Time from forwarding a request to the first byte of the answer, by service and status class.");
     private static readonly Counter<long> BffUpstreamFailures = Meter.CreateCounter<long>("lab.bff.upstream.failures", description: "Proxied calls that never got an answer, by service and reason (timeout, unreachable).");
 
+    private static readonly Counter<long> ExternalOutcomesUnknown = Meter.CreateCounter<long>("lab.external.outcome_unknown", description: "Answers from a bank, provider or card network that could not be read as a definite outcome and were parked for a person, by source and reason (unavailable, unreadable_body, unknown_status, mismatched_body, unexpected_http, unknown_event, unapplied).");
+
     private static readonly Counter<long> HotCacheReads = Meter.CreateCounter<long>("lab.cache.reads", description: "Hot read cache lookups, by outcome (hit, miss, error, bypassed).");
 
     private static readonly Counter<long> TenantQuotaRejections = Meter.CreateCounter<long>("lab.tenant_quota.rejections", description: "Writes refused with 429 tenant_quota_exceeded because the tenant used its shared quota, by tenant.");
@@ -112,6 +114,9 @@ public static class LabMetrics
 
     public static void LedgerJournalFailed(string cell, string operation, string reason) =>
         LedgerJournalErrors.Add(1, new TagList { { "cell", cell }, { "operation", operation }, { "reason", reason } });
+
+    public static void ExternalOutcomeUnknown(string source, string reason) =>
+        ExternalOutcomesUnknown.Add(1, new TagList { { "source", source }, { "reason", reason } });
 
     public static void HotCacheRead(string outcome) => HotCacheReads.Add(1, new TagList { { "outcome", outcome } });
 

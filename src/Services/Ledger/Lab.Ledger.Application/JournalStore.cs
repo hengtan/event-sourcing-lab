@@ -34,7 +34,29 @@ public static class JournalRules
 
     /// <summary>The balance each account would have after the journal, for the accounts that must never go below zero.</summary>
     public static bool WouldOverdraw(Journal journal, Func<string, long> balanceOf) =>
-        journal.Postings
-            .GroupBy(p => p.Account)
-            .Any(g => AccountCode.MustStayNonNegative(g.Key) && balanceOf(g.Key) + g.Sum(p => p.Amount) < 0);
+        Apply(journal, balanceOf) is { IsFailure: true } refused && refused.Error == LedgerErrors.InsufficientFunds;
+
+    /// <summary>
+    /// The balance every touched account has after the journal, computed before anything is written. A balance that would not fit in a
+    /// <see cref="long"/> refuses the journal with <see cref="LedgerErrors.AmountOverflow"/>, so an overflow never wraps and nothing is persisted.
+    /// An overdraft on an account that must stay non-negative refuses it with <see cref="LedgerErrors.InsufficientFunds"/>.
+    /// </summary>
+    public static Result<IReadOnlyDictionary<string, long>> Apply(Journal journal, Func<string, long> balanceOf)
+    {
+        var after = new Dictionary<string, long>(StringComparer.Ordinal);
+        var overdrawn = false;
+        foreach (var group in journal.Postings.GroupBy(p => p.Account))
+        {
+            var total = group.Aggregate((Int128)balanceOf(group.Key), (sum, p) => sum + p.Amount);
+            if (total > long.MaxValue || total < long.MinValue)
+            {
+                return LedgerErrors.AmountOverflow;
+            }
+
+            after[group.Key] = (long)total;
+            overdrawn |= AccountCode.MustStayNonNegative(group.Key) && total < 0;
+        }
+
+        return overdrawn ? LedgerErrors.InsufficientFunds : after;
+    }
 }

@@ -1,6 +1,7 @@
 using Lab.Banking;
 using Lab.EventSourcing;
 using Lab.Ledger.Domain;
+using Lab.SharedKernel;
 
 namespace Lab.Ledger.Application;
 
@@ -19,7 +20,21 @@ public sealed class ReconciliationService(
 
     public async Task<ReconciliationReport> RunAsync(string tenantId, string currency, CancellationToken ct)
     {
-        var statement = (await banks.For(tenantId).Provider.GetStatementAsync(ct)).Where(l => string.Equals(l.Currency, currency, StringComparison.OrdinalIgnoreCase)).ToList();
+        IReadOnlyList<BankStatementLine> lines;
+        try
+        {
+            lines = await banks.For(tenantId).Provider.GetStatementAsync(ct);
+        }
+        catch (BankOutcomeUnknownException unknown)
+        {
+            LabMetrics.ExternalOutcomeUnknown("bank_statement", unknown.Reason);
+            await ops.DetectAsync(tenantId, BankOpsKinds.OutcomeUnknown, StatementSubject(currency),
+                $"The bank answered a {currency} statement that could not be read ({unknown.Reason}). Nothing was compared and no item was closed.", ct);
+            throw;
+        }
+
+        await ops.ConvergeAsync(tenantId, BankOpsKinds.OutcomeUnknown, StatementSubject(currency), ct);
+        var statement = lines.Where(l => string.Equals(l.Currency, currency, StringComparison.OrdinalIgnoreCase)).ToList();
         var book = await BookAsync(tenantId, currency, ct);
 
         var knownPayouts = new HashSet<string>(StringComparer.Ordinal);
@@ -43,6 +58,8 @@ public sealed class ReconciliationService(
         var resolved = await ops.ConvergeAsync(tenantId, Kinds, divergences.Select(d => d.Subject).ToHashSet(StringComparer.Ordinal), ct);
         return new ReconciliationReport(tenantId, currency, statement.Count, book.Count, divergences, opened, resolved, time.GetUtcNow());
     }
+
+    private static string StatementSubject(string currency) => $"statement:{currency}";
 
     /// <summary>The payouts our book shows as settled: the journals on the clearing account whose reference says so. Their amount is what reached clearing.</summary>
     private async Task<List<BookEntry>> BookAsync(string tenantId, string currency, CancellationToken ct)

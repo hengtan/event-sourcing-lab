@@ -181,4 +181,20 @@ public sealed class PostgresJournalTests : IAsyncLifetime
         (await _store.BalanceAsync(AccountCode.TermDeposit(_tenant, customer, "JPY"), default)).ShouldBe(principal / 2);
         Books.FundWallet("xyz", _tenant, customer, "XYZ", 100, Now).Error.Code.ShouldBe("ledger.invalid_currency");
     }
+
+    [RequiresInfraFact(5432)]
+    public async Task A_journal_that_would_overflow_a_balance_is_refused_and_nothing_lands_in_postgres()
+    {
+        var customer = Guid.NewGuid();
+        var wallet = AccountCode.Wallet(_tenant, customer, "GBP");
+        (await _store.PostAsync(Fund("max", customer, long.MaxValue), default)).Value.ShouldBe(PostOutcome.Posted);
+
+        (await _store.PostAsync(Fund("one-more", customer, 1), default)).Error.ShouldBe(LedgerErrors.AmountOverflow);
+
+        (await _store.BalanceAsync(wallet, default)).ShouldBe(long.MaxValue);
+        (await _store.ByReferenceAsync(_tenant, "one-more", default)).ShouldBeNull();
+        (await _store.JournalsAsync(wallet, default)).Count.ShouldBe(1);
+        (await _store.BalancesFromPostingsAsync(_tenant, default)).OrderBy(b => b.Key, StringComparer.Ordinal)
+            .ShouldBe((await _store.BalancesAsync(_tenant, default)).OrderBy(b => b.Key, StringComparer.Ordinal));
+    }
 }

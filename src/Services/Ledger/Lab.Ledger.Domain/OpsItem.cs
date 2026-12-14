@@ -108,13 +108,27 @@ public sealed record OpsItem(
         };
 }
 
+/// <summary>
+/// The kinds a bank answer opens when it cannot be read as a definite outcome. The money stays where it was (held, never settled or released)
+/// until the bank or a person says what happened.
+/// </summary>
+public static class BankOpsKinds
+{
+    /// <summary>We sent a payout and do not know whether the bank took it: a timeout, an unreadable body, an unknown status, a transfer that is not ours.</summary>
+    public const string OutcomeUnknown = "bank.outcome_unknown";
+
+    /// <summary>A signed bank webhook that could not be applied: an unknown type, a different amount, an outcome that contradicts the book, the wrong bank.</summary>
+    public const string EventUnapplied = "bank.event_unapplied";
+}
+
 public static class OpsPolicy
 {
     /// <summary>Money that may be in the wrong place gets four hours. A message that failed, a day.</summary>
     public static TimeSpan SlaFor(string kind) =>
         kind switch
         {
-            nameof(DivergenceKind.StatusMismatch) or nameof(DivergenceKind.MissingAtBank) or nameof(DivergenceKind.AmountMismatch) => TimeSpan.FromHours(4),
+            nameof(DivergenceKind.StatusMismatch) or nameof(DivergenceKind.MissingAtBank) or nameof(DivergenceKind.AmountMismatch)
+                or BankOpsKinds.OutcomeUnknown or BankOpsKinds.EventUnapplied => TimeSpan.FromHours(4),
             nameof(DivergenceKind.UnknownAtLedger) => TimeSpan.FromHours(8),
             _ => TimeSpan.FromHours(24),
         };

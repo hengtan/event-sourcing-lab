@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.SharedKernel\Lab.SharedKernel.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.EventSourcing\Lab.EventSourcing.csproj" />

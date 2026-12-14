@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text.Json;
 using Lab.Banking;
 using Lab.Resilience;
 
@@ -7,6 +8,7 @@ namespace Lab.Ledger.Infrastructure;
 /// <summary>
 /// Talks to a bank over HTTP. Every call goes through a retry with backoff and a circuit breaker. A 5xx, a timeout or a dropped connection is
 /// transient (the request may even have been processed, which is why the reference is the idempotency key); a 4xx is the bank refusing for good.
+/// A success whose body cannot be read is an unknown outcome, and so is a statement with no body: an empty statement would close real divergences.
 /// </summary>
 public sealed class HttpBankingProvider(HttpClient http, ResiliencePipeline pipeline) : IBankingProvider
 {
@@ -38,7 +40,7 @@ public sealed class HttpBankingProvider(HttpClient http, ResiliencePipeline pipe
                 throw new BankRejectedException($"bank.http_{(int)response.StatusCode}", $"The bank refused the request ({(int)response.StatusCode}).");
             }
 
-            return (IReadOnlyList<BankStatementLine>)(await response.Content.ReadFromJsonAsync<List<BankStatementLine>>(BankJson.Options, token) ?? []);
+            return (IReadOnlyList<BankStatementLine>)await BankHttp.ReadAsync<List<BankStatementLine>>(response, BankJson.Options, token);
         }, ct);
 
     private static async Task<BankTransfer> CallAsync(Func<Task<HttpResponseMessage>> send, CancellationToken ct)
@@ -46,10 +48,18 @@ public sealed class HttpBankingProvider(HttpClient http, ResiliencePipeline pipe
         using var response = await BankHttp.SendAsync(send, ct);
         if (response.IsSuccessStatusCode)
         {
-            return (await response.Content.ReadFromJsonAsync<BankTransfer>(BankJson.Options, ct))!;
+            return await BankHttp.ReadAsync<BankTransfer>(response, BankJson.Options, ct);
         }
 
-        var problem = await response.Content.ReadFromJsonAsync<BankProblem>(BankJson.Options, ct);
+        BankProblem? problem = null;
+        try
+        {
+            problem = await response.Content.ReadFromJsonAsync<BankProblem>(BankJson.Options, ct);
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+        }
+
         throw new BankRejectedException(problem?.Code ?? $"bank.http_{(int)response.StatusCode}", $"The bank refused the request ({(int)response.StatusCode}).");
     }
 

@@ -20,16 +20,17 @@ public sealed class InMemoryJournalStore : IJournalStore
                 return Task.FromResult<Result<PostOutcome>>(JournalRules.SameLines(existing, journal) ? PostOutcome.Duplicate : LedgerErrors.ReferenceReused);
             }
 
-            if (JournalRules.WouldOverdraw(journal, a => _balances.GetValueOrDefault(a)))
+            var after = JournalRules.Apply(journal, a => _balances.GetValueOrDefault(a));
+            if (after.IsFailure)
             {
-                return Task.FromResult<Result<PostOutcome>>(LedgerErrors.InsufficientFunds);
+                return Task.FromResult<Result<PostOutcome>>(after.Error);
             }
 
             _journals.Add(journal);
             _byReference[(journal.TenantId, journal.Reference)] = journal;
-            foreach (var posting in journal.Postings)
+            foreach (var (account, balance) in after.Value)
             {
-                _balances[posting.Account] = _balances.GetValueOrDefault(posting.Account) + posting.Amount;
+                _balances[account] = balance;
             }
 
             return Task.FromResult<Result<PostOutcome>>(PostOutcome.Posted);

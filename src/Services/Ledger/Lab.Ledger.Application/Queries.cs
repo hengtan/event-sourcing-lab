@@ -49,8 +49,8 @@ public sealed class LedgerQueries(
     public async Task<TrialBalanceResponse> TrialBalanceAsync(string tenantId, CancellationToken ct)
     {
         var balances = await journals.BalancesAsync(tenantId, ct);
-        var sum = balances.Values.Sum();
-        return new TrialBalanceResponse(tenantId, sum == 0, sum, balances);
+        var sum = balances.Values.Aggregate(Int128.Zero, (total, balance) => total + balance);
+        return new TrialBalanceResponse(tenantId, sum == 0, (long)Int128.Clamp(sum, long.MinValue, long.MaxValue), balances);
     }
 
     public async Task<DepositResponse?> DepositAsync(Guid id, CancellationToken ct) =>

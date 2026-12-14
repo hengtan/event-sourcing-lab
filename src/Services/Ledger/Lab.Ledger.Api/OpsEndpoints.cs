@@ -56,6 +56,11 @@ public static partial class LedgerEndpoints
         {
             return Error.Failure("bank.unavailable", "The bank could not be reached, so nothing was compared. Try again shortly.").ToProblem(StatusCodes.Status503ServiceUnavailable);
         }
+        catch (Lab.Banking.BankOutcomeUnknownException)
+        {
+            return Error.Failure("bank.statement_unreadable", "The bank answered a statement that could not be read, so nothing was compared or closed. The case is in the ops queue.")
+                .ToProblem(StatusCodes.Status502BadGateway);
+        }
     }
 
     private static async Task<IResult> OpsSummaryAsync(HttpContext http, OpsService ops, CancellationToken ct)

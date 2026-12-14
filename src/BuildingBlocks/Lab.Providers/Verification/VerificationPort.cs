@@ -40,7 +40,7 @@ public static class VerificationWebhook
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) },
     };
 
     public static string Serialize(VerificationEvent verificationEvent) => JsonSerializer.Serialize(verificationEvent, Json);
@@ -55,13 +55,19 @@ public static class VerificationWebhook
 
         try
         {
-            return JsonSerializer.Deserialize<VerificationEvent>(body, Json) is { EventId.Length: > 0, Reference.Length: > 0 } parsed
+            return JsonSerializer.Deserialize<VerificationEvent>(body, Json) is { EventId.Length: > 0, Reference.Length: > 0 } parsed && Enum.IsDefined(parsed.Status)
                 ? parsed
-                : Error.Validation("webhook.malformed", "The webhook body is not a verification event.");
+                : Malformed("The webhook body is not a verification event with a known status.");
         }
         catch (JsonException)
         {
-            return Error.Validation("webhook.malformed", "The webhook body is not valid JSON.");
+            return Malformed("The webhook body is not valid JSON, or its status is not one this code knows.");
         }
+    }
+
+    private static Error Malformed(string message)
+    {
+        LabMetrics.ExternalOutcomeUnknown("verification_webhook", "unreadable_body");
+        return Error.Validation("webhook.malformed", message);
     }
 }

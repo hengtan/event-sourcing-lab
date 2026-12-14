@@ -177,9 +177,14 @@ public sealed partial class PostgresJournalStore
             await transaction.CommitAsync(ct);
             return added;
         }
-        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.CheckViolation or PostgresErrorCodes.RaiseException)
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.CheckViolation or PostgresErrorCodes.RaiseException
+            or PostgresErrorCodes.NumericValueOutOfRange)
         {
             return CellErrors.CopyConflict($"the target cell refused the copy ({ex.SqlState}: {ex.MessageText})");
+        }
+        catch (OverflowException)
+        {
+            return CellErrors.CopyConflict("the copied lines would take a balance beyond a 64-bit amount");
         }
     }
 
@@ -233,11 +238,17 @@ public sealed record CellChecksum(
 
     public static CellChecksum Of(string tenant, long journals, IReadOnlyList<AccountTotals> accounts, IReadOnlyDictionary<string, long> balances)
     {
-        var trial = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        var sums = new SortedDictionary<string, Int128>(StringComparer.Ordinal);
         foreach (var (account, balance) in balances)
         {
             var currency = account.Split(':') is [_, _, _, var c] ? c : "?";
-            trial[currency] = trial.GetValueOrDefault(currency) + balance;
+            sums[currency] = sums.GetValueOrDefault(currency) + balance;
+        }
+
+        var trial = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        foreach (var (currency, sum) in sums)
+        {
+            trial[currency] = (long)Int128.Clamp(sum, long.MinValue, long.MaxValue);
         }
 
         var fromLines = accounts.GroupBy(a => a.Account).ToDictionary(g => g.Key, g => g.Sum(a => a.Sum), StringComparer.Ordinal);

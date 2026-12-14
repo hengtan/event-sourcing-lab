@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Lab.SharedKernel\Lab.SharedKernel.csproj" />
     <ProjectReference Include="..\Lab.Banking\Lab.Banking.csproj" />

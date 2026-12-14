@@ -24,6 +24,10 @@ public enum BankMode
     SettleNow,
     Unavailable,
     Reject,
+    TimeoutAfterSend,
+    Garbage,
+    UnknownStatus,
+    WrongAmount,
 }
 
 /// <summary>A bank whose answer the test chooses. Like a real one it returns the same transfer when the same reference comes twice.</summary>
@@ -46,6 +50,8 @@ public sealed class ScriptedBank : IBankingProvider
                 throw new BankUnavailableException("down");
             case BankMode.Reject:
                 throw new BankRejectedException("bank.destination_closed", "closed");
+            case BankMode.Garbage:
+                throw new BankOutcomeUnknownException(BankOutcomeUnknownException.UnreadableBody, "garbage");
         }
 
         if (!_byReference.TryGetValue(request.Reference, out var transfer))
@@ -54,7 +60,13 @@ public sealed class ScriptedBank : IBankingProvider
             _byReference[request.Reference] = transfer;
         }
 
-        return Task.FromResult(transfer);
+        return Mode switch
+        {
+            BankMode.TimeoutAfterSend => throw new BankUnavailableException("The bank did not answer in time."),
+            BankMode.UnknownStatus => Task.FromResult(transfer with { Status = (BankTransferStatus)99 }),
+            BankMode.WrongAmount => Task.FromResult(transfer with { AmountMinor = transfer.AmountMinor + 1 }),
+            _ => Task.FromResult(transfer),
+        };
     }
 
     public Task<BankTransfer?> GetTransferAsync(string reference, CancellationToken ct) =>
@@ -75,6 +87,11 @@ public sealed class ScriptedBank : IBankingProvider
         if (Mode == BankMode.Unavailable)
         {
             throw new BankUnavailableException("down");
+        }
+
+        if (Mode == BankMode.Garbage)
+        {
+            throw new BankOutcomeUnknownException(BankOutcomeUnknownException.UnreadableBody, "garbage");
         }
 
         var own = _byReference.Values

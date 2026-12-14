@@ -10,6 +10,9 @@ public enum PaymentStatus
     Succeeded,
     Failed,
     RequiresAction,
+
+    /// <summary>The processor has the payment and has not decided yet. It is neither paid nor failed: wait for the webhook.</summary>
+    Processing,
 }
 
 /// <summary>The reference is ours and doubles as the processor's idempotency key. The payment method is a token: a card number never touches this code.</summary>
@@ -62,15 +65,15 @@ public static class PaymentWebhook
         }
         catch (System.Text.Json.JsonException)
         {
-            return Error.Validation("webhook.malformed", "The webhook body is not valid JSON.");
+            return Malformed("The webhook body is not valid JSON.");
         }
 
-        var type = root?["type"]?.GetValue<string>();
-        var id = root?["id"]?.GetValue<string>();
+        var type = Text(root?["type"]);
+        var id = Text(root?["id"]);
         var data = root?["data"]?["object"];
         if (type is null || id is null || data is null)
         {
-            return Error.Validation("webhook.malformed", "The webhook body is not an event.");
+            return Malformed("The webhook body is not an event.");
         }
 
         return type switch
@@ -78,19 +81,34 @@ public static class PaymentWebhook
             "payment_intent.succeeded" => Build(id, PaymentEventKind.Succeeded, data["id"], data, data["amount"]),
             "payment_intent.payment_failed" => Build(id, PaymentEventKind.Failed, data["id"], data, data["amount"]),
             "charge.refunded" => Build(id, PaymentEventKind.Refunded, data["payment_intent"], data, data["amount_refunded"]),
-            _ => Error.BusinessRule("webhook.unsupported_type", $"The event type '{type}' is not handled. Acknowledge it and move on."),
+            _ => Unsupported(type),
         };
+    }
+
+    private static Error Unsupported(string type)
+    {
+        LabMetrics.ExternalOutcomeUnknown("stripe_webhook", "unknown_event");
+        return Error.BusinessRule("webhook.unsupported_type", $"The event type '{type}' is not handled. Acknowledge it and move on.");
+    }
+
+    private static Error Malformed(string message)
+    {
+        LabMetrics.ExternalOutcomeUnknown("stripe_webhook", "unreadable_body");
+        return Error.Validation("webhook.malformed", message);
     }
 
     private static Result<PaymentEvent> Build(string eventId, PaymentEventKind kind, JsonNode? paymentId, JsonNode data, JsonNode? amount)
     {
-        if (paymentId is null || amount is null)
+        var payment = Text(paymentId);
+        var currency = Text(data["currency"]);
+        if (payment is null || amount is not JsonValue value || !value.TryGetValue<long>(out var minor) || currency is null)
         {
-            return Error.Validation("webhook.malformed", "The event has no payment or amount.");
+            return Malformed("The event has no payment, amount or currency that can be read.");
         }
 
-        return new PaymentEvent(
-            eventId, kind, paymentId.GetValue<string>(), data["metadata"]?["reference"]?.GetValue<string>(), amount.GetValue<long>(),
-            (data["currency"]?.GetValue<string>() ?? string.Empty).ToUpper(CultureInfo.InvariantCulture));
+        return new PaymentEvent(eventId, kind, payment, Text(data["metadata"]?["reference"]), minor, currency.ToUpper(CultureInfo.InvariantCulture));
     }
+
+    private static string? Text(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 }

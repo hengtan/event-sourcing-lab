@@ -25,6 +25,21 @@ public sealed class BankRejectedException(string code, string message) : Excepti
 public sealed class BankUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
+/// The provider answered, but not with anything we can read as a definite outcome: a body that does not parse, a status we do not know,
+/// a transfer that is not the one we asked for, or an HTTP status that is neither success nor refusal. The money may or may not have moved,
+/// so the caller must neither settle nor release it: it keeps the money held and hands the case to a person.
+/// </summary>
+public sealed class BankOutcomeUnknownException(string reason, string message, Exception? inner = null) : Exception(message, inner)
+{
+    public const string UnreadableBody = "unreadable_body";
+    public const string UnknownStatus = "unknown_status";
+    public const string MismatchedBody = "mismatched_body";
+    public const string UnexpectedHttp = "unexpected_http";
+
+    public string Reason { get; } = reason;
+}
+
+/// <summary>
 /// Provider-neutral port for moving money out through a bank. The core never sees a provider's own types, so a real provider is one adapter away.
 /// Creating a transfer twice with the same reference must return the same transfer.
 /// </summary>

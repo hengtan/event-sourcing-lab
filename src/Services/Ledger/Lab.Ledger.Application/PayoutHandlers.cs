@@ -7,7 +7,8 @@ using Lab.Tenancy;
 
 namespace Lab.Ledger.Application;
 
-public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRepository<Payout, Guid> payouts, IBankingProviderRegistry banks, TenantCatalog tenants, TimeProvider time)
+public sealed class PayoutHandlers(
+    LedgerExecutor<Payout> executor, IAggregateRepository<Payout, Guid> payouts, IBankingProviderRegistry banks, TenantCatalog tenants, OpsService ops, TimeProvider time)
     : ICommandHandler<RequestPayoutCommand, Guid>,
       ICommandHandler<AdvancePayoutCommand, Unit>,
       ICommandHandler<ApplyBankEventCommand, Unit>
@@ -55,21 +56,26 @@ public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRe
         return result.IsSuccess ? Unit.Value : result.Error;
     }
 
+    /// <summary>
+    /// Applies a signed bank webhook. Anything that cannot be applied as a definite outcome (an unknown type, a different amount, a contradiction,
+    /// the wrong bank) moves no money and opens an ops item, so acknowledging it to the bank never means forgetting it.
+    /// </summary>
     public async Task<Result<Unit>> HandleAsync(ApplyBankEventCommand c, CancellationToken ct)
     {
         if (!Guid.TryParseExact(c.Reference, "N", out var id) || await payouts.LoadAsync(id, ct) is not { } payout)
         {
+            LabMetrics.ExternalOutcomeUnknown("bank_webhook", "unknown_reference");
             return PayoutErrors.UnknownReference;
         }
 
         if (c.Provider is not null && !string.Equals(Route(payout.TenantId)?.ProviderName, c.Provider, StringComparison.OrdinalIgnoreCase))
         {
-            return BankRouteErrors.WrongBank;
+            return await UnappliedAsync(payout, c, BankRouteErrors.WrongBank, ct);
         }
 
         if (payout.Amount != c.AmountMinor || !string.Equals(payout.Currency, c.Currency, StringComparison.OrdinalIgnoreCase))
         {
-            return PayoutErrors.AmountMismatch;
+            return await UnappliedAsync(payout, c, PayoutErrors.AmountMismatch, ct);
         }
 
         var result = c.Type switch
@@ -77,9 +83,17 @@ public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRe
             BankEventTypes.Created => await MarkSubmittedAsync(id, c.TransferId, ct),
             BankEventTypes.Settled => await SettleAsync(id, ct),
             BankEventTypes.Failed => await FailAsync(id, "bank.failed", ct),
-            _ => Result.Success(),
+            _ => PayoutErrors.UnknownEventType,
         };
-        return result.IsSuccess ? Unit.Value : result.Error;
+        if (result.IsSuccess)
+        {
+            await ops.ConvergeAsync(payout.TenantId, BankOpsKinds.OutcomeUnknown, c.Reference, ct);
+            return Unit.Value;
+        }
+
+        return result.Error.Code is "aggregate.concurrency" or "idempotency.in_progress"
+            ? result.Error
+            : await UnappliedAsync(payout, c, result.Error, ct);
     }
 
     /// <summary>Sends a requested payout to the bank. Safe to call again at any time: the reference is the bank's idempotency key.</summary>
@@ -100,18 +114,32 @@ public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRe
             return BankRouteErrors.NotConfigured;
         }
 
+        var request = new BankTransferRequest(id.ToString("N"), payout.TenantId, payout.Currency, payout.Amount, payout.Destination);
         BankTransfer transfer;
         try
         {
-            transfer = await route.Provider.CreateTransferAsync(new BankTransferRequest(id.ToString("N"), payout.TenantId, payout.Currency, payout.Amount, payout.Destination), ct);
+            transfer = await route.Provider.CreateTransferAsync(request, ct);
         }
         catch (BankRejectedException rejected)
         {
+            await ops.ConvergeAsync(payout.TenantId, BankOpsKinds.OutcomeUnknown, request.Reference, ct);
             return await FailAsync(id, rejected.Code, ct);
         }
-        catch (BankUnavailableException)
+        catch (BankUnavailableException unavailable)
         {
+            await OutcomeUnknownAsync(payout, request.Reference, "unavailable", unavailable.Message, ct);
             return PayoutErrors.BankUnavailable;
+        }
+        catch (BankOutcomeUnknownException unknown)
+        {
+            await OutcomeUnknownAsync(payout, request.Reference, unknown.Reason, unknown.Message, ct);
+            return PayoutErrors.OutcomeUnknown;
+        }
+
+        if (Mismatch(request, transfer) is { } reason)
+        {
+            await OutcomeUnknownAsync(payout, request.Reference, reason.Reason, reason.Detail, ct);
+            return PayoutErrors.OutcomeUnknown;
         }
 
         var submitted = await MarkSubmittedAsync(id, transfer.TransferId, ct);
@@ -120,12 +148,51 @@ public sealed class PayoutHandlers(LedgerExecutor<Payout> executor, IAggregateRe
             return submitted;
         }
 
+        await ops.ConvergeAsync(payout.TenantId, BankOpsKinds.OutcomeUnknown, request.Reference, ct);
         return transfer.Status switch
         {
             BankTransferStatus.Settled => await SettleAsync(id, ct),
             BankTransferStatus.Failed => await FailAsync(id, "bank.failed", ct),
             _ => Result.Success(),
         };
+    }
+
+    /// <summary>A success that is not about what we sent, or carries a status we do not know, is not a success. Every adapter is held to it here.</summary>
+    private static (string Reason, string Detail)? Mismatch(BankTransferRequest request, BankTransfer? transfer)
+    {
+        if (transfer is null || string.IsNullOrWhiteSpace(transfer.TransferId))
+        {
+            return (BankOutcomeUnknownException.UnreadableBody, "The bank answered without a transfer id.");
+        }
+
+        if (!Enum.IsDefined(transfer.Status))
+        {
+            return (BankOutcomeUnknownException.UnknownStatus, $"The bank answered an unknown transfer status '{(int)transfer.Status}'.");
+        }
+
+        if (!string.Equals(transfer.Reference, request.Reference, StringComparison.Ordinal)
+            || transfer.AmountMinor != request.AmountMinor
+            || !string.Equals(transfer.Currency, request.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            return (BankOutcomeUnknownException.MismatchedBody, $"The bank answered transfer {transfer.TransferId} for {transfer.AmountMinor} {transfer.Currency}, which is not the transfer we sent.");
+        }
+
+        return null;
+    }
+
+    private async Task OutcomeUnknownAsync(Payout payout, string reference, string reason, string detail, CancellationToken ct)
+    {
+        LabMetrics.ExternalOutcomeUnknown("bank", reason);
+        await ops.DetectAsync(payout.TenantId, BankOpsKinds.OutcomeUnknown, reference,
+            $"Payout {reference} for {payout.Amount} {payout.Currency}: {detail} The money stays held until the bank or a person settles it.", ct);
+    }
+
+    private async Task<Result<Unit>> UnappliedAsync(Payout payout, ApplyBankEventCommand c, Error why, CancellationToken ct)
+    {
+        LabMetrics.ExternalOutcomeUnknown("bank_webhook", why == PayoutErrors.UnknownEventType ? "unknown_event" : "unapplied");
+        await ops.DetectAsync(payout.TenantId, BankOpsKinds.EventUnapplied, $"{c.Reference}:{c.Type}",
+            $"A signed '{c.Type}' event for {c.AmountMinor} {c.Currency} was not applied ({why.Code}). No money moved.", ct);
+        return why;
     }
 
     private BankRoute? Route(string tenantId)

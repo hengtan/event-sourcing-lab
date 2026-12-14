@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Lab.Ledger.Domain\Lab.Ledger.Domain.csproj" />
     <ProjectReference Include="..\Lab.Ledger.Contracts\Lab.Ledger.Contracts.csproj" />

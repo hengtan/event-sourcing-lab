@@ -67,6 +67,26 @@ public sealed class OpsService(IOpsStore queue, TimeProvider time)
         return closed;
     }
 
+    /// <summary>Closes one item, if it is open: the outcome it was waiting for has arrived.</summary>
+    public async Task<bool> ConvergeAsync(string tenantId, string kind, string subject, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < Attempts; attempt++)
+        {
+            var item = await queue.GetAsync(OpsItem.IdFor(tenantId, kind, subject), ct);
+            if (item is null || item.Status == OpsStatus.Resolved)
+            {
+                return false;
+            }
+
+            if (await queue.TryReplaceAsync(item.Converge(time.GetUtcNow()), item.Version, ct))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public async Task<OpsSummary> SummaryAsync(string tenantId, CancellationToken ct)
     {
         var now = time.GetUtcNow();

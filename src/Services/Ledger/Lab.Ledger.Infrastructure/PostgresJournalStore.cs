@@ -114,10 +114,11 @@ public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource) : 
             current[account] = (long)(await read.ExecuteScalarAsync(ct))!;
         }
 
-        if (JournalRules.WouldOverdraw(journal, a => current.GetValueOrDefault(a)))
+        var after = JournalRules.Apply(journal, a => current.GetValueOrDefault(a));
+        if (after.IsFailure)
         {
             await transaction.RollbackAsync(ct);
-            return LedgerErrors.InsufficientFunds;
+            return after.Error;
         }
 
         var line = 0;
@@ -127,9 +128,9 @@ public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource) : 
                 ("j", journal.Id), ("l", line++), ("a", posting.Account), ("m", posting.Amount));
         }
 
-        foreach (var group in journal.Postings.GroupBy(p => p.Account))
+        foreach (var (account, balance) in after.Value)
         {
-            await Run(connection, transaction, "UPDATE ledger_balances SET balance = balance + @d WHERE account = @a", ct, ("d", group.Sum(p => p.Amount)), ("a", group.Key));
+            await Run(connection, transaction, "UPDATE ledger_balances SET balance = @b WHERE account = @a", ct, ("b", balance), ("a", account));
         }
 
         await transaction.CommitAsync(ct);

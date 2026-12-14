@@ -44,9 +44,14 @@ public sealed class PaymentsV2BankingProvider(HttpClient http, ResiliencePipelin
                 throw await RefusalAsync(response, token);
             }
 
-            var statement = await response.Content.ReadFromJsonAsync<Statement>(Json, token);
-            return (IReadOnlyList<BankStatementLine>)[.. (statement?.Entries ?? []).Select(e =>
-                new BankStatementLine(e.ClientReference, e.PaymentId, e.Amount.Minor, e.Amount.Currency, e.BookedAt))];
+            var statement = await BankHttp.ReadAsync<Statement>(response, Json, token);
+            if (statement.Entries is null || statement.Entries.Any(e => e is null || e.Amount is null || string.IsNullOrEmpty(e.ClientReference)))
+            {
+                throw new BankOutcomeUnknownException(BankOutcomeUnknownException.UnreadableBody, "The bank answered a statement without readable entries.");
+            }
+
+            return (IReadOnlyList<BankStatementLine>)[.. statement.Entries.Select(e =>
+                new BankStatementLine(e!.ClientReference, e.PaymentId, e.Amount!.Minor, e.Amount.Currency, e.BookedAt))];
         }, ct);
 
     private static async Task<BankTransfer> PaymentAsync(Func<Task<HttpResponseMessage>> send, CancellationToken ct)
@@ -57,7 +62,12 @@ public sealed class PaymentsV2BankingProvider(HttpClient http, ResiliencePipelin
             throw await RefusalAsync(response, ct);
         }
 
-        var payment = (await response.Content.ReadFromJsonAsync<Payment>(Json, ct))!;
+        var payment = await BankHttp.ReadAsync<Payment>(response, Json, ct);
+        if (payment.Amount is null || string.IsNullOrEmpty(payment.State))
+        {
+            throw new BankOutcomeUnknownException(BankOutcomeUnknownException.UnreadableBody, "The bank answered a payment without a state or an amount.");
+        }
+
         return new BankTransfer(payment.PaymentId, payment.ClientReference, StatusOf(payment.State), payment.Amount.Minor, payment.Amount.Currency);
     }
 
@@ -66,7 +76,7 @@ public sealed class PaymentsV2BankingProvider(HttpClient http, ResiliencePipelin
         "booked" => BankTransferStatus.Settled,
         "rejected" => BankTransferStatus.Failed,
         "accepted" => BankTransferStatus.Pending,
-        _ => throw new BankUnavailableException($"The bank answered an unknown payment state '{state}'."),
+        _ => throw new BankOutcomeUnknownException(BankOutcomeUnknownException.UnknownStatus, $"The bank answered an unknown payment state '{state}'."),
     };
 
     private static async Task<BankRejectedException> RefusalAsync(HttpResponseMessage response, CancellationToken ct)
@@ -76,7 +86,7 @@ public sealed class PaymentsV2BankingProvider(HttpClient http, ResiliencePipelin
         {
             failure = await response.Content.ReadFromJsonAsync<Failure>(Json, ct);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
         }
 
@@ -92,11 +102,11 @@ public sealed class PaymentsV2BankingProvider(HttpClient http, ResiliencePipelin
 
     private sealed record PaymentOrder(string ClientReference, string Tenant, Money Amount, Creditor Creditor);
 
-    private sealed record Payment(string PaymentId, string ClientReference, string State, Money Amount);
+    private sealed record Payment(string PaymentId, string ClientReference, string State, Money? Amount);
 
-    private sealed record StatementEntry(string ClientReference, string PaymentId, Money Amount, DateTimeOffset BookedAt);
+    private sealed record StatementEntry(string ClientReference, string PaymentId, Money? Amount, DateTimeOffset BookedAt);
 
-    private sealed record Statement(List<StatementEntry>? Entries);
+    private sealed record Statement(List<StatementEntry?>? Entries);
 
     private sealed record FailureDetail(string? Reason);
 
