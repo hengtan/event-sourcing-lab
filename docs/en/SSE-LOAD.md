@@ -15,7 +15,7 @@ Use this page to rerun the load test for account streams, understand what each n
 3. Each customer makes `SSE_DEPOSITS` deposits of 1 unit, one every `SSE_DEPOSIT_INTERVAL_MS`, starting at a random point inside the first interval so the writes spread out. The total deposit rate is `customers × 1000 / interval` per second.
 4. It matches every frame it receives to the deposit that caused it by revision (the deposit response's `version` is the frame's `revision`) and computes the percentiles.
 
-The first frame on each stream is the current state, and it stays out of the measurement, just as it does in the server histogram.
+The first frame on each stream is the current state, and it stays out of the measurement, just as it does in the server histogram, because its revision comes before every deposit the script makes and matches none of them. Since frames are matched by revision rather than by position, a stream that opens before the account shows up in the read model doesn't lose its first live frame either.
 
 | Variable | Default | Effect |
 |---|---|---|

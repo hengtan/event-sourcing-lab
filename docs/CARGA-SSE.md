@@ -13,7 +13,7 @@ O `scripts/load/sse-load.mjs` não tem dependências e fala só com o BFF, do me
 3. Cada cliente faz `SSE_DEPOSITS` depósitos de 1 unidade, um a cada `SSE_DEPOSIT_INTERVAL_MS`, começando num instante aleatório dentro do primeiro intervalo para espalhar as escritas. A taxa total de depósitos é `clientes × 1000 / intervalo` por segundo.
 4. Casa cada frame recebido com o depósito que o gerou pela revisão (a `version` da resposta do depósito é a `revision` do frame) e calcula os percentis.
 
-O primeiro frame de cada stream é o estado atual e fica fora da medida, do mesmo jeito que no histograma do servidor.
+O primeiro frame de cada stream é o estado atual e fica fora da medida, do mesmo jeito que no histograma do servidor, porque a revisão dele é anterior a todo depósito do script e não casa com nenhum. Como o casamento é pela revisão, e não pela posição, um stream aberto antes de a conta aparecer no modelo de leitura também não perde o primeiro frame ao vivo.
 
 | Variável | Padrão | Efeito |
 |---|---|---|

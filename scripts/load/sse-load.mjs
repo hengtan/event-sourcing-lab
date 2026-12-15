@@ -97,7 +97,6 @@ function openStream(customer, index, received) {
       state.opened = true;
       const decoder = new TextDecoder();
       let buffer = "";
-      let first = true;
       for await (const chunk of response.body) {
         const at = performance.now();
         const wall = Date.now();
@@ -113,10 +112,6 @@ function openStream(customer, index, received) {
           state.frames++;
           const payload = JSON.parse(data);
           state.revisions.push(payload.revision);
-          if (first) {
-            first = false;
-            continue;
-          }
           received.push({ customer, revision: payload.revision, at, wall, occurredAt: Date.parse(payload.occurredAt) });
         }
       }
