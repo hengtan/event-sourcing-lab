@@ -5,7 +5,7 @@ import type { AccountsApi } from "../../lib/lab";
 import { formatMoney } from "../../lib/money";
 import { Button, Card, CardBody, CardHeader, Notice, PageHeader, Segmented, Skeleton, StatStrip } from "../../ui";
 import { useWidth } from "../account/BalanceChart";
-import { barsOf, MOVEMENT_TYPES, movementOf, niceMax, toMajor, type Bar, type Metric, type MovementType, type Series } from "./model";
+import { barsOf, changeRatio, minorToDecimal, MOVEMENT_TYPES, movementOf, niceMax, toMajor, type Bar, type Metric, type MovementType, type Series } from "./model";
 
 const TYPE_KEY: Record<MovementType, Key> = {
   deposit: "analytics.type.deposit",
@@ -20,14 +20,23 @@ const PLOT_H = 220;
 const LEFT = 72;
 const TOP = 12;
 
-function valueText(value: number, metric: Metric, series: Series): string {
-  return metric === "total" ? formatMoney(toMajor(value, series.exponent), series.currency) : new Intl.NumberFormat(intlLocale(series.currency)).format(value);
+function axisText(value: number, metric: Metric, series: Series): string {
+  return metric === "total" ? formatMoney(toMajor(value, series.exponent), series.currency) : String(value);
 }
 
-function changeText(now: number, prior: number | null): string {
+const formatDecimal = (format: Intl.NumberFormat, decimal: string): string => (format.format as unknown as (value: string) => string)(decimal);
+
+function valueText(exact: string, metric: Metric, series: Series): string {
+  const locale = intlLocale(series.currency);
+  return metric === "total"
+    ? formatDecimal(new Intl.NumberFormat(locale, { style: "currency", currency: series.currency }), minorToDecimal(exact, series.exponent))
+    : formatDecimal(new Intl.NumberFormat(locale), exact);
+}
+
+function changeText(now: string, prior: string | null): string {
   if (prior === null) return t("analytics.noComparable");
-  if (prior === 0) return now === 0 ? t("analytics.flat") : t("analytics.newThisYear");
-  const ratio = (now - prior) / prior;
+  const ratio = changeRatio(now, prior);
+  if (ratio === null) return BigInt(now) === 0n ? t("analytics.flat") : t("analytics.newThisYear");
   const sign = ratio > 0 ? "+" : ratio < 0 ? "−" : "";
   return `${sign}${new Intl.NumberFormat(intlLocale(), { style: "percent", maximumFractionDigits: 1 }).format(Math.abs(ratio))}`;
 }
@@ -52,7 +61,7 @@ export function AnalyticsChart({ bars, metric, series, label }: { bars: readonly
         {ticks.map((v) => (
           <g key={v}>
             <line className={v === 0 ? "chart-base" : "chart-grid"} x1={LEFT} x2={LEFT + plotW} y1={y(v)} y2={y(v)} />
-            <text className="chart-tick" x={LEFT - 8} y={y(v) + 4} textAnchor="end">{metric === "total" ? valueText(Math.round(v), metric, series) : String(v)}</text>
+            <text className="chart-tick" x={LEFT - 8} y={y(v) + 4} textAnchor="end">{metric === "total" ? axisText(Math.round(v), metric, series) : String(v)}</text>
           </g>
         ))}
         {bars.map((b, i) => {
@@ -131,13 +140,14 @@ export function AnalyticsScreen({ api, tenantAdmin }: { api: AccountsApi; tenant
 
   const bars = barsOf(series, type, metric);
   const total = movementOf(series.totals, type);
-  const now = metric === "total" ? (total?.totalMinor ?? 0) : (total?.count ?? 0);
-  const prior = metric === "total" ? (total?.priorTotalMinor ?? null) : (total?.priorCount ?? null);
+  const now = metric === "total" ? (total?.totalMinor ?? "0") : String(total?.count ?? 0);
+  const priorValue = metric === "total" ? (total?.priorTotalMinor ?? null) : (total?.priorCount ?? null);
+  const prior = priorValue === null ? null : String(priorValue);
   const typeName = t(TYPE_KEY[type]);
   const range = t("analytics.range", { from: series.from, to: series.to, currency: series.currency });
   const chartLabel = t("analytics.chartLabel", { type: typeName, range });
   const fresh = series.lastMovementAt
-    ? t("analytics.freshness", { at: new Intl.DateTimeFormat(intlLocale(series.currency), { dateStyle: "medium", timeStyle: "short" }).format(new Date(series.lastMovementAt)) })
+    ? t("analytics.freshness", { at: new Intl.DateTimeFormat(intlLocale(series.currency), { dateStyle: "medium", timeStyle: "short", timeZone: series.timeZone }).format(new Date(series.lastMovementAt)) })
     : t("analytics.empty");
 
   return (
@@ -162,6 +172,7 @@ export function AnalyticsScreen({ api, tenantAdmin }: { api: AccountsApi; tenant
           <AnalyticsLegend />
           <AnalyticsChart bars={bars} metric={metric} series={series} label={chartLabel} />
           <p className="an-note" data-testid="analytics-freshness">{fresh}</p>
+          <p className="an-note" data-testid="analytics-zone">{t("analytics.zone", { zone: series.timeZone })}</p>
           <table className="an-table" data-testid="analytics-table">
             <caption>{chartLabel}</caption>
             <thead>
@@ -176,9 +187,9 @@ export function AnalyticsScreen({ api, tenantAdmin }: { api: AccountsApi; tenant
               {bars.map((b) => (
                 <tr key={b.week}>
                   <th scope="row">{t("analytics.weekOf", { week: b.week, start: dayMonth(b.start, series.currency) })}</th>
-                  <td className="num">{valueText(b.now, metric, series)}</td>
-                  <td className="num">{b.prior === null ? t("analytics.noComparable") : valueText(b.prior, metric, series)}</td>
-                  <td className="num">{changeText(b.now, b.prior)}</td>
+                  <td className="num">{valueText(b.nowExact, metric, series)}</td>
+                  <td className="num">{b.priorExact === null ? t("analytics.noComparable") : valueText(b.priorExact, metric, series)}</td>
+                  <td className="num">{changeText(b.nowExact, b.priorExact)}</td>
                 </tr>
               ))}
             </tbody>
