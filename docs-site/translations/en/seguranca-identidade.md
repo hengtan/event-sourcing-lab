@@ -201,7 +201,7 @@ The proof comes from unit tests (`EmailConfirmationTests`, `SendBudgetTests`) an
 
 1. Pre-hijacking through repeated sign-up is still possible. Whoever registers the victim's email with a password they know leaves a pending account. If the victim registers later, their password replaces the attacker's (and the attacker's link dies). But if the attacker registers again after the victim and before the victim confirms, the attacker's password wins, and a victim who opens the newer email activates an account with the attacker's password. The per-hour email ceiling, the per-IP limit and the email text ("if you didn't ask for this, ignore it") mitigate the risk. What would close it for good is asking for the password on the confirmation screen, or binding activation to the device that registered, and neither is implemented.
 2. Timing isn't identical across branches. The Argon2id hash at sign-up dominates and runs in all of them, and sending leaves the request, but the new-email branch still writes the account and the token. That was tested only with a ratio between medians (0.4 to 2.5) at sign-up, not at resend or confirmation.
-3. Pending accounts don't expire. The email stays reserved until the owner registers again or asks for a new link, and accounts that were never confirmed aren't cleaned up.
+3. ~~Pending accounts don't expire~~ Solved: a sweep deletes pending accounts older than `Auth:PendingAccountDays` (7 by default) and frees the email. The details and limits are in [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md).
 4. The per-address email ceiling is per process and in memory (50 thousand addresses; above that, new addresses stop being counted). With N Identity replicas the effective ceiling is N times higher, and restarting the service resets the counter.
 5. A message can get lost. The queue lives in memory, so if the process dies with emails in the queue they're lost and the user has to ask for a resend. After the three attempts, the email is dropped with a warning and the `failed` metric.
 6. Real deliverability wasn't proven, only delivery over SMTP to a test server and to Mailpit. With a real provider you still need SPF, DKIM, DMARC, rejection and bounce handling, and a check that the provider accepts `StartTls`.
@@ -209,7 +209,7 @@ The proof comes from unit tests (`EmailConfirmationTests`, `SendBudgetTests`) an
 8. The per-IP limit and the per-address ceiling can be used to deny resend for someone else's address, by exhausting its ceiling for one hour. The cost to the victim is asking again later.
 9. Whoever controls the inbox controls the account. There's no second channel, and the link is the only proof of ownership.
 10. The `localhost` link isn't proven over HTTPS. In production `Auth:ConsoleUrl` must be `https`, but validation only requires http or https.
-11. There's no password recovery. The same token mechanism would work for it, but it wasn't built.
+11. ~~There's no password recovery~~ Solved with the same token mechanism, in a separate collection, and a reset signs out every session. See [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md).
 
 ## 6. Password hashing: Argon2id with a pepper, and the move off PBKDF2
 
@@ -248,7 +248,7 @@ The tests live in `tests/Unit/Lab.Identity.Tests/PasswordHashingTests.cs` and `t
 
 1. While accounts with a PBKDF2 hash remain, a wrong password on one of them doesn't cost the same as an unknown email, which pays for Argon2id. On a development machine, over a few isolated runs, we measured about 300 ms for Argon2id with the default parameters and about 140 ms for PBKDF2 at 600 thousand iterations. Whoever measures that gap learns that the address has an old account that hasn't signed in since the switch. The channel closes on its own as accounts migrate, and no timing test covers this case.
 2. Accounts that never sign in keep PBKDF2 forever. There's no batch migration, which would need the plaintext password, and no deadline that forces a reset.
-3. Removing a pepper key locks out whoever hasn't migrated, and losing a key's value locks out everyone who depends on it. Since there's no password recovery, nobody can unlock those accounts.
+3. Removing a pepper key locks out whoever hasn't migrated, and losing a key's value locks out everyone who depends on it. Password recovery ([RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md)) gives those accounts their access back, because it writes a new hash with the current key, but the owner has to ask for the reset.
 4. The pepper sits in a process environment variable, not in an HSM or a vault with remote HMAC. Anyone who can read both the container environment and the database has everything for an offline attack.
 5. Concurrent logins add up in memory: with the 64 MiB default, ten logins at once reserve about 640 MiB. The per-IP limit helps, but the process has no cap on concurrent hashes.
 6. Two concurrent logins of the same outdated account can rehash twice. `ReplaceOne` doesn't check a version, so the last write wins, and both hashes are valid for the same password.
@@ -268,7 +268,7 @@ The test `An_unknown_email_costs_about_as_much_as_a_wrong_password` failed three
 
 1. ~~Enable the shared list on services without Mongo~~ Done in Compose (Transfers, Ledger and checkout). What's left is deciding whether to use another store (Redis) if Mongo isn't acceptable as a dependency for those services.
 2. ~~Reduce `AUTH_SESSION_MINUTES` and introduce a refresh token~~ Done (section 4): a 5-minute access token and an 8-hour rotating refresh token. What's left is the tolerance window for a lost response, the reuse alert and the BFF with an `HttpOnly` cookie.
-3. ~~Email confirmation at sign-up~~ Done (section 5). What's left is pre-hijacking through repeated sign-up, cleanup of pending accounts, a real SMTP provider with SPF and DKIM, and password recovery.
+3. ~~Email confirmation at sign-up~~ Done (section 5). Cleanup of pending accounts and password recovery are done too ([RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md)). What's left is pre-hijacking through repeated sign-up and a real SMTP provider with SPF and DKIM.
 4. Lockout per (account, IP) or CAPTCHA against denial of access to an account.
 5. A distributed limiter, if Identity starts running more than one replica.
-6. A deadline for accounts that still have a PBKDF2 hash (section 6): forcing a reset after N months needs password recovery first, and keeping the pepper in a vault with remote HMAC would take the secret out of the process environment.
+6. A deadline for accounts that still have a PBKDF2 hash (section 6): password recovery exists now, so what's left is deciding the deadline and the notice that force a reset after N months, and keeping the pepper in a vault with remote HMAC would take the secret out of the process environment.

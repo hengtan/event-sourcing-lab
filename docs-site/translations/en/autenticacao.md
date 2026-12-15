@@ -8,6 +8,7 @@ This page shows how a customer gets into the platform and what they can do once 
 > |---|---|---|
 > | [AUTENTICACAO.md](AUTENTICACAO.md) | What the Identity service offers | Endpoints, password, lockout, TOTP, token, refresh token |
 > | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | How the back end resists attacks | Logout, revocation, rate limit, rotating refresh, e-mail confirmation |
+> | [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md) | How someone who forgot the password gets back in | Single-use token, sessions signed out, pending account cleanup |
 > | [BFF.md](BFF.md) | Where the browser keeps the token | Nowhere: HttpOnly cookie, tokens on the server |
 > | [SEGURANCA-WEB.md](SEGURANCA-WEB.md) | What the front-end audit found | SPA findings, CSRF, CSP, what is proven and what is not |
 > | [MULTITENANCY.md](MULTITENANCY.md) | Who can see what across banks | Tenant in the token, roles, Keycloak |
@@ -24,6 +25,7 @@ The Identity service runs on port 5088 and covers the whole account lifecycle:
 - `POST /sessions` logs you in and returns a 5-minute access token plus an 8-hour refresh token. `POST /sessions/refresh` exchanges the refresh token for a new pair.
 - `DELETE /sessions/current` ends the session: it revokes the access token and, if the body carries the refresh token, that token's family too.
 - `GET /me` shows the profile, and `POST /me/totp` with `POST /me/totp/confirm` turn on the second factor.
+- `POST /customers/password-reset` asks for a password reset link, with the same 202 for any address, and `POST /customers/password-reset/confirm` stores the new password with the token from the email and signs out every session of the account. The flow, the pending account cleanup and the security reasoning are in [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md).
 
 Passwords go through HMAC-SHA256 with a secret pepper and then Argon2id (64 MiB, 3 passes and 4 lanes by default) with a unique salt per password, comparison runs in constant time, and the minimum length is 12 characters. The hash records the algorithm, version, parameters and pepper key id, so an older hash, including the PBKDF2-SHA256 at 600 thousand iterations used before, is redone on its own at the next login. The password itself is never stored or logged. Section 6 of `docs/SEGURANCA-IDENTIDADE.md` has the details.
 
@@ -97,5 +99,5 @@ The password pepper lives in `PASSWORD_PEPPER` (base64 of at least 32 bytes, `ma
 - Revocation exists per access token (logout) and per refresh token family, but the revocation list only reaches the services that share it. A logout with only the bearer can't find the refresh token's family, which stays alive until `Auth:RefreshHours` or until someone presents the token. See `docs/SEGURANCA-IDENTIDADE.md`.
 - Besides the per-account lockout, Identity has a per-IP rate limit, but there's no CAPTCHA. See `docs/SEGURANCA-IDENTIDADE.md`.
 - The read-only checkout services (inventory, payments, invoices, notifications, antifraud) are still open. They're internal and shouldn't be exposed outside a private network.
-- There's no password recovery.
-- Pending accounts that never confirm stay in the database, because nothing cleans them up, and their email stays reserved until the owner signs up again (the next signup replaces the pending account's password).
+- Password recovery works through the API, but the web console doesn't have the screen that opens the link from the email yet. [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md) lists what else is not proven.
+- Pending accounts that never confirm are deleted after `Auth:PendingAccountDays` (7 by default), which frees the email. Until then the email stays reserved, and the next signup replaces the pending account's password.

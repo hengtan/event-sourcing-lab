@@ -201,7 +201,7 @@ A prova vem de testes de unidade (`EmailConfirmationTests`, `SendBudgetTests`) e
 
 1. O pré-sequestro por cadastro repetido continua possível. Quem cadastra o e-mail da vítima com uma senha que conhece deixa uma conta pendente. Se a vítima se cadastrar depois, a senha dela substitui a do atacante (e o link do atacante morre). Mas, se o atacante cadastrar de novo depois da vítima e antes de ela confirmar, a senha dele vence, e a vítima que abrir o e-mail mais novo ativa uma conta com a senha do atacante. O que mitiga esse risco é o teto de e-mails por hora, o limite por IP e o texto do e-mail ("se você não pediu, ignore"). O que fecharia de vez seria pedir a senha na tela de confirmação, ou ligar a ativação ao dispositivo que fez o cadastro, e nada disso foi implementado.
 2. O tempo não é idêntico entre os ramos. O hash Argon2id do cadastro domina e roda em todos, e o envio sai da requisição, mas o ramo de e-mail novo ainda grava a conta e o token. Isso foi testado só por razão entre medianas (0,4 a 2,5) no cadastro, não no reenvio nem na confirmação.
-3. Contas pendentes não expiram. O e-mail fica reservado até o dono cadastrar de novo ou pedir um novo link, e não há limpeza das contas nunca confirmadas.
+3. ~~Contas pendentes não expiram~~ Resolvido: uma varredura apaga as contas pendentes mais velhas que `Auth:PendingAccountDays` (padrão 7) e libera o e-mail. Os detalhes e os limites estão em [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md).
 4. O teto de e-mails por endereço é por processo e em memória (50 mil endereços; acima disso, endereços novos deixam de ser contados). Com N réplicas do Identity, o teto efetivo fica N vezes maior, e reiniciar o serviço zera o contador.
 5. Uma mensagem pode se perder. A fila é em memória, então, se o processo cai com e-mails na fila, eles se perdem e o usuário precisa pedir o reenvio. Passadas as três tentativas, o e-mail é descartado com um aviso e a métrica `failed`.
 6. A entregabilidade real não foi provada, só a entrega por SMTP para um servidor de teste e para o Mailpit. Com um provedor de verdade, ainda faltam SPF, DKIM, DMARC, tratamento de rejeição e bounce, e conferir que o provedor aceita `StartTls`.
@@ -209,7 +209,7 @@ A prova vem de testes de unidade (`EmailConfirmationTests`, `SendBudgetTests`) e
 8. O limite por IP e o teto por endereço podem ser usados para negar o reenvio a um endereço alheio, esgotando o teto dele por uma hora. O custo para a vítima é pedir de novo mais tarde.
 9. Quem controla a caixa de entrada controla a conta. Não há segundo canal, e o link é a única prova de posse.
 10. O link em `localhost` não foi provado em HTTPS. Em produção, `Auth:ConsoleUrl` precisa ser `https`, mas a validação só exige http ou https.
-11. Não há recuperação de senha. O mesmo mecanismo de token serviria, mas não foi feito.
+11. ~~Não há recuperação de senha~~ Resolvido com o mesmo mecanismo de token, numa coleção separada, e a troca derruba todas as sessões. Veja [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md).
 
 ## 6. Hash de senha: Argon2id com pepper e migração do PBKDF2
 
@@ -248,7 +248,7 @@ Os testes ficam em `tests/Unit/Lab.Identity.Tests/PasswordHashingTests.cs` e `te
 
 1. Enquanto houver contas com hash PBKDF2, uma senha errada nelas não custa o mesmo que um e-mail desconhecido, que paga o Argon2id. Numa máquina de desenvolvimento, em poucas execuções isoladas, medimos cerca de 300 ms para o Argon2id com os parâmetros padrão e cerca de 140 ms para o PBKDF2 de 600 mil iterações. Quem mede essa diferença descobre que o endereço tem uma conta antiga que ainda não entrou depois da troca. O canal fecha sozinho conforme as contas migram, e não há teste de tempo para esse caso.
 2. Contas que nunca entram ficam com PBKDF2 para sempre. Não há migração em lote, que exigiria a senha em claro, nem prazo para forçar uma redefinição.
-3. Tirar uma chave de pepper da lista tranca quem ainda não migrou, e perder o valor da chave tranca todo mundo que depende dela. Como não existe recuperação de senha, ninguém consegue destrancar essas contas.
+3. Tirar uma chave de pepper da lista tranca quem ainda não migrou, e perder o valor da chave tranca todo mundo que depende dela. A recuperação de senha ([RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md)) devolve o acesso a essas contas, porque grava um hash novo com a chave atual, mas o dono precisa pedir a redefinição.
 4. O pepper fica numa variável de ambiente do processo, não num HSM nem num cofre com HMAC remoto. Quem lê o ambiente do contêiner e o banco ao mesmo tempo tem tudo para um ataque offline.
 5. Logins simultâneos somam memória: com o padrão de 64 MiB, dez logins ao mesmo tempo reservam cerca de 640 MiB. O limite por IP ajuda, mas o processo não tem teto de hashes simultâneos.
 6. Dois logins simultâneos da mesma conta desatualizada podem refazer o hash duas vezes. O `ReplaceOne` não confere versão, então o último vence, e os dois hashes valem para a mesma senha.
@@ -268,7 +268,7 @@ O teste `An_unknown_email_costs_about_as_much_as_a_wrong_password` falhou três 
 
 1. ~~Ligar a lista compartilhada nos serviços sem Mongo~~ Feito no Compose (Transfers, Ledger e checkout). Resta decidir se vale usar outro armazenamento (Redis) caso o Mongo não seja aceitável como dependência desses serviços.
 2. ~~Reduzir `AUTH_SESSION_MINUTES` e introduzir refresh token~~ Feito (seção 4): 5 minutos de token de acesso e refresh token rotativo de 8 horas. Restam a janela de tolerância para resposta perdida, o alerta de reuso e o BFF com cookie `HttpOnly`.
-3. ~~Confirmação por e-mail no cadastro~~ Feito (seção 5). Restam o pré-sequestro por cadastro repetido, a limpeza de contas pendentes, um provedor SMTP real com SPF e DKIM e a recuperação de senha.
+3. ~~Confirmação por e-mail no cadastro~~ Feito (seção 5). A limpeza de contas pendentes e a recuperação de senha também foram feitas ([RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md)). Restam o pré-sequestro por cadastro repetido e um provedor SMTP real com SPF e DKIM.
 4. Bloqueio por (conta, IP) ou CAPTCHA contra a negação de acesso a uma conta.
 5. Limitador distribuído, se o Identity passar a ter mais de uma réplica.
-6. Um prazo para as contas que ainda têm hash PBKDF2 (seção 6): forçar a redefinição depois de N meses exige primeiro a recuperação de senha, e guardar o pepper num cofre com HMAC remoto tiraria o segredo do ambiente do processo.
+6. Um prazo para as contas que ainda têm hash PBKDF2 (seção 6): a recuperação de senha já existe, então falta decidir o prazo e o aviso que forçam a redefinição depois de N meses, e guardar o pepper num cofre com HMAC remoto tiraria o segredo do ambiente do processo.

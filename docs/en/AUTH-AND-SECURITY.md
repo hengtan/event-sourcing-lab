@@ -33,6 +33,7 @@ The Identity service runs on port 5088 and exposes these routes:
 - `DELETE /sessions/current` ends the session. It revokes the access token and, if the body carries the refresh token, that token's family too.
 - `GET /me` returns the profile.
 - `POST /me/totp` and `POST /me/totp/confirm` turn on the second factor.
+- `POST /customers/password-reset` asks for a password reset link, with the same 202 for any address, and `POST /customers/password-reset/confirm` stores the new password with the token from the e-mail and signs out every session of the account. The flow, the pending account cleanup and the security reasoning are in [PASSWORD-RESET.md](PASSWORD-RESET.md).
 
 A few core rules sit behind those routes. Passwords go through HMAC-SHA256 with a secret pepper and then Argon2id (64 MiB, 3 passes, 4 lanes by default) with a unique salt per password, they're compared in constant time, and the minimum is 12 characters. The hash records its algorithm, version, parameters and pepper key id, so an older hash, including the PBKDF2-SHA256 at 600 thousand iterations used before (which already met the OWASP bar), is redone on its own at the next good login. The password itself is never stored or logged.
 
@@ -166,7 +167,7 @@ What is NOT guaranteed:
 
 1. Pre-hijack by repeated sign-up is still possible. Someone who registers the victim's e-mail with a password they know leaves a pending account behind. If the victim registers later, the victim's password replaces the attacker's. But if the attacker registers again after the victim and before the victim confirms, the attacker's password wins, and a victim who opens the newest e-mail activates an account with the attacker's password. The hourly e-mail cap, the per-IP limit and the e-mail text ("if you did not ask, ignore it") mitigate this. Asking for the password on the confirmation screen, or tying activation to the device that registered, would close it, but neither is implemented.
 2. Timing isn't identical between branches. Argon2id dominates and runs in all of them, and sending is off the request, but the new-e-mail branch still writes the account and token. This is tested only by a ratio of medians at sign-up, not at resend or confirmation.
-3. Pending accounts don't expire. The e-mail stays reserved until the owner registers again or asks for a new link, and there's no cleanup of accounts that were never confirmed.
+3. ~~Pending accounts don't expire~~ Solved: a sweep deletes pending accounts older than `Auth:PendingAccountDays` (7 by default) and frees the e-mail. The details and limits are in [PASSWORD-RESET.md](PASSWORD-RESET.md).
 4. The per-address cap is per process and in memory (50 thousand addresses). With N replicas the effective cap is N times larger, and a restart zeroes it.
 5. A message can be lost. The queue is in memory, so if the process dies with e-mails queued, they're gone and the user has to ask for a resend.
 6. Real deliverability wasn't proven, only SMTP delivery to a test server and to Mailpit. With a real provider, SPF, DKIM, DMARC, bounce handling and `StartTls` acceptance still need checking.
@@ -174,7 +175,7 @@ What is NOT guaranteed:
 8. The per-IP limit and the per-address cap can be used to deny a resend to someone else's address, by exhausting their cap for an hour.
 9. Whoever controls the inbox controls the account. There's no second channel, and the link is the only proof of ownership.
 10. The `localhost` link isn't proven over HTTPS. In production `Auth:ConsoleUrl` must be `https`, but validation only requires http or https.
-11. There's no password recovery. The same token mechanism would serve, but it isn't done.
+11. ~~There's no password recovery~~ Solved with the same token mechanism, in a separate collection, and a reset signs out every session. See [PASSWORD-RESET.md](PASSWORD-RESET.md).
 
 ## 6. Rotating refresh token
 
@@ -408,8 +409,8 @@ This summary pulls together the open items from the four Portuguese documents:
 - Revocation exists per access token and per refresh-token family, but its reach is limited to those who share the list, and logout with only the bearer doesn't find the refresh-token family.
 - Besides the per-account lockout there's a per-IP rate limit in Identity, but no CAPTCHA.
 - The read-only checkout services (inventory, payments, invoices, notifications, antifraud) remain open. They're internal and shouldn't be exposed outside a private network.
-- There's no password recovery.
-- Pending accounts that never confirm stay in the database, with no cleanup.
+- Password recovery works through the API, but the web console doesn't have the screen that opens the link from the e-mail yet. [PASSWORD-RESET.md](PASSWORD-RESET.md) lists what else is not proven.
+- Pending accounts that never confirm are deleted after `Auth:PendingAccountDays` (7 by default), which frees the e-mail.
 - An XSS still acts as the user while the page is open, and the CSP remains the defense against getting to that point.
 - The in-memory session store serves one replica, so with several replicas use Redis.
 - If the BFF dies between Identity's answer to a refresh and the write to the store, the new refresh token is lost and the old one is already used. The next refresh then reads as reuse, the family is revoked, and the person logs in again.
@@ -419,4 +420,4 @@ This summary pulls together the open items from the four Portuguese documents:
 - The BFF wasn't exercised behind a real TLS proxy or with the `__Host-` prefix in a browser, since the local environment is HTTP. The `Caddyfile` was validated with `caddy validate`, but `nginx.conf` wasn't.
 - The route `GET /admin/reconciliation` wasn't audited for state change.
 - A service 401 caused by a wrong `X-Admin-Key` is deliberately not repeated.
-- The Portuguese document also lists open decisions for the owner: another store (Redis) for the revocation list if Mongo isn't acceptable for those services; a tolerance window for a lost response and a reuse alert; a per (account, IP) lock or CAPTCHA against denial of access; the pre-hijack by repeated sign-up, cleanup of pending accounts, a real SMTP provider with SPF and DKIM, and password recovery; and a distributed limiter if Identity gets more than one replica.
+- The Portuguese document also lists open decisions for the owner: another store (Redis) for the revocation list if Mongo isn't acceptable for those services; a tolerance window for a lost response and a reuse alert; a per (account, IP) lock or CAPTCHA against denial of access; the pre-hijack by repeated sign-up and a real SMTP provider with SPF and DKIM (cleanup of pending accounts and password recovery are done); and a distributed limiter if Identity gets more than one replica.

@@ -149,7 +149,7 @@ O escopo cabe em duas listas curtas, e as premissas logo abaixo explicam por que
 #### Fora do escopo
 
 - Banco real e liquidação real, rede de cartão real e certificação com as bandeiras, KYC real.
-- Aprovação regulatória e autenticação forte de cliente, alta disponibilidade, vários nós, várias regiões, recuperação de senha e nuvem implantada.
+- Aprovação regulatória e autenticação forte de cliente, alta disponibilidade, vários nós, várias regiões e nuvem implantada.
 
 #### Premissas e restrições
 
@@ -272,7 +272,7 @@ Esforço: P (poucos dias), M (cerca de uma semana), G (mais de uma semana), no m
 | Os serviços da demo pública são publicados à mão por `scripts/deploy-vps.sh`; não há pipeline que leve uma mudança dos serviços à VPS, então a demo pode ficar atrás do `main` | [DEPLOY.md](DEPLOY.md) | M | Em parte |
 | `POST /transfers` sem `Idempotency-Key` responde 401 (a autenticação roda antes) em vez do erro de cabeçalho que o contrato declara | `docs-site/CONTRACT-FINDINGS.md` | P | Em parte |
 | O teto de e-mails por endereço é por processo e em memória; com N réplicas vale N vezes | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | P | Em parte |
-| Contas pendentes nunca expiram; não há limpeza das nunca confirmadas | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | P | Só desenho |
+| Contas pendentes nunca expiravam; agora uma varredura apaga as mais velhas que `Auth:PendingAccountDays` e libera o e-mail | [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md) | P | Feito |
 | As projeções do Accounts rodam numa réplica só, sem eleição de líder; se ela cai, o read model e o SSE param até ela voltar | [GATEWAY.md](GATEWAY.md) | M | Só desenho |
 
 ## O que este documento não prova
