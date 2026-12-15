@@ -15,7 +15,7 @@ public sealed class MongoTenantEventFeedStore : ITenantEventFeedStore
     private readonly IMongoClient _client;
     private readonly IMongoCollection<FeedDocument> _feed;
     private readonly IMongoCollection<FeedAccountDocument> _accounts;
-    private readonly IMongoCollection<FeedCheckpointDocument> _checkpoints;
+    private readonly MongoFencedCheckpoints _checkpoints;
 
     public MongoTenantEventFeedStore(IMongoClient client, string database)
     {
@@ -24,7 +24,7 @@ public sealed class MongoTenantEventFeedStore : ITenantEventFeedStore
         var db = client.GetDatabase(database);
         _feed = db.GetCollection<FeedDocument>("event_feed");
         _accounts = db.GetCollection<FeedAccountDocument>("event_feed_accounts");
-        _checkpoints = db.GetCollection<FeedCheckpointDocument>("checkpoints");
+        _checkpoints = new MongoFencedCheckpoints(db);
         _feed.Indexes.CreateOne(new CreateIndexModel<FeedDocument>(
             Builders<FeedDocument>.IndexKeys.Ascending(d => d.TenantId).Ascending(d => d.Position),
             new CreateIndexOptions { Name = "tenant_position", Unique = true }));
@@ -56,8 +56,7 @@ public sealed class MongoTenantEventFeedStore : ITenantEventFeedStore
                         new FeedDocument { Id = entry.Id, TenantId = entry.TenantId, Position = entry.Position, Payload = entry.Payload }, upsert, token);
                 }
 
-                await _checkpoints.ReplaceOneAsync(
-                    s, c => c.Id == projection, new FeedCheckpointDocument { Id = projection, Position = position }, upsert, token);
+                await _checkpoints.SaveAsync(s, projection, position, token);
                 return true;
             },
             cancellationToken: ct);
@@ -75,17 +74,13 @@ public sealed class MongoTenantEventFeedStore : ITenantEventFeedStore
         return [.. docs.Select(d => new FeedEntry(d.Id, d.TenantId, d.Position, d.Payload))];
     }
 
-    public async Task<long?> GetCheckpointAsync(string projection, CancellationToken ct)
-    {
-        var doc = await _checkpoints.Find(c => c.Id == projection).FirstOrDefaultAsync(ct);
-        return doc?.Position;
-    }
+    public Task<long?> GetCheckpointAsync(string projection, CancellationToken ct) => _checkpoints.GetAsync(projection, ct);
 
     public async Task ResetAsync(string projection, CancellationToken ct)
     {
+        await _checkpoints.ResetAsync(null, projection, ct);
         await _feed.DeleteManyAsync(FilterDefinition<FeedDocument>.Empty, ct);
         await _accounts.DeleteManyAsync(FilterDefinition<FeedAccountDocument>.Empty, ct);
-        await _checkpoints.DeleteOneAsync(c => c.Id == projection, ct);
     }
 
     internal sealed class FeedDocument
@@ -106,13 +101,5 @@ public sealed class MongoTenantEventFeedStore : ITenantEventFeedStore
         public string Id { get; set; } = string.Empty;
 
         public string TenantId { get; set; } = string.Empty;
-    }
-
-    internal sealed class FeedCheckpointDocument
-    {
-        [BsonId]
-        public string Id { get; set; } = string.Empty;
-
-        public long Position { get; set; }
     }
 }
