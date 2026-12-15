@@ -1,6 +1,7 @@
 using Lab.EventSourcing;
 using Lab.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -8,27 +9,46 @@ namespace Lab.Projections;
 
 public sealed record ProjectionRegistration(IProjection Projection, string Category);
 
-/// <summary>Runs every registered projection on its own subscription, and can rebuild one from event zero.</summary>
+/// <summary>
+/// Runs every registered projection on its own subscription, and can rebuild one from event zero. With leader election on, the projections
+/// run only while this replica holds the projections lease, and every checkpoint write carries the fencing token of that term.
+/// </summary>
 public sealed class ProjectionHost(
     IEnumerable<ProjectionRegistration> registrations,
     IEventSubscriptionSource source,
-    ILogger<ProjectionHost> logger) : BackgroundService, IProjectionRebuilder
+    ILogger<ProjectionHost> logger,
+    LeaderElection? election = null) : BackgroundService, IProjectionRebuilder
 {
+    public const string Role = "projections";
+
     private readonly Dictionary<string, Running> _running = [];
     private readonly Dictionary<string, ProjectionRegistration> _byName = registrations.ToDictionary(r => r.Projection.Name);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private CancellationToken _stopping;
+    private long? _fence;
+    private bool _active;
 
     private sealed record Running(CancellationTokenSource Cts, Task Task);
 
     public IReadOnlyCollection<string> Names => _byName.Keys;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    /// <summary>True while this replica runs the projections: always when election is off, only during a held lease when it is on.</summary>
+    public bool IsActive => Volatile.Read(ref _active);
+
+    /// <summary>The fencing token of the current term, or null when election is off or this replica is not leading.</summary>
+    public long? FencingToken => _fence;
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        (election ?? LeaderElection.Off).RunAsLeaderAsync(Role, RunTermAsync, stoppingToken);
+
+    private async Task RunTermAsync(long? fence, CancellationToken ct)
     {
-        _stopping = stoppingToken;
-        await _gate.WaitAsync(stoppingToken);
+        await _gate.WaitAsync(ct);
         try
         {
+            _stopping = ct;
+            _fence = fence;
+            Volatile.Write(ref _active, true);
             foreach (var registration in _byName.Values)
             {
                 Start(registration);
@@ -41,19 +61,30 @@ public sealed class ProjectionHost(
 
         try
         {
-            await Task.Delay(Timeout.Infinite, stoppingToken);
+            await Task.Delay(Timeout.Infinite, ct);
         }
         catch (OperationCanceledException)
         {
         }
 
-        Task[] tasks;
-        lock (_running)
+        await _gate.WaitAsync(CancellationToken.None);
+        try
         {
-            tasks = [.. _running.Values.Select(r => r.Task)];
-        }
+            Volatile.Write(ref _active, false);
+            Task[] tasks;
+            lock (_running)
+            {
+                tasks = [.. _running.Values.Select(r => r.Task)];
+                _running.Clear();
+            }
 
-        await Task.WhenAll(tasks);
+            await Task.WhenAll(tasks);
+            _fence = null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public async Task RebuildAsync(string name, CancellationToken ct)
@@ -66,6 +97,11 @@ public sealed class ProjectionHost(
         await _gate.WaitAsync(ct);
         try
         {
+            if (!IsActive)
+            {
+                throw new NotLeaderException($"This replica does not run the projections, so it cannot rebuild '{name}'.");
+            }
+
             Running? current;
             lock (_running)
             {
@@ -78,7 +114,11 @@ public sealed class ProjectionHost(
                 await current.Task;
             }
 
-            await registration.Projection.ResetAsync(ct);
+            using (ProjectionFence.Enter(_fence))
+            {
+                await registration.Projection.ResetAsync(ct);
+            }
+
             logger.LogInformation("Projection {Projection} reset, replaying from event zero.", name);
             Start(registration);
         }
@@ -91,15 +131,17 @@ public sealed class ProjectionHost(
     private void Start(ProjectionRegistration registration)
     {
         var cts = CancellationTokenSource.CreateLinkedTokenSource(_stopping);
-        var task = Task.Run(() => RunAsync(registration, cts.Token), CancellationToken.None);
+        var fence = _fence;
+        var task = Task.Run(() => RunAsync(registration, fence, cts.Token), CancellationToken.None);
         lock (_running)
         {
             _running[registration.Projection.Name] = new Running(cts, task);
         }
     }
 
-    private async Task RunAsync(ProjectionRegistration registration, CancellationToken ct)
+    private async Task RunAsync(ProjectionRegistration registration, long? fence, CancellationToken ct)
     {
+        using var term = ProjectionFence.Enter(fence);
         var projection = registration.Projection;
         while (!ct.IsCancellationRequested)
         {
@@ -114,6 +156,11 @@ public sealed class ProjectionHost(
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
+            }
+            catch (FencedWriteRejectedException ex)
+            {
+                logger.LogWarning(ex, "Projection {Projection} was fenced off by a newer leader; this replica stops projecting it.", projection.Name);
+                return;
             }
             catch (Exception ex)
             {
@@ -135,6 +182,10 @@ public static class ProjectionServiceCollectionExtensions
     /// <summary>With <paramref name="run"/> false the projections are registered but never started, for a replica that only serves requests while another one projects.</summary>
     public static IServiceCollection AddProjectionHost(this IServiceCollection services, bool run = true)
     {
+        services.TryAddSingleton(LeadershipOptions.Default);
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton(sp => new LeaderElection(
+            sp.GetService<ILeaseStore>(), sp.GetRequiredService<LeadershipOptions>(), sp.GetRequiredService<TimeProvider>(), sp.GetService<ILoggerFactory>()));
         services.AddSingleton<ProjectionHost>();
         services.AddSingleton<IProjectionRebuilder>(sp => sp.GetRequiredService<ProjectionHost>());
         if (run)
