@@ -109,6 +109,7 @@ Quando aparece EN, existe uma versão em inglês em `docs/en/`.
 | Documento | O que cobre |
 |---|---|
 | [Razão](docs/LEDGER.md) ([EN](docs/en/LEDGER.md)) | O razão em Postgres, fonte da verdade do dinheiro, depósitos e cartões |
+| [Sharding por tenant](docs/SHARDING-POR-TENANT.md) ([EN](docs/en/TENANT-SHARDING.md)) | Anel de hash consistente com diretório de exceções para tenants grandes, e mudança online entre shards com congelamento curto e conferência por checksum |
 | [Razão derivado (RAZAO)](docs/RAZAO.md) | A projeção anterior dos eventos de conta, mantida como referência. Não é a fonte da verdade |
 | [Saga de transferência e checkout](docs/SAGA-CHECKOUT.md) ([EN](docs/en/SAGA-CHECKOUT.md)) | Compensação, pivot e a coreografia de seis serviços |
 | [Banco simulado](docs/BANCO-SIMULADO.md), [Cartões](docs/CARTOES-REDE.md), [Provedores](docs/PROVEDORES.md) ([EN](docs/en/PROVIDERS.md)) | As portas e o que as simula |

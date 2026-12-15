@@ -29,6 +29,8 @@ Os lançamentos também podem ser divididos em células. Cada célula é um banc
 
 Para mudar um tenant de célula, use o comando `cells move TENANT CELULA` do binário do Ledger. Ele congela as escritas do tenant, copia os lançamentos e só troca a alocação quando as duas células batem no mesmo checksum, nas mesmas somas por conta e moeda e no balancete zero. A latência e os erros dos lançamentos são medidos por célula.
 
+Para a cauda longa de tenants pequenos existe também um roteador por anel de hash consistente, com 160 nós virtuais por shard e hash SHA-256, que põe cada tenant num shard sem escolha manual. Um diretório versionado guarda as exceções, como o tenant grande fixado num shard dedicado fora do anel, e toda mudança nele só entra a partir da versão lida. A mudança online de shard deixa o tenant escrevendo na origem durante o snapshot e as rodadas de catch-up, congela só no fim para copiar a cauda e os lançamentos que commitaram tarde, e troca de shard quando os dois lados dão o mesmo checksum.
+
 @operations
 
 ## Eventos
@@ -47,6 +49,6 @@ Quando o banco responde algo que não dá para ler como resultado definitivo, co
 
 O razão guarda as chaves de idempotência em memória, por isso um reinício perde a marca de repetição, embora a referência continue protegendo o dinheiro. A autorização de cartão, o payout, o depósito a prazo e a reserva tiram o id do tenant e da chave, então o mesmo pedido depois de um reinício devolve o mesmo id em vez de reter o dinheiro de novo, e a mesma chave com outro corpo recebe 422 `idempotency.key_reuse`. Um depósito a prazo que não conseguiu travar o principal é cancelado, e repetir a abertura com a mesma chave responde 422 `deposit.cancelled`, já que a primeira tentativa também falhou; para abrir de novo, use uma chave nova. Um saque preso em `Requested` espera uma chamada `advance` ou a conciliação. O limite por operação e a exigência de KYC do catálogo ainda não são aplicados pelo razão.
 
-As células cobrem só os lançamentos, foram testadas como bancos de um mesmo servidor Postgres e não estão ligadas na demo. Além disso, uma mudança de célula congela o tenant durante toda a cópia e ainda não foi medida com um tenant grande.
+As células cobrem só os lançamentos, foram testadas como bancos de um mesmo servidor Postgres e não estão ligadas na demo. Além disso, uma mudança de célula congela o tenant durante toda a cópia e ainda não foi medida com um tenant grande. O roteador por anel e a mudança online existem como biblioteca testada contra dois bancos de shard num mesmo servidor, ainda não estão ligados no serviço nem no comando `cells`, e o congelamento delas foi medido só com até 2.100 lançamentos.
 
 A expiração das reservas foi testada com duas instâncias num mesmo processo, contra EventStoreDB e Postgres reais, e não com réplicas em máquinas diferentes, relógios atrasados ou carga. A corrida entre captura e estorno do cartão rodou 300 vezes em memória e 300 vezes contra EventStoreDB e Postgres reais sem nenhum vazamento, mas nenhum teste força o caminho em que o perdedor grava primeiro o evento do vencedor. Volumes de produção não estão provados.
