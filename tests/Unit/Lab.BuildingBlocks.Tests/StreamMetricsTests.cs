@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using System.Threading.Channels;
 using Lab.Auth;
@@ -53,14 +54,24 @@ public sealed class StreamMetricsTests
             return next(http);
         });
         app.MapGet("/stream", (HttpContext http) => ServerSentEvents.PumpAsync(http, "account", frames.Reader.ReadAllAsync(http.RequestAborted)));
+        app.MapGet("/broken", (HttpContext http) => ServerSentEvents.PumpAsync(http, "transfer", BrokenSourceAsync(frames.Reader, http.RequestAborted)));
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         return new Host { App = app, Client = new HttpClient { BaseAddress = new Uri(address) }, Frames = frames };
     }
 
-    private static async Task<(HttpResponseMessage Response, StreamReader Reader)> OpenAsync(HttpClient client)
+    private static async IAsyncEnumerable<SseFrame> BrokenSourceAsync(ChannelReader<SseFrame> frames, [EnumeratorCancellation] CancellationToken ct)
     {
-        var response = await client.GetAsync(new Uri("/stream", UriKind.Relative), HttpCompletionOption.ResponseHeadersRead);
+        await frames.ReadAsync(ct);
+        throw new InvalidOperationException("the store behind the stream failed");
+#pragma warning disable CS0162
+        yield break;
+#pragma warning restore CS0162
+    }
+
+    private static async Task<(HttpResponseMessage Response, StreamReader Reader)> OpenAsync(HttpClient client, string path = "/stream")
+    {
+        var response = await client.GetAsync(new Uri(path, UriKind.Relative), HttpCompletionOption.ResponseHeadersRead);
         var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
         (await reader.ReadLineAsync()).ShouldBe(": open");
         return (response, reader);
@@ -148,6 +159,23 @@ public sealed class StreamMetricsTests
         samples[0].Value.ShouldBe(0.25, 0.0001);
         samples[0].Tags["stream"].ShouldBe("account");
         samples[1].Value.ShouldBe(0);
+        reader.Dispose();
+        response.Dispose();
+    }
+
+    [Fact]
+    public async Task A_stream_whose_source_fails_still_leaves_the_gauge_where_it_started()
+    {
+        using var metrics = new MetricRecorder();
+        var tenant = Unique("tenant");
+        await using var host = await StartAsync(tenant, Unique("svc"), TimeProvider.System);
+
+        var (response, reader) = await OpenAsync(host.Client, "/broken");
+        metrics.Sum(OpenStreams, "tenant", tenant).ShouldBe(1);
+        await host.Frames.Writer.WriteAsync(new SseFrame("1", "transfer", "{}"));
+
+        await Eventually(() => metrics.Sum(OpenStreams, "tenant", tenant) == 0);
+        metrics.Of(OpenStreams, "tenant", tenant).Count(s => s.Value < 0).ShouldBe(1);
         reader.Dispose();
         response.Dispose();
     }

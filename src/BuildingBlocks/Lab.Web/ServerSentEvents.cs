@@ -185,20 +185,26 @@ public static class ServerSentEvents
         }
         finally
         {
-            await lifetime.CancelAsync();
-            if (next is not null)
+            try
             {
-                try
+                await lifetime.CancelAsync();
+                if (next is not null)
                 {
-                    await next;
+                    try
+                    {
+                        await next;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
                 }
-                catch (OperationCanceledException)
-                {
-                }
-            }
 
-            await enumerator.DisposeAsync();
-            LabMetrics.StreamClosed(service, stream, tenant);
+                await enumerator.DisposeAsync();
+            }
+            finally
+            {
+                LabMetrics.StreamClosed(service, stream, tenant);
+            }
         }
     }
 
