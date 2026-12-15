@@ -253,6 +253,17 @@ public class DependencyRules
     public void The_gateway_reaches_replicas_only_over_http_and_knows_no_service_code_or_store()
     {
         MustNotDependOn(typeof(Lab.Gateway.GatewayHost).Assembly,
-            "Lab.Identity", "Lab.Accounts", "Lab.Transfers", "Lab.Orders", "Lab.Inventory", "Lab.Payments", "Lab.Invoices", "Lab.Notifications", "Lab.Antifraud", "Lab.Ledger", "Lab.Bff", "Lab.Mongo", "Lab.Postgres", "Lab.Kafka", "Lab.Auth");
+            "Lab.Identity", "Lab.Accounts", "Lab.Transfers", "Lab.Orders", "Lab.Inventory", "Lab.Payments", "Lab.Invoices", "Lab.Notifications", "Lab.Antifraud", "Lab.Ledger", "Lab.Bff", "Lab.Mongo", "Lab.Postgres", "Lab.Kafka", "Lab.Auth", "Lab.LegacyMonolith", "Lab.Movements");
+    }
+
+    [Fact]
+    public void The_movements_domain_never_sees_the_legacy_model_and_the_new_service_never_links_the_monolith()
+    {
+        var assembly = typeof(Lab.Movements.MovementsHost).Assembly;
+        var domain = Types.InAssembly(assembly).That().ResideInNamespace("Lab.Movements.Domain")
+            .ShouldNot().HaveDependencyOnAny("Lab.Movements.LegacyAcl", "Lab.LegacyMonolith", "Microsoft.AspNetCore", "System.Net.Http").GetResult();
+        domain.IsSuccessful.ShouldBeTrue($"Offenders: {string.Join(", ", domain.FailingTypeNames ?? [])}");
+        MustNotDependOn(assembly, "Lab.LegacyMonolith");
+        MustNotDependOn(typeof(Lab.LegacyMonolith.LegacyHost).Assembly, "Lab.Movements");
     }
 }

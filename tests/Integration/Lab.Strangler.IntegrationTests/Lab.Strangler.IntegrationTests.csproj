@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\..\src\Services\Gateway\Lab.Gateway\Lab.Gateway.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\LegacyMonolith\Lab.LegacyMonolith\Lab.LegacyMonolith.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Movements\Lab.Movements\Lab.Movements.csproj" />
+    <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
+  </ItemGroup>
+</Project>
