@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { OpenStream } from "@lab/api-client";
 import { useLoginEpoch, useSession } from "./session";
 
@@ -12,15 +12,27 @@ export interface StreamEvents<T> {
 
 export type StreamOpener<T> = (events: StreamEvents<T>) => OpenStream | undefined;
 
+const subscribeVisibility = (notify: () => void) => {
+  document.addEventListener("visibilitychange", notify);
+  return () => document.removeEventListener("visibilitychange", notify);
+};
+
+const isVisible = () => document.visibilityState !== "hidden";
+
+export function usePageVisible(): boolean {
+  return useSyncExternalStore(subscribeVisibility, isVisible, () => true);
+}
+
 export function useStream<T>(open: StreamOpener<T> | undefined, onEvent: (event: T) => void): LiveState {
   const signedIn = useSession() !== undefined;
   const epoch = useLoginEpoch();
+  const visible = usePageVisible();
   const [state, setState] = useState<LiveState>("off");
   const handler = useRef(onEvent);
   handler.current = onEvent;
 
   useEffect(() => {
-    if (!open || !signedIn) {
+    if (!open || !signedIn || !visible) {
       setState("off");
       return;
     }
@@ -42,7 +54,7 @@ export function useStream<T>(open: StreamOpener<T> | undefined, onEvent: (event:
       active = false;
       handle.close();
     };
-  }, [open, signedIn, epoch]);
+  }, [open, signedIn, epoch, visible]);
 
   return state;
 }

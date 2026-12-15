@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { change, fakeStreams } from "../test/fakeStreams";
 import { endSession, startSession } from "./session";
 import { profile } from "../test/sessions";
@@ -109,4 +109,32 @@ describe("useStream", () => {
     expect(hook.result.current).toBe("connecting");
   });
 
+  it("closes the stream while the tab is hidden and opens a fresh one when it is visible again", () => {
+    signIn();
+    const { fake, seen, hook } = setup();
+    act(() => fake.account.open());
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    try {
+      visibility.mockReturnValue("hidden");
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(fake.account.close).toHaveBeenCalledTimes(1);
+      expect(hook.result.current).toBe("off");
+      fake.account.emit(change(1, 4));
+      expect(seen).toEqual([]);
+
+      visibility.mockReturnValue("visible");
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(fake.account.opened).toBe(2);
+      expect(hook.result.current).toBe("connecting");
+      act(() => fake.account.open());
+      act(() => fake.account.emit(change(2, 5)));
+      expect(seen).toEqual([5]);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
 });

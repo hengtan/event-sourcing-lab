@@ -196,6 +196,37 @@ public sealed class AccountStreamTests : IClassFixture<WebApplicationFactory<Pro
         (await stream.EndedAsync()).ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task An_open_stream_counts_in_the_gauge_a_live_deposit_records_its_delivery_latency_and_a_disconnect_takes_the_count_back()
+    {
+        using var metrics = new MetricRecorder();
+        var service = $"accounts-{Guid.NewGuid():N}";
+        await using var factory = _factory.WithWebHostBuilder(b => b.UseSetting("Otel:ServiceName", service));
+        using var client = factory.CreateClient();
+        var (_, account, token) = await OpenAsync(client);
+        await DepositAsync(client, account, token, 10m);
+        await WaitForStatement(client, account, token, 10m);
+
+        var stream = await SseReader.OpenAsync(client, $"/accounts/{account}/stream", token);
+        var initial = await stream.NextEventAsync();
+        metrics.Sum("lab.sse.open_streams", "service", service).ShouldBe(1);
+        var opened = metrics.Of("lab.sse.open_streams", "service", service)[0];
+        opened.Tags["stream"].ShouldBe("account");
+        opened.Tags["tenant"].ShouldBe("default");
+        await DepositAsync(client, account, token, 5m);
+        await Until(stream, m => m.Event == "balance" && Payload(m).Balance == 15m);
+
+        await Eventually.Satisfies(() => Task.FromResult(metrics.Of("lab.sse.delivery_latency", "service", service).Count), n => n == 1);
+        var delivered = metrics.Of("lab.sse.delivery_latency", "service", service).Single();
+        delivered.Tags["stream"].ShouldBe("account");
+        delivered.Value.ShouldBeGreaterThanOrEqualTo(0);
+        delivered.Value.ShouldBeLessThan(15);
+        Payload(initial).Balance.ShouldBe(10m);
+
+        stream.Dispose();
+        await Eventually.Satisfies(() => Task.FromResult(metrics.Sum("lab.sse.open_streams", "service", service)), n => n == 0);
+    }
+
     private static Task<SseReader> OpenWhenSlotFree(HttpClient client, Guid account, string token, string? lastEventId = null) =>
         Eventually.AsyncValue(async () =>
         {

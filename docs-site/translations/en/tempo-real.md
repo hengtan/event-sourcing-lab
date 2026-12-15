@@ -55,13 +55,30 @@ The failure count only resets when data arrives. The client stops for good on 40
 
 ## Console (`clients/web`)
 
-`useStream` (`src/lib/useStream.ts`) only opens the stream with an active session and closes it on unmount, on sign-out and on inactivity expiry (the session disappears and the effect cleans up). Its state is `off`, `connecting`, `live` or `polling`.
+`useStream` (`src/lib/useStream.ts`) only opens the stream with an active session and a visible tab, and closes it on unmount, on sign-out, on inactivity expiry (the session disappears and the effect cleans up) and when the tab is hidden. Its state is `off`, `connecting`, `live` or `polling`.
+
+- In a hidden tab, the stream closes and the state goes to `off`, so the tab stops holding one of the customer's 5 slots and one of the browser's 6 connections. When the tab becomes visible again, a fresh stream opens without `Last-Event-ID`, and its first frame is the current state. Because that state carries the newest revision, the account rereads its balance and statement and the receipt rereads the transfer along the usual path, which means nothing that happened while the tab was hidden gets lost.
 
 - On the account, an event with a revision greater than the one on screen triggers a read of the balance and statement, and the balance animation is the same as always. The echo of your own write doesn't trigger a re-read. If the stream gives up, the screen reads the account every 10 s while the tab is visible.
 - On the transfer receipt, polling stops while the stream is active, and each transition triggers one read. If the stream drops after having been active, the old polling comes back.
 - On the indicator, the "Synced" badge gets the pulsing dot (`data-live`) and the text ", live", which only screen readers read out. There's no new `aria-live` region, so there's no status announcement; the balance announcement is the one that already existed (`Amount`, `aria-live="polite"`, only when the value changes).
 - On security, the CSP `connect-src` is only `'self'`. The stream goes to `/api/accounts/accounts/{id}/stream` or `/api/transfers/transfers/{id}/stream` on the same origin, through the BFF, which relays the SSE without buffering (flush on every chunk, `Last-Event-ID` and the 15 s heartbeat intact, cancellation propagated). Before it leaves the browser, the request goes through the same `requestGuard` (allowed origin and safe path segment).
 - When the token expires, the service closes the stream with `end` and `token_expired` as the JWT the BFF sent runs out, because the BFF only renews on the next request. The client, which has no token to renew, reconnects once with `Last-Event-ID`, and that new connection goes through the BFF, which renews the session before opening. `refresh.spec.ts` (`make web-e2e-refresh`, 1-minute token) proves the reconnection and the renewal.
+
+## Metrics
+
+Every stream opened by `ServerSentEvents.PumpAsync` feeds two metrics on the `Lab` meter, so you can see how many connections each replica holds and how long push takes without running a load test.
+
+| Metric | Type | Labels | What it measures |
+|---|---|---|---|
+| `lab.sse.open_streams` | up-down counter (`lab_sse_open_streams` in Prometheus) | `service`, `stream` (`account`, `transfer`), `tenant` | Streams open right now. It goes up when a stream starts and down when it ends for any reason: a normal finish, `end`, an expired or revoked token, a drain, or a client that disconnects without warning |
+| `lab.sse.delivery_latency` | histogram, in seconds | `service`, `stream` | Time from the event happening (the deposit's `occurredAt` or the saga transition's `at`) to the frame being written and flushed to the socket |
+
+`service` comes from `Otel:ServiceName`, falling back to the application name. `tenant` comes from the token's claim, or `none` when it's missing; there are only a few tenants, so the label doesn't blow up cardinality. Account and customer ids stay out for the same reason.
+
+Only live frames go into the histogram. The first frame on every stream is the current state, which may be hours old, so it goes out without an event time and isn't measured. On the transfer stream, the latency includes the server's polling interval (250 ms), because a change is only seen on the next Postgres read. The event time comes from the clock of whoever wrote the event, so across machines the measurement also carries any clock skew.
+
+To measure from the outside, `scripts/load/sse-load.mjs` opens N streams through the BFF, fires deposits and computes delivery percentiles. The run and its numbers are in [SSE load](en/SSE-LOAD.md).
 
 ## Proof
 
@@ -73,6 +90,9 @@ The failure count only resets when data arrives. The client stops for good on 40
 | Against the containers: an event arrives after a deposit, 401 without a token, 403 for another customer, 404 for another tenant and for a nonexistent account, and a transfer finishes with `end` | `make smoke` (`clients/typescript/src/smoke.ts`) |
 | Parser, reconnection, backoff, stop, hook, fallback, cleanup | `stream.test.ts`, `useStream.test.tsx`, `AccountStream.test.tsx`, `TransferStream.test.tsx` |
 | A deposit made through the API shows up in the open console without a reload, with no `Authorization` on the browser's request, through the BFF origin; fallback with 429; axe in light and dark | `e2e/realtime.spec.ts` |
+| The gauge goes up and down with every stream, including when the client disconnects, when the source ends on a final frame and when the frame source throws; latency runs from the event to the flush, and a frame without an event time isn't measured | `StreamMetricsTests` (`Lab.BuildingBlocks.Tests`) |
+| On the account, an open stream counts in the gauge with `stream=account` and `tenant`, a live deposit records one latency, and disconnecting brings the gauge back to zero; on the transfer, the stream counts until `end` and only live transitions are measured | `AccountStreamTests`, `TransferStreamTests` (needs Postgres) |
+| A hidden tab closes the stream, and a visible one opens another that delivers events again | `useStream.test.tsx` |
 | SSE crosses the BFF without buffering, with `Last-Event-ID`, cancellation and heartbeat; balance event over cookie; reconnection after end by token expiry | `ProxyTests` (`Lab.Bff.IntegrationTests`), the BFF section of `make smoke`, `e2e/refresh.spec.ts` |
 
 ## Limits (read before claiming anything)
@@ -82,7 +102,7 @@ The failure count only resets when data arrives. The client stops for good on 40
 - Revocation mid-stream is checked on each heartbeat (15 s), not immediately.
 - Each transfer stream queries Postgres every 250 ms. That's fine for the lab, not for thousands of connections.
 - The browser limits HTTP/1.1 connections per origin (6). Account and transfer streams are on different ports, but several tabs on the same account compete for the same limit.
-- A hidden tab keeps its stream open.
+- Closing the stream in a hidden tab is proven in the hook, with `visibilitychange` simulated in jsdom. No real-browser test hides the tab.
 - The BFF and the Vite proxy were exercised with SSE. The Caddy and nginx configs in `clients/web/deploy` were set up not to buffer (`flush_interval -1`, `proxy_buffering off`), but only the Caddyfile was validated, and only for syntax. No CDN was tested. The server sends `Cache-Control: no-store` and `X-Accel-Buffering: no`, and a proxy that accumulates the response breaks push without any warning.
-- There's no load test and no metric for open streams.
+- The open-streams metric and the delivery histogram exist and are tested, but no Grafana panel or alert uses them yet. The SSE load test ran on a single machine, and its numbers are not capacity ([SSE load](en/SSE-LOAD.md)).
 - The k3s manifest and the front end's deploy headers were not changed or tested with SSE.

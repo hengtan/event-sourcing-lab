@@ -221,8 +221,8 @@
     },
     "areas/accounts": {
       "pages": {
-        "en": "0eb1aa31d194f889",
-        "pt": "a6e54d7bff004921"
+        "en": "b0d9c413ece15d90",
+        "pt": "486225ac2cc23cf2"
       },
       "sources": {
         "docs-site/openapi-examples/accounts.json": "cfaf76b2ce83a08a705b08ad32bda7b25938d2f43630ec0227fbb2bc4f91c5e7",
@@ -237,7 +237,7 @@
         "docs/en/TENANT-ANALYTICS.md": "d97a1b26f2addeb33e774f9c4d7280b416c2dede728cfa3ed16346cb0dc7c376",
         "docs/GATEWAY.md": "568b5e45cbf5a87afa450c30bae6a96d9e2fea29665e5aee02109c8ef333f897",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
-        "src/Services/Accounts": "f44a7989e15cc85ae6fa25cc4d41b4bbb47f4b52d229f7c0e7fb11a22459d004"
+        "src/Services/Accounts": "29c478690e3e7424e7dc0cc54971218a173d419e554953328ae9015e83282570"
       }
     },
     "areas/transfers": {
@@ -250,7 +250,7 @@
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "dc0b97581285eb18f091082215fb2e1297226987619c706ceeecfde1afcb5c45",
         "docs/en/RECEIPT-CODES.md": "e2293e2b26bbbf035569ee677e955be5fe1b025b1d18e73c07c8eb3099283d38",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
-        "src/Services/Transfers": "384a5331863ec45998833571b07f41752f390f4339bfe4ea1a1979201a6358ab"
+        "src/Services/Transfers": "40cea7c1d159923226d62380766f2b5e0a62b6aa98bdc70b9dbdf8b7fa1d6e46"
       }
     },
     "areas/checkout": {

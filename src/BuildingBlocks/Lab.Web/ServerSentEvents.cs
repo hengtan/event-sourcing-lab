@@ -8,10 +8,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Lab.Web;
 
-public sealed record SseFrame(string? Id, string Event, string Data, bool Final = false);
+public sealed record SseFrame(string? Id, string Event, string Data, bool Final = false, DateTimeOffset? OccurredAt = null);
 
 public sealed record StreamSettings(int MaxPerCustomer, TimeSpan Heartbeat)
 {
@@ -99,7 +100,16 @@ public static class ServerSentEvents
 
     public static string EndData(string reason) => $"{{\"reason\":\"{reason}\"}}";
 
-    public static async Task PumpAsync(HttpContext http, IAsyncEnumerable<SseFrame> frames)
+    public const string UnnamedStream = "unnamed";
+
+    public static Task PumpAsync(HttpContext http, IAsyncEnumerable<SseFrame> frames) => PumpAsync(http, UnnamedStream, frames);
+
+    /// <summary>
+    /// Writes the frames as Server-Sent Events until the source ends, the client leaves, the token expires or is revoked, or the
+    /// host drains. While it runs the stream counts in <c>lab.sse.open_streams</c>, and every frame that carries
+    /// <see cref="SseFrame.OccurredAt"/> records how long it took from the event to the flush in <c>lab.sse.delivery_latency</c>.
+    /// </summary>
+    public static async Task PumpAsync(HttpContext http, string stream, IAsyncEnumerable<SseFrame> frames)
     {
         var settings = http.RequestServices.GetRequiredService<StreamSettings>();
         var revocation = http.RequestServices.GetService<ITokenRevocationStore>();
@@ -115,6 +125,10 @@ public static class ServerSentEvents
         }
 
         Open(http);
+        var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
+        var service = ServiceName(http);
+        var tenant = user.Tenant() ?? "none";
+        LabMetrics.StreamOpened(service, stream, tenant);
         Task<bool>? next = null;
         var enumerator = frames.GetAsyncEnumerator(lifetime.Token);
         try
@@ -137,6 +151,11 @@ public static class ServerSentEvents
 
                     var frame = enumerator.Current;
                     await WriteAsync(http.Response, frame, lifetime.Token);
+                    if (frame.OccurredAt is { } occurredAt)
+                    {
+                        LabMetrics.StreamDelivered(service, stream, occurredAt, clock);
+                    }
+
                     if (frame.Final)
                     {
                         await WriteEndAsync(http.Response, "completed");
@@ -166,21 +185,33 @@ public static class ServerSentEvents
         }
         finally
         {
-            await lifetime.CancelAsync();
-            if (next is not null)
+            try
             {
-                try
+                await lifetime.CancelAsync();
+                if (next is not null)
                 {
-                    await next;
+                    try
+                    {
+                        await next;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                    }
                 }
-                catch (OperationCanceledException)
-                {
-                }
-            }
 
-            await enumerator.DisposeAsync();
+                await enumerator.DisposeAsync();
+            }
+            finally
+            {
+                LabMetrics.StreamClosed(service, stream, tenant);
+            }
         }
     }
+
+    private static string ServiceName(HttpContext http) =>
+        http.RequestServices.GetService<IConfiguration>()?["Otel:ServiceName"] is { Length: > 0 } configured
+            ? configured
+            : http.RequestServices.GetService<IHostEnvironment>()?.ApplicationName ?? "lab";
 
     public static DateTimeOffset? ExpiryOf(ClaimsPrincipal user) =>
         long.TryParse(user.FindFirstValue(TokenRevocationExtensions.Expiry), NumberStyles.None, CultureInfo.InvariantCulture, out var exp)
