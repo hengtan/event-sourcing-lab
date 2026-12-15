@@ -22,6 +22,7 @@ public static class LabWebExtensions
         var origins = configuration.GetSection("Cors:Origins").Get<string[]>() is { Length: > 0 } configured ? configured : [DefaultFrontOrigin];
 
         services.AddLabTracing(configuration);
+        services.AddLabLogging(configuration);
         services.AddProblemDetails();
         services.AddLabOpenApi();
         if (configuration.IsEnabled())
@@ -54,6 +55,7 @@ public static class LabWebExtensions
     public static WebApplication UseLabWeb(this WebApplication app, Action<WebApplication>? beforeAuth = null)
     {
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Lab.Web");
+        var requests = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(LabLogging.RequestCategory);
         app.UseExceptionHandler();
         app.UseLabForwardedHeaders();
         if (!CorsDisabled(app.Configuration))
@@ -79,7 +81,17 @@ public static class LabWebExtensions
             });
             using var scope = CorrelationContext.Begin(id);
             using var logScope = logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = id });
-            await next();
+            var startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            var threw = true;
+            try
+            {
+                await next();
+                threw = false;
+            }
+            finally
+            {
+                LabLogging.Completed(requests, context, id, startedAt, threw);
+            }
         });
         beforeAuth?.Invoke(app);
         app.UseLabAuth();
