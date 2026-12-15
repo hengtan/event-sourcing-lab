@@ -7,6 +7,7 @@
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Application\Lab.Application.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.EventSourcing\Lab.EventSourcing.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Projections\Lab.Projections.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Tenancy\Lab.Tenancy.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>

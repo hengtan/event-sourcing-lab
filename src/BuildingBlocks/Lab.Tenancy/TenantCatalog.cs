@@ -13,11 +13,16 @@ public sealed class TenantCatalog
 
     private readonly TenantSettings _platform;
     private readonly IReadOnlyDictionary<string, TenantDefinition> _tenants;
+    private readonly Dictionary<string, TimeZoneInfo> _zones;
+    private readonly TimeZoneInfo _platformZone;
 
+    /// <summary>Fails at startup when a tenant names a time zone this host does not know, instead of bucketing its data in the wrong one later.</summary>
     public TenantCatalog(TenantSettings platform, IReadOnlyDictionary<string, TenantDefinition> tenants)
     {
         _platform = platform;
         _tenants = new Dictionary<string, TenantDefinition>(tenants, StringComparer.OrdinalIgnoreCase);
+        _platformZone = ResolveTimeZone(platform.TimeZone, platform.Id);
+        _zones = _tenants.Keys.ToDictionary(id => id, id => ResolveTimeZone(Find(id)!.TimeZone, id), StringComparer.OrdinalIgnoreCase);
     }
 
     public IReadOnlyCollection<string> Ids => [.. _tenants.Keys.Order(StringComparer.Ordinal)];
@@ -31,6 +36,31 @@ public sealed class TenantCatalog
 
         var settings = definition.Settings.Apply(_platform with { Id = tenantId.ToLowerInvariant() });
         return product is not null && definition.Products.TryGetValue(product, out var layer) ? layer.Apply(settings) : settings;
+    }
+
+    /// <summary>
+    /// The zone a tenant's calendar runs in, so a day or a week means what it means to the bank, daylight saving included. An unknown
+    /// tenant falls back to the platform baseline, the same way its currency does.
+    /// </summary>
+    public TimeZoneInfo TimeZoneOf(string? tenantId) =>
+        !string.IsNullOrWhiteSpace(tenantId) && _zones.TryGetValue(tenantId, out var zone) ? zone : _platformZone;
+
+    /// <summary>Takes an IANA id such as America/Sao_Paulo, which every supported host resolves through its time zone database.</summary>
+    public static TimeZoneInfo ResolveTimeZone(string? id, string tenantId)
+    {
+        if (!string.IsNullOrWhiteSpace(id))
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(id.Trim());
+            }
+            catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException)
+            {
+                throw new InvalidOperationException($"Tenant '{tenantId}' sets the time zone '{id}', which this host does not know. Use an IANA id such as America/Sao_Paulo.", e);
+            }
+        }
+
+        throw new InvalidOperationException($"Tenant '{tenantId}' has no time zone. Use an IANA id such as America/Sao_Paulo.");
     }
 
     /// <summary>

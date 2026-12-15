@@ -3,7 +3,9 @@ using Lab.Application;
 using Lab.EventSourcing;
 using Lab.Projections;
 using Lab.SharedKernel;
+using Lab.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Lab.Accounts.Application;
 
@@ -57,6 +59,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton<StatementSearch>()
             .AddSingleton(MerchantAutocompleteOptions.Default)
             .AddSingleton<MerchantAutocomplete>()
+            .AddDemoTenantCatalogUnlessConfigured()
             .AddSingleton<ITenantAnalyticsStore, InMemoryTenantAnalyticsStore>()
             .AddSingleton<TenantAnalytics>()
             .AddProjectionHost(runProjections)
@@ -69,4 +72,11 @@ public static class ServiceCollectionExtensions
             .AddProjection<AccountAnalyticsProjection>(StreamCategory)
             .AddProjection<ShardAnalyticsProjection>(HotShardRouter.StreamCategory)
             .AddProjection<HotShardProjection>(HotShardRouter.StreamCategory);
+
+    /// <summary>The host registers the catalog it read from configuration; a bare composition, such as the replay suite, gets the demo one.</summary>
+    private static IServiceCollection AddDemoTenantCatalogUnlessConfigured(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TenantCatalog.Demo());
+        return services;
+    }
 }

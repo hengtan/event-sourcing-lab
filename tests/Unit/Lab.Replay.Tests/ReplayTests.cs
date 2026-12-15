@@ -132,7 +132,7 @@ public sealed class ReplayTests
         cells.Where(c => c.Type is MovementTypes.Deposit or MovementTypes.TransferIn or MovementTypes.TransferReversal).Sum(c => c.TotalMinor).ShouldBe(
             (long)(journal.Where(j => j.Kind == "deposit").Sum(j => j.Postings.Sum(p => p.Credit)) * 100 + shards.Sum(s => s.Credited) * 100));
         cells.ShouldAllBe(c => c.Count > 0 && c.TotalMinor > 0);
-        Golden.Verify("accounts-tenant-analytics", cells.Select(c => new { c.TenantId, c.Currency, Week = c.Week.ToString(), c.Type, c.Count, c.TotalMinor, c.LastAt }).ToList());
+        Golden.Verify("accounts-tenant-analytics", cells.Select(c => new { c.TenantId, c.Currency, c.TimeZone, Week = c.Week.ToString(), c.Type, c.Count, c.TotalMinor, c.LastAt }).ToList());
     }
 
     [Fact]

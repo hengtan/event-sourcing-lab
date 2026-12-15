@@ -20,6 +20,7 @@ public sealed class TenantAnalyticsTests
 {
     private const string Admin = "Host=localhost;Username=lab;Password=lab;Database=ledger";
     private const string AdminKey = "analytics-test-admin-key";
+    private const string Zone = "America/Sao_Paulo";
 
     private static readonly AuthSettings Settings = new(new string('s', 48));
 
@@ -109,21 +110,22 @@ public sealed class TenantAnalyticsTests
 
         series.TenantId.ShouldBe("uk");
         series.Currency.ShouldBe("GBP");
+        series.TimeZone.ShouldBe("Europe/London");
         series.Exponent.ShouldBe(2);
         series.Weeks.Count.ShouldBe(TenantAnalytics.DefaultWeeks);
         series.Types.ShouldBe(MovementTypes.All);
         This(series, MovementTypes.Deposit).Count.ShouldBe(2);
-        This(series, MovementTypes.Deposit).TotalMinor.ShouldBe(15_025);
-        This(series, MovementTypes.Withdrawal).TotalMinor.ShouldBe(2_000);
-        This(series, MovementTypes.Card).TotalMinor.ShouldBe(999);
-        This(series, MovementTypes.Deposit).PriorTotalMinor.ShouldBe(0);
+        This(series, MovementTypes.Deposit).TotalMinor.ShouldBe("15025");
+        This(series, MovementTypes.Withdrawal).TotalMinor.ShouldBe("2000");
+        This(series, MovementTypes.Card).TotalMinor.ShouldBe("999");
+        This(series, MovementTypes.Deposit).PriorTotalMinor.ShouldBe("0");
         This(series, MovementTypes.Deposit).TotalChangeBasisPoints.ShouldBeNull();
-        series.Weeks[0].Movements.ShouldAllBe(m => m.Count == 0 && m.TotalMinor == 0);
+        series.Weeks[0].Movements.ShouldAllBe(m => m.Count == 0 && m.TotalMinor == "0");
         series.LastMovementAt.ShouldNotBeNull();
 
         var other = await SettledAsync(client, "us", 1);
         other.Currency.ShouldBe("USD");
-        This(other, MovementTypes.Deposit).TotalMinor.ShouldBe(700);
+        This(other, MovementTypes.Deposit).TotalMinor.ShouldBe("700");
 
         var crossed = await SeriesAsync(client, "uk", "?currency=USD");
         Count(crossed).ShouldBe(0);
@@ -190,8 +192,8 @@ public sealed class TenantAnalyticsTests
         await PostAsync(client, $"/accounts/{from}/transfers-out", token, new TransferOutRequest(to, 40m, "t-1:debit"));
         await PostAsync(client, $"/accounts/{to}/deposits", Token(LabRoles.Service, "uk"), new MoneyRequest(40m, "t-1:credit", from));
         var before = await SettledAsync(client, "uk", 3);
-        This(before, MovementTypes.TransferOut).TotalMinor.ShouldBe(4_000);
-        This(before, MovementTypes.TransferIn).TotalMinor.ShouldBe(4_000);
+        This(before, MovementTypes.TransferOut).TotalMinor.ShouldBe("4000");
+        This(before, MovementTypes.TransferIn).TotalMinor.ShouldBe("4000");
 
         var rebuild = new HttpRequestMessage(HttpMethod.Post, $"/admin/projections/{AccountAnalyticsProjection.ProjectionName}/rebuild");
         rebuild.Headers.Add("X-Admin-Key", AdminKey);
@@ -211,20 +213,20 @@ public sealed class TenantAnalyticsTests
         var at = new DateTimeOffset(2026, 1, 6, 12, 0, 0, TimeSpan.Zero);
 
         await store.ApplyAsync("p", 0, new AnalyticsSource("account-a", "br", "BRL"), null, default);
-        await store.ApplyAsync("p", 1, null, new AnalyticsMovement("br", "BRL", week, MovementTypes.Deposit, 1_000, at), default);
-        await store.ApplyAsync("p", 1, null, new AnalyticsMovement("br", "BRL", week, MovementTypes.Deposit, 1_000, at), default);
-        await store.ApplyAsync("p", 2, null, new AnalyticsMovement("br", "USD", week, MovementTypes.Deposit, 5_000, at), default);
-        await store.ApplyAsync("q", 1, null, new AnalyticsMovement("br", "BRL", week, MovementTypes.Deposit, 300, at), default);
+        await store.ApplyAsync("p", 1, null, new AnalyticsMovement("br", "BRL", Zone, week, MovementTypes.Deposit, 1_000, at), default);
+        await store.ApplyAsync("p", 1, null, new AnalyticsMovement("br", "BRL", Zone, week, MovementTypes.Deposit, 1_000, at), default);
+        await store.ApplyAsync("p", 2, null, new AnalyticsMovement("br", "USD", Zone, week, MovementTypes.Deposit, 5_000, at), default);
+        await store.ApplyAsync("q", 1, null, new AnalyticsMovement("br", "BRL", Zone, week, MovementTypes.Deposit, 300, at), default);
 
         (await store.GetCheckpointAsync("p", default)).ShouldBe(2);
         (await store.StreamAsync("p", "account-a", default)).ShouldBe(new AnalyticsSource("account-a", "br", "BRL"));
-        var brl = (await store.ReadAsync("br", "BRL", week.Start, week.Start, default)).Single();
+        var brl = (await store.ReadAsync("br", "BRL", Zone, week.Start, week.Start, default)).Single();
         brl.Count.ShouldBe(2);
         brl.TotalMinor.ShouldBe(1_300);
-        (await store.ReadAsync("br", "USD", week.Start, week.Start, default)).Single().TotalMinor.ShouldBe(5_000);
+        (await store.ReadAsync("br", "USD", Zone, week.Start, week.Start, default)).Single().TotalMinor.ShouldBe(5_000);
 
         await store.ResetAsync("q", default);
-        (await store.ReadAsync("br", "BRL", week.Start, week.Start, default)).Single().TotalMinor.ShouldBe(1_000);
+        (await store.ReadAsync("br", "BRL", Zone, week.Start, week.Start, default)).Single().TotalMinor.ShouldBe(1_000);
         (await store.GetCheckpointAsync("q", default)).ShouldBeNull();
     }
 }

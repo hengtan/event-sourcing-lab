@@ -640,6 +640,7 @@ export const pt = {
   "analytics.flat": "Sem variação",
   "analytics.newThisYear": "Nada no ano anterior",
   "analytics.range": "De {from} a {to}, em {currency}",
+  "analytics.zone": "Cada semana vai de segunda a domingo no fuso do banco, {zone}.",
   "analytics.chartLabel": "{type} por semana, este ano e um ano antes. {range}",
   "analytics.freshness": "Contado até a movimentação de {at}. Os números vêm de uma projeção e podem levar alguns segundos para incluir o que acabou de acontecer.",
   "analytics.empty": "Ainda não há movimentação contada nesta moeda.",

@@ -1,6 +1,7 @@
 using Lab.Accounts.Application;
 using Lab.Accounts.Domain;
 using Lab.EventSourcing;
+using Lab.Tenancy;
 
 namespace Lab.Accounts.Tests;
 
@@ -14,6 +15,8 @@ public sealed class TenantAnalyticsTests
     private static readonly Guid Usd = Guid.Parse("00000000-0000-4000-8000-000000000002");
     private static readonly Guid Other = Guid.Parse("00000000-0000-4000-8000-000000000003");
     private static readonly Guid Hot = Guid.Parse("00000000-0000-4000-8000-000000000004");
+
+    private static readonly TenantCatalog Catalog = TenantCatalog.Demo();
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
@@ -46,7 +49,7 @@ public sealed class TenantAnalyticsTests
     private static async Task<InMemoryTenantAnalyticsStore> ProjectedAsync(IEnumerable<SubscribedEvent>? more = null)
     {
         var store = new InMemoryTenantAnalyticsStore();
-        var projection = new AccountAnalyticsProjection(store);
+        var projection = new AccountAnalyticsProjection(store, Catalog);
         foreach (var e in Fixture().Concat(more ?? []))
         {
             await projection.ApplyAsync(e, default);
@@ -55,7 +58,7 @@ public sealed class TenantAnalyticsTests
         return store;
     }
 
-    private static TenantAnalytics Service(ITenantAnalyticsStore store, string today = "2026-01-20") => new(store, new FixedTime(On(today)));
+    private static TenantAnalytics Service(ITenantAnalyticsStore store, string today = "2026-01-20") => new(store, new FixedTime(On(today)), Catalog);
 
     private static AnalyticsPoint Point(AnalyticsSeries series, string week, string type) =>
         series.Weeks.Single(w => w.Week.ToString() == week).Movements.Single(m => m.Type == type);
@@ -117,6 +120,8 @@ public sealed class TenantAnalyticsTests
     [InlineData(2L, 3L, -3_333L)]
     [InlineData(0L, 7L, -10_000L)]
     [InlineData(long.MaxValue, 1L, null)]
+    [InlineData(900_719_925_475L, 1L, 9_007_199_254_740_000L)]
+    [InlineData(900_719_925_476L, 1L, null)]
     public void Basis_points_truncate_toward_zero_and_are_null_rather_than_wrapped(long now, long prior, long? expected) =>
         new AnalyticsPoint(MovementTypes.Deposit, 1, now, 1, prior).TotalChangeBasisPoints.ShouldBe(expected);
 
@@ -171,7 +176,7 @@ public sealed class TenantAnalyticsTests
     {
         var store = await ProjectedAsync();
         var before = store.Cells();
-        var projection = new AccountAnalyticsProjection(store);
+        var projection = new AccountAnalyticsProjection(store, Catalog);
 
         await projection.ApplyAsync(Fixture()[3], default);
         await projection.ApplyAsync(Fixture()[^1], default);
@@ -184,7 +189,7 @@ public sealed class TenantAnalyticsTests
     public async Task Resetting_one_source_keeps_the_rows_of_the_other()
     {
         var store = await ProjectedAsync();
-        var shards = new ShardAnalyticsProjection(store);
+        var shards = new ShardAnalyticsProjection(store, Catalog);
         var shard = $"{Hot}:0";
         await shards.ApplyAsync(Event(1, Hot, new AccountShardOpened(Guid.NewGuid(), On("2026-01-01"), Hot, 0, "BRL", "br"), HotShardRouter.StreamCategory) with { Stream = StreamId.For(HotShardRouter.StreamCategory, shard) }, default);
         await shards.ApplyAsync(Event(2, Hot, new AccountShardCredited(Guid.NewGuid(), On("2026-01-06"), 1m, 1m, "tok", null), HotShardRouter.StreamCategory) with { Stream = StreamId.For(HotShardRouter.StreamCategory, shard) }, default);
@@ -193,7 +198,7 @@ public sealed class TenantAnalyticsTests
         var both = (await service.SeriesAsync("br", "BRL", new DateOnly(2026, 1, 5), new DateOnly(2026, 1, 11), default)).Value;
         Point(both, "2026-W02", MovementTypes.Deposit).ShouldBe(new AnalyticsPoint(MovementTypes.Deposit, 3, 20_100, 1, 10_000));
 
-        await new AccountAnalyticsProjection(store).ResetAsync(default);
+        await new AccountAnalyticsProjection(store, Catalog).ResetAsync(default);
         var onlyShards = (await service.SeriesAsync("br", "BRL", new DateOnly(2026, 1, 5), new DateOnly(2026, 1, 11), default)).Value;
         Point(onlyShards, "2026-W02", MovementTypes.Deposit).ShouldBe(new AnalyticsPoint(MovementTypes.Deposit, 1, 100, 0, 0));
     }
@@ -220,7 +225,7 @@ public sealed class TenantAnalyticsTests
     {
         var store = await ProjectedAsync();
         var before = store.Cells();
-        var projection = new AccountAnalyticsProjection(store);
+        var projection = new AccountAnalyticsProjection(store, Catalog);
 
         await projection.ApplyAsync(Event(15, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-01-06"), 0.005m, "legacy-fraction")), default);
 

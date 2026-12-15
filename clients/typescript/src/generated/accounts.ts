@@ -429,14 +429,11 @@ export interface components {
             countDelta: number | null;
             /** Format: int64 */
             priorCount: number | null;
-            /** Format: int64 */
-            priorTotalMinor: number | null;
+            priorTotalMinor: string | null;
             /** Format: int64 */
             totalChangeBasisPoints: number | null;
-            /** Format: int64 */
-            totalDeltaMinor: number | null;
-            /** Format: int64 */
-            totalMinor: number;
+            totalDeltaMinor: string | null;
+            totalMinor: string;
             type: string;
         };
         AnalyticsWeekResponse: {
@@ -773,6 +770,7 @@ export interface components {
             /** Format: date-time */
             lastMovementAt: string | null;
             tenantId: string;
+            timeZone: string;
             to: string;
             totals: unknown[];
             types: string[];

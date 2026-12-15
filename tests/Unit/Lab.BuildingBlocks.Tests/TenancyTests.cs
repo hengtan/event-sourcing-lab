@@ -80,6 +80,47 @@ public sealed class TenancyTests
     }
 
     [Fact]
+    public void Every_tenant_resolves_its_own_time_zone_and_an_unknown_tenant_falls_back_to_the_platform()
+    {
+        var catalog = TenantCatalog.Demo();
+
+        catalog.TimeZoneOf("uk").Id.ShouldBe("Europe/London");
+        catalog.TimeZoneOf("US").Id.ShouldBe("America/New_York");
+        catalog.TimeZoneOf("br").Id.ShouldBe("America/Sao_Paulo");
+        catalog.TimeZoneOf("default").Id.ShouldBe(TenantCatalog.PlatformBaseline.TimeZone);
+        catalog.TimeZoneOf("mars").Id.ShouldBe(TenantCatalog.PlatformBaseline.TimeZone);
+        catalog.TimeZoneOf(null).Id.ShouldBe(TenantCatalog.PlatformBaseline.TimeZone);
+    }
+
+    [Fact]
+    public void A_configured_time_zone_wins_over_the_platform_one()
+    {
+        var catalog = TenantCatalog.From(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Tenants:de:Settings:TimeZone"] = "Europe/Berlin",
+            ["Tenants:jp:Settings:Name"] = "Sakura",
+        }).Build());
+
+        catalog.TimeZoneOf("de").Id.ShouldBe("Europe/Berlin");
+        catalog.TimeZoneOf("jp").Id.ShouldBe(TenantCatalog.PlatformBaseline.TimeZone);
+    }
+
+    [Theory]
+    [InlineData("Mars/Olympus_Mons")]
+    [InlineData("   ")]
+    public void A_time_zone_the_host_does_not_know_stops_the_catalog_from_loading(string zone)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Tenants:de:Settings:TimeZone"] = zone,
+        }).Build();
+
+        var error = Should.Throw<InvalidOperationException>(() => TenantCatalog.From(configuration));
+
+        error.Message.ShouldContain("'de'");
+    }
+
+    [Fact]
     public void Admission_fails_closed_for_an_unknown_or_disabled_tenant_and_for_a_currency_outside_the_list()
     {
         var catalog = TenantCatalog.From(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

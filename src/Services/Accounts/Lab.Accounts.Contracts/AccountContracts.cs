@@ -87,17 +87,23 @@ public sealed record MerchantSuggestionsResponse(Guid AccountId, string Prefix, 
 /// One movement type in one week, in minor units of the series currency. The prior fields are the same ISO week a year earlier: null
 /// when that week does not exist, zero when it had no movement. TotalChangeBasisPoints is null when the prior total is null or zero.
 /// </summary>
+/// <summary>
+/// Minor unit amounts (TotalMinor, PriorTotalMinor, TotalDeltaMinor) are base 10 integer strings, because a sum of movements has no bound
+/// below 2^53 and a JavaScript number would round it. Counts and basis points stay numbers: a count would need billions of movements a
+/// second for a whole week to pass 2^53, and basis points outside that range come back null.
+/// </summary>
 public sealed record AnalyticsMovementResponse(
-    string Type, long Count, long TotalMinor, long? PriorCount, long? PriorTotalMinor, long? CountDelta, long? TotalDeltaMinor, long? TotalChangeBasisPoints);
+    string Type, long Count, string TotalMinor, long? PriorCount, string? PriorTotalMinor, long? CountDelta, string? TotalDeltaMinor, long? TotalChangeBasisPoints);
 
 public sealed record AnalyticsWeekResponse(string Week, DateOnly Start, string? PriorWeek, IReadOnlyList<AnalyticsMovementResponse> Movements);
 
 /// <summary>
 /// A tenant's weekly series in one currency, read from a projection. Weeks run from From to To with every movement type in every week,
-/// zero included. Exponent is the number of decimals of a minor unit. LastMovementAt is the newest movement the projection has counted.
+/// zero included. Exponent is the number of decimals of a minor unit. TimeZone is the IANA zone the weeks are cut in, the tenant's own,
+/// so a week runs from Monday 00:00 to Sunday 24:00 on the bank's wall clock. LastMovementAt is the newest movement the projection has counted.
 /// </summary>
 public sealed record TenantAnalyticsResponse(
-    string TenantId, string Currency, int Exponent, string From, string To, DateTimeOffset? LastMovementAt, IReadOnlyList<string> Types,
+    string TenantId, string Currency, string TimeZone, int Exponent, string From, string To, DateTimeOffset? LastMovementAt, IReadOnlyList<string> Types,
     IReadOnlyList<AnalyticsWeekResponse> Weeks, IReadOnlyList<AnalyticsMovementResponse> Totals);
 
 /// <summary>

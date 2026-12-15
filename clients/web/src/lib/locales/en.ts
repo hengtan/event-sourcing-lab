@@ -642,6 +642,7 @@ export const en: Record<Key, string> = {
   "analytics.flat": "No change",
   "analytics.newThisYear": "Nothing a year earlier",
   "analytics.range": "{from} to {to}, in {currency}",
+  "analytics.zone": "Each week runs Monday to Sunday in the bank's time zone, {zone}.",
   "analytics.chartLabel": "{type} per week, this year and a year earlier. {range}",
   "analytics.freshness": "Counted up to the movement at {at}. The numbers come from a projection, so what just happened can take a few seconds to show up.",
   "analytics.empty": "No movement has been counted in this currency yet.",

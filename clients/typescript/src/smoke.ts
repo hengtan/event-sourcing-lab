@@ -259,7 +259,8 @@ async function accounts() {
     return week?.find((m) => m.type === "card")?.count && week.find((m) => m.type === "withdrawal")?.count ? r : undefined;
   });
   expect(analytics.data!.currency === "BRL" && analytics.data!.tenantId === tenant && analytics.data!.weeks.length === 12, "tenant analytics answer twelve weeks of the caller's tenant in BRL");
-  expect(analytics.data!.weeks.every((w) => w.movements.length === analytics.data!.types.length && w.movements.every((m) => Number.isInteger(m.totalMinor))), "every week lists every movement type in integer minor units");
+  expect(analytics.data!.weeks.every((w) => w.movements.length === analytics.data!.types.length && w.movements.every((m) => /^-?\d+$/.test(m.totalMinor))), "every week lists every movement type in minor units, as an exact integer string");
+  expect(typeof analytics.data!.timeZone === "string" && analytics.data!.timeZone.length > 0, "tenant analytics name the time zone the weeks are cut in");
   const customerAnalytics = await lab.accounts.GET("/tenant-admin/analytics", { params: { query: {}, header: {} } });
   expect(customerAnalytics.response.status === 403, "a customer cannot read the tenant analytics");
   await eventually("monthly spending", async () => {
