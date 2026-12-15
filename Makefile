@@ -22,7 +22,7 @@ up-gateway:
 down-gateway:
 	$(C) --profile core --profile services --profile gateway stop gateway accounts-api-2
 up-tracing:
-	$(C) --profile observability up -d --build jaeger prometheus alertmanager alertsink grafana
+	$(C) --profile observability up -d --build jaeger prometheus alertmanager alertsink loki alloy grafana
 up-infra:
 	$(C) --profile core --profile saga up -d eventstore mongo postgres kafka redis minio
 up-services:
@@ -47,6 +47,11 @@ slo-test:
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 check rules /o/slo.yml /o/alerts.yml
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 test rules /o/tests/slo_test.yml /o/tests/alerts_test.yml
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint amtool prom/alertmanager:v0.28.1 check-config /o/alertmanager.yml
+	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint amtool prom/alertmanager:v0.28.1 config routes test --config.file=/o/alertmanager.yml --verify.receivers=sink-page severity=critical alertname=OutboxStuck job=orders
+	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint amtool prom/alertmanager:v0.28.1 config routes test --config.file=/o/alertmanager.yml --verify.receivers=sink-ticket severity=warning alertname=OutboxBacklogGrowing job=orders
+	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint amtool prom/alertmanager:v0.28.1 config routes test --config.file=/o/alertmanager.yml --verify.receivers=sink-ticket alertname=Unlabelled job=orders
+	docker run --rm -v "$$PWD/infra/observability:/o" grafana/loki:3.5.3 -config.file=/o/loki.yml -verify-config
+	docker run --rm -v "$$PWD/infra/observability:/o" -e LAB_COMPOSE_PROJECT=lab grafana/alloy:v1.9.1 fmt /o/alloy.alloy > /dev/null
 bicep-check:
 	scripts/bicep-check.sh
 hooks:
