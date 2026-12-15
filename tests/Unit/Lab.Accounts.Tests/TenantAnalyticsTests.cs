@@ -225,7 +225,7 @@ public sealed class TenantAnalyticsTests
     {
         var store = await ProjectedAsync();
         var before = store.Cells();
-        var projection = new AccountAnalyticsProjection(store);
+        var projection = new AccountAnalyticsProjection(store, Catalog);
         var checkpoint = await projection.GetCheckpointAsync(default);
         var registry = new EventTypeRegistry([typeof(Account).Assembly]);
         var serializer = new EventSerializer(registry, new UpcasterChain(registry, AccountUpcasters.All));

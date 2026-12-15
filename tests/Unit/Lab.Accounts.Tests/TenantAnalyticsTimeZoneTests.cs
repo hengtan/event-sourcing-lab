@@ -82,8 +82,8 @@ public sealed class TenantAnalyticsTimeZoneTests
         var store = new InMemoryTenantAnalyticsStore();
         var projection = new AccountAnalyticsProjection(store, catalog);
         await projection.ApplyAsync(Event(1, new AccountOpened(Guid.NewGuid(), Utc("2026-01-01T12:00:00Z"), Account, Guid.NewGuid(), "BRL", "br")), default);
-        await projection.ApplyAsync(Event(2, new MoneyDeposited(Guid.NewGuid(), Utc("2026-01-12T01:30:00Z"), 80m, null)), default);
-        await projection.ApplyAsync(Event(3, new MoneyDeposited(Guid.NewGuid(), Utc("2026-01-12T03:00:00Z"), 20m, null)), default);
+        await projection.ApplyAsync(Event(2, new MoneyDeposited(Guid.NewGuid(), Utc("2026-01-12T01:30:00Z"), 8_000, "BRL", null)), default);
+        await projection.ApplyAsync(Event(3, new MoneyDeposited(Guid.NewGuid(), Utc("2026-01-12T03:00:00Z"), 2_000, "BRL", null)), default);
 
         var cells = store.Cells();
         cells.Select(c => (c.TimeZone, Week: c.Week.ToString(), c.TotalMinor)).ShouldBe(
@@ -118,7 +118,7 @@ public sealed class TenantAnalyticsTimeZoneTests
         var events = new[]
         {
             Event(1, new AccountOpened(Guid.NewGuid(), Utc("2026-01-01T12:00:00Z"), Account, Guid.NewGuid(), "BRL", "acme")),
-            Event(2, new MoneyDeposited(Guid.NewGuid(), Utc("2026-01-12T01:30:00Z"), 80m, null)),
+            Event(2, new MoneyDeposited(Guid.NewGuid(), Utc("2026-01-12T01:30:00Z"), 8_000, "BRL", null)),
         };
         var before = CatalogWith("acme", "UTC");
         var oldProjection = new AccountAnalyticsProjection(store, before);
