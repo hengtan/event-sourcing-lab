@@ -99,6 +99,20 @@ public sealed class ReplicaReadsTests
     }
 
     [Fact]
+    public async Task A_replica_that_answered_behind_and_runs_out_the_wait_on_a_later_check_is_behind_not_unavailable()
+    {
+        var positions = new ScriptedPositions { Replayed = At("0/100"), HangAfter = 2 };
+        var route = await new ReadYourWritesRouter(positions, Short, TimeProvider.System).RouteAsync(At("0/200"), default)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        route.Source.ShouldBe(ReadSource.Primary);
+        route.Reason.ShouldBe(ReadReasons.ReplicaBehind);
+        route.Waited.ShouldBeGreaterThanOrEqualTo(Short.MaxWait);
+        route.Waited.ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        positions.Asked.ShouldBe(3);
+    }
+
+    [Fact]
     public async Task A_replica_that_hangs_instead_of_refusing_still_costs_at_most_the_wait()
     {
         var positions = new ScriptedPositions { Hang = true };
@@ -156,6 +170,8 @@ public sealed class ReplicaReadsTests
 
         public bool Hang { get; init; }
 
+        public int HangAfter { get; init; } = int.MaxValue;
+
         public int Asked { get; private set; }
 
         public Task<WalPosition> PrimaryAsync(CancellationToken ct) => Task.FromResult(new WalPosition(0));
@@ -168,7 +184,7 @@ public sealed class ReplicaReadsTests
                 throw new FakeDbException();
             }
 
-            if (Hang)
+            if (Hang || Asked > HangAfter)
             {
                 return HangAsync();
             }

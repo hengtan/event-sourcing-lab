@@ -66,9 +66,11 @@ X-Read-Reason: caught_up
 |---|---|---|
 | `replica` | `unpinned` | The read sent no token and accepts the replica's lag |
 | `replica` | `caught_up` | The replica had already replayed up to the token, or got there within the wait |
-| `primary` | `replica_behind` | The replica did not reach the token within `ReplicaMaxWaitMilliseconds` |
-| `primary` | `replica_unavailable` | The replica failed to report its position, did not report it within what was left of the wait, or failed during the read itself |
+| `primary` | `replica_behind` | The replica did not reach the token within `ReplicaMaxWaitMilliseconds`, including when it had already answered behind and the next check did not finish within what was left of the wait |
+| `primary` | `replica_unavailable` | The replica failed to report its position, did not answer the first check within the wait, or failed during the read itself |
 | `primary` | `replica_not_replaying` | The replica connection points at a database that is not in recovery, such as a promoted replica |
+
+A replica that already answered behind and whose next check uses up the rest of the wait is still `replica_behind`. The last check only gets what is left of the wait, sometimes a few milliseconds, and on a slow runner it times out without the replica having gone away. That used to become `replica_unavailable`, and the main branch CI caught the difference in `ReadReplicaTests` on 2026-12-15. The test `A_replica_that_answered_behind_and_runs_out_the_wait_on_a_later_check_is_behind_not_unavailable` reproduces the case without depending on machine timing.
 
 An `X-Min-Position` that isn't a WAL position, or that is sent more than once, gets a 400 `read.invalid_min_position`. A token for a position the primary hasn't even reached, whether made up or taken from another database, costs the full wait and ends on the primary, so it can never make a read lie.
 

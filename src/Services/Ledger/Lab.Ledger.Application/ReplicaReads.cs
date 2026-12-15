@@ -87,6 +87,8 @@ public sealed record ReadRoute(ReadSource Source, string Reason, TimeSpan Waited
 /// Decides, for one read, whether the replica may serve it. A read with no token goes to the replica and accepts its lag. A read that
 /// carries the position its own write committed at waits, polling the replica's replay position, until the replica reaches it, and goes
 /// to the primary instead when the replica does not get there within <see cref="ReplicaReadOptions.MaxWait"/>, does not answer, or is not replaying.
+/// A replica that already answered behind and then runs out the wait on a later check is still behind, not unavailable: the last check only got
+/// what was left of the wait, so a slow answer there says the bound was reached, not that the replica went away.
 /// </summary>
 public sealed class ReadYourWritesRouter(IWalPositions positions, ReplicaReadOptions options, TimeProvider time)
 {
@@ -100,12 +102,17 @@ public sealed class ReadYourWritesRouter(IWalPositions positions, ReplicaReadOpt
         }
 
         var started = time.GetTimestamp();
+        var answered = false;
         while (true)
         {
             WalPosition? replayed;
             try
             {
                 replayed = await ReplayedWithinAsync(options.MaxWait - time.GetElapsedTime(started), ct);
+            }
+            catch (TimeoutException) when (answered && !ct.IsCancellationRequested)
+            {
+                return new ReadRoute(ReadSource.Primary, ReadReasons.ReplicaBehind, time.GetElapsedTime(started));
             }
             catch (Exception e) when (ReplicaFailures.IsUnavailable(e) && !ct.IsCancellationRequested)
             {
@@ -116,6 +123,8 @@ public sealed class ReadYourWritesRouter(IWalPositions positions, ReplicaReadOpt
             {
                 return new ReadRoute(ReadSource.Primary, ReadReasons.NotReplaying, time.GetElapsedTime(started));
             }
+
+            answered = true;
 
             if (replayed.Value >= target)
             {
