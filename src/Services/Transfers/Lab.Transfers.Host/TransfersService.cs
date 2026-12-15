@@ -146,6 +146,7 @@ public static class TransfersService
             .Produces<WaitingRoomTicketResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status410Gone)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithName("getWaitingRoomTicket");
 
         app.MapGet("/transfers/{id:guid}", async (
