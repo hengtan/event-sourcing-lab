@@ -106,7 +106,7 @@ public sealed class LeaderElectionInfraTests
         var analytics = new PostgresTenantAnalyticsStore(db);
         const string projection = "accounts-analytics";
         var at = new DateTimeOffset(2026, 3, 2, 12, 0, 0, TimeSpan.Zero);
-        AnalyticsMovement Deposit(long minor) => new("tenant-a", "BRL", IsoWeek.Of(at), "deposit", minor, at);
+        AnalyticsMovement Deposit(long minor) => new("tenant-a", "BRL", "UTC", IsoWeek.Of(at, TimeZoneInfo.Utc), "deposit", minor, at);
 
         var old = await leases.TryAcquireAsync("accounts/projections", "replica-a", TimeSpan.FromMilliseconds(500), default);
         using (ProjectionFence.Enter(old!.Token))
@@ -131,7 +131,7 @@ public sealed class LeaderElectionInfraTests
 
         (await leases.RenewAsync(old, Ttl, default)).ShouldBeFalse();
         (await analytics.GetCheckpointAsync(projection, default)).ShouldBe(2);
-        var cells = await analytics.ReadAsync("tenant-a", "BRL", IsoWeek.Of(at).Start, IsoWeek.Of(at).Start, default);
+        var cells = await analytics.ReadAsync("tenant-a", "BRL", "UTC", IsoWeek.Of(at, TimeZoneInfo.Utc).Start, IsoWeek.Of(at, TimeZoneInfo.Utc).Start, default);
         cells.Sum(c => c.TotalMinor).ShouldBe(3_000);
     }
 
@@ -233,7 +233,7 @@ public sealed class LeaderElectionInfraTests
 
         using (ProjectionFence.Enter(1))
         {
-            await analytics.ApplyAsync("analytics", 1, null, new AnalyticsMovement("tenant-a", "BRL", IsoWeek.Of(at), "deposit", 1_000, at), default);
+            await analytics.ApplyAsync("analytics", 1, null, new AnalyticsMovement("tenant-a", "BRL", "UTC", IsoWeek.Of(at, TimeZoneInfo.Utc), "deposit", 1_000, at), default);
             await search.ApplyAsync("search", 1, account, Line(1, "padaria"), default);
         }
 
@@ -246,13 +246,13 @@ public sealed class LeaderElectionInfraTests
         using (ProjectionFence.Enter(1))
         {
             await Should.ThrowAsync<FencedWriteRejectedException>(() =>
-                analytics.ApplyAsync("analytics", 2, null, new AnalyticsMovement("tenant-a", "BRL", IsoWeek.Of(at), "deposit", 50_000, at), default));
+                analytics.ApplyAsync("analytics", 2, null, new AnalyticsMovement("tenant-a", "BRL", "UTC", IsoWeek.Of(at, TimeZoneInfo.Utc), "deposit", 50_000, at), default));
             await Should.ThrowAsync<FencedWriteRejectedException>(() => search.ApplyAsync("search", 2, null, Line(2, "mercado"), default));
             await Should.ThrowAsync<FencedWriteRejectedException>(() => search.GetCheckpointAsync("search", default));
             await Should.ThrowAsync<FencedWriteRejectedException>(() => search.ResetAsync("search", default));
         }
 
-        (await analytics.ReadAsync("tenant-a", "BRL", IsoWeek.Of(at).Start, IsoWeek.Of(at).Start, default)).Sum(c => c.TotalMinor).ShouldBe(1_000);
+        (await analytics.ReadAsync("tenant-a", "BRL", "UTC", IsoWeek.Of(at, TimeZoneInfo.Utc).Start, IsoWeek.Of(at, TimeZoneInfo.Utc).Start, default)).Sum(c => c.TotalMinor).ShouldBe(1_000);
         (await search.GetCheckpointAsync("search", default)).ShouldBe(1);
         await using var lines = db.CreateCommand("SELECT count(*) FROM statement_search_lines");
         (await lines.ExecuteScalarAsync()).ShouldBe(1L);
