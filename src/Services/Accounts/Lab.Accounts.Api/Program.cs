@@ -18,6 +18,7 @@ app.UseSeedClock();
 app.MapAccountEndpoints();
 app.MapEventFeedEndpoints();
 app.MapStatementExportEndpoints();
+app.MapKycDocumentEndpoints();
 app.MapStatementSearchEndpoints();
 app.MapAnalyticsEndpoints();
 
