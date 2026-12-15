@@ -37,6 +37,7 @@ Visibility reuses what was already there. In the ledger the item goes into the s
 | A verification webhook with a numeric or unknown status | `Lab.Providers/Verification/VerificationPort.cs` | A number outside the enum got through and the state machine ignored it | `webhook.malformed` | `WebhookFailClosedTests` |
 | Transfers: Accounts still running a write under the same key | `Lab.Transfers.Host/HttpAccountsGateway.cs` | `idempotency.in_progress` read as a refusal, and the saga refunded a credit that could still land | An exception, so the saga retries with the same reference | `AccountsGatewayFailClosedTests` |
 | Transfers: a timeout after sending, or a 1xx/3xx | `HttpAccountsGateway.cs` | The timeout slipped past the saga's retry; a 3xx read as a refusal | An exception, a retry and, in the end, `NeedsAttention` | `AccountsGatewayFailClosedTests` |
+| An old Accounts event whose decimal amount has no exact minor-unit value | `Lab.Accounts.Domain/Upcasters.cs`, `Lab.EventSourcing/Upcasting.cs` | Nothing was converted: a decimal with a fraction of a cent was read and added to the balance | `EventUpcastException` on read; the aggregate does not load and the projection stops at the event without skipping it, until someone compensates ([EVENT-VERSIONING.md](EVENT-VERSIONING.md)) | `MinorUnitsUpcasterTests`, `MinorUnitsUpcastingTests` |
 
 ## Money sums that can't overflow
 

@@ -40,6 +40,8 @@ Open an account and then deposit into it. Writes need an `Idempotency-Key` heade
 
 The stream holds `AccountOpened`, `MoneyDeposited`, `MoneyWithdrawn`, `MoneyTransferred` and `CardPurchaseAuthorized`, plus `HotAccountEnabled` and `ShardSwept` on a hot account, whose shard streams hold `AccountShardOpened` and `AccountShardCredited`. `AccountOpened` carries the tenant, and older events without that field are still readable, so the change did not need a version bump.
 
+Every event that moves money stores the amount as a whole number of the currency's minor unit (`amountMinor`) next to the `currency`, so 10.50 BRL is stored as `1050`. Events written before that change kept a decimal amount and no currency, and they stay in the store as they are: on every read an upcaster takes the currency from the stream's opening event and converts the amount exactly. If a stored amount has more decimals than the currency allows, the read stops with an error instead of rounding it. The API and the integration events still show amounts in major units, so nothing changes on your side.
+
 Projections consume the stream to build the read model and the account journal, and you can delete either one and rebuild it by replay.
 
 If you integrate with a tenant, `GET /v1/events` pages through every event of your tenant, oldest first, so you can recover deliveries you missed. Each item is the envelope Accounts publishes to Kafka plus a cursor; send `next` back as `after`, and drop duplicates by `eventId`, because delivery is at least once. Only a service token bound to the tenant, or staff of that tenant, can read it.

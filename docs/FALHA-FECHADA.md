@@ -37,6 +37,7 @@ A visibilidade reaproveita o que já existia. No razão, o item vai para a mesma
 | Webhook de verificação com status numérico ou desconhecido | `Lab.Providers/Verification/VerificationPort.cs` | Um número fora do enum passava e a máquina de estados ignorava | `webhook.malformed` | `WebhookFailClosedTests` |
 | Transferência: Accounts ainda processando a mesma chave | `Lab.Transfers.Host/HttpAccountsGateway.cs` | `idempotency.in_progress` virava recusa e a saga estornava um crédito que ainda podia cair | Exceção, a saga repete com a mesma referência | `AccountsGatewayFailClosedTests` |
 | Transferência: timeout depois do envio ou status 1xx/3xx | `HttpAccountsGateway.cs` | Timeout escapava da repetição da saga; 3xx virava recusa | Exceção, repetição e, no fim, `NeedsAttention` | `AccountsGatewayFailClosedTests` |
+| Evento antigo do Accounts com valor em `decimal` sem conversão exata para unidade menor | `Lab.Accounts.Domain/Upcasters.cs`, `Lab.EventSourcing/Upcasting.cs` | O evento não era convertido: o `decimal` com fração de centavo era lido e somado ao saldo | `EventUpcastException` na leitura; o agregado não carrega e a projeção para no evento sem pular, até alguém compensar ([VERSIONAMENTO-DE-EVENTOS.md](VERSIONAMENTO-DE-EVENTOS.md)) | `MinorUnitsUpcasterTests`, `MinorUnitsUpcastingTests` |
 
 ## Soma de dinheiro sem estouro
 

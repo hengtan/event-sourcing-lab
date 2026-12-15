@@ -74,7 +74,7 @@ Esses são os números do diagrama que você mandou. Como a transcrição autom�
 
 ### Dinheiro no código
 - Os valores do exemplo estão em reais. No código, dinheiro é um `Money`: um `long` em unidade menor (centavos) mais a moeda ISO 4217, que diz quantas casas ela tem (BRL 2, JPY 0).
-- Os eventos de conta guardam o valor em reais (`decimal`) e continuam assim, para o replay não mudar. Quem converte para `Money` é o comando, que também recusa fração de centavo ou mistura de moedas. A decisão completa está em [DINHEIRO.md](DINHEIRO.md).
+- Os eventos de conta guardam o valor em unidade menor (`amountMinor`) junto com a moeda. O comando ainda recebe reais em `decimal` e converte para `Money`, recusando fração de centavo ou mistura de moedas, e os eventos antigos em `decimal` são convertidos na leitura por um upcaster. A decisão está em [DINHEIRO.md](DINHEIRO.md) e o versionamento em [VERSIONAMENTO-DE-EVENTOS.md](VERSIONAMENTO-DE-EVENTOS.md).
 
 ## Parte 2. Saga (Vídeo B)
 

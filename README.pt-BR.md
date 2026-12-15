@@ -100,6 +100,7 @@ Quando aparece EN, existe uma versão em inglês em `docs/en/`.
 | [Orquestração vs coreografia](docs/ORQUESTRACAO-VS-COREOGRAFIA.md) ([EN](docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md)) | Duas formas de conduzir uma saga, comparadas com evidência |
 | [Hardening](docs/HARDENING.md) | Versionamento de evento, destruição de dado pessoal, dead letter, correlation id |
 | [Replay de eventos contra arquivos aprovados](docs/REPLAY-DE-EVENTOS.md) ([EN](docs/en/EVENT-REPLAY.md)) | Um corpus gravado e anonimizado de 88 eventos e 29 lançamentos, reprocessado no CI por todo projetor, dobra de agregado e upcaster, e comparado com arquivos aprovados |
+| [Versionamento de eventos com dinheiro em unidade menor](docs/VERSIONAMENTO-DE-EVENTOS.md) ([EN](docs/en/EVENT-VERSIONING.md)) | Eventos de dinheiro do Accounts em `long` com moeda, upcaster que busca a moeda na abertura do stream e falha fechado quando o valor antigo não tem conversão exata |
 | [Falha fechada](docs/FALHA-FECHADA.md) ([EN](docs/en/FAIL-CLOSED.md)) | Cada ponto que traduz resposta de banco, provedor ou rede, o que uma resposta incerta faz agora e como as somas do razão recusam estouro de 64 bits |
 | [Cache stampede](docs/CACHE-STAMPEDE.md) ([EN](docs/en/CACHE-STAMPEDE.md)) | Cada leitura cache-aside, como falhas simultâneas da mesma chave dividem uma única carga por processo e como o TTL com jitter evita que chaves escritas juntas expirem juntas |
 | [Achados de organização do código](docs/ORGANIZACAO-DO-CODIGO.md) | Auditoria somente leitura de como o repositório está organizado |

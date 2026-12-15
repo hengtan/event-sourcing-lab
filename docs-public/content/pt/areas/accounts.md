@@ -40,6 +40,8 @@ Para começar, abra uma conta e faça um depósito. As escritas exigem o cabeça
 
 O stream guarda `AccountOpened`, `MoneyDeposited`, `MoneyWithdrawn`, `MoneyTransferred` e `CardPurchaseAuthorized`, mais `HotAccountEnabled` e `ShardSwept` numa conta quente, cujos streams de shard guardam `AccountShardOpened` e `AccountShardCredited`. O `AccountOpened` leva o tenant, e os eventos antigos sem esse campo continuam legíveis, por isso não foi preciso mudar a versão.
 
+Todo evento que move dinheiro guarda o valor como um número inteiro na unidade menor da moeda (`amountMinor`), junto com a `currency`, de modo que 10,50 BRL fica gravado como `1050`. Os eventos gravados antes dessa mudança têm valor decimal e não têm moeda, e continuam no store exatamente como estão: a cada leitura, um upcaster busca a moeda no evento de abertura do stream e converte o valor sem arredondar. Se um valor gravado tiver mais casas do que a moeda permite, a leitura para com erro em vez de arredondar. A API e os eventos de integração continuam mostrando valores em unidade maior, então nada muda para quem integra.
+
 As projeções consomem o stream para montar o modelo de leitura e o diário da conta, e os dois podem ser apagados e reconstruídos por replay.
 
 Quem integra com um tenant tem `GET /v1/events`, que percorre todos os eventos do tenant do mais antigo para o mais novo, para recuperar entregas perdidas. Cada item é o envelope que o Accounts publica no Kafka mais um cursor; mande o `next` de volta em `after` e descarte repetidos pelo `eventId`, já que a entrega é pelo menos uma vez. Só um token de serviço preso ao tenant, ou alguém da equipe dele, consegue ler.
