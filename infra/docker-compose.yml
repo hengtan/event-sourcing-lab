@@ -93,6 +93,9 @@ services:
       TenantQuota__DefaultWriteQuota: ${TENANT_WRITE_QUOTA:-3000}
       TenantQuota__WindowSeconds: ${TENANT_QUOTA_WINDOW_SECONDS:-60}
       TenantQuota__WhenStoreUnavailable: ${TENANT_QUOTA_WHEN_STORE_UNAVAILABLE:-open}
+      RateLimit__Distributed__Enabled: ${RATE_LIMIT_DISTRIBUTED_ENABLED:-true}
+      RateLimit__Distributed__Redis: ${RATE_LIMIT_REDIS:-redis:6379}
+      RateLimit__Distributed__WhenStoreUnavailable: ${RATE_LIMIT_WHEN_STORE_UNAVAILABLE:-local}
       ObjectStore__Endpoint: http://minio:9000
       ObjectStore__PublicEndpoint: ${EXPORTS_PUBLIC_ENDPOINT:-http://localhost:9000}
       ObjectStore__Bucket: ${EXPORTS_BUCKET:-lab-statement-exports}
@@ -539,6 +542,9 @@ services:
       TenantQuota__DefaultWriteQuota: ${TENANT_WRITE_QUOTA:-3000}
       TenantQuota__WindowSeconds: ${TENANT_QUOTA_WINDOW_SECONDS:-60}
       TenantQuota__WhenStoreUnavailable: ${TENANT_QUOTA_WHEN_STORE_UNAVAILABLE:-open}
+      RateLimit__Distributed__Enabled: ${RATE_LIMIT_DISTRIBUTED_ENABLED:-true}
+      RateLimit__Distributed__Redis: ${RATE_LIMIT_REDIS:-redis:6379}
+      RateLimit__Distributed__WhenStoreUnavailable: ${RATE_LIMIT_WHEN_STORE_UNAVAILABLE:-local}
     depends_on:
       mongo:
         condition: service_healthy
