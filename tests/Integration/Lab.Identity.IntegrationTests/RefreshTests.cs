@@ -281,6 +281,8 @@ public sealed class RefreshTests
         public Task<RefreshToken?> FindAsync(string hash, CancellationToken ct) => throw new InvalidOperationException("down on purpose");
 
         public Task RevokeFamilyAsync(Guid familyId, CancellationToken ct) => throw new InvalidOperationException("down on purpose");
+
+        public Task RevokeForCustomerAsync(Guid customerId, CancellationToken ct) => throw new InvalidOperationException("down on purpose");
     }
 
     [Fact]

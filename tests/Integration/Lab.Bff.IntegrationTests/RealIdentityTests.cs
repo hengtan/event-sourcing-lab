@@ -111,6 +111,30 @@ public sealed class RealIdentityTests
     }
 
     [Fact]
+    public async Task A_password_reset_ends_the_browser_session_held_by_the_bff_at_its_next_call()
+    {
+        var (identity, url) = await StartIdentityAsync(100);
+        await using var _ = identity;
+        await using var bff = await StartBffAsync(url);
+        using var browser = bff.Browser();
+        (await browser.SendAsync("POST", "/api/identity/customers", new { email = "reset@example.com", password = Password })).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await ConfirmAsync(url, "reset@example.com");
+        (await browser.LoginAsync("reset@example.com")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await browser.SendAsync("GET", "/api/identity/me")).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using var direct = new HttpClient { BaseAddress = new Uri(url) };
+        (await direct.PostAsJsonAsync("/customers/password-reset", new { email = "reset@example.com" })).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var messages = await direct.GetFromJsonAsync<System.Text.Json.JsonElement>("/dev/outbox?to=reset%40example.com");
+        var body = messages.EnumerateArray().Last(m => m.GetProperty("kind").GetString() == "PasswordReset").GetProperty("body").GetString()!;
+        var start = body.IndexOf("?token=", StringComparison.Ordinal) + "?token=".Length;
+        var token = body[start..body.IndexOfAny(['\n', '\r', ' '], start)];
+        (await direct.PostAsJsonAsync("/customers/password-reset/confirm", new { token, newPassword = "a brand new long password" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await browser.SendAsync("GET", "/api/identity/me")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await bff.Services.GetRequiredService<ISessionStore>().GetAsync(browser.SessionId!, CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Identity_throttles_per_real_client_address_not_per_bff_address()
     {
         var (identity, url) = await StartIdentityAsync(3);

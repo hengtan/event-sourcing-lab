@@ -8,6 +8,7 @@ Aqui você vê como um cliente entra na plataforma e o que ele pode fazer depois
 > |---|---|---|
 > | [AUTENTICACAO.md](AUTENTICACAO.md) | O que o serviço Identity oferece | Endpoints, senha, bloqueio, TOTP, token, refresh token |
 > | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | Como o back-end resiste a ataques | Logout, revogação, limite de taxa, refresh rotativo, confirmação de e-mail |
+> | [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md) | Como quem esqueceu a senha volta | Token de uso único, sessões derrubadas, limpeza de contas pendentes |
 > | [BFF.md](BFF.md) | Onde o navegador guarda o token | Em lugar nenhum: cookie HttpOnly, tokens no servidor |
 > | [SEGURANCA-WEB.md](SEGURANCA-WEB.md) | O que a auditoria do front achou | Achados do SPA, CSRF, CSP, o que foi provado e o que não |
 > | [MULTITENANCY.md](MULTITENANCY.md) | Quem pode ver o quê entre bancos | Tenant no token, papéis, Keycloak |
@@ -24,6 +25,7 @@ O serviço Identity roda na porta 5088 e cobre o ciclo inteiro da conta:
 - `POST /sessions` faz o login e devolve um token de acesso de 5 minutos e um refresh token de 8 horas. `POST /sessions/refresh` troca o refresh token por um par novo.
 - `DELETE /sessions/current` encerra a sessão: revoga o token de acesso e, se o corpo trouxer o refresh token, também a família dele.
 - `GET /me` mostra o perfil, e `POST /me/totp` com `POST /me/totp/confirm` ligam o segundo fator.
+- `POST /customers/password-reset` pede o link de redefinição de senha, com o mesmo 202 para qualquer endereço, e `POST /customers/password-reset/confirm` grava a senha nova com o token do e-mail e encerra todas as sessões da conta. O fluxo, a limpeza das contas pendentes e o raciocínio de segurança estão em [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md).
 
 As senhas passam por HMAC-SHA256 com um pepper secreto e depois por Argon2id (64 MiB, 3 passes e 4 lanes por padrão) com um sal único por senha, a comparação é em tempo constante e o mínimo é de 12 caracteres. O hash guarda o algoritmo, a versão, os parâmetros e o id da chave do pepper, por isso um hash antigo, inclusive o PBKDF2-SHA256 de 600 mil iterações usado antes, é refeito sozinho no próximo login. A senha em si nunca é guardada nem vai para o log. Os detalhes estão na seção 6 de `docs/SEGURANCA-IDENTIDADE.md`.
 
@@ -97,5 +99,5 @@ O pepper das senhas fica em `PASSWORD_PEPPER` (base64 de no mínimo 32 bytes, `m
 - Existe revogação por token de acesso (logout) e por família de refresh token, mas a lista de revogação só alcança quem a compartilha. Um logout feito só com o bearer não encontra a família do refresh token, que continua viva até `Auth:RefreshHours` ou até alguém apresentar o token. Veja `docs/SEGURANCA-IDENTIDADE.md`.
 - Além do bloqueio por conta, o Identity tem limite de taxa por IP, mas não há CAPTCHA. Veja `docs/SEGURANCA-IDENTIDADE.md`.
 - Os serviços do checkout que só leem (estoque, pagamentos, notas, notificações, antifraude) continuam abertos. Eles são internos e não deveriam ficar expostos fora de uma rede privada.
-- Não há recuperação de senha.
-- Contas pendentes que nunca confirmam ficam no banco, porque não há limpeza, e o e-mail delas fica reservado até o dono se cadastrar de novo (o cadastro seguinte substitui a senha da conta pendente).
+- A recuperação de senha existe pela API, mas o console web ainda não tem a tela que abre o link do e-mail. Veja o que mais falta provar em [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md).
+- Contas pendentes que nunca confirmam são apagadas depois de `Auth:PendingAccountDays` (padrão 7), o que libera o e-mail. Até lá, o e-mail fica reservado, e o cadastro seguinte substitui a senha da conta pendente.

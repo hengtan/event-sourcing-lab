@@ -50,6 +50,14 @@
     "getTenantSettings": {
       "summary": "Consulta as configurações de um tenant",
       "description": "Somente equipe: exige token Bearer com papel de operador ou administrador, token de cliente recebe `403`. Devolve nome, moeda, fuso horário, locale, `maxOperation` e `kycRequired`; informe `product` para aplicar as sobrescritas daquele produto sobre os valores do tenant. `404` `tenant.not_found` para tenant desconhecido."
+    },
+    "requestPasswordReset": {
+      "summary": "Pede um link de redefinição de senha",
+      "description": "Responde sempre `202` com o mesmo corpo para endereço ativo (link de uso único que vale 30 minutos por padrão), desconhecido e pendente (nada é enviado), sem revelar se o e-mail existe. Um pedido novo invalida o link anterior. `422` `identity.invalid_email` para endereço malformado. `429` com `Retry-After` quando o limite por IP (3 por minuto) ou o teto por endereço (`identity.password_reset_rate_limited`, 3 por hora por padrão, contado também para endereços que não existem) é ultrapassado."
+    },
+    "resetPassword": {
+      "summary": "Define a senha nova com o token de redefinição",
+      "description": "Gasta o token que veio no e-mail e grava a senha nova, que precisa ter de 12 a 128 caracteres. Todos os refresh tokens da conta são revogados e todo access token ainda vivo entra na lista de revogação compartilhada, ou seja, todas as sessões abertas terminam; o bloqueio é desfeito e o segundo fator continua ligado. `204` no sucesso. `400` `identity.invalid_reset_token` para token desconhecido, expirado ou já usado, sempre com a mesma resposta, e `400` `identity.weak_password` sem gastar o token. `429` acima do limite por IP (10 por minuto)."
     }
   }
 }

@@ -50,6 +50,14 @@
     "getTenantSettings": {
       "summary": "Get the settings of a tenant",
       "description": "Staff only: needs a Bearer token with the operator or admin role, a customer token gets `403`. Returns name, currency, time zone, locale, `maxOperation` and `kycRequired`; pass `product` to apply that product's overrides on top of the tenant values. `404` `tenant.not_found` for an unknown tenant."
+    },
+    "requestPasswordReset": {
+      "summary": "Ask for a password reset link",
+      "description": "Always answers `202` with the same body for an active address (a single-use link that lives 30 minutes by default), an unknown one and a pending one (nothing is sent), so existence is not revealed. A new request kills the previous link. `422` `identity.invalid_email` for a malformed address. `429` with `Retry-After` when the per-IP limit (3 per minute) or the per-address cap (`identity.password_reset_rate_limited`, 3 per hour by default, counted for unknown addresses too) is exceeded."
+    },
+    "resetPassword": {
+      "summary": "Set a new password with the reset token",
+      "description": "Spends the token from the e-mail and sets the new password, which needs 12 to 128 characters. Every refresh token of the account is revoked and every access token still alive goes on the shared revocation list, so all open sessions end; a lockout is lifted and the second factor stays on. `204` on success. `400` `identity.invalid_reset_token` for an unknown, expired or used token, all with the same answer, and `400` `identity.weak_password` without spending the token. `429` past the per-IP limit (10 per minute)."
     }
   }
 }
