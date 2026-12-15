@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
@@ -20,8 +22,12 @@ public static class AuthExtensions
 
     public static readonly TimeSpan ClockSkew = TimeSpan.FromSeconds(30);
 
+    public const string JwksUrlSetting = "Auth:JwksUrl";
+    public const string JwksPath = "/.well-known/jwks.json";
+
     public static bool IsEnabled(this IConfiguration configuration) =>
-        !string.IsNullOrWhiteSpace(configuration["Auth:SigningKey"]) || !string.IsNullOrWhiteSpace(configuration["Auth:Authority"]);
+        !string.IsNullOrWhiteSpace(configuration["Auth:SigningKey"]) || !string.IsNullOrWhiteSpace(configuration["Auth:Authority"])
+        || !string.IsNullOrWhiteSpace(configuration[JwksUrlSetting]) || !string.IsNullOrWhiteSpace(configuration[Es256KeyRing.KeysSetting]);
 
     public const string KeycloakScheme = "Keycloak";
     public const string InternalScheme = "Internal";
@@ -72,10 +78,14 @@ public static class AuthExtensions
             });
         });
         var settings = SettingsFrom(configuration);
+        var ring = Es256KeyRing.From(configuration);
+        var jwksUrl = configuration[JwksUrlSetting];
+        var es256 = ring is not null || !string.IsNullOrWhiteSpace(jwksUrl);
+        var internalTokens = settings is not null || es256;
         var authority = configuration["Auth:Authority"];
         var oidc = !string.IsNullOrWhiteSpace(authority);
         services.AddSingleton(TimeProvider.System);
-        if (settings is null && !oidc)
+        if (!internalTokens && !oidc)
         {
             services.AddAuthorization(o =>
             {
@@ -90,21 +100,33 @@ public static class AuthExtensions
         if (settings is not null)
         {
             services.AddSingleton(settings);
-            services.AddSingleton<TokenIssuer>();
+            services.AddSingleton(sp => new TokenIssuer(settings, sp.GetRequiredService<TimeProvider>(), sp.GetService<Es256KeyRing>()));
+        }
+
+        var validation = new InternalValidation(
+            settings,
+            configuration["Auth:Issuer"] ?? settings?.Issuer ?? "lab-identity",
+            configuration["Auth:Audience"] ?? settings?.Audience ?? "lab",
+            es256);
+        if (es256)
+        {
+            AddJwks(services, configuration, ring, jwksUrl);
         }
 
         var authentication = services.AddAuthentication(Scheme);
         if (!oidc)
         {
-            authentication.AddJwtBearer(Scheme, o => ConfigureInternal(o, settings!));
+            authentication.AddJwtBearer(Scheme, o => ConfigureInternal(o, validation));
+            ResolveFromJwks(services, Scheme, validation);
         }
         else
         {
             authentication.AddPolicyScheme(Scheme, Scheme, o => o.ForwardDefaultSelector = context =>
-                settings is not null && !IssuedBy(context.Request, authority!, configuration["Auth:OidcIssuer"]) ? InternalScheme : KeycloakScheme);
-            if (settings is not null)
+                internalTokens && !IssuedBy(context.Request, authority!, configuration["Auth:OidcIssuer"]) ? InternalScheme : KeycloakScheme);
+            if (internalTokens)
             {
-                authentication.AddJwtBearer(InternalScheme, o => ConfigureInternal(o, settings));
+                authentication.AddJwtBearer(InternalScheme, o => ConfigureInternal(o, validation));
+                ResolveFromJwks(services, InternalScheme, validation);
             }
 
             authentication.AddJwtBearer(KeycloakScheme, o =>
@@ -159,25 +181,141 @@ public static class AuthExtensions
         }
     }
 
-    private static void ConfigureInternal(JwtBearerOptions o, AuthSettings settings)
+    private sealed record InternalValidation(AuthSettings? Settings, string Issuer, string Audience, bool Es256);
+
+    private static void AddJwks(IServiceCollection services, IConfiguration configuration, Es256KeyRing? ring, string? jwksUrl)
+    {
+        var options = new JwksCacheOptions(
+            TimeSpan.FromSeconds(configuration.GetValue("Auth:Jwks:CacheSeconds", (int)JwksCacheOptions.Default.Lifetime.TotalSeconds)),
+            TimeSpan.FromSeconds(configuration.GetValue("Auth:Jwks:MinRefreshSeconds", (int)JwksCacheOptions.Default.MinimumRefreshInterval.TotalSeconds)));
+        if (options.Lifetime <= TimeSpan.Zero || options.MinimumRefreshInterval < TimeSpan.Zero || options.MinimumRefreshInterval > options.Lifetime)
+        {
+            throw new InvalidOperationException("Auth:Jwks:CacheSeconds must be positive and Auth:Jwks:MinRefreshSeconds between 0 and it.");
+        }
+
+        if (ring is not null)
+        {
+            services.AddSingleton(ring);
+            services.AddSingleton<IJwksSource>(new LocalJwksSource(ring));
+        }
+        else
+        {
+            if (!Uri.TryCreate(jwksUrl, UriKind.Absolute, out var url) || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new InvalidOperationException($"{JwksUrlSetting} must be an absolute http or https URL.");
+            }
+
+            services.AddHttpClient(HttpJwksSource.ClientName, c => c.Timeout = TimeSpan.FromSeconds(5));
+            services.AddSingleton<IJwksSource>(sp => new HttpJwksSource(sp.GetRequiredService<IHttpClientFactory>(), url));
+        }
+
+        services.AddSingleton(sp => new JwksKeyCache(
+            sp.GetRequiredService<IJwksSource>(),
+            sp.GetRequiredService<TimeProvider>(),
+            options,
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<JwksKeyCache>>()));
+    }
+
+    private static void ConfigureInternal(JwtBearerOptions o, InternalValidation validation)
     {
         o.MapInboundClaims = false;
         o.Events = TokenRevocationExtensions.RevocationEvents();
+        var algorithms = new List<string>();
+        if (validation.Es256)
+        {
+            algorithms.Add(SecurityAlgorithms.EcdsaSha256);
+        }
+
+        if (validation.Settings is not null)
+        {
+            algorithms.Add(SecurityAlgorithms.HmacSha256);
+        }
+
         o.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
-            ValidIssuer = settings.Issuer,
+            ValidIssuer = validation.Issuer,
             ValidateAudience = true,
-            ValidAudience = settings.Audience,
+            ValidAudience = validation.Audience,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = settings.Key,
-            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+            ValidAlgorithms = algorithms,
             ClockSkew = ClockSkew,
             NameClaimType = LabClaims.Subject,
             RoleClaimType = LabClaims.Role,
         };
+        if (!validation.Es256)
+        {
+            o.TokenValidationParameters.IssuerSigningKey = validation.Settings!.Key;
+            return;
+        }
+
+        o.Events.OnMessageReceived = PrefetchSigningKeyAsync;
+        var revocation = o.Events.OnTokenValidated;
+        o.Events.OnTokenValidated = async context =>
+        {
+            if (context.SecurityToken is JsonWebToken { Alg: SecurityAlgorithms.HmacSha256 } && context.Principal?.IsInRole(LabRoles.Service) != true)
+            {
+                context.Fail("With ES256 on, the shared key only signs service tokens.");
+                return;
+            }
+
+            await revocation(context);
+        };
     }
+
+    private static void ResolveFromJwks(IServiceCollection services, string scheme, InternalValidation validation)
+    {
+        if (validation.Es256)
+        {
+            services.AddOptions<JwtBearerOptions>(scheme).Configure<JwksKeyCache>((o, cache) =>
+                o.TokenValidationParameters.IssuerSigningKeyResolver = (_, token, kid, _) => ResolveSigningKey(token, kid, cache, validation.Settings));
+        }
+    }
+
+    /// <summary>
+    /// Picks the key by the algorithm the header names: an ES256 token only against the JWKS key with its kid, an HS256 token only against the shared key.
+    /// So an HS256 token signed with a public key as its secret never meets that public key.
+    /// </summary>
+    private static IEnumerable<SecurityKey> ResolveSigningKey(SecurityToken token, string? kid, JwksKeyCache cache, AuthSettings? settings) =>
+        token is JsonWebToken jwt
+            ? jwt.Alg switch
+            {
+                SecurityAlgorithms.EcdsaSha256 => cache.Find(kid),
+                SecurityAlgorithms.HmacSha256 when settings is not null => [settings.Key],
+                _ => [],
+            }
+            : [];
+
+    private static async Task PrefetchSigningKeyAsync(MessageReceivedContext context)
+    {
+        var cache = context.HttpContext.RequestServices.GetRequiredService<JwksKeyCache>();
+        var header = context.Request.Headers.Authorization.ToString();
+        if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var handler = new JsonWebTokenHandler();
+        var raw = header["Bearer ".Length..].Trim();
+        if (!handler.CanReadToken(raw))
+        {
+            return;
+        }
+
+        var jwt = handler.ReadJsonWebToken(raw);
+        if (jwt.Alg == SecurityAlgorithms.EcdsaSha256)
+        {
+            await cache.EnsureAsync(string.IsNullOrEmpty(jwt.Kid) ? null : jwt.Kid, context.HttpContext.RequestAborted);
+        }
+    }
+
+    public static IEndpointConventionBuilder MapJwks(this IEndpointRouteBuilder app) =>
+        app.MapGet(JwksPath, (HttpContext http, Es256KeyRing ring) =>
+        {
+            http.Response.Headers.CacheControl = "public, max-age=300";
+            return Results.Text(ring.JwksJson(), "application/json");
+        }).ExcludeFromDescription();
 
     public static WebApplication UseLabAuth(this WebApplication app)
     {

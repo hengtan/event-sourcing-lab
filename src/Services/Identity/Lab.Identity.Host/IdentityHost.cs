@@ -74,6 +74,11 @@ public static class IdentityHost
             MapDevOutbox(app);
         }
 
+        if (app.Services.GetService<Es256KeyRing>() is not null)
+        {
+            app.MapJwks();
+        }
+
         app.MapPost("/customers", async (RegisterRequest body, IdentityService identity, CancellationToken ct) =>
         {
             var result = await identity.RegisterAsync(body.Email, body.Password, body.Tenant, ct);
