@@ -100,9 +100,9 @@ A cadeia detecta edições, mas não as impede. Além disso, os tokens não pode
 
 Accounts guardava valores em `decimal` de unidade maior, e o Ledger, em `long` de unidade menor. Como nada conferia o expoente da moeda, uma fração de centavo era gravada e uma transferência levava 10 reais para uma conta em ienes como 10 ienes.
 
-A correção foi um tipo `Money` no shared kernel, com unidade menor, moeda ISO 4217 com o seu expoente, aritmética verificada e um rateio que nunca perde centavo. Comandos, lançamentos do razão e o débito da transferência convertem para ele. Os eventos gravados mantêm o formato, então nenhum upcaster é necessário.
+A correção foi um tipo `Money` no shared kernel, com unidade menor, moeda ISO 4217 com o seu expoente, aritmética verificada e um rateio que nunca perde centavo. Comandos, lançamentos do razão e o débito da transferência convertem para ele. Depois, os eventos de dinheiro do Accounts ganharam novas versões com `amountMinor` e `currency`. Os eventos antigos em `decimal` não são reescritos: um upcaster busca a moeda no evento de abertura do stream e converte cada um na leitura, e um valor sem conversão exata faz a leitura falhar em vez de ser arredondado.
 
-O que falta é que Accounts ainda fala `decimal` na API, nos eventos e nas projeções. Passar isso para unidade menor exige novas versões dos eventos e um campo versionado na API.
+O que falta é que Accounts ainda fala `decimal` na API, no snapshot e nas projeções. Passar isso para unidade menor exige um campo versionado na API. Falhar fechado também tem custo: um único evento antigo com fração de centavo trava a conta e as projeções que o leem até alguém gravar uma compensação, e isso ainda não tem ferramenta.
 
 ## Uma cota por tenant que falha aberta {#tenant-quota}
 
@@ -198,6 +198,6 @@ O motor não tem timeout, timer durável, sinal externo, versionamento de workfl
 
 Evento gravado nunca é reescrito, por isso toda versão futura de um projetor ou de um upcaster lê de novo os mesmos eventos, e uma mudança pequena num padrão ou numa dobra pode alterar sem alarde o saldo ou o diário de contas antigas.
 
-Por isso um corpus pequeno e gravado, anonimizado e com uma conta ainda no formato v1, passa no CI por todo projetor, pelas dobras dos agregados e pela cadeia de upcasters, e cada resultado precisa bater byte a byte com um arquivo aprovado. Uma diferença derruba o build com um diff legível, e aprovar uma saída nova é um passo deliberado numa estação, que depois passa por revisão. Quebrar de propósito o upcaster de depósito ou a projeção de gasto mensal derrubou exatamente o arquivo que dependia deles.
+Por isso um corpus pequeno e gravado, anonimizado, com uma conta ainda no formato v1 e metade dos eventos de dinheiro ainda em `decimal`, passa no CI por todo projetor, pelas dobras dos agregados e pela cadeia de upcasters, e cada resultado precisa bater byte a byte com um arquivo aprovado. Uma diferença derruba o build com um diff legível, e aprovar uma saída nova é um passo deliberado numa estação, que depois passa por revisão. Quebrar de propósito o upcaster de depósito ou a projeção de gasto mensal derrubou exatamente o arquivo que dependia deles.
 
 O preço é um passo de aprovação sempre que uma projeção deve mudar, e uma cobertura que vai só até onde vai o corpus: ele foi gravado de cenários em memória, não capturado de um event store real, e os mapeamentos do Mongo e do Postgres não passam pelo replay.

@@ -100,9 +100,9 @@ The chain detects edits but cannot prevent them. Tokens cannot be revoked before
 
 Accounts kept amounts as `decimal` major units while the Ledger used `long` minor units, and nothing checked the currency exponent. As a result, a fraction of a cent could be stored, and a transfer moved 10 reais into a yen account as 10 yen.
 
-So the shared kernel now has one `Money` type: minor units, an ISO 4217 currency with its exponent, checked arithmetic and a split that never loses a cent. Commands, ledger journals and the transfer debit all convert to it. The stored events keep their shape, so no upcaster is needed.
+So the shared kernel now has one `Money` type: minor units, an ISO 4217 currency with its exponent, checked arithmetic and a split that never loses a cent. Commands, ledger journals and the transfer debit all convert to it. Later, the Accounts money events got new versions with `amountMinor` and `currency`. The old `decimal` events are not rewritten: an upcaster takes the currency from the stream's opening event and converts each one on read, and an amount with no exact conversion makes the read fail instead of being rounded.
 
-Accounts still speaks `decimal` on the wire, in events and in projections. Moving those to minor units needs new event versions and a versioned API field.
+Accounts still speaks `decimal` on the wire, in the snapshot and in projections, and moving those to minor units needs a versioned API field. Failing closed has a cost too: a single old event with a fraction of a cent blocks the account and the projections that read it until someone writes a compensation, and there is no tool for that yet.
 
 ## A tenant quota that fails open {#tenant-quota}
 
@@ -196,6 +196,6 @@ The engine has no timeouts, no durable timers, no external signals, no workflow 
 
 Stored events are never rewritten, so every future version of a projector or an upcaster reads the same events again, and a small change to a default or a fold can quietly change the balance or the journal of old accounts.
 
-So a small recorded corpus, anonymized and with one account still in the v1 format, goes through every projector, the aggregate folds and the upcaster chain in CI, and each result has to match an approved file byte for byte. A difference fails the build with a readable diff, and approving a new output is a deliberate step on a workstation that then goes through review. Breaking the deposit upcaster or the monthly spending projector on purpose failed exactly the file that depended on it.
+So a small recorded corpus, anonymized, with one account still in the v1 format and half of the money events still in `decimal`, goes through every projector, the aggregate folds and the upcaster chain in CI, and each result has to match an approved file byte for byte. A difference fails the build with a readable diff, and approving a new output is a deliberate step on a workstation that then goes through review. Breaking the deposit upcaster or the monthly spending projector on purpose failed exactly the file that depended on it.
 
 The price is an approval step whenever a projection is meant to change, and coverage that stops where the corpus stops: it was recorded from in-memory scenarios, not captured from a real event store, and Mongo and Postgres mappings don't go through the replay.

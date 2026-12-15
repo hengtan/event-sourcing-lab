@@ -60,7 +60,7 @@ No field changed type or meaning. The Accounts deposit, withdrawal and transfer 
 - Both services now share one definition of currency and exponent, so Ledger and Accounts refuse the same unknown currency with the same rule.
 - The Accounts events are already in minor units ([EVENT-VERSIONING.md](EVENT-VERSIONING.md)), but the API, the snapshot, the projections and Kafka still speak `decimal`. Moving the public contract to minor units is a separate step, which needs a new versioned API field (for example `amountMinor`).
 - An account opened before this change with a code outside the table can still be read, but it moves no money until its currency joins the table.
-- An account that already had a fraction in its balance keeps it. The overflow check rounds that balance toward zero, for the check only.
+- An account that already had a fraction in its balance stops loading once the event with the fraction is read, because the minor-units upcaster fails closed ([EVENT-VERSIONING.md](EVENT-VERSIONING.md)). Only an account loaded from a snapshot taken after that event keeps the fraction, and for it the overflow check rounds the balance toward zero, for the check only.
 
 ## What is not proven
 

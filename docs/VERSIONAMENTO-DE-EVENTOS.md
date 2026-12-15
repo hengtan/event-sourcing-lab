@@ -35,7 +35,7 @@ Quem entrega essa cabeça é o adaptador do store, e só quando precisa:
 - `ReadLastAsync`, que a conta quente usa para saber o total de um shard, faz o mesmo para o evento mais novo.
 - `EventStoreDbSubscriptionSource`, que alimenta todas as projeções, guarda a cabeça de cada stream que já viu passar e busca as que faltam.
 
-A cópia em cache (`StreamHeads`) nunca fica velha, porque a revisão 0 não muda, e é limitada a 10 mil streams por instância. O `EventSerializer.NeedsStreamHead` diz se um tipo precisa da cabeça, de modo que um stream só com eventos novos nunca faz a leitura extra.
+A cópia em cache (`StreamHeads`) nunca fica velha, porque a revisão 0 não muda, e é limitada a 10 mil streams por instância. O `EventSerializer.NeedsStreamHead` diz se um tipo precisa da cabeça, de modo que um stream só com eventos novos nunca faz a leitura extra. Se a revisão 0 não pode mais ser lida, por exemplo depois de um truncate-before, o adaptador não usa o primeiro evento que sobrou no lugar dela: a cabeça volta vazia e o upcaster falha fechado, porque um evento posterior também pode ter um campo `currency` e não é a abertura do stream.
 
 O upcaster concreto é o `MinorUnitsUpcaster` (`src/Services/Accounts/Lab.Accounts.Domain/Upcasters.cs`). Ele lê `currency` da cabeça, converte cada campo decimal com `Money.FromMajor(valor, moeda)`, que é exato ou falha, troca `amount` por `amountMinor` (e `credited` e `total` pelos equivalentes) e acrescenta `currency`. Os upcasters se encadeiam: um depósito v1 passa primeiro pelo upcaster antigo, que preenche o canal `legacy`, e depois pelo de unidade menor, até chegar na v3.
 
@@ -50,7 +50,7 @@ O `MinorUnitsUpcaster` lança `EventUpcastException` quando:
 - o campo falta ou não é número;
 - a cabeça do stream não tem uma moeda da tabela, ou não foi entregue.
 
-A consequência é deliberada e precisa ser entendida por quem opera. Um agregado com um evento desses não carrega, então qualquer comando naquela conta falha. Uma projeção que encontra o evento também para: o `ProjectionHost` registra o erro e se inscreve de novo a partir do checkpoint, a cada segundo, sem pular o evento. Como as projeções do Accounts seguem a categoria inteira (`$ce-account`), um único evento ilegível segura todas as contas daquela projeção até alguém corrigir. Vimos isso acontecer de verdade durante este trabalho: um teste de integração que gravava o evento ilegível na categoria `account` travou as projeções de todos os outros testes que rodaram depois no mesmo EventStoreDB, e por isso os testes de falha fechada usam uma categoria que nenhuma projeção segue.
+A consequência é deliberada e precisa ser entendida por quem opera. Um agregado com um evento desses não carrega quando o evento está entre os que precisam ser lidos, então qualquer comando naquela conta falha. A exceção é a conta com um snapshot tirado depois do evento ilegível: o repositório começa do snapshot, o evento antigo não é lido de novo e o saldo do snapshot, que pode carregar a fração, continua valendo. Uma projeção que encontra o evento também para: o `ProjectionHost` registra o erro e se inscreve de novo a partir do checkpoint, a cada segundo, sem pular o evento. Como as projeções do Accounts seguem a categoria inteira (`$ce-account`), um único evento ilegível segura todas as contas daquela projeção até alguém corrigir. Vimos isso acontecer de verdade durante este trabalho: um teste de integração que gravava o evento ilegível na categoria `account` travou as projeções de todos os outros testes que rodaram depois no mesmo EventStoreDB, e por isso os testes de falha fechada usam uma categoria que nenhuma projeção segue.
 
 A saída para um evento desses não é editar o stream. É decidir o valor certo com o dono do dado e gravar um evento novo que compense, o que este repositório ainda não automatiza (veja abaixo).
 
@@ -69,7 +69,7 @@ O analytics do tenant passou a usar o `amountMinor` do evento direto, sem reconv
 | Um stream inteiro em decimal reconstrói o mesmo saldo; com `0.005` a leitura falha | `AccountMoneyTests.cs` |
 | Evento novo grava `amountMinor` e `currency`, sem `amount` | `AccountMoneyTests.cs`, `EventVersioningTests.cs` |
 | Upcaster que precisa da cabeça falha sem ela e só pede a cabeça quando precisa | `tests/Unit/Lab.BuildingBlocks.Tests/UpcastingTests.cs` |
-| Contra um EventStoreDB real: leitura no meio do stream busca a revisão 0, `ReadLastAsync` do shard converte o total, e a fração falha fechado | `tests/Integration/Lab.Accounts.IntegrationTests/MinorUnitsUpcastingTests.cs` |
+| Contra um EventStoreDB real: leitura no meio do stream busca a revisão 0, `ReadLastAsync` do shard converte o total, a fração falha fechado e, com a revisão 0 truncada, nenhum outro evento é usado como cabeça | `tests/Integration/Lab.Accounts.IntegrationTests/MinorUnitsUpcastingTests.cs` |
 | Contra EventStoreDB e MongoDB reais: stream decimal gravado cru responde o saldo certo pela API e o modelo de leitura converge | `RealInfraTests.A_stream_written_with_decimal_amounts_replays_from_eventstoredb_through_the_upcasters_and_only_exact_amounts_get_in_afterwards` |
 | Corpus com os dois formatos lado a lado reproduz todos os goldens de leitura | `tests/Unit/Lab.Replay.Tests` |
 
@@ -83,6 +83,7 @@ Dois testes antigos mudaram de sentido, e de propósito. O que afirmava que um s
 - Não existe ferramenta para corrigir um evento que falha fechado. O caminho seria um evento de compensação decidido por uma pessoa, e isso não foi construído nem testado.
 - O deploy em etapas não foi testado. Uma instância com o código antigo não entende `account.money-deposited.v3`, então, se as duas versões rodarem juntas, a antiga quebra ao ler o que a nova escreveu. O caminho seguro é trocar todas as instâncias de uma vez, e isso não é verificado por nenhum teste.
 - O snapshot (`AccountState`), o saldo do agregado, os comandos, a API, o Kafka e os modelos de leitura continuam em `decimal`. Mudá-los pede versionar o snapshot e o contrato público, e isso ficou fora.
+- Um snapshot do `AccountState` gravado antes desta mudança, com fração no saldo, continua sendo carregado: a falha fechada só pega o evento antigo quando ele é lido, e nenhum teste nem ferramenta procura snapshots com fração.
 - O cache de cabeças tem limite por contagem, não por memória, e o custo da leitura extra da revisão 0 em produção não foi medido.
 - A projeção travada por um evento ilegível só aparece no log e na falta de avanço do checkpoint. Não existe métrica nem item de operação dedicado a isso.
 - O corpus alterna os formatos por tipo de evento, o que é mais difícil que um corte único no tempo, mas não foi produzido por um binário antigo de verdade: os eventos antigos são os novos convertidos de volta pelo gravador do corpus.

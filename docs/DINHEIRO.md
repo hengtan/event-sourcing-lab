@@ -60,7 +60,7 @@ Nenhum campo mudou de tipo nem de significado. Os `POST` de depósito, saque e t
 - Os dois serviços passam a ter uma só definição de moeda e expoente, então o Ledger e o Accounts recusam a mesma moeda desconhecida com a mesma regra.
 - Os eventos do Accounts já estão em unidade menor ([VERSIONAMENTO-DE-EVENTOS.md](VERSIONAMENTO-DE-EVENTOS.md)), mas a API, o snapshot, as projeções e o Kafka ainda falam `decimal`. Levar o contrato público para unidade menor é um passo separado, que pede um campo novo e versionado na API (por exemplo `amountMinor`).
 - Uma conta aberta antes desta mudança com um código fora da tabela continua sendo lida, mas não move dinheiro até que a moeda dela entre na tabela.
-- Uma conta que já tinha fração no saldo continua com ela. A conferência de transbordo arredonda esse saldo em direção a zero, apenas para fazer a checagem.
+- Uma conta que já tinha fração no saldo deixa de carregar quando o evento com a fração é lido, porque o upcaster de unidade menor falha fechado ([VERSIONAMENTO-DE-EVENTOS.md](VERSIONAMENTO-DE-EVENTOS.md)). Só uma conta carregada a partir de um snapshot tirado depois desse evento continua com a fração, e para ela a conferência de transbordo arredonda o saldo em direção a zero, apenas para fazer a checagem.
 
 ## O que não está provado
 
