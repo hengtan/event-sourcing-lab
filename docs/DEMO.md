@@ -47,4 +47,4 @@ Estas demonstrações valem mais que o caminho feliz, porque mostram o sistema s
 ## O que a demo não prova
 - Latência e vazão não foram medidas. Quando está ocioso, o orquestrador consulta a cada 250 ms.
 - O lab roda com um nó de cada coisa, de propósito, então nada aqui fala de vários nós.
-- O conector Debezium é validado à mão, não por teste automatizado.
+- Os serviços da demo publicam o outbox pelo relay, não por CDC. O conector Debezium tem teste automatizado em contêineres próprios (`make test-cdc`), mas a demo não o registra sozinha.

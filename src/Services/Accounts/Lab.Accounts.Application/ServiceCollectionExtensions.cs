@@ -48,6 +48,8 @@ public static class ServiceCollectionExtensions
             .AddSingleton<IStatementSearchStore, InMemoryStatementSearchStore>()
             .AddSingleton<IStatementSearchLanguage, PlatformSearchLanguage>()
             .AddSingleton<StatementSearch>()
+            .AddSingleton(MerchantAutocompleteOptions.Default)
+            .AddSingleton<MerchantAutocomplete>()
             .AddSingleton<ITenantAnalyticsStore, InMemoryTenantAnalyticsStore>()
             .AddSingleton<TenantAnalytics>()
             .AddProjectionHost(runProjections)

@@ -103,7 +103,7 @@ flowchart LR
 | Serviço para serviço (HTTP) | O `CorrelationPropagationHandler` repete o header. |
 | Dead letter | A mensagem que vai para o `.dlq` leva o id junto. |
 
-Os testes reais provam que o mesmo id aparece no outbox de Orders, Inventory, Payments e Invoices, na linha da saga de Transfers, nos eventos das duas contas no EventStoreDB e no header de uma mensagem lida do Kafka. O header do Debezium foi conferido à mão contra um conector de verdade.
+Os testes reais provam que o mesmo id aparece no outbox de Orders, Inventory, Payments e Invoices, na linha da saga de Transfers, nos eventos das duas contas no EventStoreDB e no header de uma mensagem lida do Kafka. No caminho do Debezium, o `DebeziumOutboxTests` confere o header `correlation-id` numa mensagem publicada por um conector de verdade, rodando em contêineres.
 
 Vale deixar claro o que isto não é: tracing distribuído. Não há spans, tempos nem `traceparent` do W3C. O próximo passo natural é trocar este contexto pelo OpenTelemetry, e a propagação por header já está nos mesmos pontos.
 

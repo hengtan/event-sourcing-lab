@@ -75,6 +75,15 @@ public sealed record StatementSearchResponse(
     Guid AccountId, string Query, string Match, int Offset, int Limit, int? NextOffset, IReadOnlyList<StatementSearchHitResponse> Items);
 
 /// <summary>
+/// One merchant the account has paid. Match is prefix when the name or one of its words starts with what was typed, fuzzy when only
+/// trigram similarity found it. Uses counts the statement lines with this merchant.
+/// </summary>
+public sealed record MerchantSuggestionResponse(string Merchant, string Match, double Score, long Uses, DateTimeOffset LastSeenAt);
+
+/// <summary>Merchant suggestions for a prefix, prefix matches first. An empty list means no merchant of this account is close.</summary>
+public sealed record MerchantSuggestionsResponse(Guid AccountId, string Prefix, IReadOnlyList<MerchantSuggestionResponse> Items);
+
+/// <summary>
 /// One movement type in one week, in minor units of the series currency. The prior fields are the same ISO week a year earlier: null
 /// when that week does not exist, zero when it had no movement. TotalChangeBasisPoints is null when the prior total is null or zero.
 /// </summary>

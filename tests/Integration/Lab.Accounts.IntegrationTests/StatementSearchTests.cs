@@ -26,7 +26,7 @@ public sealed class StatementSearchTests
 
     private static readonly AuthSettings Settings = new(new string('s', 48));
 
-    private static async Task<string> NewDatabaseAsync()
+    internal static async Task<string> NewDatabaseAsync()
     {
         var name = "lab_search_" + Guid.NewGuid().ToString("N")[..10];
         await using var admin = NpgsqlDataSource.Create(Admin);
@@ -35,7 +35,7 @@ public sealed class StatementSearchTests
         return $"Host=localhost;Username=lab;Password=lab;Database={name}";
     }
 
-    private static WebApplicationFactory<Program> NewHost(string connection) =>
+    internal static WebApplicationFactory<Program> NewHost(string connection) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
             .UseSetting("Auth:SigningKey", Settings.SigningKey)
             .UseSetting("Kafka:BootstrapServers", string.Empty)
@@ -43,10 +43,10 @@ public sealed class StatementSearchTests
             .UseSetting("Tenants:pt:Settings:Locale", "pt-BR")
             .UseSetting("Tenants:en:Settings:Locale", "en-GB"));
 
-    private static string Token(Guid holder, string tenant, string role = LabRoles.Customer) =>
+    internal static string Token(Guid holder, string tenant, string role = LabRoles.Customer) =>
         new TokenIssuer(Settings, TimeProvider.System).Issue(holder.ToString(), role, TimeSpan.FromMinutes(10), tenant).Value;
 
-    private static HttpRequestMessage Request(HttpMethod method, string url, string token, object? body = null)
+    internal static HttpRequestMessage Request(HttpMethod method, string url, string token, object? body = null)
     {
         var request = new HttpRequestMessage(method, url) { Content = body is null ? null : JsonContent.Create(body) };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -58,13 +58,13 @@ public sealed class StatementSearchTests
         return request;
     }
 
-    private static async Task PostAsync(HttpClient client, string url, string token, object body)
+    internal static async Task PostAsync(HttpClient client, string url, string token, object body)
     {
         var response = await client.SendAsync(Request(HttpMethod.Post, url, token, body));
         response.IsSuccessStatusCode.ShouldBeTrue($"{url} answered {(int)response.StatusCode}");
     }
 
-    private static async Task<(Guid Holder, Guid Account, string Token)> OpenAsync(HttpClient client, string tenant)
+    internal static async Task<(Guid Holder, Guid Account, string Token)> OpenAsync(HttpClient client, string tenant)
     {
         var holder = Guid.NewGuid();
         var token = Token(holder, tenant);
@@ -75,30 +75,30 @@ public sealed class StatementSearchTests
         return (holder, account.AccountId, token);
     }
 
-    private static Task CardAsync(HttpClient client, Guid account, string token, string merchant, string? reference = null) =>
+    internal static Task CardAsync(HttpClient client, Guid account, string token, string merchant, string? reference = null) =>
         PostAsync(client, $"/accounts/{account}/card-purchases", token, new CardPurchaseRequest(10m, merchant, reference));
 
-    private static Task DepositAsync(HttpClient client, Guid account, string token, string reference) =>
+    internal static Task DepositAsync(HttpClient client, Guid account, string token, string reference) =>
         PostAsync(client, $"/accounts/{account}/deposits", token, new MoneyRequest(10m, reference));
 
-    private static Task<HttpResponseMessage> SearchAsync(HttpClient client, Guid account, string token, string query) =>
+    internal static Task<HttpResponseMessage> SearchAsync(HttpClient client, Guid account, string token, string query) =>
         client.SendAsync(Request(HttpMethod.Get, $"/accounts/{account}/statement/search?{query}", token));
 
-    private static async Task<StatementSearchResponse> FindAsync(HttpClient client, Guid account, string token, string q, string extra = "")
+    internal static async Task<StatementSearchResponse> FindAsync(HttpClient client, Guid account, string token, string q, string extra = "")
     {
         var response = await SearchAsync(client, account, token, $"q={Uri.EscapeDataString(q)}{extra}");
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<StatementSearchResponse>())!;
     }
 
-    private static async Task CaughtUpAsync(HttpClient client, Guid account, string token)
+    internal static async Task CaughtUpAsync(HttpClient client, Guid account, string token)
     {
         var sentinel = "zz" + string.Concat(Guid.NewGuid().ToString("N").Select(c => (char)('a' + (c % 26))));
         await DepositAsync(client, account, token, sentinel);
         await Eventually.AsyncValue(async () => (await FindAsync(client, account, token, sentinel)).Items.Count == 1 ? "ok" : null);
     }
 
-    private static async Task<string> TitleAsync(HttpResponseMessage response) =>
+    internal static async Task<string> TitleAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString()!;
 
     [RequiresInfraFact(5432)]

@@ -49,6 +49,9 @@ public interface IStatementSearchStore
 
     Task<bool> AnyFullTextMatchAsync(StatementSearchQuery query, CancellationToken ct);
 
+    /// <summary>Distinct merchants of one account in one tenant that start with the prefix, then the closest by trigram, within the query budget.</summary>
+    Task<MerchantSuggestions> SuggestMerchantsAsync(MerchantSuggestionQuery query, CancellationToken ct);
+
     Task<long?> GetCheckpointAsync(string projection, CancellationToken ct);
 
     Task ResetAsync(string projection, CancellationToken ct);
@@ -104,6 +107,9 @@ public sealed class InMemoryStatementSearchStore : IStatementSearchStore
         Task.FromResult<IReadOnlyList<StatementSearchHit>>([]);
 
     public Task<bool> AnyFullTextMatchAsync(StatementSearchQuery query, CancellationToken ct) => Task.FromResult(false);
+
+    public Task<MerchantSuggestions> SuggestMerchantsAsync(MerchantSuggestionQuery query, CancellationToken ct) =>
+        Task.FromResult(MerchantSuggestions.Empty);
 
     public Task<long?> GetCheckpointAsync(string projection, CancellationToken ct)
     {

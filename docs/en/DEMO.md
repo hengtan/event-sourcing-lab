@@ -114,7 +114,7 @@ These demonstrations are worth more than the happy path, because they show the s
 
 - Latency and throughput weren't measured. When it's idle, the orchestrator polls every 250 ms.
 - The lab runs one node of each thing on purpose, so nothing here says anything about several nodes.
-- The Debezium connector is validated by hand, not by an automated test.
+- The demo services publish the outbox through the relay, not through CDC. The Debezium connector has an automated test in its own containers (`make test-cdc`), but the demo does not register it for you.
 
 ## Part C. The public lab at https://lab.mocktstudio.com (from DEPLOY.md)
 
