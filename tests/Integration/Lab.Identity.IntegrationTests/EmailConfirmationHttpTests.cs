@@ -212,11 +212,11 @@ public sealed class EmailConfirmationHttpTests
     [Fact]
     public async Task A_new_and_an_existing_address_cost_the_same_order_of_time()
     {
-        const int samples = 7;
+        const int samples = 9;
         using var factory = Harness.IdentityFactory();
         using var client = factory.CreateClient();
         var existing = new List<string>();
-        for (var i = 0; i < samples; i++)
+        for (var i = 0; i < samples + 1; i++)
         {
             var email = NewEmail();
             await Harness.RegisterConfirmedAsync(client, email);
@@ -224,22 +224,33 @@ public sealed class EmailConfirmationHttpTests
         }
 
         await Harness.RegisterAsync(client, NewEmail());
+        await Harness.RegisterAsync(client, existing[samples]);
 
-        async Task<double> Median(Func<int, string> email)
+        async Task<double> Time(string email)
         {
-            var timings = new List<double>();
-            for (var i = 0; i < samples; i++)
-            {
-                var started = Stopwatch.GetTimestamp();
-                await Harness.RegisterAsync(client, email(i));
-                timings.Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-            }
-
-            return timings.Order().ElementAt(samples / 2);
+            var started = Stopwatch.GetTimestamp();
+            await Harness.RegisterAsync(client, email);
+            return Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         }
 
-        var fresh = await Median(_ => NewEmail());
-        var known = await Median(i => existing[i]);
+        var freshTimings = new List<double>();
+        var knownTimings = new List<double>();
+        for (var i = 0; i < samples; i++)
+        {
+            if (i % 2 == 0)
+            {
+                freshTimings.Add(await Time(NewEmail()));
+                knownTimings.Add(await Time(existing[i]));
+            }
+            else
+            {
+                knownTimings.Add(await Time(existing[i]));
+                freshTimings.Add(await Time(NewEmail()));
+            }
+        }
+
+        var fresh = freshTimings.Order().ElementAt(samples / 2);
+        var known = knownTimings.Order().ElementAt(samples / 2);
 
         (fresh / known).ShouldBeInRange(0.4, 2.5);
     }
