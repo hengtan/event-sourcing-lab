@@ -195,6 +195,7 @@ public sealed class LeaderElectionTests
         }
     }
 
+    [EventType("leader-test.ticked.v1")]
     private sealed record Ticked(Guid EventId, DateTimeOffset OccurredAt) : IDomainEvent;
 
     private sealed record Counter(long Total);
