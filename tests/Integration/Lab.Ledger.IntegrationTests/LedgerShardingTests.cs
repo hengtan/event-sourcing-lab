@@ -301,6 +301,34 @@ public sealed class LedgerShardingTests(ITestOutputHelper output) : IAsyncLifeti
     }
 
     [RequiresInfraFact(5432)]
+    public Task A_move_that_crashes_during_the_copy_is_finished_by_running_it_again() => CrashThenResume("round");
+
+    [RequiresInfraFact(5432)]
+    public Task A_move_that_crashes_under_the_freeze_is_finished_by_running_it_again() => CrashThenResume("frozen");
+
+    private async Task CrashThenResume(string crashAfter)
+    {
+        var tenant = TenantOn("s1");
+        var book = Book();
+        (await book.PostAsync(Fund(tenant, 1, 100, "first"), default)).IsSuccess.ShouldBeTrue();
+        (await book.PostAsync(Fund(tenant, 2, 30, "second"), default)).IsSuccess.ShouldBeTrue();
+
+        await Should.ThrowAsync<InvalidOperationException>(() => Migration(new OnlineMigrationOptions
+        {
+            AfterStep = (step, _) => step == crashAfter ? throw new InvalidOperationException("crash") : Task.CompletedTask,
+        }).RunAsync(tenant, "s2", default));
+
+        var stuck = await _directory.FindAsync(tenant, default);
+        stuck!.Target.ShouldBe("s2");
+        var report = await Migration().RunAsync(tenant, "s2", default);
+
+        report.Outcome.ShouldBe(MigrationOutcome.Moved, report.Reason);
+        (await _shards["s2"].ChecksumAsync(tenant, default)).Digest.ShouldBe((await _shards["s1"].ChecksumAsync(tenant, default)).Digest);
+        (await book.PostAsync(Fund(tenant, 1, 5, "after"), default)).IsSuccess.ShouldBeTrue();
+        Wallets(await _shards["s2"].BalancesAsync(tenant, default)).ShouldBe(135);
+    }
+
+    [RequiresInfraFact(5432)]
     public async Task A_whale_moves_to_a_dedicated_shard_that_the_ring_never_gives_to_anyone_else()
     {
         var shards = new Dictionary<string, PostgresJournalStore> { ["s1"] = _shards["s1"], ["whale-1"] = _shards["s2"] };
