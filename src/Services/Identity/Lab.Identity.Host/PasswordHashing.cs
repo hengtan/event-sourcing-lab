@@ -31,6 +31,35 @@ public static class PasswordHashing
         return new PasswordHasher(parameters, Peppers(section.GetSection("Pepper"), development));
     }
 
+    /// <summary>
+    /// The hashing gate sized from the machine: slots from the core count and from PasswordHashing:Gate:MemoryBudgetMiB divided by the Argon2id memory,
+    /// unless MaxConcurrent is set. MaxQueued, QueueWaitMs and RetryAfterSeconds tune how long a burst may wait before it gets a 503.
+    /// </summary>
+    public static HashingGateSettings GateFrom(IConfiguration configuration, Argon2Parameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        var gate = configuration.GetSection(Section).GetSection("Gate");
+        var budgetMiB = gate.GetValue("MemoryBudgetMiB", HashingGateSettings.DefaultMemoryBudgetBytes / (1024 * 1024));
+        if (budgetMiB < 1)
+        {
+            throw new InvalidOperationException("PasswordHashing:Gate:MemoryBudgetMiB must be at least 1.");
+        }
+
+        var sized = HashingGateSettings.For(parameters, Environment.ProcessorCount, budgetMiB * 1024 * 1024);
+        var maxConcurrent = gate.GetValue("MaxConcurrent", sized.MaxConcurrent);
+        var settings = new HashingGateSettings(
+            maxConcurrent,
+            gate.GetValue("MaxQueued", maxConcurrent * 4),
+            TimeSpan.FromMilliseconds(gate.GetValue("QueueWaitMs", (int)HashingGateSettings.DefaultQueueWait.TotalMilliseconds)),
+            gate.GetValue("RetryAfterSeconds", sized.RetryAfterSeconds));
+        if (!settings.IsValid)
+        {
+            throw new InvalidOperationException("PasswordHashing:Gate needs MaxConcurrent >= 1, MaxQueued >= 0, QueueWaitMs >= 0 and RetryAfterSeconds >= 1.");
+        }
+
+        return settings;
+    }
+
     private static PepperKeyRing Peppers(IConfigurationSection pepper, bool development)
     {
         var keys = new Dictionary<string, byte[]>(StringComparer.Ordinal);

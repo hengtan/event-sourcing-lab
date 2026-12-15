@@ -38,6 +38,7 @@ public static class IdentityHost
         }
 
         var passwords = PasswordHashing.From(configuration);
+        services.AddSingleton(new HashingGate(PasswordHashing.GateFrom(configuration, passwords.Parameters)));
         services.AddIdentityRateLimiting(configuration);
         var flow = services.AddIdentityEmail(configuration);
         var session = TimeSpan.FromMinutes(configuration.GetValue("Auth:SessionMinutes", (int)IdentityService.DefaultSessionLifetime.TotalMinutes));
@@ -64,7 +65,8 @@ public static class IdentityHost
             sp.GetRequiredService<IEmailSender>(),
             sp.GetRequiredService<IConfirmationTokenStore>(),
             flow,
-            passwords));
+            passwords,
+            sp.GetRequiredService<HashingGate>()));
     }
 
     private static void MapEndpoints(WebApplication app)
@@ -84,7 +86,8 @@ public static class IdentityHost
             .WithTags("Identity").WithName("register")
             .RequireRateLimiting(IdentityRateLimiting.RegisterPolicy)
             .Produces<RegistrationAcceptedResponse>(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status400BadRequest)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status429TooManyRequests);
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/customers/confirm", async (ConfirmEmailRequest body, IdentityService identity, CancellationToken ct) =>
         {
@@ -135,7 +138,8 @@ public static class IdentityHost
         })
             .WithTags("Identity").WithName("login")
             .RequireRateLimiting(IdentityRateLimiting.LoginPolicy)
-            .Produces<SessionResponse>().ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status429TooManyRequests);
+            .Produces<SessionResponse>().ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         app.MapPost("/sessions/refresh", async (RefreshRequest body, IdentityService identity, CancellationToken ct) =>
         {
