@@ -277,7 +277,7 @@
         "docs/en/MULTITENANCY.md": "e825f188c7e8eac040e407f54a69918edd7ec1800c2637d7a03be50d1de9e435",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
         "docs/SEGURANCA-IDENTIDADE.md": "8da1186f67482949813f3f1439da3c4ba8fbd133ac49d50b6c4278117e01352f",
-        "src/Services/Identity": "1b722240241b01a4eceb5563d52b657e2097c69eeced0bc8c95e76344881e9b3"
+        "src/Services/Identity": "21c618f1cc0a397bf1ffc5e9102fe081104cdf77c7aeafe7eaac83aedf0f1df7"
       }
     },
     "areas/ledger": {
