@@ -13,6 +13,8 @@ Aqui você vê como cada banco parceiro vira um tenant isolado: o tenant viaja d
 
 A configuração é hierárquica, da plataforma para o tenant e do tenant para o produto (`TenantCatalog`, projeto `Lab.Tenancy`), e é dela que saem moeda, fuso, idioma, limite por operação e exigência de KYC.
 
+O fuso é um id IANA, como `America/Sao_Paulo`, e o catálogo o resolve assim que carrega. Se um tenant aponta para um fuso que o host não conhece, o serviço nem sobe, porque é melhor falhar na partida do que agrupar os números do banco no calendário errado depois. `TenantCatalog.TimeZoneOf(tenant)` devolve o fuso resolvido e, para um tenant desconhecido, cai no fuso da plataforma, do mesmo jeito que a moeda. Hoje quem usa o fuso é o analytics do tenant, que corta as semanas no relógio do banco ([ANALYTICS-DO-TENANT.md](ANALYTICS-DO-TENANT.md)).
+
 O catálogo também diz se o tenant está ligado e em que moedas ele pode lançar:
 
 - `Disabled: true` desliga o tenant. Os dados continuam lá, mas quem honra o catálogo recusa tudo o que vem dele.

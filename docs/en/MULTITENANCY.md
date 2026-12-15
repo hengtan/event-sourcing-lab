@@ -22,6 +22,8 @@ This page shows how each partner bank becomes an isolated tenant: the tenant tra
 
 Configuration is hierarchical, from platform to tenant to product (`TenantCatalog`, project `Lab.Tenancy`), and that's where currency, time zone, language, the per-operation limit and the KYC requirement come from.
 
+The time zone is an IANA id such as `America/Sao_Paulo`, and the catalog resolves it as soon as it loads. If a tenant names a zone the host doesn't know, the service refuses to start, because failing at startup beats grouping the bank's numbers in the wrong calendar later on. `TenantCatalog.TimeZoneOf(tenant)` returns the resolved zone and falls back to the platform zone for an unknown tenant, the same way the currency does. Today the tenant analytics are what reads it, cutting weeks on the bank's wall clock ([TENANT-ANALYTICS.md](TENANT-ANALYTICS.md)).
+
 The catalog also says whether a tenant is switched on and which currencies it can book in:
 
 - `Disabled: true` switches the tenant off. Its data stays put, but every service that honors the catalog refuses it.
