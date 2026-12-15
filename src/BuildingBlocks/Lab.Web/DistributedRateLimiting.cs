@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
 
@@ -94,8 +95,9 @@ public interface IRateLimitStore
 /// The per caller limit shared by every replica. One Lua script checks every rule of the call with the Redis clock and only then
 /// moves the counters, so a call refused by the write rule does not spend the global one, and replicas with drifting clocks still
 /// draw from one budget. A failure or a slow answer opens a short breaker, and the caller decides with the route's fail mode.
+/// The keys carry the service, so replicas of one service share a budget while each service keeps its own, as with the in memory limit.
 /// </summary>
-public sealed class RedisRateLimitStore(Func<Task<IConnectionMultiplexer>> connect, DistributedRateLimitSettings settings, TimeProvider time, ILogger<RedisRateLimitStore> logger) : IRateLimitStore
+public sealed class RedisRateLimitStore(Func<Task<IConnectionMultiplexer>> connect, string service, DistributedRateLimitSettings settings, TimeProvider time, ILogger<RedisRateLimitStore> logger) : IRateLimitStore
 {
     public const string KeyPrefix = "lab:rl:";
 
@@ -135,7 +137,7 @@ public sealed class RedisRateLimitStore(Func<Task<IConnectionMultiplexer>> conne
     private long _brokenUntilMs;
 
     /// <summary>The caller goes inside a hash tag, so every key of one call lands on the same Redis Cluster slot and the script stays legal there.</summary>
-    public static string Key(string caller, string scope) => $"{KeyPrefix}{{{caller}}}:{scope}";
+    public static string Key(string service, string caller, string scope) => $"{KeyPrefix}{service}:{{{caller}}}:{scope}";
 
     public async Task<LimitDecision?> TryAcquireAsync(string caller, IReadOnlyList<ScopedRule> rules, CancellationToken ct)
     {
@@ -145,7 +147,7 @@ public sealed class RedisRateLimitStore(Func<Task<IConnectionMultiplexer>> conne
             return null;
         }
 
-        var keys = rules.Select(r => (RedisKey)Key(caller, r.Scope)).ToArray();
+        var keys = rules.Select(r => (RedisKey)Key(service, caller, r.Scope)).ToArray();
         var args = rules.SelectMany(r => new RedisValue[] { Gcra.IntervalMicros(r.Rule), r.Rule.Permit }).ToArray();
         try
         {
@@ -190,9 +192,12 @@ public static class DistributedRateLimiting
 
         services.AddSingleton(settings);
         services.AddSingleton<IRateLimitStore>(sp => new RedisRateLimitStore(
-            RedisTenantQuotaStore.Connector(settings.RedisConnection!), settings, TimeProvider.System, sp.GetRequiredService<ILogger<RedisRateLimitStore>>()));
+            RedisTenantQuotaStore.Connector(settings.RedisConnection!), ServiceOf(sp.GetRequiredService<IHostEnvironment>()), settings, TimeProvider.System,
+            sp.GetRequiredService<ILogger<RedisRateLimitStore>>()));
         return services;
     }
+
+    public static string ServiceOf(IHostEnvironment environment) => environment.ApplicationName.ToLowerInvariant();
 
     public static IReadOnlyList<ScopedRule> RulesFor(HttpContext context, RateLimitSettings settings) =>
         LabRateLimiting.IsWrite(context)

@@ -32,7 +32,7 @@ O código está em `src/BuildingBlocks/Lab.Web/DistributedRateLimiting.cs`, e a 
 - O tempo vem do `TIME` do próprio Redis, em microssegundos. Com isso, réplicas com relógios diferentes tiram do mesmo orçamento, já que nenhuma manda o seu relógio para o script. Microssegundos de época cabem com folga nos 53 bits que o Lua representa sem perda.
 - Uma escrita é checada contra duas regras, `all` e `write`, na mesma chamada. O script calcula as duas e só grava se as duas aceitarem, de modo que uma escrita recusada pela regra de escrita não gasta a regra global. O teste `A_call_refused_by_the_write_budget_does_not_spend_the_global_budget` prova isso.
 - Uma recusa não grava nada. Martelar o limite não empurra a espera para mais longe, e o `Retry-After` encolhe à medida que o tempo passa.
-- A chave é `lab:rl:{chamador}:regra`. O chamador fica entre chaves, que no Redis Cluster formam uma hash tag, por isso as duas chaves de uma chamada caem no mesmo slot e o script continua válido num cluster.
+- A chave é `lab:rl:serviço:{chamador}:regra`, em que o serviço é o nome da aplicação em minúsculas (`lab.accounts.api`, por exemplo). Assim, as réplicas de um serviço dividem um orçamento só, enquanto Accounts e Transfers, que usam o mesmo Redis, continuam cada um com o seu, como era com o limite em memória. O teste `Each_service_keeps_its_own_budget_for_the_same_caller_in_the_shared_redis` prova essa separação. O chamador fica entre chaves, que no Redis Cluster formam uma hash tag, por isso as duas chaves de uma chamada caem no mesmo slot e o script continua válido num cluster.
 - Cada chave expira quando o TAT volta a ser passado, então um chamador que some não deixa lixo.
 - Quando o intervalo não divide exato (7 por segundo dá 142.857 µs), ele é arredondado para baixo. A rajada continua exatamente igual ao `permit`, e a taxa de longo prazo fica, no máximo, um microssegundo por chamada mais generosa.
 
@@ -54,7 +54,7 @@ O padrão do serviço vem de `RateLimit:Distributed:WhenStoreUnavailable`, e uma
 
 - Pagamentos ficam em `local` porque a correção do dinheiro não depende do Redis. `Idempotency-Key`, revisão esperada, lançamento que soma zero e checagem de saldo continuam valendo. Falhar fechado faria de uma queda de cache uma queda de pagamentos, e falhar aberto tiraria toda a proteção de um chamador abusivo.
 - A exportação de extrato falha fechada porque cada pedido aceito vira um job que lê o razão e grava um arquivo no MinIO. Durante a queda, N réplicas aceitariam N vezes mais jobs, e a recusa é barata, já que nada foi feito e a mesma `Idempotency-Key` pode ser reenviada depois.
-- Leituras nunca falham fechadas, por causa da regra da página de limites: perder uma dependência de leitura nunca vira erro para quem lê.
+- Nenhuma leitura falha fechada na configuração do lab, por causa da regra da página de limites: perder uma dependência de leitura nunca vira erro para quem lê. Quem mudar o padrão do serviço para `closed` quebra essa regra, já que as leituras herdam o padrão.
 
 A cota por tenant ganhou o mesmo meio-termo. Com `TenantQuota:WhenStoreUnavailable=local`, cada réplica segura o tenant num balde próprio em memória durante a queda, em vez de deixar passar tudo (`open`, que continua o padrão) ou recusar tudo (`closed`).
 
@@ -96,6 +96,7 @@ Ligar o limite compartilhado sem nenhum Redis configurado, ou usar um modo desco
 - A hash tag foi desenhada para o Redis Cluster, mas o lab nunca rodou num cluster.
 - O Redis do Compose usa `allkeys-lru`. Sob pressão de memória, ele pode despejar a chave de um chamador, que volta com o orçamento cheio; isso afrouxa o limite, mas nunca recusa a mais.
 - No modo `local`, o limitador em memória começa vazio no momento da queda, porque ele não acompanha o que o Redis contou. Durante os 5 s do disjuntor, a réplica decide sozinha mesmo que o Redis já tenha voltado.
+- Quando o Redis passa dos 250 ms, a réplica desiste de esperar, mas o script pode ainda rodar e gastar o orçamento. Nesse caso a mesma chamada conta no Redis e no limitador da réplica, o que nunca deixa passar a mais, e nenhum teste mede esse efeito.
 - A descrição do 503 nos contratos OpenAPI ainda não cita `rate_limit_unavailable`, já que os contratos e o cliente TypeScript não foram gerados de novo.
 - O limite compartilhado está ligado só em Accounts e Transfers no Compose. BFF, Identity, os outros serviços, a demo pública e os manifestos de Kubernetes continuam com o limite em memória, e os limites por endereço do Identity (login, cadastro) não foram para o Redis.
 - A cota por tenant continua com o seu balde de fichas, e o modo `local` dela não está ligado em lugar nenhum por padrão. Não existe cota de tenant para leituras.

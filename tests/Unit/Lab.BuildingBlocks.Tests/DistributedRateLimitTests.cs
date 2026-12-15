@@ -144,10 +144,11 @@ public sealed class DistributedRateLimitTests
     }
 
     [Fact]
-    public void Keys_of_one_caller_share_a_cluster_hash_slot()
+    public void Keys_of_one_caller_share_a_cluster_hash_slot_and_each_service_keeps_its_own()
     {
-        RedisRateLimitStore.Key("customer:abc", "all").ShouldBe("lab:rl:{customer:abc}:all");
-        RedisRateLimitStore.Key("customer:abc", "write").ShouldBe("lab:rl:{customer:abc}:write");
+        RedisRateLimitStore.Key("lab.accounts.api", "customer:abc", "all").ShouldBe("lab:rl:lab.accounts.api:{customer:abc}:all");
+        RedisRateLimitStore.Key("lab.accounts.api", "customer:abc", "write").ShouldBe("lab:rl:lab.accounts.api:{customer:abc}:write");
+        RedisRateLimitStore.Key("lab.transfers.api", "customer:abc", "all").ShouldNotBe(RedisRateLimitStore.Key("lab.accounts.api", "customer:abc", "all"));
     }
 
     private sealed class ScriptedStore : IRateLimitStore

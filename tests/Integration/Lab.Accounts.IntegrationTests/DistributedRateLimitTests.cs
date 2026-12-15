@@ -44,8 +44,8 @@ public sealed class DistributedRateLimitTests
         return client.SendAsync(request);
     }
 
-    private static RedisRateLimitStore Store(TimeProvider clock) =>
-        new(RedisTenantQuotaStore.Connector(RequiresInfraFactAttribute.RedisConnection),
+    private static RedisRateLimitStore Store(TimeProvider clock, string service = "lab.accounts.api") =>
+        new(RedisTenantQuotaStore.Connector(RequiresInfraFactAttribute.RedisConnection), service,
             DistributedRateLimitSettings.From(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()) with { StoreTimeout = TimeSpan.FromSeconds(5) },
             clock, NullLogger<RedisRateLimitStore>.Instance);
 
@@ -176,6 +176,24 @@ public sealed class DistributedRateLimitTests
         }
 
         reads.ShouldBe(9);
+    }
+
+    [RequiresInfraFact(6379)]
+    public async Task Each_service_keeps_its_own_budget_for_the_same_caller_in_the_shared_redis()
+    {
+        var accounts = Store(TimeProvider.System, "lab.accounts.api");
+        var transfers = Store(TimeProvider.System, "lab.transfers.api");
+        var caller = NewCaller();
+        var rules = new[] { new ScopedRule("all", new RateLimitRule(2, TimeSpan.FromHours(1))) };
+
+        for (var i = 0; i < 2; i++)
+        {
+            (await accounts.TryAcquireAsync(caller, rules, default))!.Value.Allowed.ShouldBeTrue();
+        }
+
+        (await accounts.TryAcquireAsync(caller, rules, default))!.Value.Allowed.ShouldBeFalse();
+        (await transfers.TryAcquireAsync(caller, rules, default))!.Value.Allowed.ShouldBeTrue();
+        (await Store(TimeProvider.System, "lab.accounts.api").TryAcquireAsync(caller, rules, default))!.Value.Allowed.ShouldBeFalse();
     }
 
     [Fact]

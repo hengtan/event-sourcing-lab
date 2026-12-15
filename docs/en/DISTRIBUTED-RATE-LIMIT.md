@@ -32,7 +32,7 @@ The code lives in `src/BuildingBlocks/Lab.Web/DistributedRateLimiting.cs`, and t
 - Time comes from Redis's own `TIME`, in microseconds. Replicas with different clocks therefore draw from the same budget, because none of them sends its clock to the script. Epoch microseconds fit comfortably in the 53 bits Lua represents without loss.
 - A write is checked against two rules, `all` and `write`, in the same call. The script works out both and only writes if both accept, so a write refused by the write rule doesn't spend the global rule. The test `A_call_refused_by_the_write_budget_does_not_spend_the_global_budget` proves it.
 - A refusal writes nothing. Hammering the limit doesn't push the wait further out, and `Retry-After` shrinks as time passes.
-- The key is `lab:rl:{caller}:rule`. The caller sits inside braces, which Redis Cluster reads as a hash tag, so both keys of one call land on the same slot and the script stays valid on a cluster.
+- The key is `lab:rl:service:{caller}:rule`, where the service is the lowercase application name (for example `lab.accounts.api`). That way the replicas of one service share a single budget, while Accounts and Transfers, which use the same Redis, each keep their own, just as they did with the in-memory limit. The test `Each_service_keeps_its_own_budget_for_the_same_caller_in_the_shared_redis` proves that separation. The caller sits inside braces, which Redis Cluster reads as a hash tag, so both keys of one call land on the same slot and the script stays valid on a cluster.
 - Each key expires once its TAT is in the past again, so a caller that goes away leaves nothing behind.
 - When the interval doesn't divide evenly (7 per second gives 142,857 µs), it's rounded down. The burst stays exactly the `permit`, and the long-run rate is at most one microsecond per call more generous.
 
@@ -54,7 +54,7 @@ The service default comes from `RateLimit:Distributed:WhenStoreUnavailable`, and
 
 - Payments stay on `local` because money correctness doesn't depend on Redis. `Idempotency-Key`, the expected revision, journals that sum to zero and the balance check all still hold. Failing closed would turn a cache outage into a payments outage, and failing open would drop every protection against an abusive caller.
 - Statement exports fail closed because every accepted request becomes a job that reads the ledger and writes a file to MinIO. During an outage, N replicas would accept N times more jobs, and the refusal is cheap, since nothing was done and the same `Idempotency-Key` can be sent again later.
-- Reads never fail closed, because of the rule on the limits page: losing a read dependency never becomes an error for the reader.
+- No read fails closed in the lab's configuration, because of the rule on the limits page: losing a read dependency never becomes an error for the reader. If you switch the service default to `closed`, you break that rule, since reads inherit the default.
 
 The per-tenant quota got the same middle ground. With `TenantQuota:WhenStoreUnavailable=local`, each replica holds the tenant to an in-memory bucket of its own during the outage, instead of letting everything through (`open`, still the default) or refusing everything (`closed`).
 
@@ -96,6 +96,7 @@ Turning the shared limit on without any Redis configured, or using an unknown mo
 - The hash tag was designed for Redis Cluster, but the lab has never run on a cluster.
 - The Compose Redis uses `allkeys-lru`. Under memory pressure it can evict a caller's key, which comes back with a full budget; that loosens the limit but never refuses more than it should.
 - In `local` mode, the in-memory limiter starts empty when the outage begins, since it doesn't track what Redis counted. During the 5 s breaker, the replica decides on its own even if Redis is already back.
+- When Redis takes longer than 250 ms, the replica stops waiting, but the script may still run and spend the budget. The same call then counts both in Redis and in the replica's limiter, which never lets extra calls through, and no test measures that effect.
 - The 503 description in the OpenAPI contracts doesn't name `rate_limit_unavailable` yet, because the contracts and the TypeScript client weren't regenerated.
 - The shared limit is only on for Accounts and Transfers in Compose. The BFF, Identity, the other services, the public demo and the Kubernetes manifests still keep the limit in memory, and Identity's per-address limits (login, registration) didn't move to Redis.
 - The per-tenant quota keeps its token bucket, and its `local` mode isn't turned on anywhere by default. There is no per-tenant quota for reads.
