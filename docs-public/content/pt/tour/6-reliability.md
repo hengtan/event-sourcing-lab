@@ -16,7 +16,7 @@ links:
 ---
 Toda escrita leva uma `Idempotency-Key`, por isso o cliente pode repetir uma chamada depois de um timeout e receber o mesmo resultado. Isso vale mesmo quando o processo morre entre gravar o dinheiro e registrar a chave, porque o evento ou o agregado leva um id derivado da chave, e a repetição encontra o efeito da primeira tentativa em vez de aplicá-lo de novo. A chave pertence ao tenant e a quem a enviou, então a chave de outra pessoa nunca colide com a sua.
 
-Cada chamador tem dois limites de taxa: 600 chamadas em 60 segundos no total e 120 escritas em 60 segundos. Passou disso, a resposta é 429 `rate_limited` com `Retry-After`.
+Cada chamador tem dois limites de taxa: 600 chamadas em 60 segundos no total e 120 escritas em 60 segundos. Passou disso, a resposta é 429 `rate_limited` com `Retry-After`. Na pilha local, Accounts e Transfers guardam esses dois limites no Redis, por isso o mesmo chamador gasta um orçamento só em qualquer réplica. Se o Redis cai, os pagamentos voltam para o limite de cada réplica, enquanto a criação de exportação de extrato responde 503 `rate_limit_unavailable` sem fazer nada.
 
 Na pilha local, Accounts e Transfers somam a isso uma cota de escrita por tenant, guardada no Redis e compartilhada por todos os chamadores e todas as réplicas (a demo pública não a liga). A cota é de 3.000 escritas por minuto, a menos que o catálogo de tenants defina outro valor. Acima dela, a resposta é 429 `tenant_quota_exceeded`, com o nome do tenant e a cota dele, e os outros tenants seguem normais. Já quando todas as vagas de escrita estão ocupadas, uma escrita nova espera no máximo um segundo e recebe 503.
 

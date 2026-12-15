@@ -183,4 +183,22 @@ public sealed class TenantQuotaTests
         read.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         (await (await client.SendAsync(read)).Content.ReadFromJsonAsync<AccountResponse>())!.Balance.ShouldBe(0m);
     }
+
+    [Fact]
+    public async Task With_the_store_unreachable_and_fail_local_each_replica_still_holds_the_tenant_to_its_quota()
+    {
+        using var metrics = new MetricRecorder();
+        var tenant = NewTenant();
+        await using var factory = Instance("localhost:1", new Dictionary<string, int> { [tenant] = 2 }, failMode: "local");
+        using var client = factory.CreateClient();
+        var holder = Guid.NewGuid();
+        var token = Token(holder.ToString(), tenant);
+
+        var account = await OpenAsync(client, holder, token);
+        (await DepositAsync(client, account, token)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        await ShouldBeTenantQuotaAsync(await DepositAsync(client, account, token), tenant, 2);
+
+        metrics.Sum("lab.tenant_quota.store_unavailable", "mode", "local").ShouldBeGreaterThanOrEqualTo(3);
+        metrics.Sum("lab.tenant_quota.rejections", "tenant", tenant).ShouldBe(1);
+    }
 }

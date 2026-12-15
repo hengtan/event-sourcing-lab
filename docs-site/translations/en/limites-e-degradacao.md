@@ -2,11 +2,11 @@
 
 This page explains how the system protects itself from too much traffic without ever risking money, and what callers see when a dependency goes down. There are three defenses, all in `Lab.Web`, wired by the same `AddLabWeb` and `UseLabWeb` and applied in this order in the pipeline:
 
-1. The **rate limit** (`RateLimiting.cs`) sets how much each caller can request per minute. Go over and you get a **429** `rate_limited`. It applies in every service, and its state lives in each instance's memory.
+1. The **rate limit** (`RateLimiting.cs`) sets how much each caller can request per minute. Go over and you get a **429** `rate_limited`. It applies in every service. By default its state lives in each instance's memory, but where `RateLimit:Distributed:Enabled` is on (in Compose, that's Accounts and Transfers) it lives in Redis and holds once for every replica.
 2. The **per-tenant write quota** (`TenantQuota.cs`) sets how many writes a whole tenant can make per window, counted across every caller and every replica, with the state in Redis. Go over and you get a **429** `tenant_quota_exceeded`. It's only on where `TenantQuota:Enabled` is true (in Compose, that's Accounts and Transfers).
 3. The **concurrent write cap** (`WriteCapacity.cs`) sets how many writes the service accepts at once. If no slot frees up within 1 s, you get a fast **503** instead of a request that hangs until it times out.
 
-None of this needs a new framework. It's `Microsoft.AspNetCore.RateLimiting`, a Lua script in Redis and a `SemaphoreSlim`.
+None of this needs a new framework. It's `Microsoft.AspNetCore.RateLimiting`, two Lua scripts in Redis and a `SemaphoreSlim`.
 
 ## Rate limit
 
@@ -37,6 +37,21 @@ In configuration, a `__` in the key becomes `:`, and any value below 1 keeps the
 | `CAPACITY_QUEUE_WAIT_MS` | `Capacity:QueueWaitMs` | 1000 |
 
 In Compose, Identity gets 300 per minute on the global rule, because login and registration are where abuse lands first.
+
+### A limit shared across replicas
+
+In memory, each replica only counts what went through it, so two replicas let the same caller make twice the calls, and the test `Without_the_shared_store_two_instances_let_the_same_caller_through_twice_the_limit` shows exactly that. With `RateLimit:Distributed:Enabled=true`, the `Global` and `Write` rules are counted in Redis by a single Lua script (the GCRA algorithm, with one key per caller and per rule), so a caller with a limit of six gets a 429 on the seventh call no matter which replica it lands on. The rules, the caller key, the exemptions and the 429 body stay the same; only the place where the count lives changes. Identity, with its per-address limits, stays in memory.
+
+When Redis doesn't answer within 250 ms, the route decides what happens. The default is `local`, which falls back to the replica's in-memory limiter, so the limit still holds, just N times over. A route can ask for `open`, which lets the call through with no limit, or `closed`, which answers 503 `rate_limit_unavailable` and does nothing. Today only creating a statement export fails closed, because each request becomes an expensive job and retrying later costs nothing. Deposits, withdrawals, card purchases and transfers stay on `local`, because a Redis outage must not stop payments.
+
+| Compose variable | Key | Default |
+|---|---|---|
+| `RATE_LIMIT_DISTRIBUTED_ENABLED` | `RateLimit:Distributed:Enabled` | `true` for Accounts and Transfers in Compose, `false` in code |
+| `RATE_LIMIT_REDIS` | `RateLimit:Distributed:Redis` (else `Redis:ConnectionString`) | `redis:6379` |
+| `RATE_LIMIT_WHEN_STORE_UNAVAILABLE` | `RateLimit:Distributed:WhenStoreUnavailable` | `local` |
+| (no variable) | `RateLimit:Distributed:StoreTimeoutMs`, `RateLimit:Distributed:BreakSeconds` | 250, 5 |
+
+Why this algorithm, how `Retry-After` is computed, what clocks do to it, the worst-case burst and what the tests leave out are all in [DISTRIBUTED-RATE-LIMIT.md](en/DISTRIBUTED-RATE-LIMIT.md).
 
 ## Per-tenant write quota
 
@@ -81,6 +96,8 @@ If Redis doesn't answer within 250 ms, or returns an error, the write goes ahead
 
 The accepted risk is that during an outage a tenant can go over its quota by as much as the per-caller limits of every replica allow. The outage shows up in the `lab.tenant_quota.store_unavailable{mode="open"}` metric and as a log warning. If you'd rather have the opposite, set `TenantQuota:WhenStoreUnavailable=closed`: the write then gets a 503 `tenant_quota_unavailable` with `Retry-After: 1` and nothing is done, so you can resend the same `Idempotency-Key`.
 
+Between the two sits `TenantQuota:WhenStoreUnavailable=local`. With it, each replica draws from its own in-memory bucket while Redis isn't answering, so the tenant still has a ceiling during the outage, worth at most N times the quota with N replicas, and the metric counts those decisions as `mode="local"`. The default is still `open`, in code and in Compose.
+
 ### Metrics
 
 `lab.tenant_quota.rejections` (in Prometheus, `lab_tenant_quota_rejections_total`) counts 429s by `tenant`, and an id outside the catalog is reported as `other` to keep cardinality bounded. `lab.tenant_quota.store_unavailable` counts, by `mode`, the decisions made without Redis.
@@ -95,12 +112,13 @@ Every service follows the same contract.
 | 429 | `tenant_quota_exceeded` | `Retry-After: n` (until the tenant's next token) | `application/problem+json` with `retryAfterSeconds`, `tenant`, `quota` and `windowSeconds` |
 | 503 | `service_saturated` | `Retry-After: 1` | `application/problem+json` with `retryAfterSeconds` |
 | 503 | `tenant_quota_unavailable` (only when failing closed) | `Retry-After: 1` | `application/problem+json` with `retryAfterSeconds` |
+| 503 | `rate_limit_unavailable` (only on a route that fails closed while the limit's Redis is down, today creating a statement export) | `Retry-After: 1` | `application/problem+json` with `retryAfterSeconds` |
 
 The `title` is what tells the two 429s apart. `rate_limited` means this caller went over its own limit, while `tenant_quota_exceeded` means the whole tenant used up its quota, even if this caller barely did anything. Either way, nothing was done. Because the quota is checked before idempotency, even a repeat of a key that was already accepted gets a 429 while the tenant is out of tokens, just as it already does with the per-caller limit.
 
 A 503 only ever comes from a write operation, and when it does, **nothing was done**, so you can resend the same `Idempotency-Key` after the `Retry-After`. The console does exactly that: it keeps the key for the intent until the write succeeds.
 
-In the OpenAPI, every operation (except `/health`) documents the 429 with `Retry-After`, every write also documents the 503, and on writes the 429 description names both titles. `make audit` fails if any of that is missing. `retryAfterSeconds`, `tenant`, `quota` and `windowSeconds` are part of the problem schema.
+In the OpenAPI, every operation (except `/health`) documents the 429 with `Retry-After`, every write also documents the 503, and on writes the 429 description names both titles. `make audit` fails if any of that is missing. `retryAfterSeconds`, `tenant`, `quota` and `windowSeconds` are part of the problem schema. The 503 description in the contract doesn't name `rate_limit_unavailable` yet, because the published contracts weren't regenerated in this change.
 
 The 503 counts against SLO availability (`docs/SLO.md` counts every 5xx), and that's on purpose: a cap being hit is a signal the alert should surface. The 429, like any 4xx, doesn't count.
 
@@ -114,8 +132,10 @@ The rule is simple. Losing a **read** dependency never turns into an error for t
 | SSE stream refused (cap of 5 per customer, 429) or runtime without support | The console falls back to polling and keeps showing the balance and the transfer | `useStream.test.tsx` ("falls back to polling ... when streaming is refused outright", "falls back for too many streams"), `TransferStream.test.tsx` ("keeps plain polling when streaming is refused"), `AccountStreamTests` and `TransferStreamTests` (the cap's 429) |
 | All write slots taken (slow EventStoreDB or Postgres hold the slots) | The new write waits at most `QueueWaitMs` and gets a 503 with `Retry-After`, while reads and streams keep answering | `ThrottlingTests.When_every_write_slot_is_taken_the_next_write_is_a_fast_503_and_reads_still_answer` |
 | Client goes over the rate limit | A 429 with the wait time, which other clients don't feel and service calls don't hit | `ThrottlingTests` (Accounts) and `RateLimitTests` (Identity) |
+| The same caller alternates between two replicas | With the shared limit, both draw from one budget and either one answers 429 with the same `Retry-After` | `DistributedRateLimitTests.Two_instances_sharing_one_redis_enforce_one_global_limit_for_a_caller` (two Accounts instances and a real Redis) |
+| Per-caller limit Redis down | Reads and money writes fall back to the replica's limit (`local`), and creating a statement export answers 503 `rate_limit_unavailable` without doing anything | `DistributedRateLimitTests.With_redis_unreachable_reads_and_money_writes_fall_back_to_the_local_limit_and_a_new_export_fails_closed` |
 | A tenant spends its write quota | A 429 `tenant_quota_exceeded` for any caller of that tenant, on any replica, while other tenants keep writing and service calls are unaffected | `TenantQuotaTests.Two_instances_draw_from_one_tenant_budget_and_a_tenant_that_exhausts_it_leaves_another_untouched` (two Accounts instances and a real Redis), `TransferTenantQuotaTests` (`POST /transfers`, no saga created on refusal) |
-| Quota Redis down | Fails open: the write goes ahead and the metric counts `mode="open"`. With `closed`, you get a 503 `tenant_quota_unavailable` and nothing is done | `TenantQuotaTests.With_the_store_unreachable_and_fail_open_writes_go_through_and_the_metric_says_so` and `TenantQuotaTests.With_the_store_unreachable_and_fail_closed_a_write_is_a_503_that_did_nothing` |
+| Quota Redis down | Fails open: the write goes ahead and the metric counts `mode="open"`. With `closed`, you get a 503 `tenant_quota_unavailable` and nothing is done. With `local`, each replica holds the tenant to a bucket of its own | `TenantQuotaTests.With_the_store_unreachable_and_fail_open_writes_go_through_and_the_metric_says_so`, `TenantQuotaTests.With_the_store_unreachable_and_fail_closed_a_write_is_a_503_that_did_nothing` and `TenantQuotaTests.With_the_store_unreachable_and_fail_local_each_replica_still_holds_the_tenant_to_its_quota` |
 | Console receives 429 or 503 | A calm message in the usual place (no toast), in pt-BR and en, with the wait time. The next attempt reuses the `Idempotency-Key` | `lib.test.ts` (vitest) and `e2e/throttle.spec.ts` (Playwright, with axe) |
 | Session Redis (BFF) down | **Fails closed**: a 503 `bff.session_store_unavailable` with `Retry-After`, without forwarding the call or falling back to memory. That's the opposite of the hot cache, on purpose, because without a session there's no way to know whose call it is | `SessionFlowTests` and `RedisSessionStoreTests`, in `Lab.Bff.IntegrationTests` |
 
@@ -130,7 +150,7 @@ With `Transfers:WaitingRoom:Enabled` on, as in Compose, the refusal becomes a pl
 ## What this does not do
 
 - The BFF uses the same limiters, but there unsafe methods on `/api/*` count as writes (`WritesOnUnsafeMethods`), not only the operations that require `Idempotency-Key`. Services behind the BFF see the BFF as the caller. Identity, on the other hand, receives the real IP in `X-Forwarded-For` (and only trusts it when it comes from the BFF's network), which is why the per-IP login limit still applies per person. Details in [BFF.md](BFF.md).
-- The per-caller limit still lives in each instance's memory, so with N replicas it's worth N times over. What replicas share is the per-tenant quota, and only for writes; reads have no tenant quota.
+- The per-caller limit is only shared across replicas where `RateLimit:Distributed:Enabled` is on, that is, Accounts and Transfers in Compose. In the BFF, in Identity, in the other services, on the public demo and in the Kubernetes manifests it still lives in each instance's memory and is worth N times over with N replicas, which is also what happens in any service while the limit's Redis is down. Reads have no tenant quota.
 - The quota sends no remaining-quota headers on accepted responses. Only a refusal tells you how long to wait.
 - The Compose Redis runs with `allkeys-lru` and 128 MB. Under memory pressure it can evict a bucket's key, which then comes back full; that loosens the quota but never refuses more than it should. A Redis dedicated to the quota, with `noeviction`, would avoid this.
 - The two-instance test runs both instances in the same process against the same Redis. It hasn't been measured with replicas on different machines or under load.

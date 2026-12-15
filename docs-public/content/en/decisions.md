@@ -106,11 +106,13 @@ Accounts still speaks `decimal` on the wire, in events and in projections. Movin
 
 ## A tenant quota that fails open {#tenant-quota}
 
-A per-caller limit lives inside each process, so N replicas allow N times the limit, and many callers from one tenant can still take every write slot away from the others.
+A per-caller limit used to live inside each process, so N replicas allowed N times the limit, and many callers from one tenant can still take every write slot away from the others.
 
 So each tenant gets a write quota in Redis: one token bucket per tenant, updated by a single Lua script, with the limit set in the tenant catalog. When Redis does not answer, money writes go ahead anyway. The quota protects fairness and capacity, while idempotency, the expected revision and the zero-sum ledger protect the money, and none of those needs Redis.
 
 During a Redis outage a tenant can therefore exceed its quota, bounded only by the per-caller limits and the write slots of each replica. A service that would rather answer 503 can be set to fail closed.
+
+Later, in the local stack, the per-caller limit itself moved to Redis for Accounts and Transfers, in a GCRA script that counts once for every replica. When Redis goes down, each route chooses what to do: payments fall back to the replica's own limit and creating a statement export answers 503. The quota got the same middle ground, a bucket per replica, which stays off by default.
 
 ## A cell for the large tenant, moved only when the money matches {#ledger-cells}
 

@@ -12,7 +12,7 @@ public static class StatementExportEndpoints
     public static IEndpointRouteBuilder MapStatementExportEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost("/accounts/{id:guid}/statement-exports", CreateAsync).WithTags("Accounts").WithName("createStatementExport").RequireCustomer()
-            .RequiresIdempotencyKey()
+            .RequiresIdempotencyKey().WhenLimitStoreUnavailable(LimitStoreFailMode.Closed)
             .Produces<StatementExportResponse>(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
