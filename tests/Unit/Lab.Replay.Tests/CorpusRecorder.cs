@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Lab.EventSourcing;
+using Lab.SharedKernel;
 using Lab.TestSupport;
 
 namespace Lab.Replay.Tests;
@@ -22,7 +23,7 @@ public sealed class CorpusRecorder
         var ledger = await Scenarios.LedgerAsync();
         var ids = new IdMap();
 
-        Write(Corpus.Accounts, ids, ToCorpus(accounts.Registry, accounts.Log, StoredBeforeTheChannel(accounts.LegacyAccount)).Select(e => Canonical.Line(e.ToJson())));
+        Write(Corpus.Accounts, ids, ToCorpus(accounts.Registry, accounts.Log, StoredBeforeMinorUnits(accounts.LegacyAccount)).Select(e => Canonical.Line(e.ToJson())));
         Write(Corpus.Ledger, ids, ToCorpus(ledger.Registry, ledger.Log).Select(e => Canonical.Line(e.ToJson())));
         Write(Corpus.LedgerJournals, ids, ledger.Journals.Select(j => Canonical.Line(Canonical.ToNode(new CorpusJournal(
             j.Reference, j.TenantId, j.Currency, j.Memo, j.At, [.. j.Postings.Select(p => new CorpusPosting(p.Account, p.Amount))])))));
@@ -44,6 +45,53 @@ public sealed class CorpusRecorder
         data.Remove("counterpartyAccountId");
         return e with { Type = LegacyDepositType, Data = data };
     };
+
+    /// <summary>The version each money event had before amounts moved to minor units, and the fields that were decimal major units then.</summary>
+    private static readonly Dictionary<string, (string OldType, (string Minor, string Major)[] Fields)> BeforeMinorUnits = new(StringComparer.Ordinal)
+    {
+        ["account.money-deposited.v3"] = ("account.money-deposited.v2", [("amountMinor", "amount")]),
+        ["account.money-withdrawn.v2"] = ("account.money-withdrawn.v1", [("amountMinor", "amount")]),
+        ["account.money-transferred.v2"] = ("account.money-transferred.v1", [("amountMinor", "amount")]),
+        ["account.card-purchase-authorized.v2"] = ("account.card-purchase-authorized.v1", [("amountMinor", "amount")]),
+        ["account.shard-swept.v2"] = ("account.shard-swept.v1", [("creditedMinor", "credited"), ("amountMinor", "amount")]),
+        ["account-shard.credited.v2"] = ("account-shard.credited.v1", [("amountMinor", "amount"), ("totalMinor", "total")]),
+    };
+
+    /// <summary>
+    /// Half of the money events of each type are written the way the store kept them before minor units: the old name, decimal major units
+    /// and no currency. They alternate, first old then new, so both formats sit side by side in the same streams and every upcaster has
+    /// something to lift. The legacy account's deposits are always old, since they also predate the channel.
+    /// </summary>
+    private static Func<CorpusEvent, CorpusEvent> StoredBeforeMinorUnits(Guid legacyAccount)
+    {
+        var beforeChannel = StoredBeforeTheChannel(legacyAccount);
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+        return e =>
+        {
+            if (!BeforeMinorUnits.TryGetValue(e.Type, out var old))
+            {
+                return e;
+            }
+
+            var legacy = e.Stream == $"account-{legacyAccount}" && e.Type == "account.money-deposited.v3";
+            var occurrence = legacy ? 0 : seen[e.Type] = seen.GetValueOrDefault(e.Type) + 1;
+            if (!legacy && occurrence % 2 == 0)
+            {
+                return e;
+            }
+
+            var data = e.Data.DeepClone().AsObject();
+            var currency = Currency.From(data["currency"]!.GetValue<string>());
+            foreach (var (minor, major) in old.Fields)
+            {
+                data[major] = Money.Of(data[minor]!.GetValue<long>(), currency).ToMajor();
+                data.Remove(minor);
+            }
+
+            data.Remove("currency");
+            return beforeChannel(e with { Type = old.OldType, Data = data });
+        };
+    }
 
     private static IEnumerable<CorpusEvent> ToCorpus(EventTypeRegistry registry, IReadOnlyList<RecordedEvent> log, Func<CorpusEvent, CorpusEvent>? rewrite = null) =>
         log.Select((r, position) =>

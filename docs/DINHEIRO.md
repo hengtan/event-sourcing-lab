@@ -41,7 +41,9 @@ A conversão acontece **nas bordas**, não nos eventos:
 | Lançamento do Ledger | `Journal.Create` exige uma moeda da tabela e soma as linhas com `Int128`. Com isso, linhas enormes viram `ledger.unbalanced` ou passam exatas, mas nunca geram 500. Depósito a prazo, cartão e saque fazem a mesma checagem de moeda. |
 | Recompensa e teto de captura | `TermDeposit.RewardFor` e `CardPayment.MaxCapture` usam `Money.ApplyBasisPoints`. |
 
-### Por que os eventos não mudaram
+### Por que os eventos não mudaram (naquele momento)
+
+> Atualização de 15 de dezembro de 2026: os eventos de dinheiro do Accounts passaram a gravar `amountMinor` e `currency`, e os eventos antigos em `decimal` são lidos por um upcaster que falha fechado quando não há conversão exata. Os três parágrafos abaixo registram a decisão como ela foi tomada; o que vale hoje está em [VERSIONAMENTO-DE-EVENTOS.md](VERSIONAMENTO-DE-EVENTOS.md).
 
 Os eventos do Accounts continuam com `amount` em `decimal` de unidade maior, com o mesmo nome e a mesma versão. Nenhum upcaster foi necessário, porque o formato gravado não mudou. O que mudou foi o que entra: daqui para a frente, todo valor novo é um `Money` exato na moeda da conta, de modo que o `decimal` de cada evento novo cabe sem perda em unidade menor.
 
@@ -56,9 +58,9 @@ Nenhum campo mudou de tipo nem de significado. Os `POST` de depósito, saque e t
 ## Consequências
 
 - Os dois serviços passam a ter uma só definição de moeda e expoente, então o Ledger e o Accounts recusam a mesma moeda desconhecida com a mesma regra.
-- O Accounts ainda fala `decimal` na API, nos eventos, no snapshot, nas projeções e no Kafka. Unificar o formato de fio em unidade menor é um passo separado, que pede um campo novo e versionado na API (por exemplo `amountMinor`) e novas versões dos eventos com upcaster.
+- Os eventos do Accounts já estão em unidade menor ([VERSIONAMENTO-DE-EVENTOS.md](VERSIONAMENTO-DE-EVENTOS.md)), mas a API, o snapshot, as projeções e o Kafka ainda falam `decimal`. Levar o contrato público para unidade menor é um passo separado, que pede um campo novo e versionado na API (por exemplo `amountMinor`).
 - Uma conta aberta antes desta mudança com um código fora da tabela continua sendo lida, mas não move dinheiro até que a moeda dela entre na tabela.
-- Uma conta que já tinha fração no saldo continua com ela. A conferência de transbordo arredonda esse saldo em direção a zero, apenas para fazer a checagem.
+- Uma conta que já tinha fração no saldo deixa de carregar quando o evento com a fração é lido, porque o upcaster de unidade menor falha fechado ([VERSIONAMENTO-DE-EVENTOS.md](VERSIONAMENTO-DE-EVENTOS.md)). Só uma conta carregada a partir de um snapshot tirado depois desse evento continua com a fração, e para ela a conferência de transbordo arredonda o saldo em direção a zero, apenas para fazer a checagem.
 
 ## O que não está provado
 

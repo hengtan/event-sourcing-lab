@@ -11,8 +11,10 @@ public sealed record CorpusEvent(long Position, string Stream, long Revision, st
 {
     public bool IsIn(string category) => Stream.StartsWith(category + "-", StringComparison.Ordinal);
 
-    public SubscribedEvent Read(EventSerializer serializer) =>
-        new(Position, new StreamId(Stream), Revision, serializer.Deserialize(Type, Encoding.UTF8.GetBytes(Data.ToJsonString())),
+    /// <summary>Reads the event as the store would, handing the upcasters the first event of its stream when an old version needs it.</summary>
+    public SubscribedEvent Read(EventSerializer serializer, CorpusEvent? streamHead = null) =>
+        new(Position, new StreamId(Stream), Revision,
+            serializer.Deserialize(Type, Encoding.UTF8.GetBytes(Data.ToJsonString()), streamHead is null ? [] : Encoding.UTF8.GetBytes(streamHead.Data.ToJsonString())),
             Metadata is null ? EventMetadata.Empty : EventSerializer.DeserializeMetadata(Encoding.UTF8.GetBytes(Metadata.ToJsonString())));
 
     public JsonObject ToJson() => new()
@@ -45,6 +47,10 @@ public static class Corpus
 
     public static IReadOnlyList<CorpusEvent> Events(string file) =>
         [.. Lines(file).Select(l => CorpusEvent.FromJson(JsonNode.Parse(l)!.AsObject()))];
+
+    /// <summary>Revision 0 of every stream in the corpus, the event an <see cref="IStreamHeadUpcaster"/> reads facts such as the currency from.</summary>
+    public static IReadOnlyDictionary<string, CorpusEvent> Heads(IEnumerable<CorpusEvent> events) =>
+        events.Where(e => e.Revision == 0).ToDictionary(e => e.Stream, StringComparer.Ordinal);
 
     public static IReadOnlyList<CorpusJournal> Journals() =>
         [.. Lines(LedgerJournals).Select(l => System.Text.Json.JsonSerializer.Deserialize<CorpusJournal>(l, Canonical.Options)!)];

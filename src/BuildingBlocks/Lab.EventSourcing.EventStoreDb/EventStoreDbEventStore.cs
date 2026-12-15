@@ -7,6 +7,8 @@ public sealed class EventStoreDbEventStore(
     EventTypeRegistry registry,
     EventSerializer serializer) : IEventStore
 {
+    private readonly StreamHeads _heads = new(client);
+
     public async Task<IReadOnlyList<StoredEvent>> ReadStreamAsync(StreamId stream, long fromRevision, CancellationToken ct)
     {
         var result = client.ReadStreamAsync(
@@ -18,12 +20,23 @@ public sealed class EventStoreDbEventStore(
         }
 
         var events = new List<StoredEvent>();
+        byte[]? head = null;
         await foreach (var resolved in result)
         {
             var e = resolved.Event;
+            if (e.EventNumber == StreamPosition.Start)
+            {
+                head = e.Data.ToArray();
+            }
+
+            if (head is null && serializer.NeedsStreamHead(e.EventType))
+            {
+                head = await _heads.ReadAsync(stream.Value, ct);
+            }
+
             events.Add(new StoredEvent(
                 e.EventNumber.ToInt64(),
-                serializer.Deserialize(e.EventType, e.Data.Span),
+                serializer.Deserialize(e.EventType, e.Data.Span, head),
                 EventSerializer.DeserializeMetadata(e.Metadata.Span)));
         }
 
@@ -41,9 +54,10 @@ public sealed class EventStoreDbEventStore(
         await foreach (var resolved in result)
         {
             var e = resolved.Event;
+            var head = serializer.NeedsStreamHead(e.EventType) ? await _heads.ReadAsync(stream.Value, ct) : [];
             return new StoredEvent(
                 e.EventNumber.ToInt64(),
-                serializer.Deserialize(e.EventType, e.Data.Span),
+                serializer.Deserialize(e.EventType, e.Data.Span, head),
                 EventSerializer.DeserializeMetadata(e.Metadata.Span));
         }
 

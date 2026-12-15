@@ -41,7 +41,9 @@ São três arquivos em `tests/Unit/Lab.Replay.Tests/corpus/`, que somam cerca de
 
 Cada linha guarda o evento como o store guarda: o nome do tipo com que foi escrito e o payload JSON cru, nunca a classe. As histórias cobrem salário, compras no cartão e saque; transferências pela saga real, inclusive uma para conta inexistente que debita, falha no crédito e devolve com `:refund`, e uma recusada por saldo; uma conta quente de marketplace com 4 shards, 16 vendas, um saque do saldo principal e duas varreduras; no razão, captura parcial e reembolso de cartão, estorno, captura acima do autorizado com gorjeta e liquidação, reservas de saldo capturada, liberada e vencida pelo worker de expiração, payout liquidado por webhook, liquidado na hora e recusado pelo banco, e depósitos a prazo resgatado no vencimento, resgatado antes com a recompensa devolvida e cancelado por falta de saldo. Há dois tenants no razão, `uk` na célula compartilhada e `us` numa célula própria.
 
-Uma conta inteira foi gravada no formato antigo: os depósitos dela estão como `account.money-deposited.v1`, sem `channel` nem `counterpartyAccountId`, que é o formato de antes desses campos existirem. O upcaster precisa devolvê-los como v2 com o canal `legacy`.
+Uma conta inteira foi gravada no formato antigo: os depósitos dela estão como `account.money-deposited.v1`, sem `channel` nem `counterpartyAccountId`, que é o formato de antes desses campos existirem. O upcaster precisa devolvê-los com o canal `legacy`.
+
+Além disso, metade dos eventos de dinheiro de cada tipo está no formato de antes da unidade menor, com `amount` em `decimal` e sem `currency`, e a outra metade no formato novo, alternando dentro dos mesmos streams. Assim o replay lê cada evento antigo com a cabeça do stream, como o store faz, e passa pelos upcasters de unidade menor descritos em [VERSIONAMENTO-DE-EVENTOS.md](VERSIONAMENTO-DE-EVENTOS.md).
 
 O corpus é anônimo por construção. Os nomes de comerciante e de destino são inventados (`merchant-grocer-01`, `dest-uk-0001`), não há e-mail nem nome de pessoa, e todo id, com hífen ou no formato de 32 dígitos, é trocado por um id estável na ordem em que aparece (`00000000-0000-4000-8000-000000000001` e assim por diante). Os testes de `CorpusTests` conferem isso a cada execução: nenhum `@`, nenhum id fora do formato estável, todo tipo de evento que os serviços escrevem presente no corpus, todo upcaster com o tipo de origem presente e o tamanho total abaixo de 2 MB. A única exceção à cobertura de tipos é `deposit.matured.v1`, porque nenhum handler o emite hoje, e ela está listada no teste para que um produtor novo a tire de lá.
 
@@ -84,7 +86,7 @@ Nos dois casos os outros 17 testes passaram, ou seja, a falha apontou o arquivo 
 ## O que não está provado
 
 - O corpus foi gravado de cenários em memória, não capturado de um EventStoreDB real nem da demo. O seed da demo (`scripts/seed-demo.py`) fala HTTP com os serviços no ar e não foi usado, e os cenários de caos do banco (`BankChaosTests`) não foram gravados: as falhas do corpus são roteirizadas.
-- Existe um upcaster só, o do depósito v1 para v2. O stream v1 foi produzido reescrevendo eventos v2 no formato de antes, não por um binário antigo.
+- Os eventos no formato antigo (o depósito v1 e as versões em `decimal`) foram produzidos convertendo de volta eventos novos, não por um binário antigo.
 - Os projetores rodam sobre os stores em memória. O mapeamento para BSON no Mongo e o `PostgresJournalStore` não passam pelo replay, e o replay das células usa um `InMemoryJournalStore` por célula atrás do roteador real.
 - O razão não tem projeções de eventos: o replay confere as dobras dos agregados e repassa os lançamentos gravados pelas células, sem derivá-los dos eventos.
 - As posições do corpus são as do log global do store em memória, não as posições de categoria do EventStoreDB.

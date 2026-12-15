@@ -15,6 +15,8 @@ public sealed class StatementTraceabilityTests
         return new EventSerializer(registry, new UpcasterChain(registry, AccountUpcasters.All));
     }
 
+    private static readonly byte[] BrlStreamHead = Encoding.UTF8.GetBytes("""{"currency":"BRL"}""");
+
     private static SubscribedEvent Sub(long revision, Guid account, IDomainEvent data, string? correlation = null) =>
         new(revision, StreamId.For("account", account), revision, data, new EventMetadata(correlation));
 
@@ -23,10 +25,10 @@ public sealed class StatementTraceabilityTests
     {
         var legacy = Encoding.UTF8.GetBytes("""{"eventId":"0198a3b0-0000-7000-8000-000000000001","occurredAt":"2024-03-01T12:00:00+00:00","amount":90,"reference":"k:credit","channel":"api"}""");
 
-        var deposit = Serializer().Deserialize("account.money-deposited.v2", legacy).ShouldBeOfType<MoneyDeposited>();
+        var deposit = Serializer().Deserialize("account.money-deposited.v2", legacy, BrlStreamHead).ShouldBeOfType<MoneyDeposited>();
 
         deposit.CounterpartyAccountId.ShouldBeNull();
-        deposit.Amount.ShouldBe(90m);
+        deposit.Amount.ToMajor().ShouldBe(90m);
     }
 
     [Fact]
@@ -34,7 +36,7 @@ public sealed class StatementTraceabilityTests
     {
         var v1 = Encoding.UTF8.GetBytes("""{"eventId":"0198a3b0-0000-7000-8000-000000000001","occurredAt":"2024-03-01T12:00:00+00:00","amount":10,"reference":null}""");
 
-        var deposit = Serializer().Deserialize("account.money-deposited.v1", v1).ShouldBeOfType<MoneyDeposited>();
+        var deposit = Serializer().Deserialize("account.money-deposited.v1", v1, BrlStreamHead).ShouldBeOfType<MoneyDeposited>();
 
         deposit.CounterpartyAccountId.ShouldBeNull();
         deposit.Channel.ShouldBe(DepositChannels.Legacy);
@@ -44,16 +46,16 @@ public sealed class StatementTraceabilityTests
     public void The_counterparty_survives_a_serialize_and_read_round_trip()
     {
         var other = Guid.NewGuid();
-        var written = EventSerializer.Serialize(new MoneyDeposited(Guid.NewGuid(), T0, 5m, "t:credit", DepositChannels.Api, other));
+        var written = EventSerializer.Serialize(new MoneyDeposited(Guid.NewGuid(), T0, 500, "BRL", "t:credit", DepositChannels.Api, other));
 
-        Serializer().Deserialize("account.money-deposited.v2", written).ShouldBeOfType<MoneyDeposited>().CounterpartyAccountId.ShouldBe(other);
+        Serializer().Deserialize("account.money-deposited.v3", written).ShouldBeOfType<MoneyDeposited>().CounterpartyAccountId.ShouldBe(other);
     }
 
     [Fact]
     public void Replaying_legacy_events_yields_null_counterparties_and_never_crashes()
     {
         var account = Guid.NewGuid();
-        var legacy = new MoneyDeposited(Guid.NewGuid(), T0, 100m, "t:credit");
+        var legacy = new MoneyDeposited(Guid.NewGuid(), T0, 10_000, "BRL", "t:credit");
         AccountReadModel? model = null;
         model = AccountProjector.Apply(model, Sub(0, account, new AccountOpened(Guid.NewGuid(), T0, account, Guid.NewGuid(), "BRL")));
         model = AccountProjector.Apply(model, Sub(1, account, legacy));
@@ -69,8 +71,8 @@ public sealed class StatementTraceabilityTests
     {
         var account = Guid.NewGuid();
         var other = Guid.NewGuid();
-        var received = new MoneyDeposited(Guid.NewGuid(), T0, 80m, "t:credit", DepositChannels.Api, other);
-        var sent = new MoneyTransferred(Guid.NewGuid(), T0, 30m, other, "t:debit");
+        var received = new MoneyDeposited(Guid.NewGuid(), T0, 8000, "BRL", "t:credit", DepositChannels.Api, other);
+        var sent = new MoneyTransferred(Guid.NewGuid(), T0, 3000, "BRL", other, "t:debit");
         AccountReadModel? model = AccountProjector.Apply(null, Sub(0, account, new AccountOpened(Guid.NewGuid(), T0, account, Guid.NewGuid(), "BRL")));
         model = AccountProjector.Apply(model, Sub(1, account, received, "corr-a"));
         model = AccountProjector.Apply(model, Sub(2, account, sent, "corr-b"));
@@ -93,8 +95,8 @@ public sealed class StatementTraceabilityTests
     {
         var account = Guid.NewGuid();
         AccountReadModel? model = AccountProjector.Apply(null, Sub(0, account, new AccountOpened(Guid.NewGuid(), T0, account, Guid.NewGuid(), "BRL")));
-        model = AccountProjector.Apply(model, Sub(1, account, new CardPurchaseAuthorized(Guid.NewGuid(), T0, 9m, "Padaria", null)));
-        model = AccountProjector.Apply(model, Sub(2, account, new MoneyWithdrawn(Guid.NewGuid(), T0, 1m, null)));
+        model = AccountProjector.Apply(model, Sub(1, account, new CardPurchaseAuthorized(Guid.NewGuid(), T0, 900, "BRL", "Padaria", null)));
+        model = AccountProjector.Apply(model, Sub(2, account, new MoneyWithdrawn(Guid.NewGuid(), T0, 100, "BRL", null)));
 
         model.Statement.Skip(1).ShouldAllBe(l => l.CounterpartyAccountId == null);
         model.Statement[1].Merchant.ShouldBe("Padaria");

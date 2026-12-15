@@ -41,7 +41,9 @@ It's three files in `tests/Unit/Lab.Replay.Tests/corpus/`, about 44 KB in total:
 
 Each line keeps the event the way the store keeps it: the type name it was written with and the raw JSON payload, never the class. The histories cover salary, card purchases and a withdrawal; transfers through the real saga, including one to an account that doesn't exist, which debits, fails on the credit and pays back with `:refund`, and one refused for lack of funds; a hot marketplace account with 4 shards, 16 sales, a withdrawal from the main balance and two sweeps; and in the ledger, a card capture below the authorization followed by a refund, a reversal, a capture above the authorization with a tip and its settlement, fund holds that are captured, released and expired by the expiry worker, a payout settled by webhook, one settled at once and one refused by the bank, and term deposits redeemed at maturity, redeemed early with the reward clawed back and cancelled for lack of funds. The ledger has two tenants, `uk` in the shared cell and `us` in a cell of its own.
 
-One whole account was recorded in the old format: its deposits are stored as `account.money-deposited.v1`, without `channel` or `counterpartyAccountId`, which is the shape from before those fields existed. The upcaster has to turn them back into v2 with the `legacy` channel.
+One whole account was recorded in the old format: its deposits are stored as `account.money-deposited.v1`, without `channel` or `counterpartyAccountId`, which is the shape from before those fields existed. The upcaster has to bring them back with the `legacy` channel.
+
+On top of that, half of the money events of each type are in the shape from before minor units, with a decimal `amount` and no `currency`, and the other half are in the new shape, alternating inside the same streams. The replay therefore reads every old event with its stream head, as the store does, and runs it through the minor-units upcasters described in [EVENT-VERSIONING.md](EVENT-VERSIONING.md).
 
 The corpus is anonymous by construction. Merchant and destination names are made up (`merchant-grocer-01`, `dest-uk-0001`), there's no email or personal name, and every id, dashed or in the 32-digit format, is replaced by a stable one in order of first appearance (`00000000-0000-4000-8000-000000000001` and so on). The tests in `CorpusTests` check this on every run: no `@`, no id outside the stable format, every event type the services write present in the corpus, every upcaster's source type present and the total size under 2 MB. The one exception to type coverage is `deposit.matured.v1`, because no handler raises it today, and it's listed in the test so that a new producer has to take it off.
 
@@ -84,7 +86,7 @@ In both cases the other 17 tests passed, which means the failure pointed at the 
 ## What is not proven
 
 - The corpus was recorded from in-memory scenarios, not captured from a real EventStoreDB or from the demo. The demo seed (`scripts/seed-demo.py`) talks HTTP to the running services and wasn't used, and the bank chaos scenarios (`BankChaosTests`) weren't recorded: the failures in the corpus are scripted.
-- There's only one upcaster, the deposit from v1 to v2. The v1 stream was produced by rewriting v2 events into the old shape, not by an old binary.
+- The events in the old shape (the v1 deposit and the decimal versions) were produced by converting new events back, not by an old binary.
 - The projectors run on the in-memory stores. The BSON mapping in Mongo and the `PostgresJournalStore` don't go through the replay, and the cell replay uses one `InMemoryJournalStore` per cell behind the real router.
 - The ledger has no event projections: the replay checks the aggregate folds and feeds the recorded journals through the cells, without deriving them from the events.
 - Positions in the corpus are the in-memory store's global log positions, not EventStoreDB's category positions.

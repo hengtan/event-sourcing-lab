@@ -1,44 +1,391 @@
 [
   {
     "data": {
-      "amount": 400.00,
+      "amountMinor": 298000,
+      "channel": "api",
+      "counterpartyAccountId": null,
+      "currency": "GBP",
+      "eventId": "00000000-0000-4000-8000-000000000020",
+      "occurredAt": "2026-01-05T09:06:00+00:00",
+      "reference": "salary-2026-01"
+    },
+    "position": 5,
+    "readType": "account.money-deposited.v3",
+    "storedType": "account.money-deposited.v2",
+    "stream": "account-00000000-0000-4000-8000-000000000001"
+  },
+  {
+    "data": {
+      "amountMinor": 40000,
       "channel": "legacy",
       "counterpartyAccountId": null,
+      "currency": "BRL",
       "eventId": "00000000-0000-4000-8000-000000000024",
       "occurredAt": "2026-01-05T09:08:00+00:00",
       "reference": "pix-legacy-001"
     },
     "position": 7,
-    "readType": "account.money-deposited.v2",
+    "readType": "account.money-deposited.v3",
     "storedType": "account.money-deposited.v1",
     "stream": "account-00000000-0000-4000-8000-000000000016"
   },
   {
     "data": {
-      "amount": 250.50,
+      "amountMinor": 25050,
       "channel": "legacy",
       "counterpartyAccountId": null,
+      "currency": "BRL",
       "eventId": "00000000-0000-4000-8000-000000000026",
       "occurredAt": "2026-01-05T09:09:00+00:00",
       "reference": "pix-legacy-002"
     },
     "position": 8,
-    "readType": "account.money-deposited.v2",
+    "readType": "account.money-deposited.v3",
     "storedType": "account.money-deposited.v1",
     "stream": "account-00000000-0000-4000-8000-000000000016"
   },
   {
     "data": {
-      "amount": 75.25,
+      "amountMinor": 5820,
+      "currency": "GBP",
+      "eventId": "00000000-0000-4000-8000-000000000028",
+      "merchant": "merchant-grocer-01",
+      "occurredAt": "2026-01-05T09:10:00+00:00",
+      "reference": "card:merchant-grocer-01"
+    },
+    "position": 9,
+    "readType": "account.card-purchase-authorized.v2",
+    "storedType": "account.card-purchase-authorized.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000001"
+  },
+  {
+    "data": {
+      "amountMinor": 6000,
+      "currency": "GBP",
+      "eventId": "00000000-0000-4000-8000-000000000032",
+      "occurredAt": "2026-01-05T09:12:00+00:00",
+      "reference": "atm-0001"
+    },
+    "position": 11,
+    "readType": "account.money-withdrawn.v2",
+    "storedType": "account.money-withdrawn.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000005"
+  },
+  {
+    "data": {
+      "amountMinor": 4500,
+      "currency": "GBP",
+      "destinationAccountId": "00000000-0000-4000-8000-000000000005",
+      "eventId": "00000000-0000-4000-8000-000000000036",
+      "occurredAt": "2026-01-05T09:21:00+00:00",
+      "reference": "00000000000040008000000000000037:debit-source:debit"
+    },
+    "position": 13,
+    "readType": "account.money-transferred.v2",
+    "storedType": "account.money-transferred.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000001"
+  },
+  {
+    "data": {
+      "amountMinor": 4500,
+      "channel": "api",
+      "counterpartyAccountId": "00000000-0000-4000-8000-000000000001",
+      "currency": "GBP",
+      "eventId": "00000000-0000-4000-8000-000000000038",
+      "occurredAt": "2026-01-05T09:22:00+00:00",
+      "reference": "00000000000040008000000000000037:credit-destination:credit"
+    },
+    "position": 14,
+    "readType": "account.money-deposited.v3",
+    "storedType": "account.money-deposited.v2",
+    "stream": "account-00000000-0000-4000-8000-000000000005"
+  },
+  {
+    "data": {
+      "amountMinor": 30000,
+      "currency": "GBP",
+      "destinationAccountId": "00000000-0000-4000-8000-000000000009",
+      "eventId": "00000000-0000-4000-8000-000000000042",
+      "occurredAt": "2026-01-05T09:39:00+00:00",
+      "reference": "00000000000040008000000000000043:debit-source:debit"
+    },
+    "position": 17,
+    "readType": "account.money-transferred.v2",
+    "storedType": "account.money-transferred.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000001"
+  },
+  {
+    "data": {
+      "amountMinor": 30000,
+      "channel": "api",
+      "counterpartyAccountId": "00000000-0000-4000-8000-000000000001",
+      "currency": "GBP",
+      "eventId": "00000000-0000-4000-8000-000000000044",
+      "occurredAt": "2026-01-05T09:40:00+00:00",
+      "reference": "00000000000040008000000000000043:credit-destination:credit"
+    },
+    "position": 18,
+    "readType": "account.money-deposited.v3",
+    "storedType": "account.money-deposited.v2",
+    "stream": "account-00000000-0000-4000-8000-000000000009"
+  },
+  {
+    "data": {
+      "amountMinor": 7525,
       "channel": "legacy",
       "counterpartyAccountId": null,
+      "currency": "BRL",
       "eventId": "00000000-0000-4000-8000-000000000049",
       "occurredAt": "2026-01-05T09:59:00+00:00",
       "reference": "pix-legacy-003"
     },
     "position": 21,
-    "readType": "account.money-deposited.v2",
+    "readType": "account.money-deposited.v3",
     "storedType": "account.money-deposited.v1",
     "stream": "account-00000000-0000-4000-8000-000000000016"
+  },
+  {
+    "data": {
+      "amountMinor": 9640,
+      "currency": "GBP",
+      "eventId": "00000000-0000-4000-8000-000000000051",
+      "merchant": "merchant-energy-03",
+      "occurredAt": "2026-02-05T10:00:00+00:00",
+      "reference": "card:merchant-energy-03"
+    },
+    "position": 22,
+    "readType": "account.card-purchase-authorized.v2",
+    "storedType": "account.card-purchase-authorized.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000001"
+  },
+  {
+    "data": {
+      "amountMinor": 298000,
+      "channel": "api",
+      "counterpartyAccountId": null,
+      "currency": "GBP",
+      "eventId": "00000000-0000-4000-8000-000000000055",
+      "occurredAt": "2026-02-05T10:02:00+00:00",
+      "reference": "salary-2026-02"
+    },
+    "position": 24,
+    "readType": "account.money-deposited.v3",
+    "storedType": "account.money-deposited.v2",
+    "stream": "account-00000000-0000-4000-8000-000000000001"
+  },
+  {
+    "data": {
+      "amountMinor": 2000,
+      "currency": "GBP",
+      "destinationAccountId": "00000000-0000-4000-8000-000000000001",
+      "eventId": "00000000-0000-4000-8000-000000000057",
+      "occurredAt": "2026-02-05T10:10:00+00:00",
+      "reference": "00000000000040008000000000000058:debit-source:debit"
+    },
+    "position": 25,
+    "readType": "account.money-transferred.v2",
+    "storedType": "account.money-transferred.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000005"
+  },
+  {
+    "data": {
+      "amountMinor": 500000,
+      "channel": "api",
+      "counterpartyAccountId": null,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000060",
+      "occurredAt": "2026-02-05T10:12:00+00:00",
+      "reference": "settlement-0001"
+    },
+    "position": 27,
+    "readType": "account.money-deposited.v3",
+    "storedType": "account.money-deposited.v2",
+    "stream": "account-00000000-0000-4000-8000-000000000012"
+  },
+  {
+    "data": {
+      "amountMinor": 1090,
+      "counterpartyAccountId": null,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000067",
+      "occurredAt": "2026-02-05T10:16:00+00:00",
+      "reference": "sale-0001",
+      "token": "ref:sale-0001",
+      "totalMinor": 1090
+    },
+    "position": 33,
+    "readType": "account-shard.credited.v2",
+    "storedType": "account-shard.credited.v1",
+    "stream": "accountshard-00000000-0000-4000-8000-000000000012.2"
+  },
+  {
+    "data": {
+      "amountMinor": 3090,
+      "counterpartyAccountId": null,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000071",
+      "occurredAt": "2026-02-05T10:18:00+00:00",
+      "reference": "sale-0003",
+      "token": "ref:sale-0003",
+      "totalMinor": 6270
+    },
+    "position": 35,
+    "readType": "account-shard.credited.v2",
+    "storedType": "account-shard.credited.v1",
+    "stream": "accountshard-00000000-0000-4000-8000-000000000012.2"
+  },
+  {
+    "data": {
+      "amountMinor": 5090,
+      "counterpartyAccountId": null,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000075",
+      "occurredAt": "2026-02-05T10:20:00+00:00",
+      "reference": "sale-0005",
+      "token": "ref:sale-0005",
+      "totalMinor": 5090
+    },
+    "position": 37,
+    "readType": "account-shard.credited.v2",
+    "storedType": "account-shard.credited.v1",
+    "stream": "accountshard-00000000-0000-4000-8000-000000000012.1"
+  },
+  {
+    "data": {
+      "amountMinor": 7090,
+      "counterpartyAccountId": null,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000079",
+      "occurredAt": "2026-02-05T10:22:00+00:00",
+      "reference": "sale-0007",
+      "token": "ref:sale-0007",
+      "totalMinor": 11180
+    },
+    "position": 39,
+    "readType": "account-shard.credited.v2",
+    "storedType": "account-shard.credited.v1",
+    "stream": "accountshard-00000000-0000-4000-8000-000000000012.0"
+  },
+  {
+    "data": {
+      "amountMinor": 9090,
+      "counterpartyAccountId": null,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000083",
+      "occurredAt": "2026-02-05T10:24:00+00:00",
+      "reference": "sale-0009",
+      "token": "ref:sale-0009",
+      "totalMinor": 22270
+    },
+    "position": 41,
+    "readType": "account-shard.credited.v2",
+    "storedType": "account-shard.credited.v1",
+    "stream": "accountshard-00000000-0000-4000-8000-000000000012.1"
+  },
+  {
+    "data": {
+      "amountMinor": 11090,
+      "counterpartyAccountId": null,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000087",
+      "occurredAt": "2026-02-05T10:26:00+00:00",
+      "reference": "sale-0011",
+      "token": "ref:sale-0011",
+      "totalMinor": 22270
+    },
+    "position": 43,
+    "readType": "account-shard.credited.v2",
+    "storedType": "account-shard.credited.v1",
+    "stream": "accountshard-00000000-0000-4000-8000-000000000012.0"
+  },
+  {
+    "data": {
+      "amountMinor": 22270,
+      "creditedMinor": 22270,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000091",
+      "occurredAt": "2026-02-05T10:30:00+00:00",
+      "shard": 0,
+      "shardRevision": 3
+    },
+    "position": 45,
+    "readType": "account.shard-swept.v2",
+    "storedType": "account.shard-swept.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000012"
+  },
+  {
+    "data": {
+      "amountMinor": 12360,
+      "creditedMinor": 12360,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000093",
+      "occurredAt": "2026-02-05T10:30:00+00:00",
+      "shard": 2,
+      "shardRevision": 4
+    },
+    "position": 47,
+    "readType": "account.shard-swept.v2",
+    "storedType": "account.shard-swept.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000012"
+  },
+  {
+    "data": {
+      "amountMinor": 9750,
+      "counterpartyAccountId": null,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000095",
+      "occurredAt": "2026-02-05T10:31:00+00:00",
+      "reference": "sale-0013",
+      "token": "ref:sale-0013",
+      "totalMinor": 31930
+    },
+    "position": 49,
+    "readType": "account-shard.credited.v2",
+    "storedType": "account-shard.credited.v1",
+    "stream": "accountshard-00000000-0000-4000-8000-000000000012.3"
+  },
+  {
+    "data": {
+      "amountMinor": 11250,
+      "counterpartyAccountId": null,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000099",
+      "occurredAt": "2026-02-05T10:33:00+00:00",
+      "reference": "sale-0015",
+      "token": "ref:sale-0015",
+      "totalMinor": 43180
+    },
+    "position": 51,
+    "readType": "account-shard.credited.v2",
+    "storedType": "account-shard.credited.v1",
+    "stream": "accountshard-00000000-0000-4000-8000-000000000012.3"
+  },
+  {
+    "data": {
+      "amountMinor": 90000,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000103",
+      "occurredAt": "2026-02-05T10:35:00+00:00",
+      "reference": "payout-run-0001"
+    },
+    "position": 53,
+    "readType": "account.money-withdrawn.v2",
+    "storedType": "account.money-withdrawn.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000012"
+  },
+  {
+    "data": {
+      "amountMinor": 22500,
+      "creditedMinor": 44770,
+      "currency": "BRL",
+      "eventId": "00000000-0000-4000-8000-000000000105",
+      "occurredAt": "2026-02-05T10:38:00+00:00",
+      "shard": 0,
+      "shardRevision": 5
+    },
+    "position": 54,
+    "readType": "account.shard-swept.v2",
+    "storedType": "account.shard-swept.v1",
+    "stream": "account-00000000-0000-4000-8000-000000000012"
   }
 ]

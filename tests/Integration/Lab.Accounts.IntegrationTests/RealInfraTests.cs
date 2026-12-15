@@ -309,7 +309,7 @@ public class RealInfraTests
     }
 
     [RequiresInfraFact(2113, 27017)]
-    public async Task A_stream_written_in_the_current_format_replays_from_eventstoredb_and_only_exact_amounts_get_in_afterwards()
+    public async Task A_stream_written_with_decimal_amounts_replays_from_eventstoredb_through_the_upcasters_and_only_exact_amounts_get_in_afterwards()
     {
         var database = NewDatabase();
         var id = Guid.CreateVersion7();
@@ -317,7 +317,7 @@ public class RealInfraTests
         [
             ("account.opened.v1", $$"""{"eventId":"{{Guid.CreateVersion7()}}","occurredAt":"2025-01-01T09:00:00+00:00","accountId":"{{id}}","holderId":"{{Guid.CreateVersion7()}}","currency":"BRL","tenantId":"default"}"""),
             ("account.money-deposited.v1", $$"""{"eventId":"{{Guid.CreateVersion7()}}","occurredAt":"2025-01-02T09:00:00+00:00","amount":250.5,"reference":"pix-1"}"""),
-            ("account.money-deposited.v2", $$"""{"eventId":"{{Guid.CreateVersion7()}}","occurredAt":"2025-01-03T09:00:00+00:00","amount":0.005,"reference":"legacy-fraction","channel":"api","counterpartyAccountId":null}"""),
+            ("account.money-deposited.v2", $$"""{"eventId":"{{Guid.CreateVersion7()}}","occurredAt":"2025-01-03T09:00:00+00:00","amount":0.05,"reference":"legacy-cents","channel":"api","counterpartyAccountId":null}"""),
             ("account.money-withdrawn.v1", $$"""{"eventId":"{{Guid.CreateVersion7()}}","occurredAt":"2025-01-04T09:00:00+00:00","amount":50.25,"reference":null}"""),
             ("account.card-purchase-authorized.v1", $$"""{"eventId":"{{Guid.CreateVersion7()}}","occurredAt":"2025-01-06T09:00:00+00:00","amount":0.25,"merchant":"Bakery","reference":null}"""),
         ];
@@ -334,7 +334,7 @@ public class RealInfraTests
             using var client = host.CreateClient();
 
             var replayed = await client.GetFromJsonAsync<AccountResponse>($"/accounts/{id}/ledger");
-            replayed!.Balance.ShouldBe(200.005m);
+            replayed!.Balance.ShouldBe(200.05m);
             replayed.Version.ShouldBe(4);
 
             var tooFine = await client.SendAsync(Post($"/accounts/{id}/deposits", new MoneyRequest(0.001m)));
@@ -343,11 +343,11 @@ public class RealInfraTests
 
             var exact = await client.SendAsync(Post($"/accounts/{id}/deposits", new MoneyRequest(9.99m)));
             exact.StatusCode.ShouldBe(HttpStatusCode.OK);
-            (await exact.Content.ReadFromJsonAsync<AccountResponse>())!.Balance.ShouldBe(209.995m);
+            (await exact.Content.ReadFromJsonAsync<AccountResponse>())!.Balance.ShouldBe(210.04m);
 
             var read = await Eventually.AsyncValue(async () =>
                 await GetOrNull<AccountResponse>(client, $"/accounts/{id}") is { Version: 5 } r ? r : null);
-            read.Balance.ShouldBe(209.995m);
+            read.Balance.ShouldBe(210.04m);
         }
         finally
         {

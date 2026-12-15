@@ -41,7 +41,9 @@ The conversion happens **at the edges**, not in the events:
 | Ledger journal | `Journal.Create` requires a currency from the table and adds the lines with `Int128`, so huge lines either become `ledger.unbalanced` or pass exactly, and never produce a 500. Term deposit, card and payout run the same currency check. |
 | Reward and capture ceiling | `TermDeposit.RewardFor` and `CardPayment.MaxCapture` use `Money.ApplyBasisPoints`. |
 
-### Why the events did not change
+### Why the events did not change (at the time)
+
+> Update, December 15, 2026: the Accounts money events now store `amountMinor` and `currency`, and the old decimal events are read through an upcaster that fails closed when there is no exact conversion. The three paragraphs below record the decision as it was made; what holds today is in [EVENT-VERSIONING.md](EVENT-VERSIONING.md).
 
 The Accounts events keep `amount` as a `decimal` in major units, with the same name and the same version. No upcaster was needed, because nothing in the stored shape changed. What changed is what's allowed in: from now on every new amount is an exact `Money` in the account currency, so the `decimal` in every new event fits in minor units without loss.
 
@@ -56,9 +58,9 @@ No field changed type or meaning. The Accounts deposit, withdrawal and transfer 
 ## Consequences
 
 - Both services now share one definition of currency and exponent, so Ledger and Accounts refuse the same unknown currency with the same rule.
-- Accounts still speaks `decimal` in the API, the events, the snapshot, the projections and Kafka. Moving the wire format to minor units is a separate step, which needs a new versioned API field (for example `amountMinor`) and new event versions with an upcaster.
+- The Accounts events are already in minor units ([EVENT-VERSIONING.md](EVENT-VERSIONING.md)), but the API, the snapshot, the projections and Kafka still speak `decimal`. Moving the public contract to minor units is a separate step, which needs a new versioned API field (for example `amountMinor`).
 - An account opened before this change with a code outside the table can still be read, but it moves no money until its currency joins the table.
-- An account that already had a fraction in its balance keeps it. The overflow check rounds that balance toward zero, for the check only.
+- An account that already had a fraction in its balance stops loading once the event with the fraction is read, because the minor-units upcaster fails closed ([EVENT-VERSIONING.md](EVENT-VERSIONING.md)). Only an account loaded from a snapshot taken after that event keeps the fraction, and for it the overflow check rounds the balance toward zero, for the check only.
 
 ## What is not proven
 

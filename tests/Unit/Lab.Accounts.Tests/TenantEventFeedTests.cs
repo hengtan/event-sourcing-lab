@@ -27,7 +27,7 @@ public class TenantEventFeedTests
         {
             foreach (var (account, _) in accounts)
             {
-                events.Add(Sub(position++, account, i, new MoneyDeposited(Guid.NewGuid(), T0.AddMinutes(i), i, $"ref-{i}")));
+                events.Add(Sub(position++, account, i, new MoneyDeposited(Guid.NewGuid(), T0.AddMinutes(i), i * 100L, "BRL", $"ref-{i}")));
             }
         }
 

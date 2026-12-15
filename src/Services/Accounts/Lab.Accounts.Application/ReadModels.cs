@@ -47,7 +47,7 @@ public static class AccountProjector
         return e.Data switch
         {
             HotAccountEnabled h => next with { Swept = new decimal[h.Shards] },
-            ShardSwept s => next with { Swept = [.. (model.Swept ?? []).Select((v, k) => k == s.Shard ? s.Credited : v)] },
+            ShardSwept s => next with { Swept = [.. (model.Swept ?? []).Select((v, k) => k == s.Shard ? s.Credited.ToMajor() : v)] },
             _ => next,
         };
     }
@@ -59,11 +59,11 @@ public static class StatementLines
     public static StatementLine? Of(SubscribedEvent e) => e.Data switch
     {
         AccountOpened o => Line(e, "account-opened", 0m, o.OccurredAt, null),
-        MoneyDeposited d => Line(e, "deposit", d.Amount, d.OccurredAt, d.Reference, null, d.CounterpartyAccountId),
-        MoneyWithdrawn w => Line(e, "withdrawal", -w.Amount, w.OccurredAt, w.Reference),
-        MoneyTransferred t => Line(e, "transfer-out", -t.Amount, t.OccurredAt, t.Reference, null, t.DestinationAccountId),
-        CardPurchaseAuthorized c => Line(e, "card-purchase", -c.Amount, c.OccurredAt, c.Reference, c.Merchant),
-        ShardSwept s => Line(e, "sweep", s.Amount, s.OccurredAt, $"sweep:{s.Shard}:{s.ShardRevision}"),
+        MoneyDeposited d => Line(e, "deposit", d.Amount.ToMajor(), d.OccurredAt, d.Reference, null, d.CounterpartyAccountId),
+        MoneyWithdrawn w => Line(e, "withdrawal", -w.Amount.ToMajor(), w.OccurredAt, w.Reference),
+        MoneyTransferred t => Line(e, "transfer-out", -t.Amount.ToMajor(), t.OccurredAt, t.Reference, null, t.DestinationAccountId),
+        CardPurchaseAuthorized c => Line(e, "card-purchase", -c.Amount.ToMajor(), c.OccurredAt, c.Reference, c.Merchant),
+        ShardSwept s => Line(e, "sweep", s.Amount.ToMajor(), s.OccurredAt, $"sweep:{s.Shard}:{s.ShardRevision}"),
         _ => null,
     };
 
@@ -78,9 +78,9 @@ public static class SpendingProjector
     {
         (amount, at) = @event switch
         {
-            MoneyWithdrawn w => (w.Amount, w.OccurredAt),
-            MoneyTransferred t => (t.Amount, t.OccurredAt),
-            CardPurchaseAuthorized c => (c.Amount, c.OccurredAt),
+            MoneyWithdrawn w => (w.Amount.ToMajor(), w.OccurredAt),
+            MoneyTransferred t => (t.Amount.ToMajor(), t.OccurredAt),
+            CardPurchaseAuthorized c => (c.Amount.ToMajor(), c.OccurredAt),
             _ => (0m, default),
         };
         return amount > 0;

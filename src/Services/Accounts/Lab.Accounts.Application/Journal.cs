@@ -41,11 +41,11 @@ public static class JournalProjector
         var parts = e.Data switch
         {
             MoneyDeposited d => new Parts("deposit", d.OccurredAt, d.Reference, Balanced(
-                IsInternalTransfer(d.Reference) ? Chart.TransferClearing : Chart.Cash, null, Chart.CustomerDeposits, account, d.Amount), d.CounterpartyAccountId),
-            MoneyWithdrawn w => new Parts("withdrawal", w.OccurredAt, w.Reference, Balanced(Chart.CustomerDeposits, account, Chart.Cash, null, w.Amount)),
-            MoneyTransferred t => new Parts("transfer-out", t.OccurredAt, t.Reference, Balanced(Chart.CustomerDeposits, account, Chart.TransferClearing, null, t.Amount), t.DestinationAccountId),
-            CardPurchaseAuthorized c => new Parts("card-purchase", c.OccurredAt, c.Reference, Balanced(Chart.CustomerDeposits, account, Chart.CardNetworkPayable, null, c.Amount)),
-            ShardSwept s => new Parts("sweep", s.OccurredAt, $"sweep:{s.Shard}:{s.ShardRevision}", Balanced(Chart.Cash, null, Chart.CustomerDeposits, account, s.Amount)),
+                IsInternalTransfer(d.Reference) ? Chart.TransferClearing : Chart.Cash, null, Chart.CustomerDeposits, account, d.Amount.ToMajor()), d.CounterpartyAccountId),
+            MoneyWithdrawn w => new Parts("withdrawal", w.OccurredAt, w.Reference, Balanced(Chart.CustomerDeposits, account, Chart.Cash, null, w.Amount.ToMajor())),
+            MoneyTransferred t => new Parts("transfer-out", t.OccurredAt, t.Reference, Balanced(Chart.CustomerDeposits, account, Chart.TransferClearing, null, t.Amount.ToMajor()), t.DestinationAccountId),
+            CardPurchaseAuthorized c => new Parts("card-purchase", c.OccurredAt, c.Reference, Balanced(Chart.CustomerDeposits, account, Chart.CardNetworkPayable, null, c.Amount.ToMajor())),
+            ShardSwept s => new Parts("sweep", s.OccurredAt, $"sweep:{s.Shard}:{s.ShardRevision}", Balanced(Chart.Cash, null, Chart.CustomerDeposits, account, s.Amount.ToMajor())),
             _ => null,
         };
 

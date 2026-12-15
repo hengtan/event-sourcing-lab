@@ -113,7 +113,12 @@ public sealed record Money : IComparable<Money>
     public static Money Sum(IEnumerable<Money> amounts, Currency currency) =>
         amounts.Aggregate(Zero(currency), (total, next) => total + next);
 
-    public decimal ToMajor() => (decimal)Minor / Currency.MinorPerMajor;
+    /// <summary>The exact amount in major units, written with the currency's number of decimals: 1050 BRL minor is 10.50, never 10.5.</summary>
+    public decimal ToMajor()
+    {
+        var magnitude = Minor < 0 ? (ulong)(-(Minor + 1)) + 1 : (ulong)Minor;
+        return new decimal((int)(uint)magnitude, (int)(uint)(magnitude >> 32), 0, Minor < 0, (byte)Currency.Exponent);
+    }
 
     /// <summary>Invariant text with exactly the currency's number of decimals: "1234.50" for BRL, "1234" for JPY.</summary>
     public string Format() => ToMajor().ToString(Currency.Exponent == 0 ? "0" : "0." + new string('0', Currency.Exponent), CultureInfo.InvariantCulture);

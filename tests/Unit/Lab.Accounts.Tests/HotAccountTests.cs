@@ -98,7 +98,7 @@ public class HotAccountTests
 
         account.Balance.ShouldBe(47m);
         account.SweptTotal.ShouldBe([42m, 5m]);
-        account.UncommittedEvents.OfType<ShardSwept>().Select(e => e.Amount).ShouldBe([30m, 5m, 12m]);
+        account.UncommittedEvents.OfType<ShardSwept>().Select(e => e.Amount.ToMajor()).ShouldBe([30m, 5m, 12m]);
     }
 
     [Fact]

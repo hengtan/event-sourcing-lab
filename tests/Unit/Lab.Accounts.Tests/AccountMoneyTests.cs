@@ -58,7 +58,7 @@ public class AccountMoneyTests
 
         account.Deposit(value, Now).IsSuccess.ShouldBeTrue();
 
-        account.UncommittedEvents.OfType<MoneyDeposited>().Single().Amount.ShouldBe(value);
+        account.UncommittedEvents.OfType<MoneyDeposited>().Single().Amount.ToMajor().ShouldBe(value);
         account.Balance.ShouldBe(value);
     }
 
@@ -109,44 +109,73 @@ public class AccountMoneyTests
         (await sp.GetRequiredService<IAggregateRepository<Account, Guid>>().LoadAsync(brl, default))!.Balance.ShouldBe(80m);
     }
 
-    [Fact]
-    public void A_stream_recorded_in_the_current_format_replays_unchanged_including_an_amount_finer_than_a_cent()
+    private static EventSerializer Serializer()
     {
         var registry = new EventTypeRegistry([typeof(Account).Assembly]);
-        var serializer = new EventSerializer(registry, new UpcasterChain(registry, AccountUpcasters.All));
-        var id = Guid.Parse("0198a3b0-0000-7000-8000-0000000000aa");
-        (string Type, string Json)[] stored =
-        [
-            ("account.opened.v1", $$"""{"eventId":"0198a3b0-0000-7000-8000-000000000001","occurredAt":"2025-01-01T09:00:00+00:00","accountId":"{{id}}","holderId":"0198a3b0-0000-7000-8000-0000000000bb","currency":"BRL","tenantId":"default"}"""),
-            ("account.money-deposited.v1", """{"eventId":"0198a3b0-0000-7000-8000-000000000002","occurredAt":"2025-01-02T09:00:00+00:00","amount":250.5,"reference":"pix-1"}"""),
-            ("account.money-deposited.v2", """{"eventId":"0198a3b0-0000-7000-8000-000000000003","occurredAt":"2025-01-03T09:00:00+00:00","amount":0.005,"reference":"legacy-fraction","channel":"api","counterpartyAccountId":null}"""),
-            ("account.money-withdrawn.v1", """{"eventId":"0198a3b0-0000-7000-8000-000000000004","occurredAt":"2025-01-04T09:00:00+00:00","amount":50.25,"reference":null}"""),
-            ("account.money-transferred.v1", """{"eventId":"0198a3b0-0000-7000-8000-000000000005","occurredAt":"2025-01-05T09:00:00+00:00","amount":100,"destinationAccountId":"0198a3b0-0000-7000-8000-0000000000cc","reference":"t-1"}"""),
-            ("account.card-purchase-authorized.v1", """{"eventId":"0198a3b0-0000-7000-8000-000000000006","occurredAt":"2025-01-06T09:00:00+00:00","amount":0.25,"merchant":"Bakery","reference":null}"""),
-        ];
+        return new EventSerializer(registry, new UpcasterChain(registry, AccountUpcasters.All));
+    }
 
-        var account = Account.FromHistory(stored.Select(e => serializer.Deserialize(e.Type, Encoding.UTF8.GetBytes(e.Json))));
+    private static readonly Guid LegacyId = Guid.Parse("0198a3b0-0000-7000-8000-0000000000aa");
 
-        account.Id.ShouldBe(id);
-        account.Version.ShouldBe(5);
-        account.Balance.ShouldBe(100.005m);
-        account.Deposit(0.005m, Now, "legacy-fraction").IsSuccess.ShouldBeTrue();
-        account.Deposit(1m, Now).IsSuccess.ShouldBeTrue();
-        account.Withdraw(101m, Now).IsSuccess.ShouldBeTrue();
-        account.UncommittedEvents.Count.ShouldBe(2);
-        account.Balance.ShouldBe(0.005m);
-        account.Withdraw(0.01m, Now).Error.ShouldBe(AccountErrors.InsufficientFunds);
+    private static (string Type, string Json)[] DecimalStream(string secondDepositAmount) =>
+    [
+        ("account.opened.v1", $$"""{"eventId":"0198a3b0-0000-7000-8000-000000000001","occurredAt":"2025-01-01T09:00:00+00:00","accountId":"{{LegacyId}}","holderId":"0198a3b0-0000-7000-8000-0000000000bb","currency":"BRL","tenantId":"default"}"""),
+        ("account.money-deposited.v1", """{"eventId":"0198a3b0-0000-7000-8000-000000000002","occurredAt":"2025-01-02T09:00:00+00:00","amount":250.5,"reference":"pix-1"}"""),
+        ("account.money-deposited.v2", $$"""{"eventId":"0198a3b0-0000-7000-8000-000000000003","occurredAt":"2025-01-03T09:00:00+00:00","amount":{{secondDepositAmount}},"reference":"legacy-fraction","channel":"api","counterpartyAccountId":null}"""),
+        ("account.money-withdrawn.v1", """{"eventId":"0198a3b0-0000-7000-8000-000000000004","occurredAt":"2025-01-04T09:00:00+00:00","amount":50.25,"reference":null}"""),
+        ("account.money-transferred.v1", """{"eventId":"0198a3b0-0000-7000-8000-000000000005","occurredAt":"2025-01-05T09:00:00+00:00","amount":100,"destinationAccountId":"0198a3b0-0000-7000-8000-0000000000cc","reference":"t-1"}"""),
+        ("account.card-purchase-authorized.v1", """{"eventId":"0198a3b0-0000-7000-8000-000000000006","occurredAt":"2025-01-06T09:00:00+00:00","amount":0.25,"merchant":"Bakery","reference":null}"""),
+    ];
+
+    private static IEnumerable<IDomainEvent> Read((string Type, string Json)[] stored)
+    {
+        var serializer = Serializer();
+        var head = Encoding.UTF8.GetBytes(stored[0].Json);
+        return stored.Select(e => serializer.Deserialize(e.Type, Encoding.UTF8.GetBytes(e.Json), head));
     }
 
     [Fact]
-    public void New_events_keep_the_stored_shape_with_the_amount_in_major_units()
+    public void A_stream_recorded_with_decimal_amounts_replays_through_the_upcasters_to_the_same_balance()
+    {
+        var events = Read(DecimalStream("0.05")).ToList();
+        var account = Account.FromHistory(events);
+
+        account.Id.ShouldBe(LegacyId);
+        account.Version.ShouldBe(5);
+        account.Balance.ShouldBe(100.05m);
+        events.OfType<MoneyDeposited>().Select(e => (e.AmountMinor, e.Currency)).ShouldBe([(25_050L, "BRL"), (5L, "BRL")]);
+        events.OfType<MoneyWithdrawn>().Single().AmountMinor.ShouldBe(5_025);
+        events.OfType<MoneyTransferred>().Single().AmountMinor.ShouldBe(10_000);
+        events.OfType<CardPurchaseAuthorized>().Single().AmountMinor.ShouldBe(25);
+        account.Deposit(0.005m, Now, "legacy-fraction").IsSuccess.ShouldBeTrue();
+        account.Deposit(1m, Now).IsSuccess.ShouldBeTrue();
+        account.Withdraw(101.05m, Now).IsSuccess.ShouldBeTrue();
+        account.UncommittedEvents.Count.ShouldBe(2);
+        account.Balance.ShouldBe(0m);
+        account.Withdraw(0.01m, Now).Error.ShouldBe(AccountErrors.InsufficientFunds);
+    }
+
+    [Theory]
+    [InlineData("0.005")]
+    [InlineData("1.001")]
+    public void A_stored_amount_finer_than_a_cent_fails_closed_on_read_instead_of_being_rounded(string amount)
+    {
+        var failure = Should.Throw<EventUpcastException>(() => Account.FromHistory(Read(DecimalStream(amount))));
+
+        failure.EventType.ShouldBe("account.money-deposited.v2");
+        failure.Reason.ShouldContain(MoneyErrors.TooManyDecimals.Code);
+    }
+
+    [Fact]
+    public void New_events_are_stored_in_minor_units_with_the_currency_and_no_decimal_amount()
     {
         var account = Opened("BRL");
         account.Deposit(12.34m, Now, "pix-9");
 
         var json = Encoding.UTF8.GetString(EventSerializer.Serialize(account.UncommittedEvents.OfType<MoneyDeposited>().Single()));
 
-        json.ShouldContain("\"amount\":12.34");
-        json.ShouldNotContain("minor", Case.Insensitive);
+        json.ShouldContain("\"amountMinor\":1234");
+        json.ShouldContain("\"currency\":\"BRL\"");
+        json.ShouldNotContain("\"amount\":");
     }
 }

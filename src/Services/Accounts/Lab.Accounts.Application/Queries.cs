@@ -137,7 +137,7 @@ public sealed class AccountLedger(IAggregateRepository<Account, Guid> repository
         {
             var credits = (await store.ReadStreamAsync(StreamId.For(HotShardRouter.StreamCategory, AccountShard.IdOf(accountId, k)), 0, ct))
                 .Select(e => e.Data).OfType<AccountShardCredited>().Where(c => c.OccurredAt <= at).ToList();
-            pending += credits.Sum(c => c.Amount) - account.SweptTotal[k];
+            pending += credits.Sum(c => c.Amount.ToMajor()) - account.SweptTotal[k];
             applied += credits.Count;
         }
 

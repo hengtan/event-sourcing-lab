@@ -39,7 +39,9 @@ public sealed class ReplayTests
     private static List<SubscribedEvent> Read(IServiceProvider sp, IEnumerable<CorpusEvent> events, string category)
     {
         var serializer = sp.GetRequiredService<EventSerializer>();
-        return [.. events.Where(e => e.IsIn(category)).Select(e => e.Read(serializer))];
+        var all = events.ToList();
+        var heads = Corpus.Heads(all);
+        return [.. all.Where(e => e.IsIn(category)).Select(e => e.Read(serializer, heads.GetValueOrDefault(e.Stream)))];
     }
 
     private static async Task<ServiceProvider> ProjectedAsync()
@@ -241,10 +243,11 @@ public sealed class ReplayTests
         await using var sp = AccountsService();
         var registry = sp.GetRequiredService<EventTypeRegistry>();
         var serializer = sp.GetRequiredService<EventSerializer>();
+        var heads = Corpus.Heads(AccountEvents);
 
         var upcast = AccountEvents
             .Where(e => !registry.IsKnown(e.Type))
-            .Select(e => (Stored: e, Read: e.Read(serializer)))
+            .Select(e => (Stored: e, Read: e.Read(serializer, heads.GetValueOrDefault(e.Stream))))
             .Select(p => new { p.Stored.Position, p.Stored.Stream, StoredType = p.Stored.Type, ReadType = registry.NameOf(p.Read.Data.GetType()), Data = (object)p.Read.Data })
             .ToList();
 

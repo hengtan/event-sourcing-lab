@@ -74,7 +74,7 @@ These are the numbers from the diagram you sent. The video's automatic transcrip
 
 ### Money in the code
 - The example amounts are in reais. In the code, money is a `Money`: a `long` in minor units (cents) plus the ISO 4217 currency, which says how many places it has (BRL 2, JPY 0).
-- Account events store the amount in reais (`decimal`) and keep doing so, which means the replay doesn't change. The command is what converts to `Money`, and it also refuses a fraction of a cent or a mix of currencies. The full decision is in [DINHEIRO.md](DINHEIRO.md).
+- Account events store the amount in minor units (`amountMinor`) together with the currency. The command still takes reais as a `decimal` and converts them to `Money`, refusing a fraction of a cent or a mix of currencies, and the old `decimal` events are converted on read by an upcaster. The decision is in [DINHEIRO.md](DINHEIRO.md) and the versioning in [VERSIONAMENTO-DE-EVENTOS.md](VERSIONAMENTO-DE-EVENTOS.md).
 
 ## Part 2. Saga (Video B)
 

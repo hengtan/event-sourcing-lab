@@ -66,11 +66,11 @@ public sealed record AnalyticsCell(string TenantId, string Currency, string Time
 public static class AnalyticsClassifier
 {
     /// <summary>
-    /// The movement an event stands for, in major units as the event carries it. A transfer saga credits the destination with a reference
+    /// The movement an event stands for, in the minor units the event carries. A transfer saga credits the destination with a reference
     /// ending in ":credit" and refunds the origin with ":refund", so a deposit with either is not new money from outside. A sweep only moves
     /// money a hot account shard already counted, and an opening moves nothing.
     /// </summary>
-    public static (string Type, decimal Amount)? Classify(IDomainEvent @event) => @event switch
+    public static (string Type, Money Amount)? Classify(IDomainEvent @event) => @event switch
     {
         MoneyDeposited d => (Incoming(d.Reference, d.CounterpartyAccountId), d.Amount),
         AccountShardCredited c => (Incoming(c.Reference, c.CounterpartyAccountId), c.Amount),
@@ -259,8 +259,8 @@ public abstract class TenantAnalyticsProjection(ITenantAnalyticsStore store, Ten
 
         var stream = opened ?? await store.StreamAsync(Name, key, ct)
             ?? throw new InvalidOperationException($"Event {e.Data.GetType().Name} arrived before its stream was opened on {e.Stream}.");
-        var movement = classified is { } c && AnalyticsClassifier.ToMinor(c.Amount, stream.Currency) is { } exact
-            ? Movement(stream, catalog.TimeZoneOf(stream.TenantId), c.Type, exact, e.Data.OccurredAt)
+        var movement = classified is { } c && string.Equals(c.Amount.Currency.Code, stream.Currency, StringComparison.Ordinal)
+            ? Movement(stream, catalog.TimeZoneOf(stream.TenantId), c.Type, c.Amount.Minor, e.Data.OccurredAt)
             : null;
         await store.ApplyAsync(Name, e.Position, opened, movement, ct);
     }
