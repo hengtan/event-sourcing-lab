@@ -79,6 +79,13 @@ public sealed class SharedWaitingRoomTests
         RedisWaitingRoom.ConnectionFrom(Config(("Redis:ConnectionString", "redis:6379"))).ShouldBeNull();
         RedisWaitingRoom.ConnectionFrom(Config(("Transfers:WaitingRoom:Redis", "redis:6379"))).ShouldBe("redis:6379");
         RedisWaitingRoom.PrefixFrom(Config()).ShouldBe(RedisWaitingRoom.DefaultPrefix);
+        QueueTokens.HasSharedKey(Config()).ShouldBeFalse();
+        QueueTokens.HasSharedKey(Config(("Auth:SigningKey", new string('k', 48)))).ShouldBeTrue();
+        Should.Throw<InvalidOperationException>(() => TransfersService.Build([], new Lab.Web.HostOverrides(Config: new Dictionary<string, string?>
+        {
+            ["Transfers:WaitingRoom:Enabled"] = "true",
+            ["Transfers:WaitingRoom:Redis"] = "127.0.0.1:1",
+        })));
         Should.Throw<InvalidOperationException>(() =>
             new RedisWaitingRoom(RedisWaitingRoom.Connector("127.0.0.1:1"), "a}b", Settings(), TimeProvider.System, NullLogger<RedisWaitingRoom>.Instance));
     }

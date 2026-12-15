@@ -534,6 +534,7 @@ services:
       Transfers__Admission__RetryAfterSeconds: ${TRANSFERS_ADMISSION_RETRY_AFTER_SECONDS:-5}
       Transfers__WaitingRoom__Enabled: ${TRANSFERS_WAITING_ROOM_ENABLED:-true}
       Transfers__WaitingRoom__BatchSize: ${TRANSFERS_WAITING_ROOM_BATCH:-50}
+      Transfers__WaitingRoom__Redis: ${TRANSFERS_WAITING_ROOM_REDIS:-}
       TenantQuota__Enabled: ${TENANT_QUOTA_ENABLED:-true}
       TenantQuota__Redis: ${TENANT_QUOTA_REDIS:-redis:6379}
       TenantQuota__DefaultWriteQuota: ${TENANT_WRITE_QUOTA:-3000}

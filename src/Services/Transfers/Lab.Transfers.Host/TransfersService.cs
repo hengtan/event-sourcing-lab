@@ -65,6 +65,12 @@ public static class TransfersService
         services.AddSingleton(room);
         if (room.Enabled && RedisWaitingRoom.ConnectionFrom(configuration) is { } shared)
         {
+            if (!QueueTokens.HasSharedKey(configuration))
+            {
+                throw new InvalidOperationException(
+                    "A shared waiting room needs Transfers:WaitingRoom:SigningKey or Auth:SigningKey, so a token issued by one replica is valid on the others.");
+            }
+
             var prefix = RedisWaitingRoom.PrefixFrom(configuration);
             services.AddSingleton<IWaitingRoom>(sp => new RedisWaitingRoom(
                 RedisWaitingRoom.Connector(shared), prefix, room, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<RedisWaitingRoom>>()));
