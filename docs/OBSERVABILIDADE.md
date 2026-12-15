@@ -71,6 +71,7 @@ Todos os serviços exportam métricas por OTLP direto para o Prometheus, sem col
 | `lab_idempotency_hits_total` | Respostas repetidas por `Idempotency-Key` |
 | `lab_kafka_consumer_lag` | Mensagens que um grupo ainda não confirmou, por grupo e tópico. Ver [Atraso Kafka](LAG-KAFKA.md) |
 | `lab_cache_reads_total` | Leituras do cache quente por resultado (`hit`, `miss`, `error`, `bypassed`). Ver [Cache quente](CACHE-QUENTE.md) |
+| `lab_sse_open_streams`, `lab_sse_delivery_latency_seconds` | Streams SSE abertos agora, por serviço, stream e tenant, e o tempo do evento até o frame sair no fio. Ver [Tempo real](TEMPO-REAL.md#métricas) |
 | `http_server_*`, `dotnet_*` | Latência, erro e memória, das instrumentações padrão |
 
 Os rótulos têm baixa cardinalidade de propósito (tópico, saga, resultado). Não entra id de conta nem de pedido, porque isso explode o Prometheus.
