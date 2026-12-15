@@ -72,4 +72,4 @@ O comprovante da transferência mostra o código acima do identificador da opera
 - A permutação é uma Feistel de 4 rodadas sobre 40 bits, construída aqui, e não um algoritmo de criptografia com preservação de formato revisado, como o FF1 do NIST. Ela esconde a sequência de quem olha os códigos, mas não foi analisada contra quem junta muitos códigos de propósito.
 - A linha do contador serializa a emissão dentro de cada tenant. A vazão disso não foi medida, nem sob o teste de carga das transferências.
 - A troca de chave só foi provada pelo teste do código ocupado, num processo. Réplicas com chaves diferentes ao mesmo tempo não foram testadas.
-- O código não foi implantado na demo pública.
+- Na demo pública, o smoke confere que o código de uma transferência concluída leva a ela e que um código malformado responde 404. A vazão sob carga continua sem medida.

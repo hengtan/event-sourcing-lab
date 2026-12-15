@@ -233,7 +233,7 @@
         "docs/en/HOT-ACCOUNT.md": "7326c69808dc34f8f9f7ec2aaa8b638ac9af0f60e02df37198b81ff83bdd3697",
         "docs/en/MULTITENANCY.md": "e825f188c7e8eac040e407f54a69918edd7ec1800c2637d7a03be50d1de9e435",
         "docs/en/STATEMENT-EXPORT.md": "6df82d819525c55ce2530035309c89e1c5ed4c251246b914199f36266912820d",
-        "docs/en/STATEMENT-SEARCH.md": "5544479c4aff70e2a9b74bb761140c5cfa17bf353ad7d8b158b61d72d8d300fe",
+        "docs/en/STATEMENT-SEARCH.md": "06916fbd4d45754f74bca0f03bfe0a0ff49d2ba5eb8b24722dde57ab16f4abbf",
         "docs/en/TENANT-ANALYTICS.md": "d97a1b26f2addeb33e774f9c4d7280b416c2dede728cfa3ed16346cb0dc7c376",
         "docs/GATEWAY.md": "568b5e45cbf5a87afa450c30bae6a96d9e2fea29665e5aee02109c8ef333f897",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
@@ -248,7 +248,7 @@
       "sources": {
         "docs-site/openapi-examples/transfers.json": "7454c3cf94ef34e705cf4707b6c606c0f9ca2c2b04ff4238753330eeb86abde1",
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "dc0b97581285eb18f091082215fb2e1297226987619c706ceeecfde1afcb5c45",
-        "docs/en/RECEIPT-CODES.md": "a649eebf2366a6426c207e284fd569ae6aeb8e9cb70ee722a62a07da9985ed7b",
+        "docs/en/RECEIPT-CODES.md": "e2293e2b26bbbf035569ee677e955be5fe1b025b1d18e73c07c8eb3099283d38",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
         "src/Services/Transfers": "384a5331863ec45998833571b07f41752f390f4339bfe4ea1a1979201a6358ab"
       }

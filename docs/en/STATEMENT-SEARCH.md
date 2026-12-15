@@ -91,7 +91,7 @@ Search is eventually consistent, like the statement without `X-Min-Revision`: a 
 ## What is still unproven
 
 - Latency and volume: only the plan was checked, with 40 thousand rows on one node. There is no measurement of response time or of the write cost of the index.
-- Search is not wired into Compose, the public demo or Kubernetes; today it only runs in the tests and wherever someone sets `Search:ConnectionString`.
+- Search runs on the public demo, on the same Postgres as transfers, but it is not wired into the local Compose or Kubernetes; there it only runs in the tests and wherever someone sets `Search:ConnectionString`.
 - Ranking quality was checked on a handful of cases. The Portuguese stemmer has known limits: "aluguel" and "aluguéis", for example, do not reduce to the same stem.
 - Changing a tenant's locale does not reindex on its own; you have to rebuild the projection.
 - Line amounts follow the `decimal` of the statement read model, like `AccountReadModel` itself, not `Money` in minor units.

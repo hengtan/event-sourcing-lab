@@ -91,7 +91,7 @@ A busca é eventual, como o extrato sem `X-Min-Revision`: uma linha recém-grava
 ## O que ainda não foi provado
 
 - Latência e volume: só o plano foi conferido, com 40 mil linhas num nó. Não há medida de tempo de resposta nem de custo de escrita do índice.
-- A busca não está ligada no Compose, na demo pública nem no Kubernetes; hoje ela só roda nos testes e onde alguém configurar `Search:ConnectionString`.
+- A busca roda na demo pública, no mesmo Postgres das transferências, mas não está ligada no Compose local nem no Kubernetes; ali ela só roda nos testes e onde alguém configurar `Search:ConnectionString`.
 - A qualidade do ranking foi checada em poucos casos. O stemmer português tem limites conhecidos, por exemplo "aluguel" e "aluguéis" não viram o mesmo radical.
 - A troca de locale de um tenant não reindexa sozinha; é preciso reconstruir a projeção.
 - Os valores das linhas seguem o `decimal` do read model do extrato, como o próprio `AccountReadModel`, e não o `Money` em unidade menor.

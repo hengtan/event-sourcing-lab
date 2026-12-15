@@ -72,4 +72,4 @@ The transfer receipt shows the code above the operation id, with a copy button, 
 - The permutation is a 4-round Feistel over 40 bits built here, not a reviewed format-preserving encryption algorithm such as NIST FF1. It hides the sequence from someone looking at codes, but it has not been analysed against someone who deliberately collects many of them.
 - The counter row serializes issuing within each tenant. Its throughput has not been measured, including under the transfer load test.
 - Key rotation is proven only by the taken-code test, in one process. Replicas running with different keys at the same time have not been tested.
-- The code has not been deployed to the public demo.
+- On the public demo, the smoke checks that a completed transfer's code leads back to it and that a malformed code answers 404. Throughput under load is still unmeasured.
