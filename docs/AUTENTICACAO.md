@@ -31,7 +31,7 @@ Depois de 5 senhas erradas, a conta fica bloqueada por 15 minutos, e nesse perí
 
 O segundo fator segue o TOTP do RFC 6238: 6 dígitos, janelas de 30 segundos e tolerância de um passo antes e um depois. Um código já usado não vale de novo. Os testes usam os vetores de referência do próprio RFC, e o smoke confirma um código calculado em Node e validado em .NET.
 
-O token de acesso é um JWT assinado com HMAC-SHA256. O serviço verifica emissor, audiência e validade, tolera 30 segundos de diferença de relógio e só aceita o algoritmo esperado. As claims são `sub` (o id do cliente) e `role`.
+O token de acesso é um JWT assinado com HMAC-SHA256 por padrão. Com um anel de chaves ES256 configurado, o Identity passa a assinar com a chave privada ativa, publica as chaves públicas em `GET /.well-known/jwks.json` e os outros serviços validam por esse JWKS, com cache e nova busca quando aparece um `kid` desconhecido. O passo a passo, a rotação sem queda e os testes estão em [ROTACAO-DE-CHAVES-JWT.md](ROTACAO-DE-CHAVES-JWT.md). Em qualquer modo, o serviço verifica emissor, audiência e validade, tolera 30 segundos de diferença de relógio e só aceita o algoritmo esperado. As claims são `sub` (o id do cliente) e `role`.
 
 A duração de cada token é configurável. O token de acesso dura `Auth:SessionMinutes` (padrão 5, aceita de 1 a 1440; `AUTH_SESSION_MINUTES` no compose). Já o refresh token dura `Auth:RefreshHours` contados a partir do login (padrão 8, aceita de 1 a 720; `AUTH_REFRESH_HOURS`), e girar o token não prolonga esse prazo.
 
@@ -87,13 +87,13 @@ A saga de transferência fala com o Accounts usando um token de curta duração 
 
 ## Configuração
 
-A chave de assinatura fica em `AUTH_SIGNING_KEY` no `.env` e precisa ter no mínimo 32 bytes (`openssl rand -base64 48`). Sem ela, o compose recusa subir, e o Identity também. Um serviço sem a chave roda sem enforcement, o que só serve para testes e para uma execução local avulsa.
+A chave de assinatura fica em `AUTH_SIGNING_KEY` no `.env` e precisa ter no mínimo 32 bytes (`openssl rand -base64 48`). Sem ela, o compose recusa subir, e o Identity também. Um serviço sem a chave roda sem enforcement, o que só serve para testes e para uma execução local avulsa. Para ligar o ES256, gere uma chave com `make jwt-key`, coloque a saída em `AUTH_ES256_KEYS` e aponte `AUTH_JWKS_URL` para o JWKS do Identity, sempre as duas juntas, como explica [ROTACAO-DE-CHAVES-JWT.md](ROTACAO-DE-CHAVES-JWT.md).
 
 O pepper das senhas fica em `PASSWORD_PEPPER` (base64 de no mínimo 32 bytes, `make key`), com o id em `PASSWORD_PEPPER_KEY_ID` (padrão `p1`). Fora de Development, o Identity não sobe sem ele. Guarde esse valor com o mesmo cuidado da chave de assinatura, já que, sem ele, nenhuma senha confere. O custo do Argon2id é ajustável por `PASSWORD_ARGON2_MEMORY_KIB`, `PASSWORD_ARGON2_ITERATIONS` e `PASSWORD_ARGON2_PARALLELISM`, e fora de Development o serviço recusa menos de 19456 KiB e 2 passes.
 
 ## Limites conhecidos
 
-- A chave é simétrica e compartilhada, ou seja, quem valida também poderia assinar. O próximo passo é ES256 com um endpoint JWKS.
+- Sem ES256 a chave é simétrica e compartilhada, ou seja, quem valida também poderia assinar. Com ES256 ligado, o token de cliente sai da chave privada do Identity, mas o token de serviço continua HS256 com a chave compartilhada, e quem a tem ainda emite um token `service`. Veja [ROTACAO-DE-CHAVES-JWT.md](ROTACAO-DE-CHAVES-JWT.md).
 - Existe revogação por token de acesso (logout) e por família de refresh token, mas a lista de revogação só alcança quem a compartilha. Um logout feito só com o bearer não encontra a família do refresh token, que continua viva até `Auth:RefreshHours` ou até alguém apresentar o token. Veja `docs/SEGURANCA-IDENTIDADE.md`.
 - Além do bloqueio por conta, o Identity tem limite de taxa por IP, mas não há CAPTCHA. Veja `docs/SEGURANCA-IDENTIDADE.md`.
 - Os serviços do checkout que só leem (estoque, pagamentos, notas, notificações, antifraude) continuam abertos. Eles são internos e não deveriam ficar expostos fora de uma rede privada.

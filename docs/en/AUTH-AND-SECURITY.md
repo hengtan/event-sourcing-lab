@@ -40,7 +40,7 @@ After 5 wrong passwords, the account locks for 15 minutes, and during that windo
 
 The second factor is TOTP (RFC 6238): 6 digits, 30-second windows, with one step before and one after accepted. A code that was used once doesn't work again. The tests use the RFC reference vectors, and the smoke test confirms a code computed in Node and validated in .NET.
 
-The token is a JWT signed with HMAC-SHA256. Issuer, audience and expiry are checked, clocks get 30 seconds of tolerance, and only the expected algorithm is accepted. The claims are `sub` (the customer id) and `role`.
+By default the token is a JWT signed with HMAC-SHA256. Once you configure an ES256 key ring, Identity signs with the active private key, publishes the public keys at `GET /.well-known/jwks.json`, and the other services validate against that JWKS with a cache that refetches when an unknown `kid` shows up. The setup, zero-downtime rotation and tests are in [JWT-KEY-ROTATION.md](JWT-KEY-ROTATION.md). In either mode, issuer, audience and expiry are checked, clocks get 30 seconds of tolerance, and only the expected algorithm is accepted. The claims are `sub` (the customer id) and `role`.
 
 Both lifetimes are configurable. The access token lasts `Auth:SessionMinutes` (default 5, accepts 1 to 1440; `AUTH_SESSION_MINUTES` in compose). The refresh token lasts `Auth:RefreshHours` counted from login (default 8, accepts 1 to 720; `AUTH_REFRESH_HOURS`), and rotating the token does not extend that deadline.
 
@@ -390,7 +390,7 @@ SECURITY_BASE_URL=http://localhost:4173 npx playwright test e2e/security.spec.ts
 
 Account ownership comes from the aggregate itself (`HolderId`), so there's no permissions table to keep in sync, and opening an account for another holder is 403. The transfer saga talks to Accounts with a short-lived (5 minutes) token with role `service`, never with the customer's identity. Before it starts the saga, Transfers checks the source ownership by calling Accounts with the customer's own token.
 
-To configure signing, put `AUTH_SIGNING_KEY` in `.env`, with at least 32 bytes (`openssl rand -base64 48`). Compose refuses to start without it, and so does Identity. Without the key a service runs without enforcement, which only suits tests and a standalone local run. The password pepper goes in `PASSWORD_PEPPER` (base64 of at least 32 bytes, `make key`), and outside Development Identity refuses to start without it. To rotate, move the current pair to `PASSWORD_PEPPER_PREVIOUS` and `PASSWORD_PEPPER_PREVIOUS_KEY_ID` and set a new key and id; each login then rehashes onto the new key.
+To configure signing, put `AUTH_SIGNING_KEY` in `.env`, with at least 32 bytes (`openssl rand -base64 48`). Compose refuses to start without it, and so does Identity. Without the key a service runs without enforcement, which only suits tests and a standalone local run. To turn on ES256, generate a key with `make jwt-key`, put the output in `AUTH_ES256_KEYS` and point `AUTH_JWKS_URL` at Identity's JWKS, always both together, as [JWT-KEY-ROTATION.md](JWT-KEY-ROTATION.md) explains. The password pepper goes in `PASSWORD_PEPPER` (base64 of at least 32 bytes, `make key`), and outside Development Identity refuses to start without it. To rotate, move the current pair to `PASSWORD_PEPPER_PREVIOUS` and `PASSWORD_PEPPER_PREVIOUS_KEY_ID` and set a new key and id; each login then rehashes onto the new key.
 
 Keycloak is the second token issuer. These details come from `docs/MULTITENANCY.md` (see also `docs/SEGURANCA-IDENTIDADE.md`, section 1, item 3):
 
@@ -404,7 +404,7 @@ Keycloak is the second token issuer. These details come from `docs/MULTITENANCY.
 
 This summary pulls together the open items from the four Portuguese documents:
 
-- The signing key is symmetric and shared, so anyone who validates could also sign. The next step is ES256 with a JWKS endpoint.
+- Without ES256 the signing key is symmetric and shared, so anyone who validates could also sign. With ES256 on, customer tokens come from Identity's private key, but service tokens are still HS256 with the shared key, so whoever holds it can still mint a `service` token. See [JWT-KEY-ROTATION.md](JWT-KEY-ROTATION.md).
 - Revocation exists per access token and per refresh-token family, but its reach is limited to those who share the list, and logout with only the bearer doesn't find the refresh-token family.
 - Besides the per-account lockout there's a per-IP rate limit in Identity, but no CAPTCHA.
 - The read-only checkout services (inventory, payments, invoices, notifications, antifraud) remain open. They're internal and shouldn't be exposed outside a private network.
