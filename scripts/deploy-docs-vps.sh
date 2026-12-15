@@ -67,6 +67,7 @@ echo "edge Caddyfile is valid"
 
 say "Build only the two docs images, lowest priority"
 remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab build docs study"
+remote "if [ -f $LAB_DIR/images.env ]; then sed -i '/^LAB_IMAGE_DOCS=/d; /^LAB_IMAGE_STUDY=/d' $LAB_DIR/images.env; fi"
 
 say "Start only docs, study and the edge"
 compose "up -d --no-deps docs study"

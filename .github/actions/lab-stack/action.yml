@@ -1,24 +1,59 @@
 name: Lab stack
 description: >
   Starts the lab on this runner. "infra" brings up EventStoreDB, MongoDB, Postgres, Kafka, Redis and MinIO and waits until each really
-  answers. "full" also builds every service image in one parallel build while the infrastructure boots, then starts checkout, transfers,
-  ledger, identity and the BFF and waits for every health endpoint, so a missing service fails here instead of skipping tests later.
+  answers. "full" also gets every service image while the infrastructure boots, then starts checkout, transfers, ledger, identity and the
+  BFF and waits for every health endpoint, so a missing service fails here instead of skipping tests later. With "images" (the map the
+  images job publishes) the service images are pulled by digest and never built here; without it, on a fork pull request, they are built
+  on this runner in one parallel build.
 inputs:
   stack:
     description: infra or full
     required: true
+  images:
+    description: JSON map from image name to ghcr.io reference pinned by digest, as the images job outputs it. Empty means build here.
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
-    - name: Start the infrastructure, and build the service images at the same time
+    - name: Pin every service image to the digest the images job pushed
+      if: inputs.stack == 'full' && inputs.images != ''
+      shell: bash
+      env:
+        IMAGES: ${{ inputs.images }}
+        GHCR_TOKEN: ${{ github.token }}
+      run: |
+        echo "$IMAGES" | jq -e 'type == "object" and length > 0' >/dev/null
+        while IFS=$'\t' read -r name ref; do
+          if ! [[ "$ref" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]; then
+            echo "image $name is not pinned by digest: $ref" >&2
+            exit 1
+          fi
+          echo "LAB_IMAGE_${name^^}=$ref" >> "$GITHUB_ENV"
+          echo "$name $ref"
+        done < <(echo "$IMAGES" | jq -r 'to_entries[] | [.key, .value] | @tsv')
+        echo "UP_BUILD=--no-build" >> "$GITHUB_ENV"
+        echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+    - name: Start the infrastructure, and pull or build the service images at the same time
       shell: bash
       run: |
         make up-infra &
         infra=$!
         if [ "${{ inputs.stack }}" = "full" ]; then
-          docker compose -f infra/docker-compose.yml --env-file .env \
-            --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger \
-            build orders inventory payments invoices notifications antifraud accounts-api identity transfers bff ledger fakebank
+          services="orders inventory payments invoices notifications antifraud accounts-api identity transfers bff ledger fakebank"
+          compose="docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger"
+          if [ -n "${UP_BUILD:-}" ]; then
+            $compose pull --quiet $services
+            config=$($compose config --format json)
+            for service in $services; do
+              ref=$(jq -r --arg s "$service" '.services[$s].image' <<<"$config")
+              [[ "$ref" == ghcr.io/*@sha256:* ]] || { echo "$service is not pinned by digest: $ref" >&2; exit 1; }
+              docker image inspect "$ref" >/dev/null
+              echo "$service runs $ref"
+            done
+          else
+            $compose build $services
+          fi
         fi
         wait "$infra"
     - name: Wait until every port, EventStoreDB, MinIO and Kafka answer

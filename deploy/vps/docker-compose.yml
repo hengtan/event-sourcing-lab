@@ -93,7 +93,7 @@ services:
       context: ../..
       dockerfile: src/Services/Dockerfile
       target: accounts
-    image: lab/accounts:local
+    image: ${LAB_IMAGE_ACCOUNTS:-lab/accounts:local}
     mem_limit: 256m
     cpus: 0.75
     environment:
@@ -131,7 +131,7 @@ services:
       context: ../..
       dockerfile: src/Services/Dockerfile
       target: identity
-    image: lab/identity:local
+    image: ${LAB_IMAGE_IDENTITY:-lab/identity:local}
     mem_limit: 256m
     cpus: 0.75
     environment:
@@ -177,7 +177,7 @@ services:
       context: ../..
       dockerfile: src/Services/Dockerfile
       target: transfers
-    image: lab/transfers:local
+    image: ${LAB_IMAGE_TRANSFERS:-lab/transfers:local}
     mem_limit: 256m
     cpus: 0.75
     environment:
@@ -212,7 +212,7 @@ services:
       context: ../..
       dockerfile: src/Services/Dockerfile
       target: bff
-    image: lab/bff:local
+    image: ${LAB_IMAGE_BFF:-lab/bff:local}
     mem_limit: 256m
     cpus: 0.75
     environment:
@@ -243,7 +243,7 @@ services:
     build:
       context: ../..
       dockerfile: docs-public/Dockerfile
-    image: lab/docs:local
+    image: ${LAB_IMAGE_DOCS:-lab/docs:local}
     restart: unless-stopped
     networks: [internal]
     mem_limit: 48m
@@ -257,7 +257,7 @@ services:
         DOCS_BASE_URL: /estudo/
         DOCS_DIR: estudo
         DOCS_URL: https://lab.mocktstudio.com
-    image: lab/study:local
+    image: ${LAB_IMAGE_STUDY:-lab/study:local}
     restart: unless-stopped
     networks: [internal]
     mem_limit: 48m

@@ -10,14 +10,84 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-# Every job starts at once and each one that needs the stack brings up its own, so the run takes as long as its slowest job instead of
-# the sum of all of them. No check was dropped: scripts/ci-test-coverage.py fails the run if a test project stops being run by some job.
+# The images job builds every image once, in one bake that shares the compile, and pushes it to GHCR tagged with the commit. The jobs that
+# run the services wait for it and pull those exact digests; every other job starts at once and brings up its own infrastructure. On a
+# push to main, promote runs after everything passed, moves the main tag and records the digests in release.json, which is what the VPS
+# deploy pulls. A fork pull request gets no package write token, so there the images job pushes nothing and each stack job builds its own.
+# No check was dropped: scripts/ci-test-coverage.py fails the run if a test project stops being run by some job.
+
+permissions:
+  contents: read
+  packages: read
 
 env:
   DOTNET_NOLOGO: "1"
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
 
 jobs:
+  images:
+    name: Build every image once and push it by commit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      images: ${{ steps.digests.outputs.images }}
+    steps:
+      - name: Decide whether this run can push (a fork pull request cannot)
+        id: mode
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "push=false" >> "$GITHUB_OUTPUT"
+            echo "Pull request from a fork: no package write token, so every stack job builds its own images." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "push=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.mode.outputs.push == 'true'
+      - uses: docker/setup-buildx-action@v3
+        if: steps.mode.outputs.push == 'true'
+      - uses: docker/login-action@v3
+        if: steps.mode.outputs.push == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the services, the public docs and the study edition in one bake, and push them tagged with the commit
+        id: bake
+        if: steps.mode.outputs.push == 'true'
+        uses: docker/bake-action@v6
+        env:
+          PREFIX: ${{ steps.mode.outputs.prefix }}
+          TAG: sha-${{ github.sha }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          REVISION: ${{ github.sha }}
+          CACHE: gha
+        with:
+          source: .
+          push: true
+      - name: Map every image to its digest (images.json)
+        id: digests
+        if: steps.mode.outputs.push == 'true'
+        env:
+          METADATA: ${{ steps.bake.outputs.metadata }}
+          PREFIX: ${{ steps.mode.outputs.prefix }}
+        run: |
+          echo "$METADATA" | jq --arg prefix "$PREFIX" -S 'with_entries(select(.value | type == "object" and has("containerimage.digest"))) | with_entries(.value = "\($prefix)/\(.key)@\(.value["containerimage.digest"])")' > images.json
+          expected=$(docker buildx bake --print 2>/dev/null | jq '[.group.default.targets[] as $t | (.group[$t].targets // [$t])[]] | length')
+          test "$(jq length images.json)" -eq "$expected"
+          jq -r 'to_entries[] | "\(.key) \(.value)"' images.json
+          { echo '```'; jq . images.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "images=$(jq -c . images.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.mode.outputs.push == 'true'
+        with:
+          name: images
+          path: images.json
+
   checks:
     name: Repository checks (secrets, seed, visuals, SLO, Kubernetes, Bicep, docs portal)
     runs-on: ubuntu-latest
@@ -154,6 +224,7 @@ jobs:
 
   contracts-and-front:
     name: Contracts, typed client, front and short session e2e against the running services
+    needs: images
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -161,6 +232,7 @@ jobs:
       - uses: ./.github/actions/lab-stack
         with:
           stack: full
+          images: ${{ needs.images.outputs.images }}
       - name: Contracts are up to date and complete for the front
         run: |
           OPENAPI_STRICT=1 ./scripts/openapi.sh
@@ -207,6 +279,7 @@ jobs:
 
   e2e:
     name: Browser end to end, including the accessibility checks (part ${{ matrix.shard }} of 3)
+    needs: images
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -218,6 +291,7 @@ jobs:
       - uses: ./.github/actions/lab-stack
         with:
           stack: full
+          images: ${{ needs.images.outputs.images }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -245,6 +319,7 @@ jobs:
 
   docs-live:
     name: Docs portal against the running services (Schemathesis, examples, snippets, Try it)
+    needs: images
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -252,6 +327,7 @@ jobs:
       - uses: ./.github/actions/lab-stack
         with:
           stack: full
+          images: ${{ needs.images.outputs.images }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -294,7 +370,8 @@ jobs:
         run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
 
   docs-image:
-    name: Docs portal image under its own security policy, language switch and accessibility
+    name: Study edition image the VPS runs, under its own security policy, language switch and accessibility, and the public docs image
+    needs: images
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -303,18 +380,83 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: docs-site/package-lock.json
-      - name: Build and serve the image, then check it in a browser (static pages, no service behind it)
+      - name: Pull the study and public docs images the images job pushed (built here on a fork pull request)
+        id: image
+        env:
+          STUDY: ${{ fromJSON(needs.images.outputs.images || '{}').study }}
+          DOCS: ${{ fromJSON(needs.images.outputs.images || '{}').docs }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$STUDY" ] && [ -n "$DOCS" ]; then
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            docker pull --quiet "$STUDY"
+            docker pull --quiet "$DOCS"
+          else
+            docker buildx bake --load study docs
+            STUDY=lab/study:local
+            DOCS=lab/docs:local
+          fi
+          echo "study runs $STUDY"
+          echo "docs runs $DOCS"
+          echo "study=$STUDY" >> "$GITHUB_OUTPUT"
+          echo "docs=$DOCS" >> "$GITHUB_OUTPUT"
+      - name: Serve the study image at /estudo, as on the VPS, and check it in a browser (static pages, no service behind it)
         working-directory: docs-site
+        env:
+          STUDY: ${{ steps.image.outputs.study }}
         run: |
           npm ci
-          docker build -f Dockerfile -t lab-docs ..
-          docker run -d --name lab-docs -p 4181:8080 lab-docs
-          timeout 60 bash -c 'until curl -fs http://localhost:4181/docs/ >/dev/null; do sleep 1; done'
-          PORT=4181 npx playwright test tests/e2e/navigation.spec.mjs --output=/tmp/pw-docs-nav
-          PORT=4181 npx playwright test tests/e2e/a11y.spec.mjs --output=/tmp/pw-docs-a11y
+          docker run -d --name lab-study -p 4181:8080 "$STUDY"
+          timeout 60 bash -c 'until curl -fs http://localhost:4181/estudo/ >/dev/null; do sleep 1; done'
+          DOCS_PATH=/estudo PORT=4181 npx playwright test tests/e2e/navigation.spec.mjs --output=/tmp/pw-docs-nav
+          DOCS_PATH=/estudo PORT=4181 npx playwright test tests/e2e/a11y.spec.mjs --output=/tmp/pw-docs-a11y
+      - name: Serve the public docs image and check it answers in both languages, as the VPS health check does
+        env:
+          DOCS: ${{ steps.image.outputs.docs }}
+        run: |
+          docker run -d --name lab-public-docs -p 4182:8080 "$DOCS"
+          timeout 60 bash -c 'until curl -fs http://localhost:4182/docs/en/ >/dev/null; do sleep 1; done'
+          curl -fs http://localhost:4182/docs/pt/ >/dev/null
+          curl -fs http://localhost:4182/docs/en/reference/ >/dev/null
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: docs-image-report
           path: /tmp/pw-docs-*
           if-no-files-found: ignore
+
+  promote:
+    name: Promote the tested images (main tag and release.json)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag every tested digest as main and write release.json
+        env:
+          IMAGES: ${{ needs.images.outputs.images }}
+        run: |
+          echo "$IMAGES" | jq -e 'type == "object" and length > 0' >/dev/null
+          while IFS=$'\t' read -r name ref; do
+            repo="${ref%@*}"
+            digest="${ref#*@}"
+            docker buildx imagetools create --prefer-index=false --tag "$repo:main" "$ref"
+            moved=$(docker buildx imagetools inspect "$repo:main" --format '{{json .Manifest}}' | jq -r .digest)
+            test "$moved" = "$digest"
+            echo "$name $repo:main -> $digest"
+          done < <(echo "$IMAGES" | jq -r 'to_entries[] | [.key, .value] | @tsv')
+          jq -n -S --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --argjson images "$IMAGES" \
+            '{commit: $commit, run_id: ($run | tonumber), run_attempt: ($attempt | tonumber), images: $images}' > release.json
+          { echo '```'; cat release.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release.json
+          retention-days: 90

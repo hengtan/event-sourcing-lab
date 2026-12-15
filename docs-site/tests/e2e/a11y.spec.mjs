@@ -1,13 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
+const base = process.env.DOCS_PATH ?? "/docs";
+
 const pages = [
-  ["home pt-BR", "/docs/"],
-  ["home en", "/docs/en/"],
-  ["guide pt-BR", "/docs/seguranca-web"],
-  ["guide en", "/docs/en/seguranca-web"],
-  ["API reference pt-BR", "/docs/api"],
-  ["API reference en", "/docs/en/api"],
+  ["home pt-BR", `${base}/`],
+  ["home en", `${base}/en/`],
+  ["guide pt-BR", `${base}/seguranca-web`],
+  ["guide en", `${base}/en/seguranca-web`],
+  ["API reference pt-BR", `${base}/api`],
+  ["API reference en", `${base}/en/api`],
 ];
 
 for (const scheme of ["light", "dark"]) {

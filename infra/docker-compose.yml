@@ -63,6 +63,7 @@ services:
 
   accounts-api:
     profiles: [services]
+    image: ${LAB_IMAGE_ACCOUNTS:-event-sourcing-lab-accounts-api}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -123,6 +124,7 @@ services:
 
   accounts-api-2:
     extends: accounts-api
+    image: ${LAB_IMAGE_ACCOUNTS:-event-sourcing-lab-accounts-api-2}
     profiles: !override [gateway]
     environment:
       Projections__Run: "false"
@@ -130,6 +132,7 @@ services:
 
   gateway:
     profiles: [gateway]
+    image: ${LAB_IMAGE_GATEWAY:-event-sourcing-lab-gateway}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -150,6 +153,7 @@ services:
 
   identity:
     profiles: [services]
+    image: ${LAB_IMAGE_IDENTITY:-event-sourcing-lab-identity}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -212,6 +216,7 @@ services:
 
   bff:
     profiles: [services]
+    image: ${LAB_IMAGE_BFF:-event-sourcing-lab-bff}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -413,6 +418,7 @@ services:
 
   orders:
     <<: *checkout
+    image: ${LAB_IMAGE_ORDERS:-event-sourcing-lab-orders}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -422,6 +428,7 @@ services:
 
   inventory:
     <<: *checkout
+    image: ${LAB_IMAGE_INVENTORY:-event-sourcing-lab-inventory}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -431,6 +438,7 @@ services:
 
   payments:
     <<: *checkout
+    image: ${LAB_IMAGE_PAYMENTS:-event-sourcing-lab-payments}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -440,6 +448,7 @@ services:
 
   invoices:
     <<: *checkout
+    image: ${LAB_IMAGE_INVOICES:-event-sourcing-lab-invoices}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -449,6 +458,7 @@ services:
 
   notifications:
     <<: *checkout
+    image: ${LAB_IMAGE_NOTIFICATIONS:-event-sourcing-lab-notifications}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -458,6 +468,7 @@ services:
 
   antifraud:
     <<: *checkout
+    image: ${LAB_IMAGE_ANTIFRAUD:-event-sourcing-lab-antifraud}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -467,6 +478,7 @@ services:
 
   ledger:
     profiles: [ledger]
+    image: ${LAB_IMAGE_LEDGER:-event-sourcing-lab-ledger}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -510,6 +522,7 @@ services:
 
   agenttools:
     profiles: [agents]
+    image: ${LAB_IMAGE_AGENTTOOLS:-event-sourcing-lab-agenttools}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -533,6 +546,7 @@ services:
 
   fakeservicebus:
     profiles: [servicebus, checkout]
+    image: ${LAB_IMAGE_FAKESERVICEBUS:-event-sourcing-lab-fakeservicebus}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -542,6 +556,7 @@ services:
 
   fakebank:
     profiles: [ledger]
+    image: ${LAB_IMAGE_FAKEBANK:-event-sourcing-lab-fakebank}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -556,6 +571,7 @@ services:
 
   transfers:
     profiles: [transfers]
+    image: ${LAB_IMAGE_TRANSFERS:-event-sourcing-lab-transfers}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile
@@ -641,6 +657,7 @@ services:
 
   alertsink:
     profiles: [observability]
+    image: ${LAB_IMAGE_ALERTSINK:-event-sourcing-lab-alertsink}
     build:
       context: ..
       dockerfile: src/Services/Dockerfile

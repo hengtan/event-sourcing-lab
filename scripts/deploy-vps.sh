@@ -3,6 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/vps/lib.sh
 
+images_file=$(mktemp)
+trap 'rm -f "$images_file"' EXIT
+if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
+  say "Resolve the release CI promoted (LAB_RELEASE=${LAB_RELEASE:-latest green main})"
+  resolve_release "$images_file"
+fi
+
 say "Preflight"
 remote "free -m | awk '/^Mem:/{print \"available MB:\", \$7}'"
 available=$(remote "free -m | awk '/^Mem:/{print \$7}'")
@@ -36,11 +43,21 @@ ensure DEMO_PASSWORD "lab-$(openssl rand -hex 6)"
 REMOTE
 ensure_study_auth
 
-say "Build the images (one at a time, lowest priority, so the other apps are not starved)"
-remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab build"
+if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
+  say "Pin the images by digest ($LAB_DIR/images.env) and pull them, nothing is built on the server"
+  remote "umask 077; cat > $LAB_DIR/images.env" < "$images_file"
+  pull_images accounts-api identity transfers bff docs study
 
-say "Start the stack"
-compose "up -d --remove-orphans"
+  say "Start the stack"
+  compose "up -d --remove-orphans --no-build"
+else
+  say "Emergency path: build the images on the server (one at a time, lowest priority, so the other apps are not starved)"
+  remote "rm -f $LAB_DIR/images.env"
+  remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab build"
+
+  say "Start the stack"
+  compose "up -d --remove-orphans"
+fi
 remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
 set -euo pipefail
 now=$(sha256sum "$LAB_DIR/app/deploy/vps/edge/Caddyfile" | cut -d' ' -f1)
@@ -56,7 +73,7 @@ say "Seed the demo customers (first deploy or after a reset)"
 if [ -z "$(remote "test -f $LAB_DIR/.seeded && echo yes || true")" ]; then
   echo "Accounts and Identity go into seed mode (internal network only, relaxed limits) for the length of the seed"
   seed_env="LAB_SEED_CLOCK=true ACCOUNTS_WRITE_PERMIT=5000 ACCOUNTS_GLOBAL_PERMIT=20000 IDENTITY_REGISTER_PERMIT=50 IDENTITY_LOGIN_PERMIT=200 IDENTITY_GLOBAL_PERMIT=2000 IDENTITY_CONFIRM_PERMIT=100"
-  remote "cd $LAB_DIR/app/deploy/vps && $seed_env docker compose --env-file $LAB_DIR/.env -p lab up -d --force-recreate accounts-api identity"
+  remote "$(images_env)cd $LAB_DIR/app/deploy/vps && $seed_env docker compose --env-file $LAB_DIR/.env -p lab up -d --no-build --force-recreate accounts-api identity"
   wait_healthy
   remote "set -a; . $LAB_DIR/.env; set +a; docker run --rm --network lab_internal -e DEMO_PASSWORD -e AUTH_SIGNING_KEY -v $LAB_DIR/app/scripts/seed-demo.py:/seed.py:ro python:3.12-alpine python -u /seed.py"
   echo "Back to normal mode: seed clock off, production limits"

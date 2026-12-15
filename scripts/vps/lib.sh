@@ -6,11 +6,76 @@ LAB_HOST="${LAB_HOST:-lab.mocktstudio.com}"
 LAB_DIR="${LAB_DIR:-/srv/lab}"
 LAB_PROXY_DIR="${LAB_PROXY_DIR:-/srv/proxy}"
 LAB_MIN_AVAILABLE_MB="${LAB_MIN_AVAILABLE_MB:-7000}"
+LAB_REPO="${LAB_REPO:-hengtan/event-sourcing-lab}"
+LAB_DEPLOY_IMAGES=(accounts identity transfers bff docs study)
 
 remote() { ssh -o ConnectTimeout=15 "$LAB_SSH" "$@"; }
 say() { printf '\n== %s\n' "$*"; }
 
-compose() { remote "cd $LAB_DIR/app/deploy/vps && docker compose --project-directory $LAB_DIR/app/deploy/vps --env-file $LAB_DIR/.env -p lab $*"; }
+images_env() { printf 'if [ -f %s/images.env ]; then set -a; . %s/images.env; set +a; fi; ' "$LAB_DIR" "$LAB_DIR"; }
+
+compose() { remote "$(images_env)cd $LAB_DIR/app/deploy/vps && docker compose --project-directory $LAB_DIR/app/deploy/vps --env-file $LAB_DIR/.env -p lab $*"; }
+
+resolve_release() {
+  local out="$1" sha run dir prefix name ref digest
+  command -v gh >/dev/null || { echo "gh is required to find the release CI promoted (or set LAB_BUILD_ON_VPS=1)" >&2; return 1; }
+  if [ -n "${LAB_RELEASE:-}" ]; then
+    sha=$(gh api "repos/$LAB_REPO/commits/$LAB_RELEASE" --jq .sha)
+    run=$(gh run list -R "$LAB_REPO" --workflow ci.yml --branch main --event push --status success --commit "$sha" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+  else
+    read -r run sha < <(gh run list -R "$LAB_REPO" --workflow ci.yml --branch main --event push --status success --limit 1 --json databaseId,headSha --jq '.[0] // empty | "\(.databaseId) \(.headSha)"') || true
+  fi
+  if [ -z "${run:-}" ] || [ -z "${sha:-}" ]; then
+    echo "no successful CI run on main for ${LAB_RELEASE:-the latest commit}, so there is no promoted release to deploy" >&2
+    return 1
+  fi
+  echo "release $sha from CI run $run"
+  dir=$(mktemp -d)
+  : > "$out"
+  if gh run download "$run" -R "$LAB_REPO" -n release -D "$dir" >/dev/null 2>&1; then
+    jq -e --arg sha "$sha" '.commit == $sha' "$dir/release.json" >/dev/null || { echo "release.json of run $run is not for $sha" >&2; return 1; }
+    for name in "${LAB_DEPLOY_IMAGES[@]}"; do
+      ref=$(jq -r --arg n "$name" '.images[$n] // empty' "$dir/release.json")
+      printf 'LAB_IMAGE_%s=%s\n' "$(echo "$name" | tr '[:lower:]' '[:upper:]')" "$ref" >> "$out"
+    done
+  else
+    echo "run $run has no release.json (expired, or older than promote), reading the digests of the sha-$sha tags instead"
+    prefix="ghcr.io/$(echo "$LAB_REPO" | tr '[:upper:]' '[:lower:]')"
+    for name in "${LAB_DEPLOY_IMAGES[@]}"; do
+      digest=$(docker buildx imagetools inspect "$prefix/$name:sha-$sha" --format '{{json .Manifest}}' | jq -r .digest)
+      printf 'LAB_IMAGE_%s=%s\n' "$(echo "$name" | tr '[:lower:]' '[:upper:]')" "$prefix/$name@$digest" >> "$out"
+    done
+  fi
+  rm -rf "$dir"
+  if grep -Evq '^LAB_IMAGE_[A-Z]+=ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$' "$out" || [ "$(wc -l < "$out")" -ne "${#LAB_DEPLOY_IMAGES[@]}" ]; then
+    echo "could not pin every image of release $sha by digest:" >&2
+    cat "$out" >&2
+    return 1
+  fi
+  cat "$out"
+  local head
+  head=$(git rev-parse HEAD 2>/dev/null || true)
+  if [ -n "$head" ] && [ "$head" != "$sha" ]; then
+    echo "note: the compose file, the Caddyfile and the seed come from this checkout ($head), the images from $sha"
+  fi
+}
+
+pull_images() {
+  local log
+  if log=$(compose "pull --quiet ${*}" 2>&1); then return 0; fi
+  tail -5 <<<"$log" >&2
+  if grep -Eqi 'denied|unauthorized|authentication required|forbidden' <<<"$log"; then
+    cat >&2 <<MSG
+The VPS could not pull the images from GHCR anonymously, which means the packages are private. Pick one:
+  1. Make the packages public: on GitHub, open each package of the repository (Packages, then Package settings) and change the
+     visibility to public. Nothing else changes on the server.
+  2. Keep them private and log the VPS in once with a token that has only read:packages:
+     ssh $LAB_SSH 'docker login ghcr.io -u <github user> --password-stdin' and paste the token on stdin.
+Then run the deploy again. LAB_BUILD_ON_VPS=1 builds on the server instead, as an emergency path.
+MSG
+  fi
+  return 1
+}
 
 caddy_block() {
   cat <<BLOCK

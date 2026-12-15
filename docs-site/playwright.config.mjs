@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 const port = Number(process.env.PORT ?? 4180);
+const base = process.env.DOCS_PATH ?? "/docs";
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -19,7 +20,7 @@ export default defineConfig({
   },
   webServer: {
     command: `PORT=${port} node tests/serve.mjs`,
-    url: `http://localhost:${port}/docs/`,
+    url: `http://localhost:${port}${base}/`,
     reuseExistingServer: true,
     timeout: 30_000,
   },
