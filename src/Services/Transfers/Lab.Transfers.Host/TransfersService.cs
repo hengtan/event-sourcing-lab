@@ -63,14 +63,24 @@ public static class TransfersService
         services.AddSingleton<TransferAdmission>();
         var room = WaitingRoomSettings.From(configuration);
         services.AddSingleton(room);
-        services.AddSingleton(sp => new WaitingRoom(room, sp.GetRequiredService<TimeProvider>()));
+        if (room.Enabled && RedisWaitingRoom.ConnectionFrom(configuration) is { } shared)
+        {
+            var prefix = RedisWaitingRoom.PrefixFrom(configuration);
+            services.AddSingleton<IWaitingRoom>(sp => new RedisWaitingRoom(
+                RedisWaitingRoom.Connector(shared), prefix, room, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<RedisWaitingRoom>>()));
+        }
+        else
+        {
+            services.AddSingleton<IWaitingRoom>(sp => new WaitingRoom(room, sp.GetRequiredService<TimeProvider>()));
+        }
+
         services.AddSingleton(new QueueTokens(QueueTokens.KeyFrom(configuration)));
         services.AddSingleton(sp =>
         {
             var quota = sp.GetService<TenantQuota>();
             var catalog = sp.GetRequiredService<Lab.Tenancy.TenantCatalog>();
             return new TransferGate(
-                sp.GetRequiredService<TransferAdmission>(), sp.GetRequiredService<WaitingRoom>(), sp.GetRequiredService<QueueTokens>(), room,
+                sp.GetRequiredService<TransferAdmission>(), sp.GetRequiredService<IWaitingRoom>(), sp.GetRequiredService<QueueTokens>(), room,
                 tenant => quota?.RuleFor(tenant).Permit ?? catalog.Find(tenant)?.WriteQuota ?? TenantQuotaSettings.SafeDefaultWriteQuota,
                 sp.GetRequiredService<TimeProvider>());
         });
@@ -123,9 +133,9 @@ public static class TransfersService
             .ProducesProblem(StatusCodes.Status410Gone)
             .WithName("startTransfer");
 
-        app.MapGet("/transfers/waiting-room", (
-            [FromHeader(Name = TransferGate.HeaderName)] string queueToken, ClaimsPrincipal user, TransferGate gate) =>
-            gate.Status(queueToken, user.Tenant() ?? "default", user.CustomerKey()))
+        app.MapGet("/transfers/waiting-room", async (
+            [FromHeader(Name = TransferGate.HeaderName)] string queueToken, ClaimsPrincipal user, TransferGate gate, CancellationToken ct) =>
+            await gate.StatusAsync(queueToken, user.Tenant() ?? "default", user.CustomerKey(), ct))
             .RequireCustomer()
             .Produces<WaitingRoomTicketResponse>()
             .ProducesProblem(StatusCodes.Status400BadRequest)

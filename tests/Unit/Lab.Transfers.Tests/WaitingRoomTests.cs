@@ -312,15 +312,15 @@ public sealed class WaitingRoomTests
         var gate = new Gate(maxInFlight: 1);
         await gate.OpenAsync("a");
         var token = await QueuedTokenAsync(await gate.Subject.CheckAsync(Guid.NewGuid(), "a", "alice", null, default));
-        (await RunAsync(gate.Subject.Status(token, "a", "alice"))).Status.ShouldBe(200);
+        (await RunAsync(await gate.Subject.StatusAsync(token, "a", "alice"))).Status.ShouldBe(200);
 
         gate.Clock.Advance(TimeSpan.FromMinutes(31));
 
         var (status, body) = await RunAsync((await gate.Subject.CheckAsync(Guid.NewGuid(), "a", "alice", token, default))!);
         status.ShouldBe(410);
         body.GetProperty("title").GetString().ShouldBe("queue_token_expired");
-        (await RunAsync(gate.Subject.Status(token, "a", "alice"))).Status.ShouldBe(410);
-        (await RunAsync(gate.Subject.Status(token, "a", "bob"))).Status.ShouldBe(403);
+        (await RunAsync(await gate.Subject.StatusAsync(token, "a", "alice"))).Status.ShouldBe(410);
+        (await RunAsync(await gate.Subject.StatusAsync(token, "a", "bob"))).Status.ShouldBe(403);
     }
 
     [Fact]
@@ -331,7 +331,7 @@ public sealed class WaitingRoomTests
         var first = await QueuedTokenAsync(await gate.Subject.CheckAsync(Guid.NewGuid(), "a", "alice", null, default));
         var second = await QueuedTokenAsync(await gate.Subject.CheckAsync(Guid.NewGuid(), "a", "bob", null, default));
 
-        var (_, waiting) = await RunAsync(gate.Subject.Status(second, "a", "bob"));
+        var (_, waiting) = await RunAsync(await gate.Subject.StatusAsync(second, "a", "bob"));
         waiting.GetProperty("state").GetString().ShouldBe("waiting");
         waiting.GetProperty("position").GetInt32().ShouldBe(2);
         waiting.GetProperty("estimatedWaitSeconds").GetInt32().ShouldBeGreaterThan(0);
@@ -339,10 +339,10 @@ public sealed class WaitingRoomTests
         await gate.FinishAllAsync();
         await gate.Releaser.ReleaseOnceAsync(default);
 
-        var (_, released) = await RunAsync(gate.Subject.Status(first, "a", "alice"));
+        var (_, released) = await RunAsync(await gate.Subject.StatusAsync(first, "a", "alice"));
         released.GetProperty("state").GetString().ShouldBe("released");
         released.GetProperty("submitBefore").GetDateTimeOffset().ShouldBe(gate.Clock.GetUtcNow().AddSeconds(60));
-        (await RunAsync(gate.Subject.Status(second, "a", "bob"))).Body.GetProperty("position").GetInt32().ShouldBe(1);
+        (await RunAsync(await gate.Subject.StatusAsync(second, "a", "bob"))).Body.GetProperty("position").GetInt32().ShouldBe(1);
     }
 
     [Fact]

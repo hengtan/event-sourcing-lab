@@ -11,7 +11,7 @@ namespace Lab.Transfers.Host;
 /// and a position instead, polls the room, and submits the same transfer with the token once it is released. A token admits only the transfer
 /// it was issued for, only for the customer and tenant that got it, and only after release, so it can be neither forged, lent nor used to jump the line.
 /// </summary>
-public sealed class TransferGate(TransferAdmission admission, WaitingRoom room, QueueTokens tokens, WaitingRoomSettings settings, Func<string, long> weightOf, TimeProvider time)
+public sealed class TransferGate(TransferAdmission admission, IWaitingRoom room, QueueTokens tokens, WaitingRoomSettings settings, Func<string, long> weightOf, TimeProvider time)
 {
     public const string HeaderName = "Queue-Token";
     public const string QueuedCode = "transfer_queued";
@@ -25,7 +25,10 @@ public sealed class TransferGate(TransferAdmission admission, WaitingRoom room, 
 
     public bool Enabled => settings.Enabled;
 
-    /// <summary>Null admits the transfer. Anything else is the answer to send instead.</summary>
+    /// <summary>
+    /// Null admits the transfer. Anything else is the answer to send instead. When the shared line cannot be reached, admission falls back to the
+    /// plain cap on open sagas and its bare 503, which is what the service did before the room existed and is never weaker than it.
+    /// </summary>
     public async Task<IResult?> CheckAsync(Guid transferId, string tenant, string customer, string? queueToken, CancellationToken ct)
     {
         if (await admission.AlreadyStartedAsync(transferId, ct))
@@ -38,50 +41,17 @@ public sealed class TransferGate(TransferAdmission admission, WaitingRoom room, 
             return await admission.RefuseAsync(transferId, tenant, ct);
         }
 
-        if (!string.IsNullOrEmpty(queueToken))
+        try
         {
-            var (check, ticketId) = tokens.Read(queueToken, tenant, customer, time.GetUtcNow());
-            if (check != TokenCheck.Valid)
-            {
-                return check == TokenCheck.Expired ? Expired() : Invalid();
-            }
-
-            var claim = room.TryClaim(ticketId, tenant, customer, transferId);
-            return claim.Outcome switch
-            {
-                ClaimOutcome.Admit => null,
-                ClaimOutcome.StillWaiting => Queued(claim.Ticket!, queueToken),
-                ClaimOutcome.Gone => Expired(),
-                _ => Invalid(),
-            };
+            return await ThroughRoomAsync(transferId, tenant, customer, queueToken, ct);
         }
-
-        if (room.HeldFor(tenant, customer, transferId) is { } held)
+        catch (WaitingRoomUnavailableException)
         {
-            var claim = room.TryClaim(held, tenant, customer, transferId);
-            if (claim.Outcome == ClaimOutcome.Admit)
-            {
-                return null;
-            }
-
-            if (claim.Ticket is { } waiting)
-            {
-                return Queued(waiting, tokens.Issue(waiting.Id, waiting.ExpiresAt, tenant, customer));
-            }
+            return await admission.RefuseAsync(transferId, tenant, ct);
         }
-
-        var (reservedGlobal, reservedTenant) = room.Reserved(tenant);
-        if (room.Waiting == 0 && !await admission.IsFullAsync(tenant, reservedGlobal, reservedTenant, ct))
-        {
-            return null;
-        }
-
-        return room.Join(tenant, customer, transferId, weightOf(tenant)) is { } ticket
-            ? Queued(ticket, tokens.Issue(ticket.Id, ticket.ExpiresAt, tenant, customer))
-            : admission.Saturated();
     }
 
-    public IResult Status(string? queueToken, string tenant, string customer)
+    public async Task<IResult> StatusAsync(string? queueToken, string tenant, string customer, CancellationToken ct = default)
     {
         if (!settings.Enabled)
         {
@@ -94,7 +64,59 @@ public sealed class TransferGate(TransferAdmission admission, WaitingRoom room, 
             return check == TokenCheck.Expired ? Expired() : Invalid();
         }
 
-        return room.Find(ticketId, tenant, customer) is { } ticket ? Results.Ok(ToResponse(ticket)) : Expired();
+        try
+        {
+            return await room.FindAsync(ticketId, tenant, customer, ct) is { } ticket ? Results.Ok(ToResponse(ticket)) : Expired();
+        }
+        catch (WaitingRoomUnavailableException)
+        {
+            return admission.Saturated();
+        }
+    }
+
+    private async Task<IResult?> ThroughRoomAsync(Guid transferId, string tenant, string customer, string? queueToken, CancellationToken ct)
+    {
+        if (!string.IsNullOrEmpty(queueToken))
+        {
+            var (check, ticketId) = tokens.Read(queueToken, tenant, customer, time.GetUtcNow());
+            if (check != TokenCheck.Valid)
+            {
+                return check == TokenCheck.Expired ? Expired() : Invalid();
+            }
+
+            var claim = await room.TryClaimAsync(ticketId, tenant, customer, transferId, ct);
+            return claim.Outcome switch
+            {
+                ClaimOutcome.Admit => null,
+                ClaimOutcome.StillWaiting => Queued(claim.Ticket!, queueToken),
+                ClaimOutcome.Gone => Expired(),
+                _ => Invalid(),
+            };
+        }
+
+        if (await room.HeldForAsync(tenant, customer, transferId, ct) is { } held)
+        {
+            var claim = await room.TryClaimAsync(held, tenant, customer, transferId, ct);
+            if (claim.Outcome == ClaimOutcome.Admit)
+            {
+                return null;
+            }
+
+            if (claim.Ticket is { } waiting)
+            {
+                return Queued(waiting, tokens.Issue(waiting.Id, waiting.ExpiresAt, tenant, customer));
+            }
+        }
+
+        var (reservedGlobal, reservedTenant) = await room.ReservedAsync(tenant, ct);
+        if (await room.WaitingAsync(ct) == 0 && !await admission.IsFullAsync(tenant, reservedGlobal, reservedTenant, ct))
+        {
+            return null;
+        }
+
+        return await room.JoinAsync(tenant, customer, transferId, weightOf(tenant), ct) is { } ticket
+            ? Queued(ticket, tokens.Issue(ticket.Id, ticket.ExpiresAt, tenant, customer))
+            : admission.Saturated();
     }
 
     public WaitingRoomTicketResponse ToResponse(TicketView ticket) => new(
@@ -125,26 +147,26 @@ public sealed class TransferGate(TransferAdmission admission, WaitingRoom room, 
 
 /// <summary>
 /// Releases the next batch of the waiting room every interval: as many tickets as fit under the global cap, never more than one batch, and per
-/// tenant never more than fit under that tenant's cap. One process, one releaser, so the room is never released twice for the same free slot.
+/// tenant never more than fit under that tenant's cap. The room subtracts its reserved slots in the same step as the release, so with the shared
+/// Redis line every replica can run its own releaser and the line is still never released twice for the same free slot.
 /// </summary>
-public sealed class WaitingRoomReleaser(WaitingRoom room, TransferAdmission admission, WaitingRoomSettings settings, ILogger<WaitingRoomReleaser> logger) : BackgroundService
+public sealed class WaitingRoomReleaser(IWaitingRoom room, TransferAdmission admission, WaitingRoomSettings settings, ILogger<WaitingRoomReleaser> logger) : BackgroundService
 {
     public async Task<IReadOnlyList<Guid>> ReleaseOnceAsync(CancellationToken ct)
     {
-        if (room.Waiting == 0)
+        if (await room.WaitingAsync(ct) == 0)
         {
             return [];
         }
 
-        var tenants = room.WaitingTenants();
         var free = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var tenant in tenants)
+        foreach (var tenant in await room.WaitingTenantsAsync(ct))
         {
-            free[tenant] = await admission.FreeAsync(tenant, room.Reserved(tenant).Tenant, ct);
+            free[tenant] = await admission.FreeAsync(tenant, 0, ct);
         }
 
-        var budget = Math.Min(settings.BatchSize, await admission.FreeAsync(null, room.Reserved("").Global, ct));
-        return budget > 0 ? room.Release(budget, free) : [];
+        var global = await admission.FreeAsync(null, 0, ct);
+        return global > 0 ? await room.ReleaseAsync(settings.BatchSize, global, free, ct) : [];
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -162,6 +184,10 @@ public sealed class WaitingRoomReleaser(WaitingRoom room, TransferAdmission admi
                 try
                 {
                     await ReleaseOnceAsync(stoppingToken);
+                }
+                catch (WaitingRoomUnavailableException)
+                {
+                    logger.LogWarning("The shared waiting room is unavailable; releasing waits for it to come back.");
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
