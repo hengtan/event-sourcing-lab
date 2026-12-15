@@ -53,7 +53,7 @@ O rumo escolhido foi um sistema de **vários microsserviços**, cada um com o se
 - [x] Reproduzir o dual write (cai entre as duas escritas) e o fantasma (publica antes, a escrita falha)
 - [x] Accounts publica eventos de integração a partir do stream, sem publicar direto
 - [x] Outbox em Postgres (`PostgresUnitOfWork`, `PostgresOutboxStore`) com relay por polling
-- [x] Debezium CDC validado à mão contra a mesma tabela `outbox`
+- [x] Debezium CDC contra a mesma tabela `outbox`, com teste automatizado em Testcontainers (`DebeziumOutboxTests`)
 - [x] Inbox e idempotência no consumidor por `eventId`, inclusive a versão transacional em Postgres
 - [x] Retry e dead-letter topic no consumidor Kafka
 - [x] Os três pontos de [DUAL-WRITE.md](DUAL-WRITE.md) cobertos

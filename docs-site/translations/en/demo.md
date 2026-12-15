@@ -47,4 +47,4 @@ These demonstrations are worth more than the happy path, because they show the s
 ## What the demo does not prove
 - Latency and throughput weren't measured. When it's idle, the orchestrator polls every 250 ms.
 - The lab runs a single node of each component on purpose, so nothing here says anything about multiple nodes.
-- The Debezium connector is validated by hand, not by an automated test.
+- The demo services publish the outbox through the relay, not through CDC. The Debezium connector has an automated test in its own containers (`make test-cdc`), but the demo does not register it for you.
