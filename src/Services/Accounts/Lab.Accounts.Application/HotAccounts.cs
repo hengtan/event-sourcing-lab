@@ -359,8 +359,15 @@ public sealed class HotShardProjection(IReadModelStore<ShardTotal> store) : IPro
 }
 
 /// <summary>Turns on the accounts listed in configuration, then sweeps every hot account on an interval so the primary balance does not fall far behind.</summary>
-public sealed class HotAccountSweeper(IServiceScopeFactory scopes, HotAccountOptions options, ILogger<HotAccountSweeper> logger) : BackgroundService
+/// <summary>
+/// With leader election on, only the replica that holds the sweeper lease runs the periodic sweep. Enabling the configured accounts still
+/// runs on every replica, because it is idempotent and guarded by the stream's expected revision.
+/// </summary>
+public sealed class HotAccountSweeper(
+    IServiceScopeFactory scopes, HotAccountOptions options, ILogger<HotAccountSweeper> logger, LeaderElection? election = null) : BackgroundService
 {
+    public const string Role = "hot-account-sweeper";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         foreach (var (accountId, shardCount) in options.Accounts)
@@ -385,15 +392,20 @@ public sealed class HotAccountSweeper(IServiceScopeFactory scopes, HotAccountOpt
             return;
         }
 
+        await (election ?? LeaderElection.Off).RunAsLeaderAsync(Role, (_, ct) => SweepWhileLeadingAsync(ct), stoppingToken);
+    }
+
+    private async Task SweepWhileLeadingAsync(CancellationToken ct)
+    {
         using var timer = new PeriodicTimer(options.SweepInterval);
         try
         {
-            while (await timer.WaitForNextTickAsync(stoppingToken))
+            while (await timer.WaitForNextTickAsync(ct))
             {
-                await SweepAllAsync(stoppingToken);
+                await SweepAllAsync(ct);
             }
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
     }
