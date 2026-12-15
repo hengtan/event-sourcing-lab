@@ -88,7 +88,7 @@ public static class LabWebExtensions
             IdempotencyScope.OwnedBy(context.User.Tenant() ?? TenantContext.Default, context.User.Subject() ?? "anonymous");
             return next();
         });
-        app.UseRateLimiter();
+        LabRateLimiting.UseLabRateLimiting(app);
         LabTenantQuota.UseLabTenantQuota(app);
         WriteCapacity.UseLabWriteCapacity(app);
         app.MapOpenApi();

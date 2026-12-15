@@ -45,6 +45,8 @@ public static class LabMetrics
     private static readonly Counter<long> HotCacheReads = Meter.CreateCounter<long>("lab.cache.reads", description: "Hot read cache lookups, by outcome (hit, miss, error, bypassed).");
 
     private static readonly Counter<long> TenantQuotaRejections = Meter.CreateCounter<long>("lab.tenant_quota.rejections", description: "Writes refused with 429 tenant_quota_exceeded because the tenant used its shared quota, by tenant.");
+    private static readonly Counter<long> RateLimitRejections = Meter.CreateCounter<long>("lab.rate_limit.rejections", description: "Calls refused with 429 rate_limited by the per caller limit, by store (redis is the shared limit, local the per replica fallback).");
+    private static readonly Counter<long> RateLimitStoreUnavailable = Meter.CreateCounter<long>("lab.rate_limit.store_unavailable", description: "Calls decided without the shared rate limit store (Redis down, slow or skipped by the breaker), by the route's mode (local falls back to the per replica limit, open lets the call through, closed answers 503).");
     private static readonly Counter<long> TenantQuotaStoreUnavailable = Meter.CreateCounter<long>("lab.tenant_quota.store_unavailable", description: "Writes decided without the shared quota store (Redis down, slow or skipped by the breaker), by mode (open lets the write through, closed answers 503).");
 
     private static readonly Histogram<double> LedgerJournalDuration = Meter.CreateHistogram<double>("lab.ledger.journal.duration", unit: "s", description: "Time of one call to a cell's journal store, by cell, operation (post, read) and outcome (posted, duplicate, refused, frozen, error).");
@@ -99,6 +101,10 @@ public static class LabMetrics
     public static void BffRefresh(string outcome) => BffRefreshes.Add(1, new TagList { { "outcome", outcome } });
 
     public static void TenantQuotaRejected(string tenant) => TenantQuotaRejections.Add(1, new TagList { { "tenant", tenant } });
+
+    public static void RateLimitRejected(string store) => RateLimitRejections.Add(1, new TagList { { "store", store } });
+
+    public static void RateLimitUnavailable(string mode) => RateLimitStoreUnavailable.Add(1, new TagList { { "mode", mode } });
 
     public static void TenantQuotaUnavailable(string mode) => TenantQuotaStoreUnavailable.Add(1, new TagList { { "mode", mode } });
 

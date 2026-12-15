@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Lab.Auth;
+using Lab.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
@@ -42,15 +43,35 @@ public static class LabRateLimiting
     public static IServiceCollection AddLabRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
         var settings = RateLimitSettings.From(configuration);
+        var distributed = DistributedRateLimitSettings.From(configuration).Enabled;
+        var local = PartitionedRateLimiter.CreateChained(
+            PartitionedRateLimiter.Create<HttpContext, string>(context => Sliding(context, "all", settings.Global, _ => true)),
+            PartitionedRateLimiter.Create<HttpContext, string>(context => Sliding(context, "write", settings.Write, IsWrite)));
+        services.AddSingleton(settings);
+        services.AddSingleton(new LocalRateLimiter(local));
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.OnRejected = RejectAsync;
-            o.GlobalLimiter = PartitionedRateLimiter.CreateChained(
-                PartitionedRateLimiter.Create<HttpContext, string>(context => Sliding(context, "all", settings.Global, _ => true)),
-                PartitionedRateLimiter.Create<HttpContext, string>(context => Sliding(context, "write", settings.Write, IsWrite)));
+            if (!distributed)
+            {
+                o.GlobalLimiter = local;
+            }
         });
+        DistributedRateLimiting.AddDistributedRateLimiting(services, configuration);
         return services;
+    }
+
+    /// <summary>Runs the named policies (Identity's) and then the per caller limit: in memory by default, in Redis where RateLimit:Distributed:Enabled is true.</summary>
+    public static WebApplication UseLabRateLimiting(WebApplication app)
+    {
+        app.UseRateLimiter();
+        if (app.Services.GetService<IRateLimitStore>() is not null)
+        {
+            DistributedRateLimiting.UseDistributedRateLimiting(app);
+        }
+
+        return app;
     }
 
     public static string CallerKey(HttpContext context) =>
@@ -91,10 +112,16 @@ public static class LabRateLimiting
 
     public static async ValueTask RejectAsync(OnRejectedContext context, CancellationToken ct)
     {
-        var seconds = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry) ? Math.Max(1, (int)Math.Ceiling(retry.TotalSeconds)) : 1;
-        await Retryable(StatusCodes.Status429TooManyRequests, RateLimitedCode, "Too many requests. Try again after the time in the Retry-After header.", seconds)
+        LabMetrics.RateLimitRejected("local");
+        await RateLimited(context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry) ? retry : TimeSpan.FromSeconds(1))
             .ExecuteAsync(context.HttpContext);
     }
+
+    /// <summary>The 429 for a caller over its own limit. Retry-After rounds the wait up to whole seconds, never below 1, so a client that waits it is never refused again for the same reason.</summary>
+    public static IResult RateLimited(TimeSpan wait) =>
+        Retryable(StatusCodes.Status429TooManyRequests, RateLimitedCode, "Too many requests. Try again after the time in the Retry-After header.", RetryAfterSeconds(wait));
+
+    public static int RetryAfterSeconds(TimeSpan wait) => Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds));
 
     public static IResult Retryable(int statusCode, string title, string detail, int seconds, IReadOnlyDictionary<string, object?>? extensions = null) =>
         new RetryableResult(statusCode, title, detail, seconds, extensions);
