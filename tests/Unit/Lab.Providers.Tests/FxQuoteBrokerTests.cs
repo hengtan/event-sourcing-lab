@@ -11,6 +11,16 @@ public class FxQuoteBrokerTests
     private static FakeFxProvider Provider(string name, long rateMicros, int latencyMs, FakeFxBehavior behavior = FakeFxBehavior.Answer) =>
         new(name, new Dictionary<string, long> { [FakeFxProvider.Pair("USD", "BRL")] = rateMicros }, TimeSpan.FromMilliseconds(latencyMs), TimeProvider.System, behavior);
 
+    private static async Task Until(Func<bool> condition)
+    {
+        var deadline = Stopwatch.StartNew();
+        while (!condition())
+        {
+            deadline.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5), "the cancellation never reached the provider");
+            await Task.Delay(5);
+        }
+    }
+
     [Fact]
     public async Task Three_providers_asked_together_cost_about_the_slowest_one_not_the_sum()
     {
@@ -67,8 +77,8 @@ public class FxQuoteBrokerTests
 
         result.Value.Best.Provider.ShouldBe("bravo");
         result.Value.Outcomes.Single(o => o.Provider == "charlie").Status.ShouldBe(FxProviderStatus.TimedOut);
-        hanging.Cancelled.ShouldBe(1);
         watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        await Until(() => hanging.Cancelled == 1);
     }
 
     [Fact]
@@ -108,7 +118,7 @@ public class FxQuoteBrokerTests
 
         await Should.ThrowAsync<OperationCanceledException>(() => broker.QuoteAsync("USD", "BRL", 10_000, caller.Token));
 
-        slow.ShouldAllBe(p => p.Cancelled == 1);
+        await Until(() => slow.All(p => p.Cancelled == 1));
     }
 
     [Theory]
@@ -134,7 +144,55 @@ public class FxQuoteBrokerTests
     public void Conversion_respects_each_currency_exponent_and_rounds_toward_zero(long amount, string from, string to, long rate, long expected) =>
         FxRate.Convert(amount, Currency.From(from), Currency.From(to), rate).ShouldBe(expected);
 
+    [Theory]
+    [InlineData(long.MaxValue, "USD", "JPY", 200_000_000)]
+    [InlineData(long.MaxValue, "USD", "BRL", long.MaxValue)]
+    [InlineData(long.MaxValue, "JPY", "BHD", long.MaxValue)]
+    public void A_conversion_that_overflows_is_reported_not_wrapped(long amount, string from, string to, long rate) =>
+        FxRate.Convert(amount, Currency.From(from), Currency.From(to), rate).ShouldBeNull();
+
     [Fact]
-    public void A_conversion_that_overflows_a_long_is_reported_not_wrapped() =>
-        FxRate.Convert(long.MaxValue, Currency.USD, Currency.JPY, 200_000_000).ShouldBeNull();
+    public async Task A_provider_that_ignores_its_cancellation_token_is_still_cut_at_the_deadline()
+    {
+        var deaf = new DelegateProvider("deaf", async (_, _, _) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(10), CancellationToken.None);
+            return new FxQuote("deaf", "USD", "BRL", 9_000_000, DateTimeOffset.UtcNow);
+        });
+        var broker = new FxQuoteBroker([Provider("alpha", 5_400_000, 20), deaf], TimeSpan.FromMilliseconds(200), TimeProvider.System);
+
+        var watch = Stopwatch.StartNew();
+        var result = await broker.QuoteAsync("USD", "BRL", 10_000, CancellationToken.None);
+        watch.Stop();
+
+        result.Value.Best.Provider.ShouldBe("alpha");
+        result.Value.Outcomes.Single(o => o.Provider == "deaf").Status.ShouldBe(FxProviderStatus.TimedOut);
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(2), "the deadline has to bound the wait even when the provider never looks at its token");
+    }
+
+    [Fact]
+    public async Task A_provider_that_throws_something_unexpected_is_failed_and_the_quote_still_comes_out()
+    {
+        var asyncBug = new DelegateProvider("async-bug", async (_, _, _) =>
+        {
+            await Task.Yield();
+            throw new InvalidOperationException("a bug inside the provider");
+        });
+        var syncBug = new DelegateProvider("sync-bug", (_, _, _) => throw new FormatException("thrown before any await"));
+        var broker = new FxQuoteBroker([Provider("alpha", 5_400_000, 10), asyncBug, syncBug], TimeSpan.FromSeconds(5), TimeProvider.System);
+
+        var result = await broker.QuoteAsync("USD", "BRL", 10_000, CancellationToken.None);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Best.Provider.ShouldBe("alpha");
+        result.Value.Outcomes.Single(o => o.Provider == "async-bug").Status.ShouldBe(FxProviderStatus.Failed);
+        result.Value.Outcomes.Single(o => o.Provider == "sync-bug").Status.ShouldBe(FxProviderStatus.Failed);
+    }
+
+    private sealed class DelegateProvider(string name, Func<string, string, CancellationToken, Task<FxQuote>> quote) : IFxQuoteProvider
+    {
+        public string Name => name;
+
+        public Task<FxQuote> QuoteAsync(string from, string to, CancellationToken ct) => quote(from, to, ct);
+    }
 }

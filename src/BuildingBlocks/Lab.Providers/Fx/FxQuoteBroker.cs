@@ -17,7 +17,9 @@ public sealed record BestFxQuote(
 
 /// <summary>
 /// Asks every provider at the same time and keeps the best rate. Each call gets its own deadline, so a slow provider costs at most that deadline
-/// and a broken one costs nothing beyond its own answer. The total wait is the slowest call that finishes or the deadline, never the sum of the calls.
+/// and a broken one costs nothing beyond its own answer. The deadline is enforced on the wait itself, so a provider that ignores its cancellation token
+/// or throws something unexpected is still reported as timed_out or failed instead of stalling or failing the whole quote.
+/// The total wait is the slowest call that finishes or the deadline, never the sum of the calls.
 /// </summary>
 public sealed class FxQuoteBroker
 {
@@ -94,31 +96,56 @@ public sealed class FxQuoteBroker
         var started = _time.GetTimestamp();
         using var deadline = new CancellationTokenSource(_perProviderTimeout, _time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
+        Task<FxQuote> call;
         try
         {
-            var quote = await provider.QuoteAsync(from, to, linked.Token);
-            if (quote.RateMicros <= 0 || quote.From != from || quote.To != to)
+            call = provider.QuoteAsync(from, to, linked.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Outcome(provider, FxProviderStatus.Failed, started);
+        }
+
+        try
+        {
+            var quote = await call.WaitAsync(_perProviderTimeout, _time, ct);
+            if (quote is null || quote.RateMicros <= 0 || quote.From != from || quote.To != to)
             {
-                return (new FxProviderOutcome(provider.Name, FxProviderStatus.Failed, null, _time.GetElapsedTime(started)), null);
+                return Outcome(provider, FxProviderStatus.Failed, started);
             }
 
             return (new FxProviderOutcome(provider.Name, FxProviderStatus.Quoted, quote.RateMicros, _time.GetElapsedTime(started)), quote with { Provider = provider.Name });
         }
-        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is TimeoutException || (ex is OperationCanceledException && deadline.IsCancellationRequested && !ct.IsCancellationRequested))
         {
-            return (new FxProviderOutcome(provider.Name, FxProviderStatus.TimedOut, null, _time.GetElapsedTime(started)), null);
+            return Outcome(provider, FxProviderStatus.TimedOut, started);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            return (new FxProviderOutcome(provider.Name, FxProviderStatus.Failed, null, _time.GetElapsedTime(started)), null);
+            return Outcome(provider, FxProviderStatus.Failed, started);
         }
         catch (ProviderRejectedException)
         {
-            return (new FxProviderOutcome(provider.Name, FxProviderStatus.NotQuoted, null, _time.GetElapsedTime(started)), null);
+            return Outcome(provider, FxProviderStatus.NotQuoted, started);
         }
-        catch (Exception ex) when (ex is ProviderUnavailableException or ProviderOutcomeUnknownException or HttpRequestException)
+        catch (Exception)
         {
-            return (new FxProviderOutcome(provider.Name, FxProviderStatus.Failed, null, _time.GetElapsedTime(started)), null);
+            return Outcome(provider, FxProviderStatus.Failed, started);
+        }
+        finally
+        {
+            if (!call.IsCompleted)
+            {
+                // The wait ended before the provider did. Cancel it here, while the linked source is still alive, so the call stops instead of running on.
+                linked.Cancel();
+                Observe(call);
+            }
         }
     }
+
+    private (FxProviderOutcome Outcome, FxQuote? Quote) Outcome(IFxQuoteProvider provider, FxProviderStatus status, long started) =>
+        (new FxProviderOutcome(provider.Name, status, null, _time.GetElapsedTime(started)), null);
+
+    private static void Observe(Task call) =>
+        _ = call.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 }
