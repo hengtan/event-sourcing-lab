@@ -72,6 +72,23 @@ public class MinorUnitsUpcastingTests
     }
 
     [RequiresInfraFact(2113)]
+    public async Task When_the_first_event_is_truncated_away_a_later_event_with_a_currency_is_not_taken_as_the_head()
+    {
+        var (client, store) = Connect();
+        await using var _ = client;
+        var current = $$"""{"eventId":"{{Guid.CreateVersion7()}}","occurredAt":"2025-01-02T09:00:00+00:00","amountMinor":100,"currency":"BRL","reference":null}""";
+        var stream = await AppendRawAsync(client,
+            ("account.opened.v1", Opened("BRL")), ("account.money-withdrawn.v2", current), ("account.money-withdrawn.v1", Withdrawn("10.50")));
+        await client.SetStreamMetadataAsync(stream.Value, StreamState.Any, new StreamMetadata(truncateBefore: StreamPosition.FromInt64(1)));
+
+        var fromStart = await Should.ThrowAsync<EventUpcastException>(() => store.ReadStreamAsync(stream, 0, default));
+        await Should.ThrowAsync<EventUpcastException>(() => store.ReadStreamAsync(stream, 2, default));
+        await Should.ThrowAsync<EventUpcastException>(() => store.ReadLastAsync(stream, default));
+
+        fromStart.Reason.ShouldContain("first event of the stream");
+    }
+
+    [RequiresInfraFact(2113)]
     public async Task A_stored_amount_finer_than_the_currency_fails_closed_and_nothing_is_rounded()
     {
         var (client, store) = Connect();

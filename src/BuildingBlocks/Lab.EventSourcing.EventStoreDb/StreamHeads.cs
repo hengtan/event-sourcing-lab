@@ -4,7 +4,9 @@ namespace Lab.EventSourcing.EventStoreDb;
 
 /// <summary>
 /// Reads the raw payload of revision 0 of a stream, which an <see cref="IStreamHeadUpcaster"/> needs to lift an old event. It is read only
-/// when such an event shows up, and a stream's first event never changes, so a cached copy can never go stale.
+/// when such an event shows up, and a stream's first event never changes, so a cached copy can never go stale. When revision 0 is no
+/// longer readable, for example after a truncate-before, the first event still there is not taken in its place: the head comes back
+/// empty and the upcaster fails closed.
 /// </summary>
 internal sealed class StreamHeads(EventStoreClient client, int capacity = 10_000)
 {
@@ -27,7 +29,10 @@ internal sealed class StreamHeads(EventStoreClient client, int capacity = 10_000
         {
             await foreach (var resolved in result)
             {
-                head = resolved.Event.Data.ToArray();
+                if (resolved.Event.EventNumber == StreamPosition.Start)
+                {
+                    head = resolved.Event.Data.ToArray();
+                }
             }
         }
 
