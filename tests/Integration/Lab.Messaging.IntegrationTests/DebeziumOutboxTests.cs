@@ -176,6 +176,10 @@ public sealed class DebeziumOutboxTests(DebeziumRig rig) : IClassFixture<Debeziu
         got.Select(r => Header(r, "message-id")).ShouldBe(sent.Select(m => m.Id.ToString()));
         got.Select(r => r.Message.Value).ShouldBe(sent.Select(m => m.Payload));
         got.Select(r => r.Partition.Value).Distinct().ShouldHaveSingleItem();
+
+        using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = rig.KafkaBootstrap }).Build();
+        admin.GetMetadata($"outbox.{type}", TimeSpan.FromSeconds(10)).Topics.ShouldHaveSingleItem().Partitions.Count
+            .ShouldBe(DebeziumRig.PartitionsPerTopic, "with one partition the single-partition check above would prove nothing about the key");
     }
 
     [RequiresDebeziumFact]

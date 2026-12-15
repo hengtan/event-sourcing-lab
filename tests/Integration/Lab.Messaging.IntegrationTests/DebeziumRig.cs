@@ -22,6 +22,9 @@ public sealed class DebeziumRig : IAsyncLifetime
     public const string ConnectImage = "quay.io/debezium/connect:2.7.3.Final";
     public const string ConnectorName = "outbox-connector";
 
+    /// <summary>The topics Debezium creates get more than one partition, so landing on a single partition is decided by the key.</summary>
+    public const int PartitionsPerTopic = 3;
+
     private static readonly Lazy<string?> Missing = new(FindMissing);
 
     private INetwork? _network;
@@ -67,6 +70,7 @@ public sealed class DebeziumRig : IAsyncLifetime
             .WithEnvironment("KAFKA_CONTROLLER_QUORUM_VOTERS", "1@kafka:9093")
             .WithEnvironment("KAFKA_INTER_BROKER_LISTENER_NAME", "INTERNAL")
             .WithEnvironment("KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR", "1")
+            .WithEnvironment("KAFKA_NUM_PARTITIONS", PartitionsPerTopic.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .WithEnvironment("KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR", "1")
             .WithEnvironment("KAFKA_TRANSACTION_STATE_LOG_MIN_ISR", "1")
             .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Kafka Server started"))
