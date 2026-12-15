@@ -223,6 +223,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lab.Movements", "src\Servic
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lab.Movements.Tests", "tests\Unit\Lab.Movements.Tests\Lab.Movements.Tests.csproj", "{F8D3B9D3-E00B-4176-9F6A-C7E4FCEDF206}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Lab.Gateway.Tests", "tests\Unit\Lab.Gateway.Tests\Lab.Gateway.Tests.csproj", "{640FE745-3C8F-4311-B9B8-352BB77EAB29}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -1289,6 +1291,18 @@ Global
 		{F8D3B9D3-E00B-4176-9F6A-C7E4FCEDF206}.Release|x64.Build.0 = Release|Any CPU
 		{F8D3B9D3-E00B-4176-9F6A-C7E4FCEDF206}.Release|x86.ActiveCfg = Release|Any CPU
 		{F8D3B9D3-E00B-4176-9F6A-C7E4FCEDF206}.Release|x86.Build.0 = Release|Any CPU
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29}.Debug|x64.Build.0 = Debug|Any CPU
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29}.Debug|x86.Build.0 = Debug|Any CPU
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29}.Release|Any CPU.Build.0 = Release|Any CPU
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29}.Release|x64.ActiveCfg = Release|Any CPU
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29}.Release|x64.Build.0 = Release|Any CPU
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29}.Release|x86.ActiveCfg = Release|Any CPU
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -1398,5 +1412,6 @@ Global
 		{DCDE86AF-A959-4FE1-BFA7-73E768673FFF} = {9FE411F3-0183-619B-9CAA-912F439D023E}
 		{3008630B-77A9-42B9-8CBE-C00CCA3A18A5} = {9FE411F3-0183-619B-9CAA-912F439D023E}
 		{F8D3B9D3-E00B-4176-9F6A-C7E4FCEDF206} = {9FE411F3-0183-619B-9CAA-912F439D023E}
+		{640FE745-3C8F-4311-B9B8-352BB77EAB29} = {9D556B49-86D1-93A7-9596-FFAAB74EC556}
 	EndGlobalSection
 EndGlobal
