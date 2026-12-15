@@ -8,6 +8,7 @@ sources:
   - src/Services/Ledger
   - docs/en/FAIL-CLOSED.md
   - docs/en/CACHE-STAMPEDE.md
+  - docs/en/READ-REPLICA.md
 ---
 ## Fundamentos
 
@@ -29,6 +30,8 @@ Os lançamentos também podem ser divididos em células. Cada célula é um banc
 
 Para mudar um tenant de célula, use o comando `cells move TENANT CELULA` do binário do Ledger. Ele congela as escritas do tenant, copia os lançamentos e só troca a alocação quando as duas células batem no mesmo checksum, nas mesmas somas por conta e moeda e no balancete zero. A latência e os erros dos lançamentos são medidos por célula.
 
+O saldo e o extrato da carteira também podem vir de uma réplica do Postgres por streaming, ligada por `Postgres:ReplicaConnectionString`. Com ela ligada, toda escrita bem-sucedida responde com `X-Commit-Position`, a posição do WAL do primário depois do commit. Uma leitura sem token vem da réplica e aceita o atraso dela, enquanto uma leitura que devolve a posição em `X-Min-Position` espera a réplica reaplicar até ali, por até 500 ms, e cai no primário se ela não chegar, falhar ou não estiver em recuperação. Os cabeçalhos `X-Read-Source` e `X-Read-Reason` dizem de onde veio a resposta, e o atraso da réplica em bytes de WAL é publicado na métrica `lab.ledger.replica.lag_bytes`.
+
 @operations
 
 ## Eventos
@@ -48,5 +51,7 @@ Quando o banco responde algo que não dá para ler como resultado definitivo, co
 O razão guarda as chaves de idempotência em memória, por isso um reinício perde a marca de repetição, embora a referência continue protegendo o dinheiro. A autorização de cartão, o payout, o depósito a prazo e a reserva tiram o id do tenant e da chave, então o mesmo pedido depois de um reinício devolve o mesmo id em vez de reter o dinheiro de novo, e a mesma chave com outro corpo recebe 422 `idempotency.key_reuse`. Um depósito a prazo que não conseguiu travar o principal é cancelado, e repetir a abertura com a mesma chave responde 422 `deposit.cancelled`, já que a primeira tentativa também falhou; para abrir de novo, use uma chave nova. Um saque preso em `Requested` espera uma chamada `advance` ou a conciliação. O limite por operação e a exigência de KYC do catálogo ainda não são aplicados pelo razão.
 
 As células cobrem só os lançamentos, foram testadas como bancos de um mesmo servidor Postgres e não estão ligadas na demo. Além disso, uma mudança de célula congela o tenant durante toda a cópia e ainda não foi medida com um tenant grande.
+
+A réplica de leitura foi testada com primário e réplica na mesma máquina, não funciona junto com as células, não tem failover e não está ligada na demo. O contrato OpenAPI ainda não anuncia os cabeçalhos do token.
 
 A expiração das reservas foi testada com duas instâncias num mesmo processo, contra EventStoreDB e Postgres reais, e não com réplicas em máquinas diferentes, relógios atrasados ou carga. A corrida entre captura e estorno do cartão rodou 300 vezes em memória e 300 vezes contra EventStoreDB e Postgres reais sem nenhum vazamento, mas nenhum teste força o caminho em que o perdedor grava primeiro o evento do vencedor. Volumes de produção não estão provados.
