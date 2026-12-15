@@ -13,18 +13,18 @@
     },
     "requirements": {
       "pages": {
-        "en": "466f94969dcb47aa",
-        "pt": "1e6c7780b67ece3e"
+        "en": "ded9bb21958fc09e",
+        "pt": "b3ee959476ba9165"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "e26666421d916fe3c7dbee71dbffca360e49d573e6250a8404c5ef85b4d3a79a",
+        "docs-site/translations/en/requisitos.md": "6696e67f966c6fb0dc047da197bc4e7032c417bee3a670ab18b33f4fa304d97d",
         "docs/CARGA.md": "dc45c6a67d7ce66efa2065a1b130b56f21bf886cbbcf664dac862c09c83c6527",
         "docs/diagramas/fontes/requirements-consistency.json": "59492cf57cf1bab138c80df2f342dc60d3c365b2b9a41aec0aa040cd20e82480",
         "docs/diagramas/fontes/requirements-high-level.json": "6baa89fc11e577af37659c4e408c00eb935c2a3187892750564a72870d064708",
         "docs/diagramas/fontes/requirements-roadmap.json": "7af79e52523cd7e0056f149e3ddbd8c1215e84e36f21e07d72175b8a370542cb",
         "docs/diagramas/fontes/requirements-tenancy.json": "eb57b0b02d6df7c647062904a428b413aa61b02a4aee8c9ad9f3c28b0e53661e",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
-        "docs/REQUISITOS.md": "aacebccfbbb3bc85830e43bf1f6ba9fae2b38a4289ae6553f323cf6b42b4579c",
+        "docs/REQUISITOS.md": "67dab6adb4d503b4c5aadcf8d5962ecbee7406b0e0f0a0ccbfb883eba5bd975f",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
         "README.md": "958a70ac02df6564d442b6920ddc45a993cef2181dc24fd9f60e843aaa925437"
       }
@@ -242,15 +242,15 @@
     },
     "areas/transfers": {
       "pages": {
-        "en": "bc7b613805696b06",
-        "pt": "99c52ed0806efec1"
+        "en": "60ed09b7390ea2c9",
+        "pt": "27c8ad8eaeb939f7"
       },
       "sources": {
         "docs-site/openapi-examples/transfers.json": "7454c3cf94ef34e705cf4707b6c606c0f9ca2c2b04ff4238753330eeb86abde1",
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "dc0b97581285eb18f091082215fb2e1297226987619c706ceeecfde1afcb5c45",
         "docs/en/RECEIPT-CODES.md": "e2293e2b26bbbf035569ee677e955be5fe1b025b1d18e73c07c8eb3099283d38",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
-        "src/Services/Transfers": "384a5331863ec45998833571b07f41752f390f4339bfe4ea1a1979201a6358ab"
+        "src/Services/Transfers": "5530eb89c42665d179607c3493311cc84d9f41e30b472c7ac88d9b582fd1df75"
       }
     },
     "areas/checkout": {

@@ -39,7 +39,7 @@ The lab is an event-sourced, multi-tenant banking core. It exists to show, with 
 3. The money path must stay up: the lab objective is 99.5% over 30 days, and the target is **99.9% per month**, about 43 minutes of budget.
 4. Money must never move twice (**CONSISTENCY**): ACID inside a stream and inside a journal, eventual between services, and **every money write takes an `Idempotency-Key`**.
 5. One tenant must not slow down the others (**NOISY NEIGHBOR**): a **per-tenant write quota in Redis**, shared across replicas, and a per-tenant cap on open transfers.
-6. Under overload the system refuses fast: **429 with `Retry-After`** and a fast 503, and above the transfer cap a **virtual waiting room** hands out a signed token and a position, then releases in batches that are fair across tenants. The line lives in one process, so it serves a single Transfers replica.
+6. Under overload the system refuses fast: **429 with `Retry-After`** and a fast 503, and above the transfer cap a **virtual waiting room** hands out a signed token and a position, then releases in batches that are fair across tenants. By default the line lives in one process, and with a Redis connection configured it moves to Redis so several Transfers replicas share one fair line, falling back to the plain cap if Redis goes down.
 :::
 
 :::note Today is measured, target is a goal

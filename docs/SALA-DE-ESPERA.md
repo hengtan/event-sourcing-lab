@@ -28,7 +28,7 @@ O token é o id do bilhete e a validade, seguidos de um HMAC-SHA256 sobre esses 
 | Token vencido, ou bilhete que saiu da fila | 410 `queue_token_expired` |
 | Token ainda na fila mandado no `POST` | 503 `transfer_queued` com a posição atual, nada começa |
 
-A chave do HMAC vem de `Transfers:WaitingRoom:SigningKey` quando ela existe, com pelo menos 32 bytes. Sem ela, a chave é derivada de `Auth:SigningKey` com um rótulo fixo, por isso não há segredo novo para distribuir. Sem nenhuma das duas, por exemplo num `dotnet run` sem autenticação, a chave é aleatória e vive o mesmo tempo que o processo e a sua fila.
+A chave do HMAC vem de `Transfers:WaitingRoom:SigningKey` quando ela existe, com pelo menos 32 bytes. Sem ela, a chave é derivada de `Auth:SigningKey` com um rótulo fixo, por isso não há segredo novo para distribuir. Sem nenhuma das duas, por exemplo num `dotnet run` sem autenticação, a chave é aleatória e vive o mesmo tempo que o processo e a sua fila. Por isso a fila no Redis exige uma das duas chaves e o serviço nem sobe sem ela: com uma chave aleatória por réplica, o token emitido numa réplica seria recusado em todas as outras.
 
 ## Justiça entre tenants
 
@@ -42,21 +42,35 @@ O `WaitingRoomReleaser` roda a cada `ReleaseIntervalMs` (1 s por padrão) e libe
 
 Um bilhete liberado reserva a vaga por `SubmitWindowSeconds` (60 s). Se ninguém usar, a vaga volta. Um bilhete que ninguém consulta por `IdleSeconds` (30 s) sai da fila, e todo bilhete vence em `MaxWaitSeconds` (30 min). A fila aceita até `MaxQueued` bilhetes (5.000). Acima disso, volta o 503 `service_saturated` de antes.
 
+A conta das vagas reservadas acontece dentro da própria liberação. O liberador mede no Postgres quanto cabe contando só as sagas em andamento, e a fila desconta as vagas já prometidas no mesmo passo em que libera. Na fila em memória esse passo é o lock do processo; na fila no Redis é o script Lua, que o Redis executa sozinho. Assim cada réplica pode rodar o próprio liberador, e dois liberadores ao mesmo tempo nunca entregam a mesma vaga livre duas vezes.
+
 Enquanto houver alguém esperando, quem chega sem token entra na fila mesmo que exista vaga, porque passar na frente de quem espera seria furar a fila. As vagas reservadas contam como ocupadas na admissão, por isso a liberação nunca passa do teto.
 
 ## Idempotência
 
 A fila não substitui a `Idempotency-Key`, que continua obrigatória no `POST` com token (sem ela, 400). O bilhete fica preso ao id da transferência, que sai do tenant, do cliente e da chave com que o bilhete foi emitido ([MULTITENANCY.md](MULTITENANCY.md)). Por isso o token liberado admite só aquela transferência, e repetir o mesmo `POST` com o mesmo token devolve a transferência original, sem nova saga. Uma chave já aceita nunca entra na fila.
 
-## Estado no processo, e não no Redis
+## Uma fila no processo ou uma fila no Redis
 
-A fila mora na memória do processo de Transfers (`WaitingRoom`). A decisão foi consciente:
+A fila tem duas implementações atrás da mesma interface (`IWaitingRoom`), e o portão e o liberador não sabem qual delas está rodando. A escolha é só de configuração: sem `Transfers:WaitingRoom:Redis`, a fila mora na memória do processo (`WaitingRoom`); com ela, mora no Redis (`RedisWaitingRoom`) e todas as réplicas de Transfers enxergam a mesma fila.
 
-- Transfers roda com uma réplica em todo lugar onde o lab sobe (Compose e a demo da VPS). Com uma réplica, a fila no processo é exata, e cada consulta de posição não paga uma ida ao Redis justo no pico.
-- A fila não guarda dinheiro nem a verdade da capacidade. A capacidade continua vindo do Postgres (sagas em andamento), e a garantia de efeito único vem do id da saga. Se o processo reiniciar, perdem-se só as posições: o token continua com assinatura válida, o bilhete não existe mais, e o cliente recebe 410 e volta para a fila. Nenhuma transferência some ou se repete.
-- O token já é verificável sem estado, com uma chave que todas as réplicas derivam igual. Levar a fila para o Redis muda só o armazenamento.
+A fila em memória continua sendo o padrão, porque Transfers roda com uma réplica no Compose e na demo da VPS. Com uma réplica ela é exata, e cada consulta de posição não paga uma ida ao Redis justo no pico. Com mais de uma réplica ela deixa de servir, já que um cliente que consulta outra réplica recebe 410.
 
-Com mais de uma réplica, a fila no processo deixa de servir: um cliente que consulta outra réplica recebe 410. O passo seguinte é a fila no Redis, com um script Lua por operação. Nesse caso a falha teria de ser aberta para o teto que já existe: com o Redis fora, a admissão volta a ser só o teto do Postgres e o 503 `service_saturated`, que é o comportamento anterior e nunca é mais fraco que ele. É o mesmo raciocínio da cota por tenant, que falha aberta porque o teto de sagas e o limite por chamador continuam valendo.
+### Como a fila fica no Redis
+
+Cada tenant tem um sorted set com os seus bilhetes em espera, pontuados pelo tempo virtual de término do enfileiramento justo, e um sorted set global com os mesmos membros dá a posição com um `ZRANK`. O membro é o número de chegada com zeros à esquerda seguido do id do bilhete, de modo que dois bilhetes com o mesmo término saem na ordem de chegada, igual à fila em memória. Os dados do bilhete (tenant, cliente, transferência, estado, validade, última consulta) ficam num hash, e o relógio virtual, o último término de cada tenant e as liberações do último minuto ficam em chaves próprias.
+
+Cada operação é um script Lua: entrar na fila, consultar, achar o bilhete de uma transferência, reivindicar o bilhete liberado, contar as vagas reservadas, listar os tenants que esperam e liberar. O Redis executa um script de cada vez, por isso uma entrada numa réplica nunca se intercala com uma liberação na outra, e a fila tem uma ordem global só. A liberação faz o enfileiramento justo dentro do script: pega a cabeça de cada tenant que ainda tem vaga, escolhe a de menor término, avança aquele tenant e repete até acabar o orçamento.
+
+O relógio vem de quem chama (o `TimeProvider` do serviço), e não do Redis. Assim as duas filas vencem bilhetes pelas mesmas regras e os testes conseguem avançar o tempo. O custo é que réplicas com relógios muito diferentes discordariam sobre quando um bilhete venceu, o que não foi testado. Todas as chaves ficam sob a mesma hash tag (`{lab:transfers:waiting-room}` por padrão), então os scripts também rodam num Redis Cluster, embora isso não tenha sido testado.
+
+O token não mudou. Ele continua sendo verificado sem estado, e o bilhete que ele aponta agora mora no Redis. Nada do token vai para o Redis: só o id do bilhete, que sozinho não vale nada sem a assinatura.
+
+### Quando o Redis cai
+
+A fila não guarda dinheiro nem a verdade da capacidade. A capacidade continua vindo do Postgres (sagas em andamento), e a garantia de efeito único vem do id da saga. Por isso a falha é aberta para o teto que já existia: se o Redis não responde em 1 s, o portão volta a decidir só pelo teto do Postgres, com o 503 `service_saturated` acima dele, e um disjuntor evita bater no Redis pelos 5 s seguintes. É o comportamento de antes da sala de espera e nunca é mais fraco que ele. A consulta de posição responde 503 `service_saturated` enquanto o Redis estiver fora, e o liberador só registra o aviso e tenta de novo.
+
+Perder a fila custa só as posições, nunca uma transferência. O token continua com assinatura válida, o bilhete não existe mais, e o cliente recebe 410 e volta para a fila. O mesmo vale para a fila em memória quando o processo reinicia. No Compose o Redis roda com `allkeys-lru` e 128 MB, por isso, sob pressão de memória, ele pode despejar chaves da fila; o efeito é o mesmo de perder a fila.
 
 ## Console
 
@@ -77,6 +91,8 @@ O BFF repassa o cabeçalho `Queue-Token` para os serviços (`ProxyRules.Forwarde
 | `Transfers:WaitingRoom:MaxQueued` | 5000 | |
 | `Transfers:WaitingRoom:PollSeconds` | 2 | |
 | `Transfers:WaitingRoom:SigningKey` | derivada de `Auth:SigningKey` | |
+| `Transfers:WaitingRoom:Redis` | vazia: fila na memória | vazia (`TRANSFERS_WAITING_ROOM_REDIS`) |
+| `Transfers:WaitingRoom:RedisPrefix` | `lab:transfers:waiting-room` | |
 
 Desligada, a admissão volta ao 503 `service_saturated` de antes. A demo da VPS não liga a sala de espera.
 
@@ -91,6 +107,14 @@ Desligada, a admissão volta ao 503 `service_saturated` de antes. A demo da VPS 
 | Ninguém fura a fila, com ou sem token | `A_waiting_token_cannot_skip_the_line_and_a_newcomer_cannot_pass_the_people_waiting` |
 | Bilhete ocioso sai e vaga não usada volta | `A_ticket_nobody_polls_leaves_the_line_and_a_released_slot_nobody_uses_returns` |
 | De ponta a ponta contra o Postgres real: fila, posição, 400 sem chave, 403 com outra chave, liberação quando a primeira saga termina, uma saga só e saldo exato | `TransferWaitingRoomTests.At_capacity_a_transfer_waits_in_line_cannot_skip_it_and_once_released_starts_exactly_once` |
+| Duas réplicas, cada uma com a própria conexão, entrando ao mesmo tempo no Redis formam uma ordem global só, que as duas enxergam igual, e a liberação alternada entre elas segue essa ordem | `RedisWaitingRoomTests.Joins_racing_on_two_replicas_land_in_one_global_order_that_both_replicas_see_the_same_way` |
+| Justiça entre tenants que entram por réplicas diferentes, com peso | `Two_tenants_bursting_through_different_replicas_are_released_alternately_and_each_in_its_own_arrival_order`, `A_tenant_with_twice_the_weight_gets_twice_the_share_even_when_the_tenants_join_on_different_replicas` |
+| Liberadores rodando ao mesmo tempo nas duas réplicas nunca passam das vagas livres nem liberam o mesmo bilhete duas vezes | `Releasers_running_at_once_on_both_replicas_never_hand_out_more_than_the_free_slots` |
+| Token emitido numa réplica vale na outra e não pode ser reaproveitado para outra transferência, outro cliente ou outro tenant; vencido, 410 | `A_token_issued_on_one_replica_is_honoured_on_the_other_and_cannot_be_replayed_for_anything_else` |
+| Bilhete ocioso e liberação não usada vencem para as duas réplicas, e a vaga volta | `Idle_tickets_and_unused_releases_expire_for_both_replicas_and_the_slot_returns` |
+| O Redis não guarda o token | `What_redis_holds_carries_no_token_and_lives_under_one_hash_tag` |
+| Dois hosts de Transfers no mesmo Postgres e no mesmo Redis: fila entrada por um e consultada pelo outro, posições compartilhadas, envio pelo primeiro e repetição pelo segundo, uma saga só e saldo exato | `TransferWaitingRoomTests.Two_replicas_on_one_redis_share_the_line_so_a_token_from_one_is_polled_and_used_on_the_other` |
+| Com o Redis fora, a admissão volta ao teto do Postgres e nunca deixa entrar mais; a fila no Redis exige chave de token compartilhada; a fila em memória desconta as próprias reservas | `SharedWaitingRoomTests` |
 | Console: posição em região viva, reenvio com a mesma chave e o token, sair da fila, token vencido, inglês | `WaitingRoom.test.tsx` (Vitest), `e2e/waiting-room.spec.ts` (Playwright, com a fila simulada na rota e o resto da pilha real) |
 | O contrato publica a rota e o smoke do client tipado a chama | `contracts/openapi/transfers.json`, `clients/typescript/src/smoke.ts` (`getWaitingRoomTicket` com token falso responde 403) |
 
@@ -98,6 +122,9 @@ Desligada, a admissão volta ao 503 `service_saturated` de antes. A demo da VPS 
 
 - Nenhum teste de carga passou pela fila. A estimativa de espera vem da taxa de liberação do último minuto e não foi comparada com esperas reais.
 - O custo por consulta cresce com o tamanho da fila (a posição é recalculada percorrendo a fila quando ela muda). Com o teto de 5.000 bilhetes isso não foi medido.
-- Mais de uma réplica de Transfers não funciona com esta fila, como explicado acima. A versão no Redis é só desenho.
+- A fila no Redis foi provada com duas instâncias no mesmo processo de teste, cada uma com a sua conexão, e com dois hosts de Transfers, contra um Redis só. Não rodou com réplicas em máquinas diferentes, com relógios divergentes, com Redis Cluster nem com failover do Redis.
+- Nenhuma medida compara a latência da consulta de posição no Redis com a da fila em memória, e o custo do script de liberação com milhares de bilhetes e muitos tenants não foi medido.
+- A queda do Redis foi provada com um endereço que recusa conexão. Um Redis lento, que responde perto do limite de 1 s, não foi testado.
+- O caminho direto, sem fila, continua com a corrida que já existia: duas réplicas podem ler o mesmo número de sagas em andamento e admitir juntas acima do teto por pouco. A liberação da fila não tem essa corrida, a admissão direta tem.
 - O teste de ponta a ponta do console simula as respostas da fila na rota do navegador; a fila real é provada pelo teste de integração do serviço, não pelo navegador.
 - A sala de espera cobre só `POST /transfers`. As outras escritas continuam com o 503 e o 429 de antes.
