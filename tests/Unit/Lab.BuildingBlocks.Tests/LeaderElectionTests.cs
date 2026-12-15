@@ -55,18 +55,33 @@ public sealed class LeaderElectionTests
     [Fact]
     public async Task Only_one_of_two_electors_leads_while_the_leader_keeps_renewing()
     {
-        var leases = new InMemoryLeaseStore(TimeProvider.System);
-        var a = Election(leases, "a").For("role")!;
-        var b = Election(leases, "b").For("role")!;
+        var clock = new SteppedClock();
+        var shared = new InMemoryLeaseStore(clock);
+        var leasesA = new CountingLeaseStore(shared);
+        var leasesB = new CountingLeaseStore(shared);
+        var a = new LeaderElection(leasesA, Options("a"), clock, NullLoggerFactory.Instance).For("role")!;
+        var b = new LeaderElection(leasesB, Options("b"), clock, NullLoggerFactory.Instance).For("role")!;
+        var renewEvery = Options("a").RenewEvery;
         using var stop = new CancellationTokenSource();
         var runA = a.RunAsync((_, ct) => Task.Delay(Timeout.Infinite, ct), stop.Token);
         await Until(() => a.IsLeader, TimeSpan.FromSeconds(5), "a leads");
         var runB = b.RunAsync((_, ct) => Task.Delay(Timeout.Infinite, ct), stop.Token);
+        await Until(() => leasesB.Acquires == 1 && clock.Armed == 2, TimeSpan.FromSeconds(5), "b campaigns and both wait on the clock");
 
-        await Task.Delay(Ttl * 3);
+        var rounds = (int)(Ttl * 3 / renewEvery);
+        for (var round = 1; round <= rounds; round++)
+        {
+            var triesBefore = leasesB.Acquires;
+            clock.Advance(renewEvery);
+            await Until(
+                () => leasesA.Renewals == round && leasesB.Acquires > triesBefore && clock.Armed == 2,
+                TimeSpan.FromSeconds(5),
+                $"a renews and b campaigns again in round {round}");
+        }
 
         a.IsLeader.ShouldBeTrue();
         b.IsLeader.ShouldBeFalse();
+        leasesA.Acquires.ShouldBe(1);
         await stop.CancelAsync();
         await Task.WhenAll(runA, runB);
     }
@@ -289,6 +304,157 @@ public sealed class LeaderElectionTests
         }
 
         public Task ResetAsync(CancellationToken ct) => store.ResetAsync(Name, ct);
+    }
+
+    /// <summary>Counts what one elector asks of the shared lease store, so a test can wait for each renewal and each campaign.</summary>
+    private sealed class CountingLeaseStore(ILeaseStore inner) : ILeaseStore
+    {
+        private int _acquires;
+        private int _renewals;
+
+        public int Acquires => Volatile.Read(ref _acquires);
+
+        public int Renewals => Volatile.Read(ref _renewals);
+
+        public Task<LeaseGrant?> TryAcquireAsync(string resource, string holder, TimeSpan ttl, CancellationToken ct)
+        {
+            var result = inner.TryAcquireAsync(resource, holder, ttl, ct);
+            Interlocked.Increment(ref _acquires);
+            return result;
+        }
+
+        public Task<bool> RenewAsync(LeaseGrant grant, TimeSpan ttl, CancellationToken ct)
+        {
+            var result = inner.RenewAsync(grant, ttl, ct);
+            Interlocked.Increment(ref _renewals);
+            return result;
+        }
+
+        public Task ReleaseAsync(LeaseGrant grant, CancellationToken ct) => inner.ReleaseAsync(grant, ct);
+    }
+
+    /// <summary>
+    /// A clock that moves only when the test advances it, timers included, so the electors and the lease store share one notion of time
+    /// and a busy machine cannot let a lease expire between two renewals the test is waiting for.
+    /// </summary>
+    private sealed class SteppedClock : TimeProvider
+    {
+        private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        private readonly Lock _gate = new();
+        private readonly List<SteppedTimer> _timers = [];
+        private long _now;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            lock (_gate)
+            {
+                return Start.AddTicks(_now);
+            }
+        }
+
+        public override long GetTimestamp()
+        {
+            lock (_gate)
+            {
+                return _now;
+            }
+        }
+
+        /// <summary>How many timers are waiting to fire.</summary>
+        public int Armed
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _timers.Count(t => t.DueAt is not null);
+                }
+            }
+        }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new SteppedTimer(this, callback, state);
+            lock (_gate)
+            {
+                _timers.Add(timer);
+            }
+
+            timer.Change(dueTime, period);
+            return timer;
+        }
+
+        public void Advance(TimeSpan by)
+        {
+            long until;
+            lock (_gate)
+            {
+                until = _now + by.Ticks;
+            }
+
+            while (true)
+            {
+                SteppedTimer? due;
+                lock (_gate)
+                {
+                    due = _timers.Where(t => t.DueAt <= until).MinBy(t => t.DueAt!.Value);
+                    if (due is null)
+                    {
+                        _now = until;
+                        return;
+                    }
+
+                    _now = due.DueAt!.Value;
+                    due.DueAt = due.Period is { } period ? _now + period : null;
+                }
+
+                due.Fire();
+            }
+        }
+
+        private bool Change(SteppedTimer timer, TimeSpan dueTime, TimeSpan period)
+        {
+            lock (_gate)
+            {
+                if (!_timers.Contains(timer))
+                {
+                    return false;
+                }
+
+                timer.DueAt = dueTime == Timeout.InfiniteTimeSpan ? null : _now + dueTime.Ticks;
+                timer.Period = period == Timeout.InfiniteTimeSpan || period == TimeSpan.Zero ? null : period.Ticks;
+                return true;
+            }
+        }
+
+        private void Remove(SteppedTimer timer)
+        {
+            lock (_gate)
+            {
+                _timers.Remove(timer);
+            }
+        }
+
+        private sealed class SteppedTimer(SteppedClock clock, TimerCallback callback, object? state) : ITimer
+        {
+            public long? DueAt { get; set; }
+
+            public long? Period { get; set; }
+
+            public void Fire() => callback(state);
+
+            public bool Change(TimeSpan dueTime, TimeSpan period) => clock.Change(this, dueTime, period);
+
+            public void Dispose() => clock.Remove(this);
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
     }
 
     /// <summary>Stands in for a replica that dies or is cut off: once killed, it can no longer reach the lease store, and it never releases.</summary>

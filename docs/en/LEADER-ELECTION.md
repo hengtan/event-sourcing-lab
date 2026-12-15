@@ -63,7 +63,7 @@ With election on, both replicas can start with `Projections:Run=true`. The local
 
 | Guarantee | Test |
 |---|---|
-| Only one of two candidates leads while the leader keeps renewing | `Only_one_of_two_electors_leads_while_the_leader_keeps_renewing` (`Lab.BuildingBlocks.Tests`) |
+| Only one of two candidates leads while the leader keeps renewing, across 16 renewal rounds on a clock that only the test moves, so a busy machine cannot let the lease lapse between two renewals | `Only_one_of_two_electors_leads_while_the_leader_keeps_renewing` (`Lab.BuildingBlocks.Tests`) |
 | The token only grows, and an expired lease cannot be renewed | `Lease_store_hands_out_one_lease_at_a_time_and_a_growing_token` (`Lab.BuildingBlocks.Tests`), `Postgres_lease_token_only_grows_and_an_expired_holder_cannot_renew` (`Lab.Accounts.IntegrationTests`) |
 | When the leader dies without releasing, the follower takes over within the TTL with a higher token | `Follower_takes_over_within_the_lease_after_the_leader_dies_without_releasing` (memory) and `Follower_takes_the_postgres_lease_within_the_ttl_after_the_leader_dies` (real Postgres) |
 | The host projects on the leader only, the follower refuses a rebuild and resumes from the checkpoint without duplicating | `Projection_host_runs_on_the_leader_only_and_the_follower_resumes_after_the_leader_dies` (`Lab.BuildingBlocks.Tests`) |
