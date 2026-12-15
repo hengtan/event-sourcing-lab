@@ -280,7 +280,7 @@
         "docs/en/CONCURRENCY-AND-PARALLELISM.md": "c3004e1f8f16de4df408448c54d74e120d1bc57ffbdee6d035ad7e0e55722869",
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
-        "docs/SEGURANCA-IDENTIDADE.md": "8da1186f67482949813f3f1439da3c4ba8fbd133ac49d50b6c4278117e01352f",
+        "docs/SEGURANCA-IDENTIDADE.md": "0c541f5fb649966480abfa31ba664997f80f4844eab4fe10eb36da44916563e8",
         "src/Services/Identity": "b09bb2735b72dc706f60ca46102d944e9243ea3a88c6c37bdba1ee6e53ec4662"
       }
     },

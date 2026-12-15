@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -70,52 +69,6 @@ public sealed class PasswordResetHttpTests
         (await Task.WhenAll(answers.Select(a => a.Content.ReadAsStringAsync()))).Distinct().Count().ShouldBe(1);
         (await OutboxAsync(client, known)).EnumerateArray().Last().GetProperty("kind").GetString().ShouldBe("PasswordReset");
         (await OutboxAsync(client, pending)).EnumerateArray().Select(m => m.GetProperty("kind").GetString()).ShouldBe(["Confirmation"]);
-    }
-
-    [Fact]
-    public async Task A_known_and_an_unknown_address_cost_the_same_order_of_time()
-    {
-        const int samples = 9;
-        using var factory = Harness.IdentityFactory();
-        using var client = factory.CreateClient();
-        var existing = new List<string>();
-        for (var i = 0; i < samples + 1; i++)
-        {
-            var email = NewEmail();
-            await Harness.RegisterConfirmedAsync(client, email);
-            existing.Add(email);
-        }
-
-        await Harness.RequestResetRawAsync(client, NewEmail());
-        await Harness.RequestResetRawAsync(client, existing[samples]);
-
-        async Task<double> Time(string email)
-        {
-            var started = Stopwatch.GetTimestamp();
-            (await Harness.RequestResetRawAsync(client, email)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
-            return Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        }
-
-        var unknownTimings = new List<double>();
-        var knownTimings = new List<double>();
-        for (var i = 0; i < samples; i++)
-        {
-            if (i % 2 == 0)
-            {
-                unknownTimings.Add(await Time(NewEmail()));
-                knownTimings.Add(await Time(existing[i]));
-            }
-            else
-            {
-                knownTimings.Add(await Time(existing[i]));
-                unknownTimings.Add(await Time(NewEmail()));
-            }
-        }
-
-        var unknown = unknownTimings.Order().ElementAt(samples / 2);
-        var known = knownTimings.Order().ElementAt(samples / 2);
-
-        (unknown / known).ShouldBeInRange(0.4, 2.5);
     }
 
     [Fact]

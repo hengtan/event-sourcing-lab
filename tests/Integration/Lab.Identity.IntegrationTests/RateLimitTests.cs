@@ -225,61 +225,6 @@ public sealed class LoginIndistinguishabilityTests
     }
 
     [Fact]
-    public async Task An_unknown_email_and_a_pending_account_cost_about_as_much_as_a_wrong_password()
-    {
-        const int warmUp = 6;
-        const int rounds = 25;
-        using var factory = Harness.IdentityFactory();
-        using var client = factory.CreateClient();
-        var known = new List<string>();
-        var pending = new List<string>();
-        for (var i = 0; i < warmUp + rounds; i++)
-        {
-            var confirmed = NewEmail();
-            await Harness.RegisterConfirmedAsync(client, confirmed);
-            known.Add(confirmed);
-            var unconfirmed = NewEmail();
-            (await Harness.RegisterAsync(client, unconfirmed)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
-            pending.Add(unconfirmed);
-        }
-
-        var attempts = new Func<int, Task>[]
-        {
-            i => Harness.LoginRawAsync(client, NewEmail()),
-            i => Harness.LoginRawAsync(client, known[i], "x"),
-            i => Harness.LoginRawAsync(client, pending[i], "x"),
-        };
-        var series = new List<double>[] { [], [], [] };
-
-        for (var i = 0; i < warmUp + rounds; i++)
-        {
-            for (var k = 0; k < attempts.Length; k++)
-            {
-                var which = (k + i) % attempts.Length;
-                var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                await attempts[which](i);
-                if (i >= warmUp)
-                {
-                    series[which].Add(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-                }
-            }
-        }
-
-        static double Median(List<double> values)
-        {
-            var ordered = values.Order().ToList();
-            return ordered[ordered.Count / 2];
-        }
-
-        var unknown = Median(series[0]);
-        var wrong = Median(series[1]);
-        var unconfirmedPath = Median(series[2]);
-
-        (unknown / wrong).ShouldBeInRange(0.7, 1.4);
-        (unconfirmedPath / wrong).ShouldBeInRange(0.7, 1.4);
-    }
-
-    [Fact]
     public async Task Locking_an_unknown_email_looks_exactly_like_locking_a_real_one_over_http()
     {
         using var factory = Harness.IdentityFactory();

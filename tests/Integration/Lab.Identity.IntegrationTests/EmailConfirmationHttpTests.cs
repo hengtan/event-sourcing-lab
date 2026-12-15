@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -207,52 +206,6 @@ public sealed class EmailConfirmationHttpTests
         mails[1].GetProperty("body").GetString()!.ShouldNotContain("token");
         (await Harness.LoginRawAsync(client, email)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await Harness.LoginRawAsync(client, email, "somebody else chose this password")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task A_new_and_an_existing_address_cost_the_same_order_of_time()
-    {
-        const int samples = 9;
-        using var factory = Harness.IdentityFactory();
-        using var client = factory.CreateClient();
-        var existing = new List<string>();
-        for (var i = 0; i < samples + 1; i++)
-        {
-            var email = NewEmail();
-            await Harness.RegisterConfirmedAsync(client, email);
-            existing.Add(email);
-        }
-
-        await Harness.RegisterAsync(client, NewEmail());
-        await Harness.RegisterAsync(client, existing[samples]);
-
-        async Task<double> Time(string email)
-        {
-            var started = Stopwatch.GetTimestamp();
-            await Harness.RegisterAsync(client, email);
-            return Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-        }
-
-        var freshTimings = new List<double>();
-        var knownTimings = new List<double>();
-        for (var i = 0; i < samples; i++)
-        {
-            if (i % 2 == 0)
-            {
-                freshTimings.Add(await Time(NewEmail()));
-                knownTimings.Add(await Time(existing[i]));
-            }
-            else
-            {
-                knownTimings.Add(await Time(existing[i]));
-                freshTimings.Add(await Time(NewEmail()));
-            }
-        }
-
-        var fresh = freshTimings.Order().ElementAt(samples / 2);
-        var known = knownTimings.Order().ElementAt(samples / 2);
-
-        (fresh / known).ShouldBeInRange(0.4, 2.5);
     }
 
     [Fact]

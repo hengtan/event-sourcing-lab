@@ -38,7 +38,7 @@ Este documento lista o que confunde quem chega ao repositório pela primeira vez
 
 Os maiores arquivos de produção em `src` (em linhas) são `src/Services/Identity/Lab.Identity/IdentityService.cs` 380, `src/Services/Accounts/Lab.Accounts.Api/AccountEndpoints.cs` 334, `src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs` 318, `src/Services/Ledger/Lab.Ledger.Application/Handlers.cs` 238 e `src/Services/Ledger/Lab.Ledger.Api/LedgerEndpoints.cs` 230. Nenhum é grande demais, mas o `IdentityService.cs` junta cadastro, confirmação de e-mail, sessão e emissão de token, e o `AccountEndpoints.cs` mistura rotas de escrita, leitura e fluxo em tempo real.
 
-Entre os arquivos de teste, os maiores são `tests/Integration/Lab.Identity.IntegrationTests/EmailConfirmationHttpTests.cs` 707, `tests/Unit/Lab.Ledger.Tests/ReconciliationTests.cs` 483 e `tests/Integration/Lab.Identity.IntegrationTests/RefreshTests.cs` 454. O primeiro merece ser dividido por cenário.
+Entre os arquivos de teste, os maiores são `tests/Integration/Lab.Identity.IntegrationTests/EmailConfirmationHttpTests.cs` 671, `tests/Unit/Lab.Ledger.Tests/ReconciliationTests.cs` 483 e `tests/Integration/Lab.Identity.IntegrationTests/RefreshTests.cs` 454. O primeiro merece ser dividido por cenário.
 
 ## 6. Conceitos duplicados no código
 
