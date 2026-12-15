@@ -26,25 +26,11 @@ public sealed class LedgerQueries(
     IAggregateRepository<FundHold, Guid> holds)
     : ILedgerQueries
 {
-    public async Task<WalletResponse> WalletAsync(string tenantId, Guid customerId, string currency, CancellationToken ct)
-    {
-        var ccy = currency.ToUpperInvariant();
-        return new WalletResponse(
-            customerId, ccy,
-            await journals.BalanceAsync(AccountCode.Wallet(tenantId, customerId, ccy), ct),
-            await journals.BalanceAsync(AccountCode.Hold(tenantId, customerId, ccy), ct),
-            await journals.BalanceAsync(AccountCode.TermDeposit(tenantId, customerId, ccy), ct),
-            tenantId);
-    }
+    public Task<WalletResponse> WalletAsync(string tenantId, Guid customerId, string currency, CancellationToken ct) =>
+        BookReads.WalletAsync(journals, tenantId, customerId, currency, ct);
 
-    public async Task<JournalsResponse> StatementAsync(string account, CancellationToken ct)
-    {
-        var list = await journals.JournalsAsync(account, ct);
-        return new JournalsResponse(
-            account,
-            await journals.BalanceAsync(account, ct),
-            list.Select(j => new JournalResponse(j.Id, j.Reference, j.Memo, j.At, j.Currency, j.Postings.Select(p => new PostingResponse(p.Account, p.Amount)).ToList())).ToList());
-    }
+    public Task<JournalsResponse> StatementAsync(string account, CancellationToken ct) =>
+        BookReads.StatementAsync(journals, account, ct);
 
     public async Task<TrialBalanceResponse> TrialBalanceAsync(string tenantId, CancellationToken ct)
     {
@@ -72,4 +58,28 @@ public sealed class LedgerQueries(
         await holds.LoadAsync(id, ct) is { } h
             ? new FundHoldResponse(h.Id, h.CustomerId, h.TenantId, h.Currency, h.Amount, h.Captured, h.Released, h.Merchant, h.Status.ToString(), h.PlacedAt, h.ExpiresAt)
             : null;
+}
+
+/// <summary>The wallet and statement reads, against whichever copy of the book the caller hands in: the primary or a replica.</summary>
+public static class BookReads
+{
+    public static async Task<WalletResponse> WalletAsync(IJournalStore journals, string tenantId, Guid customerId, string currency, CancellationToken ct)
+    {
+        var ccy = currency.ToUpperInvariant();
+        return new WalletResponse(
+            customerId, ccy,
+            await journals.BalanceAsync(AccountCode.Wallet(tenantId, customerId, ccy), ct),
+            await journals.BalanceAsync(AccountCode.Hold(tenantId, customerId, ccy), ct),
+            await journals.BalanceAsync(AccountCode.TermDeposit(tenantId, customerId, ccy), ct),
+            tenantId);
+    }
+
+    public static async Task<JournalsResponse> StatementAsync(IJournalStore journals, string account, CancellationToken ct)
+    {
+        var list = await journals.JournalsAsync(account, ct);
+        return new JournalsResponse(
+            account,
+            await journals.BalanceAsync(account, ct),
+            list.Select(j => new JournalResponse(j.Id, j.Reference, j.Memo, j.At, j.Currency, j.Postings.Select(p => new PostingResponse(p.Account, p.Amount)).ToList())).ToList());
+    }
 }
