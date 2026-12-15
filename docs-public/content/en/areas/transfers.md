@@ -7,6 +7,7 @@ sources:
   - docs/en/RECEIPT-CODES.md
   - docs-site/openapi-examples/transfers.json
   - src/Services/Transfers
+  - docs/en/CONCURRENCY-AND-PARALLELISM.md
 ---
 ## Fundamentals
 
@@ -22,6 +23,8 @@ Read the transfer id from the response, not from your key. The id is derived fro
 
 The response also carries `receiptCode`, a short code such as `TRF-8kQ2xzAb` that you can show on the receipt instead of the GUID. Each transfer gets exactly one, and a retry with the same `Idempotency-Key` gets the same one. The code comes from a per-tenant counter passed through a keyed permutation, so codes don't look sequential and don't reveal volume. `GET /receipts/{code}` returns the receipt to the customer who started the transfer, inside their tenant, and anyone else gets `404 receipt.not_found`, the same answer as for a code that doesn't exist.
 
+Before a transfer between currencies, `GET /fx/quotes?from=USD&to=BRL&amountMinor=10000` asks three simulated FX desks at the same time and returns the best rate, the converted amount in minor units and how each desk answered. Each desk has its own deadline, so the quote takes about as long as the slowest desk that answers, and a desk that hangs or fails is listed as `timed_out` or `failed` without holding up the rest. The rate comes as `rateMicros`, an integer scaled by 1,000,000, so no amount ever goes through a floating-point number.
+
 @example transfers startTransfer
 
 @operations
@@ -32,10 +35,10 @@ The saga history lists each step with its outcome. When the credit fails, the sa
 
 ## Errors and troubleshooting
 
-A business refusal from Accounts (422 or 404) becomes a failed step and starts the compensation, while an infrastructure error (5xx) is retried. So is any answer that doesn't say for sure what happened: a timeout after the request went out, a 1xx or 3xx, or 409 `idempotency.in_progress` because Accounts is still running a write under the same key. The saga can't know yet whether the money moved, so it retries with the same reference and parks in `NeedsAttention` once the attempts run out, instead of compensating. The codes `transfer.invalid`, `transfer.forbidden`, `transfer.not_found` and `receipt.not_found` come from the Transfers API itself.
+A business refusal from Accounts (422 or 404) becomes a failed step and starts the compensation, while an infrastructure error (5xx) is retried. So is any answer that doesn't say for sure what happened: a timeout after the request went out, a 1xx or 3xx, or 409 `idempotency.in_progress` because Accounts is still running a write under the same key. The saga can't know yet whether the money moved, so it retries with the same reference and parks in `NeedsAttention` once the attempts run out, instead of compensating. The codes `transfer.invalid`, `transfer.forbidden`, `transfer.not_found` and `receipt.not_found` come from the Transfers API itself. An FX quote answers 400 `fx.invalid_pair` or `fx.invalid_amount` for bad input, and 503 `fx.no_quote` with `Retry-After` when no desk answers in time.
 
 A cap on transfers in flight protects the runner. Above 5,000 overall or 2,000 per tenant (the defaults), a new transfer gets 503 `service_saturated` with `Retry-After`, although a key that was already accepted never gets that 503. With the waiting room on, as in Compose, that 503 is titled `transfer_queued` instead and carries a signed `queueToken` and your position: poll `GET /transfers/waiting-room` with the `Queue-Token` header and, once released, send the same request with the same `Idempotency-Key` and that header. A forged or borrowed token gets 403 `queue_token_invalid`, and an expired one gets 410 `queue_token_expired`. Starting a transfer also draws from the tenant's write quota, and once the quota is spent the answer is 429 `tenant_quota_exceeded` and no saga is created.
 
 ## Scope and limits
 
-The saga executor was measured once, on one machine, and the notes on that run make clear it is not a capacity claim. For comparison, Checkout uses choreography rather than this runner.
+The saga executor was measured once, on one machine, and the notes on that run make clear it is not a capacity claim. For comparison, Checkout uses choreography rather than this runner. The FX desks are simulations with a fixed rate table, not a market feed, and no transfer uses the quote yet.

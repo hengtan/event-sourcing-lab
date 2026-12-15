@@ -6,6 +6,18 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-15 | identity | Uma rajada de logins recebe um 503 rápido em vez de esgotar o serviço
+
+O Argon2id é trabalho de CPU e de memória, então o `await` não libera thread nenhuma, e uma rajada de logins sem limite rodava todos os hashes ao mesmo tempo. Agora o Identity limita quantos hashes rodam juntos, por padrão o menor entre o número de núcleos e um orçamento de 512 MiB dividido pela memória de um hash, deixa uma fila curta esperar até 2 segundos e responde o resto com 503 `identity.hashing_saturated` e `Retry-After`. Um login recusado não conta tentativa errada, então uma rajada não bloqueia a conta de ninguém. Os testes mostram que 32 chamadas num portão de 2 vagas nunca rodam mais de 2 ao mesmo tempo e que 24 logins simultâneos num portão de 1 vaga recebem 200 ou 503, nunca 500. O limite vale por processo, e nenhum teste mede a latência das outras requisições durante uma rajada.
+
+Leia o [módulo Identidade](area:identity).
+
+## 2026-12-15 | transfers | Cotação de câmbio com três mesas ao mesmo tempo
+
+`GET /fx/quotes` pergunta a três mesas de câmbio simuladas ao mesmo tempo, cada uma com o próprio prazo, e devolve a melhor taxa, o valor convertido em unidade menor e como cada mesa respondeu. Uma mesa travada ou em falha aparece como `timed_out` ou `failed` sem segurar as outras, e quando nenhuma responde a tempo a resposta é 503 `fx.no_quote` com `Retry-After`. Os testes mostram que mesas de 200, 400 e 600 ms respondem juntas em menos de um segundo, enquanto esperá-las uma a uma leva pelo menos 1,2 segundo. As mesas são simulações com uma tabela fixa de taxas, e nenhuma transferência usa a cotação por enquanto.
+
+Leia o [módulo Transferências](area:transfers).
+
 ## 2026-12-14 | agent-tools | Um agente pode perguntar por que o razão e o banco discordam, com o payout reconstruído no momento em que aconteceu
 
 A nova ferramenta `explain_divergence` recebe um item da conciliação, ou uma moeda, uma referência do banco e uma data, e responde com o payout reconstruído dos próprios eventos até aquele momento ou revisão, o saldo da conta de liquidação na data, o lançamento de liquidação ou a falta dele, a linha do banco e a causa provável em linguagem simples, como uma taxa do banco ou um webhook de liquidação que nunca chegou. Ela lê por um novo `GET /ops/divergence-evidence` do Ledger, só para a equipe, que nunca abre nem fecha item da fila. A ferramenta limita eventos e janela de tempo, recusa tenant diferente do token, mascara cliente, destino e id da transferência e registra cada chamada na cadeia de auditoria que já existia. Um teste de arquitetura lê o IL compilado e falha se o caminho alcançar qualquer escrita, e ele pegou as duas mutações com que foi testado. A causa é uma hipótese baseada em regras, não uma causa verificada, e os casos com linha do banco foram testados com um banco roteirizado, não com um banco de verdade.

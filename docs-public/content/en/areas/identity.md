@@ -7,6 +7,7 @@ sources:
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
   - src/Services/Identity
+  - docs/en/CONCURRENCY-AND-PARALLELISM.md
 ---
 ## Fundamentals
 
@@ -26,10 +27,10 @@ Instead of publishing domain events, Identity keeps security records: confirmati
 
 ## Errors and troubleshooting
 
-A wrong e-mail or password gets 401. Sign-in allows 10 attempts per minute per address, and the other endpoints have their own limits; past any of them, the answer is 429 with `Retry-After`. A malformed token falls through to the internal validator and gets 401, never 500.
+A wrong e-mail or password gets 401. Sign-in allows 10 attempts per minute per address, and the other endpoints have their own limits; past any of them, the answer is 429 with `Retry-After`. A malformed token falls through to the internal validator and gets 401, never 500. Because Argon2id is CPU and memory work, Identity caps how many hashes run at once, sized from the core count and a memory budget, with a short queue in front. When a burst fills both, sign-up and sign-in answer 503 `identity.hashing_saturated` with `Retry-After`; nothing changed and no failed attempt was counted, so you can simply retry.
 
 ## Scope and limits
 
 The Keycloak tests need a running realm, so they are skipped when there is none, and the realm and its users exist only for demonstration. There is no key rotation, no MFA in Keycloak and no federation.
 
-Outside Development, Identity refuses to start without the current pepper key or with Argon2id parameters below the OWASP minimum. Until an account with a PBKDF2 hash signs in again, a wrong password on it answers faster than an unknown e-mail, so the timing protection only covers migrated accounts, and accounts that never sign in stay on PBKDF2. The pepper lives in an environment variable rather than a vault, and removing an old pepper key locks out anyone who hasn't migrated yet, with no password recovery to let them back in.
+Outside Development, Identity refuses to start without the current pepper key or with Argon2id parameters below the OWASP minimum. Until an account with a PBKDF2 hash signs in again, a wrong password on it answers faster than an unknown e-mail, so the timing protection only covers migrated accounts, and accounts that never sign in stay on PBKDF2. The pepper lives in an environment variable rather than a vault, and removing an old pepper key locks out anyone who hasn't migrated yet, with no password recovery to let them back in. The hashing cap is per process, so N replicas allow N times as many hashes at once.

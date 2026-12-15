@@ -102,6 +102,7 @@ Quando aparece EN, existe uma versão em inglês em `docs/en/`.
 | [Replay de eventos contra arquivos aprovados](docs/REPLAY-DE-EVENTOS.md) ([EN](docs/en/EVENT-REPLAY.md)) | Um corpus gravado e anonimizado de 88 eventos e 29 lançamentos, reprocessado no CI por todo projetor, dobra de agregado e upcaster, e comparado com arquivos aprovados |
 | [Falha fechada](docs/FALHA-FECHADA.md) ([EN](docs/en/FAIL-CLOSED.md)) | Cada ponto que traduz resposta de banco, provedor ou rede, o que uma resposta incerta faz agora e como as somas do razão recusam estouro de 64 bits |
 | [Cache stampede](docs/CACHE-STAMPEDE.md) ([EN](docs/en/CACHE-STAMPEDE.md)) | Cada leitura cache-aside, como falhas simultâneas da mesma chave dividem uma única carga por processo e como o TTL com jitter evita que chaves escritas juntas expirem juntas |
+| [Concorrência e paralelismo](docs/CONCORRENCIA-E-PARALELISMO.md) ([EN](docs/en/CONCURRENCY-AND-PARALLELISM.md)) | I/O bound contra CPU bound no código: a cotação de câmbio que espera três provedores juntos e o portão que limita quantos hashes Argon2id rodam ao mesmo tempo no Identity |
 | [Achados de organização do código](docs/ORGANIZACAO-DO-CODIGO.md) | Auditoria somente leitura de como o repositório está organizado |
 
 ### Dinheiro e razão

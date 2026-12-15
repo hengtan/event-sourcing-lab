@@ -27,6 +27,10 @@
     "getReceipt": {
       "summary": "Consultar um comprovante pelo código",
       "description": "Devolve o comprovante por trás de um código público curto como `TRF-8kQ2xzAb`: o id da transferência, o status, o valor, as contas e quando o código foi emitido. O código volta em `receiptCode` quando você inicia a transferência, e um retry com a mesma `Idempotency-Key` recebe o mesmo código. Exige token Bearer, e só o cliente que iniciou a transferência, dentro do tenant dele, consegue ler: para qualquer outro, para um código desconhecido ou malformado, a resposta é `404 receipt.not_found`. A consulta conta no mesmo limite de leitura por chamador das outras rotas, por isso uma rajada recebe `429` com `Retry-After`."
+    },
+    "quoteFx": {
+      "summary": "Cotar uma conversão de câmbio",
+      "description": "Pergunta a taxa a três mesas de câmbio simuladas ao mesmo tempo, cada uma com o próprio prazo, e devolve a melhor taxa com o valor convertido na unidade menor da moeda de destino. Envie `from` e `to` como códigos ISO 4217 e `amountMinor` como inteiro positivo na unidade menor da moeda de origem; `rateMicros` é a taxa multiplicada por 1.000.000. `providers` mostra como cada mesa respondeu: `quoted`, `timed_out`, `failed` ou `not_quoted`. Uma mesa travada ou em falha não segura as outras. Exige token Bearer. Erros: `400 fx.invalid_pair` ou `400 fx.invalid_amount` para entrada inválida, e `503 fx.no_quote` com `Retry-After` quando nenhuma mesa responde a tempo. As mesas são simulações com uma tabela fixa de taxas, não uma fonte de mercado."
     }
   }
 }

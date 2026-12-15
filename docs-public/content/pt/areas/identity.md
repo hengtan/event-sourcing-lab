@@ -7,6 +7,7 @@ sources:
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
   - src/Services/Identity
+  - docs/en/CONCURRENCY-AND-PARALLELISM.md
 ---
 ## Fundamentos
 
@@ -26,10 +27,10 @@ Em vez de publicar eventos de domínio, o Identity guarda registros de seguranç
 
 ## Erros e solução de problemas
 
-E-mail ou senha errados devolvem 401. O login aceita até 10 tentativas por minuto por endereço, e os outros endpoints têm limites próprios; quem passa do limite recebe 429 com `Retry-After`. Um token malformado cai no validador interno e recebe 401, nunca 500.
+E-mail ou senha errados devolvem 401. O login aceita até 10 tentativas por minuto por endereço, e os outros endpoints têm limites próprios; quem passa do limite recebe 429 com `Retry-After`. Um token malformado cai no validador interno e recebe 401, nunca 500. Como o Argon2id é trabalho de CPU e de memória, o Identity limita quantos hashes rodam ao mesmo tempo, com o limite calculado pelos núcleos e por um orçamento de memória e uma fila curta na frente. Quando uma rajada enche os dois, cadastro e login respondem 503 `identity.hashing_saturated` com `Retry-After`; nada mudou e nenhuma tentativa errada foi contada, então basta repetir.
 
 ## Escopo e limites
 
 Os testes do Keycloak precisam de um realm em execução e são ignorados quando ele não está de pé. O realm e os usuários são só de demonstração, e não há rotação de chaves, MFA no Keycloak nem federação.
 
-Fora de Development, o Identity não sobe sem a chave atual do pepper nem com parâmetros de Argon2id abaixo do mínimo do OWASP. Enquanto uma conta com hash PBKDF2 não entra de novo, uma senha errada nela responde mais rápido que um e-mail desconhecido, ou seja, a proteção de tempo só cobre as contas já migradas, e quem nunca entra fica no PBKDF2. O pepper fica numa variável de ambiente, não num cofre, e tirar uma chave antiga da lista tranca quem ainda não migrou, sem recuperação de senha para destrancar.
+Fora de Development, o Identity não sobe sem a chave atual do pepper nem com parâmetros de Argon2id abaixo do mínimo do OWASP. Enquanto uma conta com hash PBKDF2 não entra de novo, uma senha errada nela responde mais rápido que um e-mail desconhecido, ou seja, a proteção de tempo só cobre as contas já migradas, e quem nunca entra fica no PBKDF2. O pepper fica numa variável de ambiente, não num cofre, e tirar uma chave antiga da lista tranca quem ainda não migrou, sem recuperação de senha para destrancar. O limite de hashes simultâneos vale por processo, então N réplicas permitem N vezes mais hashes ao mesmo tempo.
