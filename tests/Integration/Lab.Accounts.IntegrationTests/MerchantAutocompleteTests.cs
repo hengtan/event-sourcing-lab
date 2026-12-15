@@ -67,6 +67,7 @@ public sealed class MerchantAutocompleteTests
         await CardAsync(client, account, token, "Padaria Estrela");
         await CardAsync(client, account, token, "Mercado Central");
         await CardAsync(client, account, token, "Padre Ramos Livraria");
+        await CardAsync(client, account, token, "500 Bar");
         await CaughtUpAsync(client, account, token);
 
         var typo = await SuggestOkAsync(client, account, token, "padria");
@@ -79,7 +80,8 @@ public sealed class MerchantAutocompleteTests
 
         (await SuggestOkAsync(client, account, token, "mercdo")).Items.Select(i => i.Merchant).ShouldContain("Mercado Central");
         (await SuggestOkAsync(client, account, token, "xyzzy")).Items.ShouldBeEmpty();
-        (await SuggestOkAsync(client, account, token, "50%")).Items.ShouldBeEmpty();
+        (await SuggestOkAsync(client, account, token, "500")).Items[0].Match.ShouldBe(MerchantSuggestionMatches.Prefix);
+        (await SuggestOkAsync(client, account, token, "50%")).Items.ShouldNotContain(i => i.Match == MerchantSuggestionMatches.Prefix);
     }
 
     [RequiresInfraFact(5432)]
