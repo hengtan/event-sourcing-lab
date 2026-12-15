@@ -77,6 +77,7 @@ public static class TransfersService
         services.AddSingleton<WaitingRoomReleaser>();
         services.AddHostedService(sp => sp.GetRequiredService<WaitingRoomReleaser>());
         services.AddHostedService<SagaRunnerService>();
+        services.AddFxQuotes(configuration);
     }
 
     private static void MapEndpoints(WebApplication app)
@@ -166,6 +167,8 @@ public static class TransfersService
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .WithName("streamTransfer");
+
+        app.MapFxQuotes();
     }
 
     private static async Task<IResult> StreamAsync(

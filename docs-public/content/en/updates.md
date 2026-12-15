@@ -10,6 +10,18 @@ sources:
 
 Alertmanager now sits in the observability profile with a critical route and a default route, grouping by alert and job, two inhibition rules and resolved notices, all delivered to a local test webhook receiver that records which call brought each alert. Integration tests fire synthetic alerts into the running Alertmanager and check the route, the grouping, the inhibition and the resolved notice at the receiver. Every HTTP service now logs one line per request with the route template and the correlation id, and writes JSON with its logging scopes inside a container, so Grafana Alloy ships every container's output to Loki and a test finds a request by its id, by text and by field. Loki keeps 72 hours on local disk, nobody is actually paged, and the raw request path still appears in the JSON scope.
 
+## 2026-12-15 | identity | A burst of sign-ins gets a quick 503 instead of starving the service
+
+Argon2id is CPU and memory work, so awaiting it frees no thread, and an unbounded burst of sign-ins used to run every hash at once. Identity now caps how many hashes run together, by default the smaller of the core count and a 512 MiB budget divided by one hash's memory, lets a short queue wait up to 2 seconds, and answers the rest with 503 `identity.hashing_saturated` and `Retry-After`. A refused sign-in counts no failed attempt, so a burst can't lock anyone's account. Tests show that 32 calls through a 2-slot gate never run more than 2 at once and that 24 simultaneous sign-ins through a 1-slot gate get either 200 or 503, never 500. The cap is per process, and no test measures the latency of other requests during a burst.
+
+Read the [Identity module](area:identity).
+
+## 2026-12-15 | transfers | Quote an FX conversion from three desks at once
+
+`GET /fx/quotes` asks three simulated FX desks at the same time, each with its own deadline, and returns the best rate, the converted amount in minor units and how each desk answered. A hung or failing desk shows as `timed_out` or `failed` without holding up the others, and when none answers in time the response is 503 `fx.no_quote` with `Retry-After`. Tests show that desks taking 200, 400 and 600 ms answer in under a second together, where awaiting them one by one takes at least 1.2 seconds. The desks are simulations with a fixed rate table, and no transfer uses the quote yet.
+
+Read the [Transfers module](area:transfers).
+
 ## 2026-12-14 | agent-tools | An agent can ask why the book and the bank disagree, with the payout rebuilt as of the moment it happened
 
 The new `explain_divergence` tool takes a reconciliation item, or a currency, a bank reference and a date, and answers with the payout rebuilt from its own events up to that instant or revision, the clearing balance on that date, the settlement journal or its absence, the bank line and a likely cause in plain language, such as a bank fee or a settlement webhook that never arrived. It reads through a new staff-only `GET /ops/divergence-evidence` on the Ledger, which never opens or closes a queue item. The tool caps events and the time window, refuses a tenant other than the token's, masks the customer, the destination and the transfer id, and logs every call in the existing audit chain. An architecture test reads the compiled IL and fails if the path reaches any write, and it caught both mutations it was tried against. The cause is a rule-based hypothesis, not a verified one, and the cases with a bank line were tested against a scripted bank, not a real one.

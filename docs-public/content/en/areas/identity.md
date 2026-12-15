@@ -7,6 +7,7 @@ sources:
   - docs/en/MULTITENANCY.md
   - docs/LIMITES-E-DEGRADACAO.md
   - src/Services/Identity
+  - docs/en/CONCURRENCY-AND-PARALLELISM.md
 ---
 ## Fundamentals
 
@@ -30,7 +31,7 @@ Instead of publishing domain events, Identity keeps security records: confirmati
 
 ## Errors and troubleshooting
 
-A wrong e-mail or password gets 401. Sign-in allows 10 attempts per minute per address, a reset request 3 per hour per e-mail, and the other endpoints have their own limits; past any of them, the answer is 429 with `Retry-After`. A malformed token falls through to the internal validator and gets 401, never 500.
+A wrong e-mail or password gets 401. Sign-in allows 10 attempts per minute per address, a reset request 3 per hour per e-mail, and the other endpoints have their own limits; past any of them, the answer is 429 with `Retry-After`. A malformed token falls through to the internal validator and gets 401, never 500. Because Argon2id is CPU and memory work, Identity caps how many hashes run at once, sized from the core count and a memory budget, with a short queue in front. When a burst fills both, sign-up, sign-in and the password reset confirmation answer 503 `identity.hashing_saturated` with `Retry-After`; nothing changed, no failed attempt was counted and the reset link is still valid, so you can simply retry.
 
 ## Scope and limits
 
@@ -38,4 +39,4 @@ The Keycloak tests need a running realm, so they are skipped when there is none,
 
 ES256 is off by default, and rotating is a manual, three-step job with the private keys in environment variables. Even with it on, service tokens stay HS256 with the shared key, the Ledger still accepts operator tokens signed with that key so the agent tools can read from it, and a validator that can't reach the JWKS keeps accepting the keys it has cached, including one that was already retired.
 
-Outside Development, Identity refuses to start without the current pepper key or with Argon2id parameters below the OWASP minimum. Until an account with a PBKDF2 hash signs in again, a wrong password on it answers faster than an unknown e-mail, so the timing protection only covers migrated accounts, and accounts that never sign in stay on PBKDF2. The pepper lives in an environment variable rather than a vault, and removing an old pepper key locks out anyone who hasn't migrated yet until they reset their password. The web console has no reset screen yet, so the reset link from the e-mail is handled through the API for now.
+Outside Development, Identity refuses to start without the current pepper key or with Argon2id parameters below the OWASP minimum. Until an account with a PBKDF2 hash signs in again, a wrong password on it answers faster than an unknown e-mail, so the timing protection only covers migrated accounts, and accounts that never sign in stay on PBKDF2. The pepper lives in an environment variable rather than a vault, and removing an old pepper key locks out anyone who hasn't migrated yet until they reset their password. The web console has no reset screen yet, so the reset link from the e-mail is handled through the API for now. The hashing cap is per process, so N replicas allow N times as many hashes at once.

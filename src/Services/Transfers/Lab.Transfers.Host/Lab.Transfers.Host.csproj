@@ -8,5 +8,6 @@
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.EventSourcing\Lab.EventSourcing.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Postgres\Lab.Postgres.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Web\Lab.Web.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\Lab.Providers\Lab.Providers.csproj" />
   </ItemGroup>
 </Project>

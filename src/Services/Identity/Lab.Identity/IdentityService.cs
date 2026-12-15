@@ -129,7 +129,8 @@ public sealed class IdentityService(
     IPasswordResetTokenStore? passwordResets = null,
     PasswordResetSettings? resetSettings = null,
     IIssuedAccessTokenStore? issuedAccessTokens = null,
-    ITokenRevocationStore? revocations = null)
+    ITokenRevocationStore? revocations = null,
+    HashingGate? hashingGate = null)
 {
     public const string EmailTakenCode = "identity.email_taken";
     public const string InvalidConfirmationCode = "identity.invalid_confirmation_token";
@@ -158,6 +159,8 @@ public sealed class IdentityService(
     private readonly IIssuedAccessTokenStore _issued = issuedAccessTokens ?? new InMemoryIssuedAccessTokenStore(time);
     private readonly ITokenRevocationStore _revocations = revocations ?? new InMemoryTokenRevocationStore(time);
     private readonly PasswordHasher _passwords = WarmUp(passwords ?? new PasswordHasher(Argon2Parameters.Default, PepperKeyRing.Ephemeral()));
+    private readonly HashingGate _hashing = hashingGate ?? new HashingGate(HashingGateSettings.For(
+        passwords?.Parameters ?? Argon2Parameters.Default, Environment.ProcessorCount, HashingGateSettings.DefaultMemoryBudgetBytes));
     private readonly IEmailSender _email = emailSender ?? new InMemoryEmailSender();
     private readonly IConfirmationTokenStore _confirmations = confirmationTokens ?? new InMemoryConfirmationTokenStore(time);
     private readonly EmailFlowSettings _flow = emailFlow ?? EmailFlowSettings.Default;
@@ -189,7 +192,13 @@ public sealed class IdentityService(
             return Error.Validation("identity.weak_password", $"The password needs {Passwords.MinimumLength} to 128 characters.");
         }
 
-        var customer = new Customer(Guid.CreateVersion7(), normalized, _passwords.Hash(password), null, false, 0, 0, null, tenantId, Pending: true, PendingSince: time.GetUtcNow());
+        var hashed = await _hashing.RunAsync(() => _passwords.Hash(password), ct);
+        if (hashed.IsFailure)
+        {
+            return hashed.Error;
+        }
+
+        var customer = new Customer(Guid.CreateVersion7(), normalized, hashed.Value, null, false, 0, 0, null, tenantId, Pending: true, PendingSince: time.GetUtcNow());
         if (await store.TryInsertAsync(customer, ct))
         {
             if (_sendBudget.TryTake(normalized))
@@ -310,7 +319,12 @@ public sealed class IdentityService(
                 return Locked;
             }
 
-            _passwords.Verify(password ?? string.Empty, _passwords.DummyHash);
+            var dummy = await _hashing.RunAsync(() => _passwords.Verify(password ?? string.Empty, _passwords.DummyHash), ct);
+            if (dummy.IsFailure)
+            {
+                return dummy.Error;
+            }
+
             _unknown.RecordFailure(normalized);
             return Invalid;
         }
@@ -320,7 +334,13 @@ public sealed class IdentityService(
             return Locked;
         }
 
-        var check = _passwords.Verify(password ?? string.Empty, customer.PasswordHash);
+        var verified = await _hashing.RunAsync(() => _passwords.Verify(password ?? string.Empty, customer.PasswordHash), ct);
+        if (verified.IsFailure)
+        {
+            return verified.Error;
+        }
+
+        var check = verified.Value;
         if (check == PasswordCheck.Failed)
         {
             await RecordFailureAsync(customer, now, ct);
@@ -347,8 +367,12 @@ public sealed class IdentityService(
         var passwordHash = customer.PasswordHash;
         if (check == PasswordCheck.ValidButOutdated)
         {
-            passwordHash = _passwords.Hash(password!);
-            _logger.LogInformation("A password hash was upgraded from {Scheme} to the current Argon2id parameters.", customer.PasswordHash.Split('$')[0]);
+            var upgraded = await _hashing.RunAsync(() => _passwords.Hash(password!), ct);
+            if (upgraded.IsSuccess)
+            {
+                passwordHash = upgraded.Value;
+                _logger.LogInformation("A password hash was upgraded from {Scheme} to the current Argon2id parameters.", customer.PasswordHash.Split('$')[0]);
+            }
         }
 
         await store.SaveAsync(customer with { FailedAttempts = 0, LockedUntil = null, LastTotpStep = lastStep, PasswordHash = passwordHash }, ct);
@@ -474,6 +498,12 @@ public sealed class IdentityService(
             return Error.Validation("identity.weak_password", $"The password needs {Passwords.MinimumLength} to 128 characters.");
         }
 
+        var hashed = await _hashing.RunAsync(() => _passwords.Hash(newPassword), ct);
+        if (hashed.IsFailure)
+        {
+            return hashed.Error;
+        }
+
         var hash = ConfirmationTokens.HashOf(token);
         var consumed = await _resets.ConsumeAsync(hash, time.GetUtcNow(), ct);
         if (consumed is null || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(consumed.Hash), Encoding.UTF8.GetBytes(hash)))
@@ -488,7 +518,7 @@ public sealed class IdentityService(
         }
 
         var now = time.GetUtcNow();
-        var changed = customer with { PasswordHash = _passwords.Hash(newPassword), FailedAttempts = 0, LockedUntil = null, PasswordChangedAt = now };
+        var changed = customer with { PasswordHash = hashed.Value, FailedAttempts = 0, LockedUntil = null, PasswordChangedAt = now };
         if (!await store.ChangePasswordAsync(changed, customer.PasswordChangedAt, ct))
         {
             return InvalidReset;

@@ -27,6 +27,10 @@
     "getReceipt": {
       "summary": "Look up a receipt by its code",
       "description": "Returns the receipt behind a short public code such as `TRF-8kQ2xzAb`: the transfer id, its status, the amount, the accounts and when the code was issued. The code comes back as `receiptCode` when you start the transfer, and a retry with the same `Idempotency-Key` gets the same code. Needs a Bearer token, and only the customer who started the transfer, inside its tenant, can read it: anyone else, an unknown code or a malformed one answers `404 receipt.not_found`. The lookup counts against the same per-caller read limit as every other route, so a burst answers `429` with `Retry-After`."
+    },
+    "quoteFx": {
+      "summary": "Quote an FX conversion",
+      "description": "Asks three simulated FX desks for a rate at the same time, each with its own deadline, and returns the best rate with the amount converted into the target currency's minor unit. Send `from` and `to` as ISO 4217 codes and `amountMinor` as a positive integer in the source currency's minor unit; `rateMicros` is the rate multiplied by 1,000,000. `providers` lists how every desk answered: `quoted`, `timed_out`, `failed` or `not_quoted`. A desk that hangs or fails doesn't hold up the others. Needs a Bearer token. Errors: `400 fx.invalid_pair` or `400 fx.invalid_amount` for bad input, and `503 fx.no_quote` with `Retry-After` when no desk answers in time. The desks are simulations with a fixed rate table, not a market feed."
     }
   }
 }
