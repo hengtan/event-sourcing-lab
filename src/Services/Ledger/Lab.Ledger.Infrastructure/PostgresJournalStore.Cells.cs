@@ -82,18 +82,59 @@ public sealed partial class PostgresJournalStore
     }
 
     /// <summary>Every journal of the tenant with its lines, in the order this store booked them.</summary>
-    public async Task<IReadOnlyList<Journal>> ExportAsync(string tenant, CancellationToken ct)
+    public async Task<IReadOnlyList<Journal>> ExportAsync(string tenant, CancellationToken ct) =>
+        (await ExportWhereAsync(tenant, "TRUE", _ => { }, ct)).Journals;
+
+    /// <summary>
+    /// Up to <paramref name="limit"/> journals of the tenant booked after sequence <paramref name="afterSeq"/>, oldest first, and the last
+    /// sequence read (or <paramref name="afterSeq"/> when nothing came back). The sequence is assigned at insert, not at commit, so a journal
+    /// whose transaction was still open can commit later below a sequence already read: an online copy closes that gap by comparing ids.
+    /// </summary>
+    public async Task<JournalBatch> ExportAfterAsync(string tenant, long afterSeq, int limit, CancellationToken ct)
+    {
+        var batch = await ExportWhereAsync(tenant,
+            "j.id IN (SELECT id FROM ledger_journals WHERE tenant_id = @t AND seq > @after ORDER BY seq LIMIT @limit)",
+            c =>
+            {
+                c.Parameters.AddWithValue("after", afterSeq);
+                c.Parameters.AddWithValue("limit", limit);
+            }, ct);
+        return batch with { LastSeq = Math.Max(afterSeq, batch.LastSeq) };
+    }
+
+    /// <summary>The journals of the tenant with the given ids, in the order this store booked them.</summary>
+    public async Task<IReadOnlyList<Journal>> ExportByIdsAsync(string tenant, IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        ids.Count == 0 ? [] : (await ExportWhereAsync(tenant, "j.id = ANY(@ids)", c => c.Parameters.AddWithValue("ids", ids.ToArray()), ct)).Journals;
+
+    /// <summary>The id of every journal of the tenant, which is all an online copy needs to find what it has not copied yet.</summary>
+    public async Task<IReadOnlySet<Guid>> JournalIdsAsync(string tenant, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand("SELECT id FROM ledger_journals WHERE tenant_id = @t");
+        command.Parameters.AddWithValue("t", tenant);
+        var ids = new HashSet<Guid>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            ids.Add(reader.GetGuid(0));
+        }
+
+        return ids;
+    }
+
+    private async Task<JournalBatch> ExportWhereAsync(string tenant, string where, Action<NpgsqlCommand> bind, CancellationToken ct)
     {
         await using var command = dataSource.CreateCommand(
-            """
-            SELECT j.id, j.reference, j.currency, j.memo, j.at, p.account, p.amount
+            $"""
+            SELECT j.id, j.reference, j.currency, j.memo, j.at, p.account, p.amount, j.seq
             FROM ledger_journals j JOIN ledger_postings p ON p.journal_id = j.id
-            WHERE j.tenant_id = @t ORDER BY j.seq, p.line
+            WHERE j.tenant_id = @t AND {where} ORDER BY j.seq, p.line
             """);
         command.Parameters.AddWithValue("t", tenant);
+        bind(command);
         var journals = new List<Journal>();
         Guid? current = null;
         List<Posting> lines = [];
+        long lastSeq = 0;
         var head = (Reference: string.Empty, Currency: string.Empty, Memo: string.Empty, At: DateTimeOffset.MinValue);
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
@@ -109,6 +150,7 @@ public sealed partial class PostgresJournalStore
                 current = id;
                 lines = [];
                 head = (reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetFieldValue<DateTimeOffset>(4));
+                lastSeq = reader.GetInt64(7);
             }
 
             lines.Add(new Posting(reader.GetString(5), reader.GetInt64(6)));
@@ -119,7 +161,7 @@ public sealed partial class PostgresJournalStore
             journals.Add(new Journal(last, head.Reference, tenant, head.Currency, head.Memo, head.At, lines));
         }
 
-        return journals;
+        return new JournalBatch(journals, lastSeq);
     }
 
     /// <summary>
@@ -129,7 +171,7 @@ public sealed partial class PostgresJournalStore
     /// </summary>
     public async Task<Result<int>> ImportAsync(string tenant, IReadOnlyList<Journal> journals, CancellationToken ct)
     {
-        var present = (await ExportAsync(tenant, ct)).ToDictionary(j => j.Id);
+        var present = (await ExportByIdsAsync(tenant, journals.Select(j => j.Id).ToList(), ct)).ToDictionary(j => j.Id);
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         var deltas = new Dictionary<string, long>(StringComparer.Ordinal);
@@ -221,6 +263,8 @@ public sealed partial class PostgresJournalStore
         return CellChecksum.Of(tenant, journals, lines.Values.ToList(), balances);
     }
 }
+
+public sealed record JournalBatch(IReadOnlyList<Journal> Journals, long LastSeq);
 
 public sealed record AccountTotals(string Account, string Currency, long Sum, long Lines);
 

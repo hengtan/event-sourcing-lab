@@ -136,6 +136,7 @@ EN means the document exists in English. PT means the original is in Portuguese,
 | Document | What it covers |
 |---|---|
 | [Ledger](docs/en/LEDGER.md) ([PT](docs/LEDGER.md)) | The Postgres double-entry ledger, the source of truth for money, deposits and cards |
+| [Tenant sharding](docs/en/TENANT-SHARDING.md) ([PT](docs/SHARDING-POR-TENANT.md)) | A consistent hash ring with an override directory for large tenants, and an online move between shards with a short freeze and a checksum check |
 | [Razao (older derived journal)](docs/RAZAO.md) (PT) | The earlier projection of account events, kept for reference. Not the source of truth |
 | [Saga of a transfer and checkout](docs/en/SAGA-CHECKOUT.md) ([PT](docs/SAGA-CHECKOUT.md)) | Compensation, the pivot and the six-service checkout |
 | [Simulated bank](docs/BANCO-SIMULADO.md) (PT), [Card network](docs/CARTOES-REDE.md) (PT), [Providers](docs/en/PROVIDERS.md) ([PT](docs/PROVEDORES.md)) | The ports and what simulates them |

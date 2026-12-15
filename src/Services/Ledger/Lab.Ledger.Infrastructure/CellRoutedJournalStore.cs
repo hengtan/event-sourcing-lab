@@ -16,11 +16,11 @@ namespace Lab.Ledger.Infrastructure;
 /// </summary>
 public sealed class CellRoutedJournalStore : IJournalStore, IDisposable
 {
-    private readonly TenantPlacements _placements;
+    private readonly ITenantCellResolver _placements;
     private readonly IReadOnlyDictionary<string, IJournalStore> _cells;
     private readonly Dictionary<string, SemaphoreSlim> _writeSlots;
 
-    public CellRoutedJournalStore(TenantPlacements placements, IReadOnlyDictionary<string, IJournalStore> cells, IReadOnlyDictionary<string, int> maxConcurrentWrites)
+    public CellRoutedJournalStore(ITenantCellResolver placements, IReadOnlyDictionary<string, IJournalStore> cells, IReadOnlyDictionary<string, int> maxConcurrentWrites)
     {
         _placements = placements;
         _cells = cells;
