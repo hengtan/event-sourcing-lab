@@ -41,6 +41,21 @@ public static class PublicContract
     public static string Timestamp(DateTimeOffset instant) =>
         instant.ToOffset(Brasilia).ToString("yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The account id as the store keys it. The monolith pads whatever the client sends to ten digits, so "42", "042" and
+    /// "0000000042" are the same account there, and the new service has to read them the same way to keep the contract.
+    /// </summary>
+    public static string CanonicalAccountId(string accountId)
+    {
+        if (accountId.Length is 0 or > 10 || !accountId.All(char.IsAsciiDigit))
+        {
+            return accountId;
+        }
+
+        var trimmed = accountId.TrimStart('0');
+        return trimmed.Length == 0 ? "0" : trimmed;
+    }
+
     /// <summary>Reads "12", "12.3" or "12.34" into minor units. Signs, exponents, separators and a third decimal are refused.</summary>
     public static bool TryParseMoney(string? text, out long minor)
     {

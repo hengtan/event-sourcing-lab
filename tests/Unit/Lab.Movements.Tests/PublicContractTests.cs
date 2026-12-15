@@ -65,4 +65,18 @@ public sealed class PublicContractTests
         view.Entries[1].Amount.ShouldBe("-12.34");
         view.Entries[0].OccurredAt.ShouldBe("2026-01-01T00:00:00-03:00");
     }
+
+    [Theory]
+    [InlineData("42", "42")]
+    [InlineData("042", "42")]
+    [InlineData("0000000042", "42")]
+    [InlineData("0", "0")]
+    [InlineData("0000000000", "0")]
+    [InlineData("00000000042", "00000000042")]
+    [InlineData("4a", "4a")]
+    [InlineData(" 42", " 42")]
+    public void Account_ids_are_read_the_way_the_monolith_pads_them(string given, string canonical)
+    {
+        PublicContract.CanonicalAccountId(given).ShouldBe(canonical);
+    }
 }

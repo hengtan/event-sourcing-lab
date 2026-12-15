@@ -54,12 +54,14 @@ public static class MovementsHost
 
         app.MapGet("/accounts/{accountId}/statement", (string accountId, HttpRequest request) =>
             Tenant(request) is not { } tenant ? TenantRequired()
-            : store.HasAccount(tenant, accountId) ? Results.Ok(PublicContract.Statement(accountId, store.Movements(tenant, accountId)))
+            : store.HasAccount(tenant, PublicContract.CanonicalAccountId(accountId))
+                ? Results.Ok(PublicContract.Statement(accountId, store.Movements(tenant, PublicContract.CanonicalAccountId(accountId))))
             : Code("account_not_found", HttpStatusCode.NotFound));
 
         app.MapGet("/accounts/{accountId}/transfers", (string accountId, HttpRequest request) =>
             Tenant(request) is not { } tenant ? TenantRequired()
-            : store.HasAccount(tenant, accountId) ? Results.Ok(PublicContract.Transfers(accountId, store.Transfers(tenant, accountId)))
+            : store.HasAccount(tenant, PublicContract.CanonicalAccountId(accountId))
+                ? Results.Ok(PublicContract.Transfers(accountId, store.Transfers(tenant, PublicContract.CanonicalAccountId(accountId))))
             : Code("account_not_found", HttpStatusCode.NotFound));
 
         app.MapPost("/transfers", async (TransferRequest body, HttpRequest request, LegacyClient legacy, CancellationToken ct) =>
@@ -75,8 +77,15 @@ public static class MovementsHost
                 return Code("idempotency_key_required", HttpStatusCode.BadRequest);
             }
 
-            if (string.IsNullOrWhiteSpace(body.From) || string.IsNullOrWhiteSpace(body.To) || body.From == body.To
+            if (string.IsNullOrWhiteSpace(body.From) || string.IsNullOrWhiteSpace(body.To)
                 || !PublicContract.TryParseMoney(body.Amount, out var amount) || amount <= 0)
+            {
+                return Code("invalid_request", HttpStatusCode.BadRequest);
+            }
+
+            var from = PublicContract.CanonicalAccountId(body.From);
+            var to = PublicContract.CanonicalAccountId(body.To);
+            if (from == to)
             {
                 return Code("invalid_request", HttpStatusCode.BadRequest);
             }
@@ -84,17 +93,17 @@ public static class MovementsHost
             var description = string.IsNullOrWhiteSpace(body.Description) ? "TRANSFERENCIA" : body.Description.Trim();
             if (store.ByKey(tenant, key) is { } seen)
             {
-                return seen.From == body.From && seen.To == body.To && seen.AmountMinor == amount
+                return seen.From == from && seen.To == to && seen.AmountMinor == amount
                     ? Results.Json(PublicContract.Transfer(seen), statusCode: StatusCodes.Status201Created)
                     : Code("idempotency_key_reused", HttpStatusCode.Conflict);
             }
 
             if (writeBack)
             {
-                return await WriteThroughLegacyAsync(legacy, store, tenant, body.From, body.To, amount, description, key, ct);
+                return await WriteThroughLegacyAsync(legacy, store, tenant, from, to, amount, description, key, ct);
             }
 
-            var result = store.Transfer(tenant, body.From, body.To, amount, description, key, clock.GetUtcNow());
+            var result = store.Transfer(tenant, from, to, amount, description, key, clock.GetUtcNow());
             return result.Outcome switch
             {
                 TransferOutcome.Created or TransferOutcome.Replayed => Results.Json(PublicContract.Transfer(result.Transfer!), statusCode: StatusCodes.Status201Created),
