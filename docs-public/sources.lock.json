@@ -87,7 +87,7 @@
         "pt": "b0a5e5b72d2dab43"
       },
       "sources": {
-        "docs/AGENTES.md": "cf0546544c006f4a967a5e87c91ac992f5854bd7649be5a52691fb6231d51857",
+        "docs/AGENTES.md": "e906ad03d9a02c0e74bd8d34c2ebcdd8b8663b5b8197cfde49ed8f12e2429b3d",
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/BFF.md": "aa10d7ac78c278598f55210be7e41f25e7699c5a7406948fe4d18d275ccc6fce",
         "docs/CACHE-QUENTE.md": "91ca3ade9c79b016bde40a29f0f9eea01f1ab82f5b048852b2fed1ee0e0a8049",
@@ -200,7 +200,7 @@
       },
       "sources": {
         "AGENTS.md": "b9894b306377e2449834b97298885f7515e445eaf9c08638ce58f703a381c2df",
-        "docs/AGENTES.md": "cf0546544c006f4a967a5e87c91ac992f5854bd7649be5a52691fb6231d51857",
+        "docs/AGENTES.md": "e906ad03d9a02c0e74bd8d34c2ebcdd8b8663b5b8197cfde49ed8f12e2429b3d",
         "docs/diagramas/fontes/agent-guardrails.json": "c80d109f6f1d0e0acc2f1361e2d328831e705c15f69bd2339be1294586e85f76",
         "docs/REVIEW-RULES.md": "6795af23ad51ada0bdff12e7dd137be1ce5a5e82fea71ff14e14382df718f6b6"
       }
@@ -211,7 +211,7 @@
         "pt": "b0b96397a0ca4695"
       },
       "sources": {
-        "docs/AGENTES.md": "cf0546544c006f4a967a5e87c91ac992f5854bd7649be5a52691fb6231d51857",
+        "docs/AGENTES.md": "e906ad03d9a02c0e74bd8d34c2ebcdd8b8663b5b8197cfde49ed8f12e2429b3d",
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/en/KEDA-SCALING.md": "235fbde075c649ae8340c16d8c94027f04e5663b15dd5f200ca05f881e1fb034",
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
@@ -317,7 +317,7 @@
       },
       "sources": {
         "AGENTS.md": "b9894b306377e2449834b97298885f7515e445eaf9c08638ce58f703a381c2df",
-        "docs/AGENTES.md": "cf0546544c006f4a967a5e87c91ac992f5854bd7649be5a52691fb6231d51857",
+        "docs/AGENTES.md": "e906ad03d9a02c0e74bd8d34c2ebcdd8b8663b5b8197cfde49ed8f12e2429b3d",
         "docs/EXPLICAR-DIVERGENCIA.md": "2e26f09ddd79fe1de87b4ac365255e44f64e3eeee9545e5c2dc9c69b351ab5e1",
         "src/BuildingBlocks/Lab.AgentTools": "632b261cde234479c5ec361f2ab443e232210a4053a687df6191d8be3deb1321",
         "src/Services/AgentTools": "f692fd0cce40feb618ccc10f6764047f58248d8d1920d930cdd80cb34b0d49f3"

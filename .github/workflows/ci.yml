@@ -5,10 +5,10 @@ on:
     branches: [main]
   pull_request:
 
-# A newer push to the same branch makes the older run pointless, so it is cancelled instead of holding runners.
+# On a pull request branch a newer push makes the older run pointless, so it is cancelled. On main every commit keeps its full run.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Every job starts at once and each one that needs the stack brings up its own, so the run takes as long as its slowest job instead of
 # the sum of all of them. No check was dropped: scripts/ci-test-coverage.py fails the run if a test project stops being run by some job.
@@ -135,7 +135,7 @@ jobs:
         run: |
           docker compose -f infra/docker-compose.yml --env-file .env --profile identity up -d keycloak
           timeout 240 bash -c 'until curl -sf http://localhost:8180/realms/lab/.well-known/openid-configuration >/dev/null; do sleep 4; done'
-      - name: Accounts, ledger, identity, event store and the Mongo revocation test against the real infrastructure
+      - name: Accounts, ledger, identity, event store, observability and building blocks (the Mongo revocation test) against the real infrastructure
         if: matrix.key == 'accounts'
         env:
           LAB_KEYCLOAK_URL: http://localhost:8180
@@ -145,7 +145,7 @@ jobs:
           dotnet test tests/Integration/Lab.Identity.IntegrationTests --no-build --nologo --filter "Category!=TimingParity"
           dotnet test tests/Integration/Lab.EventSourcing.EventStoreDb.IntegrationTests --no-build --nologo
           dotnet test tests/Integration/Lab.Observability.IntegrationTests --no-build --nologo
-          dotnet test tests/Unit/Lab.BuildingBlocks.Tests --no-build --nologo --filter "FullyQualifiedName~TokenRevocationTests"
+          dotnet test tests/Unit/Lab.BuildingBlocks.Tests --no-build --nologo
       - if: failure()
         run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile identity logs --tail 80
 
@@ -306,6 +306,7 @@ jobs:
           npm ci
           docker build -f Dockerfile -t lab-docs ..
           docker run -d --name lab-docs -p 4181:8080 lab-docs
+          timeout 60 bash -c 'until curl -fs http://localhost:4181/docs/ >/dev/null; do sleep 1; done'
           PORT=4181 npx playwright test tests/e2e/navigation.spec.mjs --output=/tmp/pw-docs-nav
           PORT=4181 npx playwright test tests/e2e/a11y.spec.mjs --output=/tmp/pw-docs-a11y
       - if: failure()
