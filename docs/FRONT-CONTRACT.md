@@ -54,7 +54,7 @@ make audit      # confere os contratos (regras abaixo)
 | Verificação | O que prova |
 |-------------|-------------|
 | `make openapi` em modo estrito (CI) | Os 8 serviços publicam o documento, e um serviço que falha reprova o build em vez de ser pulado |
-| `scripts/audit-contracts.py` | Toda operação tem `operationId` único, resposta 2xx tipada, resposta `default` com `application/problem+json`, o header de correlação, `Idempotency-Key` (ou `reference` obrigatório) nos POST e `X-Admin-Key` nas rotas admin |
+| `scripts/audit-contracts.py` | Toda operação tem `operationId` único, resposta 2xx tipada, resposta `default` com `application/problem+json`, o header de correlação, `Idempotency-Key` (ou `reference` obrigatório) nos POST e `X-Admin-Key` nas rotas admin. A exceção são os POST que já se repetem sem efeito dobrado, listados em `NATURALLY_IDEMPOTENT`: cadastro, login e sessão, confirmação de e-mail, pedido e confirmação de troca de senha (o token vale uma vez só) e a conclusão do upload de KYC, que devolve o mesmo documento na segunda chamada |
 | `git diff --exit-code` nos contratos e nos tipos | Nenhum endpoint mudou sem o contrato e o client acompanharem |
 | `make smoke` | As 22 operações foram chamadas pelo client tipado e voltaram com o status esperado, e a checagem falha se uma operação do contrato ficar sem chamada |
 | Testes de CORS | Os 8 serviços respondem o preflight da origem do front, expõem `X-Correlation-Id` e recusam outra origem |
