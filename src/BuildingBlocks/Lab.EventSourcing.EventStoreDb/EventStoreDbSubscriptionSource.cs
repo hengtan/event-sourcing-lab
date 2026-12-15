@@ -12,6 +12,7 @@ public sealed class EventStoreDbSubscriptionSource(EventStoreClient client, Even
         CancellationToken ct)
     {
         var dropped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var heads = new StreamHeads(client);
         var from = afterPosition is null ? FromStream.Start : FromStream.After(StreamPosition.FromInt64(afterPosition.Value));
 
         using var subscription = await client.SubscribeToStreamAsync(
@@ -25,12 +26,18 @@ public sealed class EventStoreDbSubscriptionSource(EventStoreClient client, Even
                     return;
                 }
 
+                if (e.EventNumber == StreamPosition.Start)
+                {
+                    heads.Remember(e.EventStreamId, e.Data.ToArray());
+                }
+
+                var head = serializer.NeedsStreamHead(e.EventType) ? await heads.ReadAsync(e.EventStreamId, token) : [];
                 await handler(
                     new SubscribedEvent(
                         resolved.OriginalEventNumber.ToInt64(),
                         new StreamId(e.EventStreamId),
                         e.EventNumber.ToInt64(),
-                        serializer.Deserialize(e.EventType, e.Data.Span),
+                        serializer.Deserialize(e.EventType, e.Data.Span, head),
                         EventSerializer.DeserializeMetadata(e.Metadata.Span)),
                     token);
             },

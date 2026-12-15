@@ -15,6 +15,24 @@ public interface IEventUpcaster
     JsonObject Upcast(JsonObject payload);
 }
 
+/// <summary>
+/// An upcaster that needs a fact only the first event of the stream carries, such as the currency an account was opened in. The store
+/// hands it the raw payload of revision 0 of the same stream, which never changes once written.
+/// </summary>
+public interface IStreamHeadUpcaster : IEventUpcaster
+{
+    JsonObject Upcast(JsonObject payload, JsonObject streamHead);
+}
+
+/// <summary>An old event that cannot be lifted without guessing. The read fails closed: nothing is rounded, defaulted or skipped.</summary>
+public sealed class EventUpcastException(string eventType, string reason)
+    : Exception($"Cannot upcast '{eventType}': {reason}")
+{
+    public string EventType { get; } = eventType;
+
+    public string Reason { get; } = reason;
+}
+
 public sealed class DelegateEventUpcaster(string fromType, string toType, Action<JsonObject> change) : IEventUpcaster
 {
     public string FromType => fromType;
@@ -56,13 +74,48 @@ public sealed class UpcasterChain
 
     public bool Handles(string eventType) => _byFrom.ContainsKey(eventType);
 
-    public (string Type, byte[] Data) Apply(string eventType, ReadOnlySpan<byte> data)
+    /// <summary>True when some step of the chain from <paramref name="eventType"/> needs the first event of the stream.</summary>
+    public bool NeedsStreamHead(string eventType)
     {
-        var payload = JsonNode.Parse(data)!.AsObject();
         var current = eventType;
         while (_byFrom.TryGetValue(current, out var upcaster))
         {
-            payload = upcaster.Upcast(payload);
+            if (upcaster is IStreamHeadUpcaster)
+            {
+                return true;
+            }
+
+            current = upcaster.ToType;
+        }
+
+        return false;
+    }
+
+    public (string Type, byte[] Data) Apply(string eventType, ReadOnlySpan<byte> data) => Apply(eventType, data, []);
+
+    public (string Type, byte[] Data) Apply(string eventType, ReadOnlySpan<byte> data, ReadOnlySpan<byte> streamHead)
+    {
+        var payload = JsonNode.Parse(data)!.AsObject();
+        JsonObject? head = null;
+        var current = eventType;
+        while (_byFrom.TryGetValue(current, out var upcaster))
+        {
+            if (upcaster is IStreamHeadUpcaster needsHead)
+            {
+                if (head is null && streamHead.IsEmpty)
+                {
+                    throw new EventUpcastException(current, "the first event of the stream is needed and was not given.");
+                }
+
+                head ??= JsonNode.Parse(streamHead) as JsonObject
+                    ?? throw new EventUpcastException(current, "the first event of the stream is not a JSON object.");
+                payload = needsHead.Upcast(payload, head);
+            }
+            else
+            {
+                payload = upcaster.Upcast(payload);
+            }
+
             current = upcaster.ToType;
         }
 
