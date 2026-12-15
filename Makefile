@@ -1,4 +1,4 @@
-.PHONY: up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger test down logs ps connector clean
+.PHONY: up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger up-replica test down logs ps connector clean
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -60,6 +60,8 @@ up-servicebus:
 	$(C) --profile core --profile saga --profile checkout up -d --build fakeservicebus
 up-ledger:
 	$(C) --profile core --profile saga --profile ledger up -d --build eventstore postgres fakebank ledger
+up-replica:
+	./scripts/replica-up.sh
 down-checkout:
 	$(C) --profile core --profile checkout stop orders inventory payments invoices notifications antifraud
 down:

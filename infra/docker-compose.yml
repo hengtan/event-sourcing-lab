@@ -316,6 +316,36 @@ services:
       timeout: 3s
       retries: 20
 
+  postgres-replica:
+    profiles: [replica]
+    image: postgres:16
+    entrypoint:
+      - bash
+      - -c
+      - |
+        set -e
+        if [ ! -s "$$PGDATA/PG_VERSION" ]; then
+          until PGPASSWORD="$$REPLICATION_PASSWORD" pg_basebackup -h postgres -U "$$REPLICATION_USER" -D "$$PGDATA" -R -X stream -c fast; do rm -rf "$$PGDATA"/*; sleep 1; done
+        fi
+        chown -R postgres:postgres "$$PGDATA"
+        chmod 700 "$$PGDATA"
+        exec gosu postgres postgres -c hot_standby=on
+    environment:
+      REPLICATION_USER: ${POSTGRES_USER:-lab}
+      REPLICATION_PASSWORD: ${POSTGRES_PASSWORD:-lab}
+    ports:
+      - "127.0.0.1:${POSTGRES_REPLICA_PORT:-5433}:5432"
+    volumes:
+      - postgres-replica-data:/var/lib/postgresql/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-lab}"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
   kafka:
     profiles: [saga]
     image: apache/kafka:3.8.0
@@ -433,6 +463,7 @@ services:
       EventStore__Provider: EventStoreDb
       EventStore__ConnectionString: esdb://eventstore:2113?tls=false
       Postgres__ConnectionString: Host=postgres;Port=5432;Username=${POSTGRES_USER:-lab};Password=${POSTGRES_PASSWORD:-lab};Database=${POSTGRES_DB:-ledger}
+      Postgres__ReplicaConnectionString: ${LEDGER_REPLICA_CONNECTION_STRING:-}
       Bank__BaseUrl: http://fakebank:8080
       Bank__ApiKey: ${BANK_API_KEY:-dev-bank-key}
       Bank__WebhookSecret: ${BANK_WEBHOOK_SECRET:-dev-webhook-secret}
@@ -615,4 +646,5 @@ volumes:
   minio-data:
   mongo-data:
   postgres-data:
+  postgres-replica-data:
   agenttools-audit:
