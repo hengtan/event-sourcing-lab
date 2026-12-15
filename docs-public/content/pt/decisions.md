@@ -106,11 +106,13 @@ O que falta é que Accounts ainda fala `decimal` na API, nos eventos e nas proje
 
 ## Uma cota por tenant que falha aberta {#tenant-quota}
 
-O limite por chamador vive em cada processo, então N réplicas deixam passar N vezes o limite. Além disso, muitos chamadores de um mesmo tenant ainda podem tomar todas as vagas de escrita dos outros.
+O limite por chamador vivia em cada processo, então N réplicas deixavam passar N vezes o limite. Além disso, muitos chamadores de um mesmo tenant ainda podem tomar todas as vagas de escrita dos outros.
 
 A saída foi uma cota de escrita por tenant no Redis: um balde de fichas por tenant, atualizado por um único script Lua, com o limite definido no catálogo de tenants. Quando o Redis não responde, as escritas de dinheiro continuam. Isso acontece porque a cota protege a justiça e a capacidade, enquanto a idempotência, a revisão esperada e o razão que soma zero protegem o dinheiro, e nenhum deles precisa do Redis.
 
 Durante uma queda do Redis, um tenant pode passar da cota, contido só pelos limites por chamador e pelas vagas de escrita de cada réplica. Um serviço que prefira um 503 pode ser configurado para falhar fechado.
+
+Depois, na pilha local, o próprio limite por chamador foi para o Redis em Accounts e Transfers, num script GCRA que conta uma vez só para todas as réplicas. Quando o Redis cai, cada rota escolhe o que fazer: os pagamentos voltam para o limite da réplica e a criação de exportação de extrato responde 503. A cota ganhou o mesmo meio-termo, um balde por réplica, que continua desligado por padrão.
 
 ## Uma célula para o tenant grande, movido só quando o dinheiro bate {#ledger-cells}
 
