@@ -36,11 +36,18 @@ public sealed class MongoCustomerStore : ICustomerStore
         await _customers.Find(c => c.Id == id).FirstOrDefaultAsync(ct);
 
     public Task SaveAsync(Customer customer, CancellationToken ct) =>
-        _customers.ReplaceOneAsync(c => c.Id == customer.Id && c.PasswordChangedAt == customer.PasswordChangedAt, customer, cancellationToken: ct);
+        customer.Pending
+            ? _customers.ReplaceOneAsync(c => c.Id == customer.Id && c.PasswordChangedAt == customer.PasswordChangedAt && c.Pending, customer, cancellationToken: ct)
+            : _customers.ReplaceOneAsync(c => c.Id == customer.Id && c.PasswordChangedAt == customer.PasswordChangedAt, customer, cancellationToken: ct);
 
     public async Task<bool> ChangePasswordAsync(Customer customer, DateTimeOffset? expectedPasswordChangedAt, CancellationToken ct)
     {
-        var result = await _customers.ReplaceOneAsync(c => c.Id == customer.Id && c.PasswordChangedAt == expectedPasswordChangedAt, customer, cancellationToken: ct);
+        var update = Builders<Customer>.Update
+            .Set(c => c.PasswordHash, customer.PasswordHash)
+            .Set(c => c.FailedAttempts, customer.FailedAttempts)
+            .Set(c => c.LockedUntil, customer.LockedUntil)
+            .Set(c => c.PasswordChangedAt, customer.PasswordChangedAt);
+        var result = await _customers.UpdateOneAsync(c => c.Id == customer.Id && c.PasswordChangedAt == expectedPasswordChangedAt, update, cancellationToken: ct);
         return result.MatchedCount == 1;
     }
 

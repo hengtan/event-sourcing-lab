@@ -257,6 +257,23 @@ public sealed class PasswordResetTests
     }
 
     [Fact]
+    public async Task The_reset_writes_only_the_password_fields_so_a_second_factor_enabled_meanwhile_survives()
+    {
+        await SignedUp();
+        var readByTheReset = (await _customers.FindByEmailAsync(Email, CancellationToken.None))!;
+        await _customers.SaveAsync(readByTheReset with { TotpSecret = "enabled meanwhile", TotpEnabled = true }, CancellationToken.None);
+
+        var changed = await _customers.ChangePasswordAsync(readByTheReset with { PasswordHash = "new hash", PasswordChangedAt = _clock.GetUtcNow() }, readByTheReset.PasswordChangedAt, CancellationToken.None);
+
+        changed.ShouldBeTrue();
+        var stored = (await _customers.GetAsync(readByTheReset.Id, CancellationToken.None))!;
+        stored.PasswordHash.ShouldBe("new hash");
+        stored.PasswordChangedAt.ShouldBe(_clock.GetUtcNow());
+        stored.TotpEnabled.ShouldBeTrue();
+        stored.TotpSecret.ShouldBe("enabled meanwhile");
+    }
+
+    [Fact]
     public async Task Resetting_lifts_a_lockout_but_keeps_the_second_factor()
     {
         await SignedUp();
@@ -314,7 +331,7 @@ public sealed class PasswordResetTests
         _outbox.To("cris@example.com")[^1].Subject.ShouldBe("Reset your password");
         foreach (var mail in _outbox.All.Where(m => m.Kind is EmailKind.PasswordReset or EmailKind.PasswordChanged))
         {
-            (mail.Subject + mail.Body).ShouldNotContain("—");
+            (mail.Subject + mail.Body).ShouldNotContain("\u2014");
             (mail.Subject + mail.Body).Where(c => c > 0x7f && c is not ('ç' or 'ã' or 'é' or 'ê' or 'á' or 'õ' or 'ó' or 'í' or 'ú' or 'â')).ShouldBeEmpty();
         }
     }
@@ -494,6 +511,21 @@ public sealed class PendingAccountCleanupTests
 
         _clock.Advance(Week + TimeSpan.FromSeconds(1));
         (await Sweep()).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_renewal_read_before_the_confirmation_cannot_make_the_account_pending_again()
+    {
+        await _identity.RegisterAsync("race@example.com", Password, CancellationToken.None);
+        var readByTheResend = (await _customers.FindByEmailAsync("race@example.com", CancellationToken.None))!;
+        (await _identity.ConfirmEmailAsync(ConfirmedRegistration.TokenIn(_outbox.LastConfirmation("race@example.com")), CancellationToken.None)).IsSuccess.ShouldBeTrue();
+
+        await _customers.SaveAsync(readByTheResend with { PendingSince = _clock.GetUtcNow() }, CancellationToken.None);
+
+        (await _customers.FindByEmailAsync("race@example.com", CancellationToken.None))!.Pending.ShouldBeFalse();
+        _clock.Advance(Week + Week);
+        (await Sweep()).ShouldBe(0);
+        (await _identity.LoginAsync("race@example.com", Password, null, CancellationToken.None)).IsSuccess.ShouldBeTrue();
     }
 
     [Fact]

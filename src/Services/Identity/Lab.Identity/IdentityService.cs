@@ -20,10 +20,10 @@ public interface ICustomerStore
 
     Task<Customer?> GetAsync(Guid id, CancellationToken ct);
 
-    /// <summary>Replaces the stored customer, unless its password changed since this copy was read (a different <see cref="Customer.PasswordChangedAt"/>). A stale write is dropped, so no read taken before a password reset can bring the old hash back.</summary>
+    /// <summary>Replaces the stored customer, unless its password changed since this copy was read (a different <see cref="Customer.PasswordChangedAt"/>) or the copy is still pending while the stored account is already confirmed. A stale write is dropped, so no read taken before a password reset can bring the old hash back and no read taken before a confirmation can make the account pending again.</summary>
     Task SaveAsync(Customer customer, CancellationToken ct);
 
-    /// <summary>Replaces the stored customer with one that carries a new password, only while the stored one still has the expected <see cref="Customer.PasswordChangedAt"/>. False means another change won the race.</summary>
+    /// <summary>Writes only the password fields of the customer (hash, failed attempts, lockout and <see cref="Customer.PasswordChangedAt"/>), and only while the stored one still has the expected <see cref="Customer.PasswordChangedAt"/>. Every other field keeps its stored value, so a second factor enabled while the reset ran is not lost. False means another change won the race.</summary>
     Task<bool> ChangePasswordAsync(Customer customer, DateTimeOffset? expectedPasswordChangedAt, CancellationToken ct);
 
     /// <summary>Deletes pending accounts whose <see cref="Customer.PendingSince"/> is older than the cutoff, freeing their e-mail. A pending account without the field gets it set to now, so it ages from the first sweep that sees it.</summary>
@@ -53,12 +53,18 @@ public sealed class InMemoryCustomerStore : ICustomerStore
 
     public Task SaveAsync(Customer customer, CancellationToken ct)
     {
-        Replace(customer, customer.PasswordChangedAt);
+        Replace(customer.Id, customer.PasswordChangedAt, current => current.Pending || !customer.Pending ? customer : null);
         return Task.CompletedTask;
     }
 
     public Task<bool> ChangePasswordAsync(Customer customer, DateTimeOffset? expectedPasswordChangedAt, CancellationToken ct) =>
-        Task.FromResult(Replace(customer, expectedPasswordChangedAt));
+        Task.FromResult(Replace(customer.Id, expectedPasswordChangedAt, current => current with
+        {
+            PasswordHash = customer.PasswordHash,
+            FailedAttempts = customer.FailedAttempts,
+            LockedUntil = customer.LockedUntil,
+            PasswordChangedAt = customer.PasswordChangedAt,
+        }));
 
     public Task<int> DeletePendingOlderThanAsync(DateTimeOffset cutoff, DateTimeOffset now, CancellationToken ct)
     {
@@ -86,16 +92,16 @@ public sealed class InMemoryCustomerStore : ICustomerStore
         return Task.FromResult(deleted);
     }
 
-    private bool Replace(Customer customer, DateTimeOffset? expectedPasswordChangedAt)
+    private bool Replace(Guid id, DateTimeOffset? expectedPasswordChangedAt, Func<Customer, Customer?> next)
     {
         for (;;)
         {
-            if (!_byId.TryGetValue(customer.Id, out var current) || current.PasswordChangedAt != expectedPasswordChangedAt)
+            if (!_byId.TryGetValue(id, out var current) || current.PasswordChangedAt != expectedPasswordChangedAt || next(current) is not { } replacement)
             {
                 return false;
             }
 
-            if (_byId.TryUpdate(customer.Id, customer, current))
+            if (_byId.TryUpdate(id, replacement, current))
             {
                 return true;
             }

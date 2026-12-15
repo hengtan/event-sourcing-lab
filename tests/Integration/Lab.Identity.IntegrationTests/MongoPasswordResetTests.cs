@@ -94,6 +94,41 @@ public sealed class MongoPasswordResetTests
     }
 
     [RequiresInfraFact(27017)]
+    public async Task A_reset_keeps_fields_written_meanwhile_and_a_stale_pending_copy_cannot_undo_a_confirmation()
+    {
+        var database = $"identity_fields_{Guid.NewGuid():N}";
+        var client = new MongoClient(RequiresInfraFactAttribute.MongoConnection);
+        try
+        {
+            var store = new Host.MongoCustomerStore(client, database);
+            var active = new Customer(Guid.CreateVersion7(), $"user-{Guid.NewGuid():N}@example.com", "old-hash", null, false, 0, 3, DateTimeOffset.UtcNow.AddMinutes(5));
+            await store.TryInsertAsync(active, CancellationToken.None);
+            await store.SaveAsync(active with { TotpSecret = "enabled meanwhile", TotpEnabled = true }, CancellationToken.None);
+
+            var changedAt = DateTimeOffset.UtcNow;
+            (await store.ChangePasswordAsync(active with { PasswordHash = "new-hash", FailedAttempts = 0, LockedUntil = null, PasswordChangedAt = changedAt }, null, CancellationToken.None)).ShouldBeTrue();
+
+            var stored = (await store.GetAsync(active.Id, CancellationToken.None))!;
+            stored.PasswordHash.ShouldBe("new-hash");
+            stored.FailedAttempts.ShouldBe(0);
+            stored.LockedUntil.ShouldBeNull();
+            stored.PasswordChangedAt.ShouldBe(changedAt);
+            stored.TotpEnabled.ShouldBeTrue();
+            stored.TotpSecret.ShouldBe("enabled meanwhile");
+
+            var pending = Pending($"user-{Guid.NewGuid():N}@example.com", DateTimeOffset.UtcNow);
+            await store.TryInsertAsync(pending, CancellationToken.None);
+            await store.SaveAsync(pending with { Pending = false }, CancellationToken.None);
+            await store.SaveAsync(pending with { PendingSince = DateTimeOffset.UtcNow }, CancellationToken.None);
+            (await store.GetAsync(pending.Id, CancellationToken.None))!.Pending.ShouldBeFalse();
+        }
+        finally
+        {
+            await client.DropDatabaseAsync(database);
+        }
+    }
+
+    [RequiresInfraFact(27017)]
     public async Task The_sweep_deletes_only_old_pending_accounts_backfills_legacy_ones_and_frees_the_email()
     {
         var database = $"identity_sweep_{Guid.NewGuid():N}";
