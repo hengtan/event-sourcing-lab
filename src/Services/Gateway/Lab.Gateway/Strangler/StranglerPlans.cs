@@ -4,7 +4,8 @@ namespace Lab.Gateway.Strangler;
 
 /// <summary>
 /// Holds the plan in force. A configuration reload swaps it atomically, which is how the stage moves and how the rollback switch
-/// takes effect without a restart. A reload that fails validation is logged, counted and ignored, so a typo never takes a seam down.
+/// takes effect without a restart. A reload that fails validation, or that would move a retired seam back, is logged, counted and
+/// ignored, so a typo never takes a seam down.
 /// An invalid plan at startup stops the gateway from starting.
 /// </summary>
 public sealed class StranglerPlans : IDisposable
@@ -31,7 +32,8 @@ public sealed class StranglerPlans : IDisposable
 
     private void Reload(StranglerOptions options)
     {
-        var next = StranglerPlan.Compile(options, out var errors);
+        var next = StranglerPlan.Compile(options, out var compileErrors);
+        var errors = compileErrors.Count > 0 ? compileErrors : StranglerPlan.TransitionErrors(Current, next);
         if (errors.Count > 0)
         {
             StranglerMetrics.Rejected();

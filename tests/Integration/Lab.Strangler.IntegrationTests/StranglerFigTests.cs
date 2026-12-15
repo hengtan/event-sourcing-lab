@@ -37,7 +37,7 @@ public sealed class StranglerFigTests
         await stack.ImportAsync("globex");
 
         var paths = new List<(string Tenant, string Path)>();
-        foreach (var (tenant, account) in new[] { ("acme", "42"), ("acme", "43"), ("globex", "7"), ("globex", "8"), ("acme", "999"), ("globex", "42") })
+        foreach (var (tenant, account) in new[] { ("acme", "42"), ("acme", "43"), ("globex", "7"), ("globex", "8"), ("acme", "999"), ("globex", "42"), ("acme", "0042"), ("globex", "007"), ("acme", "00000000042") })
         {
             paths.Add((tenant, $"/accounts/{account}/statement"));
             paths.Add((tenant, $"/accounts/{account}/transfers"));
@@ -51,9 +51,21 @@ public sealed class StranglerFigTests
             JsonNode.DeepEquals(legacy.Body, modern.Body).ShouldBeTrue($"{tenant} {path}: legacy {legacy.Body?.ToJsonString()} new {modern.Body?.ToJsonString()}");
         }
 
+        var padded = await TransferAsync(stack.MovementsDirect, "acme", "padded", "042", "43", "1.00");
+        padded.Response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        padded.Body!["from"]!.GetValue<string>().ShouldBe("42");
+        var replay = await TransferAsync(stack.MovementsDirect, "acme", "padded", "42", "0043", "1.00");
+        replay.Response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        JsonNode.DeepEquals(replay.Body, padded.Body).ShouldBeTrue();
+        var legacyReplay = await TransferAsync(stack.LegacyDirect, "acme", "padded", "0042", "43", "1.00");
+        legacyReplay.Response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        JsonNode.DeepEquals(legacyReplay.Body, padded.Body).ShouldBeTrue();
+        (await TransferAsync(stack.MovementsDirect, "acme", "same-account", "042", "42", "1.00")).Response.StatusCode
+            .ShouldBe((await TransferAsync(stack.LegacyDirect, "acme", "same-account", "042", "42", "1.00")).Response.StatusCode);
+
         var statement = (await GetAsync(stack.MovementsDirect, "acme", "/accounts/42/statement")).Body!;
-        statement["balance"]!.GetValue<string>().ShouldBe("1374.55");
-        statement["entries"]!.AsArray().Count.ShouldBe(3);
+        statement["balance"]!.GetValue<string>().ShouldBe("1373.55");
+        statement["entries"]!.AsArray().Count.ShouldBe(4);
     }
 
     [Fact]
@@ -109,6 +121,7 @@ public sealed class StranglerFigTests
         await stack.ImportAsync("acme");
 
         ServedBy((await GetAsync(stack.Client, "acme", "/accounts/42/statement", forcedTarget: "modern")).Response).ShouldBe(Legacy);
+        ServedBy((await GetAsync(stack.Client, "acme", "/accounts/42", forcedTarget: "modern")).Response).ShouldBe(Legacy, "a path outside every seam keeps its usual cluster");
 
         stack.Reconfigure("Stage", "Cutover");
         await Eventually(async () => ServedBy((await GetAsync(stack.Client, "acme", "/accounts/42/statement")).Response) == Modern, "cutover applied");
@@ -184,6 +197,11 @@ public sealed class StranglerFigTests
         var rejectedBefore = metrics.Sum(StranglerMetrics.ConfigRejected);
         stack.Reconfigure("Rollback", "true");
         await Eventually(() => metrics.Sum(StranglerMetrics.ConfigRejected) > rejectedBefore, "the refused reload");
+
+        stack.Reconfigure("Rollback", null);
+        var rejectedAfterRollback = metrics.Sum(StranglerMetrics.ConfigRejected);
+        stack.Reconfigure("Stage", "Cutover");
+        await Eventually(() => metrics.Sum(StranglerMetrics.ConfigRejected) > rejectedAfterRollback, "the refused move back to cutover");
 
         var read = await GetAsync(stack.Client, "acme", "/accounts/42/statement");
         read.Response.StatusCode.ShouldBe(HttpStatusCode.OK);

@@ -80,4 +80,60 @@ public sealed class StranglerPlanTests
         plan.TryMatch("GET", new PathString("/accounts/42/statement/extra"), out _, out _).ShouldBeFalse();
         plan.TryMatch("GET", new PathString("/accounts/42"), out _, out _).ShouldBeFalse();
     }
+
+    [Fact]
+    public void A_stage_outside_the_five_is_refused()
+    {
+        StranglerPlan.Compile(Options(m => m.Stage = (MigrationStage)7), out var errors);
+        errors.ShouldContain(e => e.Contains("Stage", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_head_request_follows_the_get_route_of_its_seam()
+    {
+        var plan = StranglerPlan.Compile(Options(), out _);
+        plan.TryMatch("HEAD", new PathString("/accounts/42/statement"), out var seam, out var route).ShouldBeTrue();
+        seam.Name.ShouldBe("movements");
+        route.Method.ShouldBe("GET");
+        plan.TryMatch("HEAD", new PathString("/transfers"), out _, out _).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(MigrationStage.Cutover)]
+    [InlineData(MigrationStage.Legacy)]
+    public void A_retired_seam_cannot_move_back_on_a_reload(MigrationStage stage)
+    {
+        var current = StranglerPlan.Compile(Options(m => m.Stage = MigrationStage.Retired), out _);
+        var next = StranglerPlan.Compile(Options(m => m.Stage = stage), out var errors);
+        errors.ShouldBeEmpty();
+        StranglerPlan.TransitionErrors(current, next).ShouldContain(e => e.Contains("retired", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_retired_seam_cannot_be_dropped_or_lose_a_route_on_a_reload()
+    {
+        var current = StranglerPlan.Compile(Options(customers: c => c.Stage = MigrationStage.Retired), out _);
+        StranglerPlan.TransitionErrors(current, StranglerPlan.Compile(Options(), out _)).ShouldHaveSingleItem();
+
+        var shrunk = new StranglerOptions();
+        foreach (var (name, seam) in Options(customers: c => c.Stage = MigrationStage.Retired).Seams)
+        {
+            shrunk.Seams[name] = seam;
+        }
+
+        shrunk.Seams["customers"].Routes.Clear();
+        shrunk.Seams["customers"].Routes.Add("GET /customers/{customerId}/orders");
+        StranglerPlan.TransitionErrors(current, StranglerPlan.Compile(shrunk, out _)).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void Every_other_move_is_allowed_on_a_reload()
+    {
+        var retired = StranglerPlan.Compile(Options(m => m.Stage = MigrationStage.Retired), out _);
+        StranglerPlan.TransitionErrors(retired, StranglerPlan.Compile(Options(m => m.Stage = MigrationStage.Retired), out _)).ShouldBeEmpty();
+
+        var cutover = StranglerPlan.Compile(Options(m => m.Stage = MigrationStage.Cutover), out _);
+        StranglerPlan.TransitionErrors(cutover, StranglerPlan.Compile(Options(m => m.Stage = MigrationStage.Legacy), out _)).ShouldBeEmpty();
+        StranglerPlan.TransitionErrors(cutover, StranglerPlan.Compile(Options(m => m.Stage = MigrationStage.Retired), out _)).ShouldBeEmpty();
+    }
 }

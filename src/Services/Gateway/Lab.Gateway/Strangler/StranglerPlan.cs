@@ -61,6 +61,11 @@ public sealed class StranglerPlan
         var seams = new List<SeamPlan>();
         foreach (var (name, seam) in options.Seams.OrderBy(s => s.Key, StringComparer.Ordinal))
         {
+            if (!Enum.IsDefined(seam.Stage))
+            {
+                problems.Add($"Seam {name}: Stage must be Legacy, Shadow, Canary, Cutover or Retired.");
+            }
+
             if (seam.CanaryPercent is < 0 or > 100)
             {
                 problems.Add($"Seam {name}: CanaryPercent must be between 0 and 100.");
@@ -104,8 +109,40 @@ public sealed class StranglerPlan
         return new StranglerPlan(options, seams);
     }
 
+    /// <summary>
+    /// Checks a reload against the plan in force. A retired seam stays retired: the monolith stopped receiving its writes when
+    /// write-back was turned off, so sending its routes anywhere else, by a new stage or by dropping the seam, would serve stale data.
+    /// </summary>
+    public static IReadOnlyList<string> TransitionErrors(StranglerPlan current, StranglerPlan next)
+    {
+        var problems = new List<string>();
+        foreach (var retired in current.Seams.Where(s => s.Stage == MigrationStage.Retired))
+        {
+            var successor = next.Seams.FirstOrDefault(s => string.Equals(s.Name, retired.Name, StringComparison.Ordinal));
+            if (successor is null)
+            {
+                problems.Add($"Seam {retired.Name} is retired and cannot be removed from the plan.");
+            }
+            else if (successor.Stage != MigrationStage.Retired)
+            {
+                problems.Add($"Seam {retired.Name} is retired and cannot move back to {successor.Stage}.");
+            }
+            else if (retired.Routes.Any(r => !successor.Routes.Any(n => n.Method == r.Method && n.Template == r.Template)))
+            {
+                problems.Add($"Seam {retired.Name} is retired and cannot release its routes.");
+            }
+        }
+
+        return problems;
+    }
+
     public bool TryMatch(string method, PathString path, out SeamPlan seam, out RoutePlan route)
     {
+        if (HttpMethods.IsHead(method))
+        {
+            method = HttpMethods.Get;
+        }
+
         foreach (var candidate in Seams)
         {
             foreach (var r in candidate.Routes)
