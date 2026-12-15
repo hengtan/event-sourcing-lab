@@ -117,7 +117,7 @@ public sealed class AccountChangeNotifierTests
 
         await projection.ApplyAsync(Sub(0, id, 0, new AccountOpened(Guid.NewGuid(), T0, id, Guid.NewGuid(), "BRL")), default);
         var opened = await NextAsync(watching);
-        await projection.ApplyAsync(Sub(1, id, 1, new MoneyDeposited(Guid.NewGuid(), T0.AddHours(1), 250m, null)), default);
+        await projection.ApplyAsync(Sub(1, id, 1, new MoneyDeposited(Guid.NewGuid(), T0.AddHours(1), 25_000, "BRL", null)), default);
         var deposited = await NextAsync(watching);
 
         opened.Balance.ShouldBe(0m);

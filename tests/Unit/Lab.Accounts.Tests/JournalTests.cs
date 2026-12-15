@@ -33,10 +33,10 @@ public sealed class JournalTests
         var id = Guid.NewGuid();
         var (journal, _) = Run(
             id, Opened(id),
-            new MoneyDeposited(Guid.NewGuid(), T0, 500m, null),
-            new MoneyWithdrawn(Guid.NewGuid(), T0, 120m, null),
-            new CardPurchaseAuthorized(Guid.NewGuid(), T0, 80m, "Padaria", null),
-            new MoneyTransferred(Guid.NewGuid(), T0, 50m, Guid.NewGuid(), "t:debit"));
+            new MoneyDeposited(Guid.NewGuid(), T0, 50_000, "BRL", null),
+            new MoneyWithdrawn(Guid.NewGuid(), T0, 12_000, "BRL", null),
+            new CardPurchaseAuthorized(Guid.NewGuid(), T0, 8000, "BRL", "Padaria", null),
+            new MoneyTransferred(Guid.NewGuid(), T0, 5000, "BRL", Guid.NewGuid(), "t:debit"));
 
         journal.Count.ShouldBe(4);
         journal.ShouldAllBe(e => e.Postings.Sum(p => p.Debit) == e.Postings.Sum(p => p.Credit));
@@ -55,9 +55,9 @@ public sealed class JournalTests
         var id = Guid.NewGuid();
         var (journal, _) = Run(
             id, Opened(id),
-            new MoneyDeposited(Guid.NewGuid(), T0, 10m, null),
-            new MoneyDeposited(Guid.NewGuid(), T0, 20m, "k:credit"),
-            new MoneyDeposited(Guid.NewGuid(), T0, 30m, "k:refund"));
+            new MoneyDeposited(Guid.NewGuid(), T0, 1000, "BRL", null),
+            new MoneyDeposited(Guid.NewGuid(), T0, 2000, "BRL", "k:credit"),
+            new MoneyDeposited(Guid.NewGuid(), T0, 3000, "BRL", "k:refund"));
 
         journal.Select(e => e.Postings.Single(p => p.Debit > 0).Ledger)
             .ShouldBe([Chart.Cash, Chart.TransferClearing, Chart.TransferClearing]);
@@ -69,9 +69,9 @@ public sealed class JournalTests
         var id = Guid.NewGuid();
         var (journal, model) = Run(
             id, Opened(id),
-            new MoneyDeposited(Guid.NewGuid(), T0, 1000m, null),
-            new MoneyWithdrawn(Guid.NewGuid(), T0, 300m, null),
-            new CardPurchaseAuthorized(Guid.NewGuid(), T0, 100m, "Padaria", null));
+            new MoneyDeposited(Guid.NewGuid(), T0, 100_000, "BRL", null),
+            new MoneyWithdrawn(Guid.NewGuid(), T0, 30_000, "BRL", null),
+            new CardPurchaseAuthorized(Guid.NewGuid(), T0, 10_000, "BRL", "Padaria", null));
 
         var report = Reconciler.Run(journal, [model], T0);
 
@@ -86,7 +86,7 @@ public sealed class JournalTests
     public void A_tampered_journal_entry_is_reported_as_a_divergence_with_both_figures()
     {
         var id = Guid.NewGuid();
-        var (journal, model) = Run(id, Opened(id), new MoneyDeposited(Guid.NewGuid(), T0, 1000m, null), new MoneyWithdrawn(Guid.NewGuid(), T0, 300m, null));
+        var (journal, model) = Run(id, Opened(id), new MoneyDeposited(Guid.NewGuid(), T0, 100_000, "BRL", null), new MoneyWithdrawn(Guid.NewGuid(), T0, 30_000, "BRL", null));
         var forged = journal[1] with { Postings = [new Posting(Chart.CustomerDeposits, id, 250m, 0m), new Posting(Chart.Cash, null, 0m, 250m)] };
 
         var report = Reconciler.Run([journal[0], forged], [model], T0);
@@ -102,7 +102,7 @@ public sealed class JournalTests
     public void An_unbalanced_entry_makes_the_trial_balance_fail()
     {
         var id = Guid.NewGuid();
-        var (journal, model) = Run(id, Opened(id), new MoneyDeposited(Guid.NewGuid(), T0, 100m, null));
+        var (journal, model) = Run(id, Opened(id), new MoneyDeposited(Guid.NewGuid(), T0, 10_000, "BRL", null));
         var broken = journal[0] with { Postings = [new Posting(Chart.Cash, null, 100m, 0m), new Posting(Chart.CustomerDeposits, id, 0m, 90m)] };
 
         var report = Reconciler.Run([broken], [model], T0);
@@ -115,7 +115,7 @@ public sealed class JournalTests
     public void An_account_whose_journal_has_not_caught_up_is_lagging_not_divergent()
     {
         var id = Guid.NewGuid();
-        var (journal, model) = Run(id, Opened(id), new MoneyDeposited(Guid.NewGuid(), T0, 100m, null), new MoneyDeposited(Guid.NewGuid(), T0, 50m, null));
+        var (journal, model) = Run(id, Opened(id), new MoneyDeposited(Guid.NewGuid(), T0, 10_000, "BRL", null), new MoneyDeposited(Guid.NewGuid(), T0, 5000, "BRL", null));
 
         var report = Reconciler.Run([journal[0]], [model], T0);
 
@@ -128,12 +128,12 @@ public sealed class JournalTests
     {
         var from = Guid.NewGuid();
         var to = Guid.NewGuid();
-        var (a, modelA) = Run(from, Opened(from), new MoneyDeposited(Guid.NewGuid(), T0, 200m, null), new MoneyTransferred(Guid.NewGuid(), T0, 80m, to, "t:debit"));
+        var (a, modelA) = Run(from, Opened(from), new MoneyDeposited(Guid.NewGuid(), T0, 20_000, "BRL", null), new MoneyTransferred(Guid.NewGuid(), T0, 8000, "BRL", to, "t:debit"));
         var (b, modelB) = Run(to, Opened(to));
 
         Reconciler.Run(a, [modelA, modelB], T0).InTransit.ShouldBe(80m);
 
-        var (landed, modelB2) = Run(to, Opened(to), new MoneyDeposited(Guid.NewGuid(), T0, 80m, "t:credit"));
+        var (landed, modelB2) = Run(to, Opened(to), new MoneyDeposited(Guid.NewGuid(), T0, 8000, "BRL", "t:credit"));
         var report = Reconciler.Run([.. a, .. landed], [modelA, modelB2], T0);
         report.InTransit.ShouldBe(0m);
         report.Healthy.ShouldBeTrue();

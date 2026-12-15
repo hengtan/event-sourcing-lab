@@ -260,7 +260,7 @@ public sealed class HotReadCacheTests
         (await queries.GetAsync(id, default))!.Version.ShouldBe(0);
 
         broken.WritesFail = true;
-        await projection.ApplyAsync(Sub(1, id, 1, new MoneyDeposited(Guid.NewGuid(), T0, 90m, null)), default);
+        await projection.ApplyAsync(Sub(1, id, 1, new MoneyDeposited(Guid.NewGuid(), T0, 9000, "BRL", null)), default);
 
         (await queries.GetAsync(id, default))!.Version.ShouldBe(0);
         clock.Advance(TimeSpan.FromSeconds(6));
@@ -278,7 +278,7 @@ public sealed class HotReadCacheTests
         var id = Guid.NewGuid();
         var healthy = new AccountReadModelProjection(accounts, new InProcessAccountChangeNotifier(), HotCaches.Over(inner, TimeProvider.System));
         await healthy.ApplyAsync(Sub(0, id, 0, new AccountOpened(Guid.NewGuid(), T0, id, Guid.NewGuid(), "BRL")), default);
-        await healthy.ApplyAsync(Sub(1, id, 1, new MoneyDeposited(Guid.NewGuid(), T0, 40m, null)), default);
+        await healthy.ApplyAsync(Sub(1, id, 1, new MoneyDeposited(Guid.NewGuid(), T0, 4000, "BRL", null)), default);
 
         var cached = await inner.GetAsync(id, default);
         cached!.Version.ShouldBe(1);

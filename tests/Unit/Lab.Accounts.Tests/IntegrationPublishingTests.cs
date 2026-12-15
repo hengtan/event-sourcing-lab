@@ -37,7 +37,7 @@ public class IntegrationPublishingTests
     public void Each_event_is_mapped_to_the_public_contract_with_the_domain_event_id()
     {
         var account = Guid.NewGuid();
-        var deposited = new MoneyDeposited(Guid.NewGuid(), T0, 10_000m, "ref-1");
+        var deposited = new MoneyDeposited(Guid.NewGuid(), T0, 1_000_000, "BRL", "ref-1");
 
         var message = AccountIntegrationMapper.Map(Sub(7, account, 1, deposited))!;
 
@@ -69,7 +69,7 @@ public class IntegrationPublishingTests
         var publisher = new RecordingPublisher { Fail = true };
         var sut = new AccountsIntegrationPublisher(checkpoints, publisher);
         var account = Guid.NewGuid();
-        var e = Sub(5, account, 0, new MoneyDeposited(Guid.NewGuid(), T0, 100m, null));
+        var e = Sub(5, account, 0, new MoneyDeposited(Guid.NewGuid(), T0, 10_000, "BRL", null));
 
         await Should.ThrowAsync<InvalidOperationException>(() => sut.ApplyAsync(e, default));
         (await sut.GetCheckpointAsync(default)).ShouldBeNull();
@@ -86,7 +86,7 @@ public class IntegrationPublishingTests
     {
         var publisher = new RecordingPublisher();
         var account = Guid.NewGuid();
-        var e = Sub(9, account, 0, new MoneyDeposited(Guid.NewGuid(), T0, 100m, null));
+        var e = Sub(9, account, 0, new MoneyDeposited(Guid.NewGuid(), T0, 10_000, "BRL", null));
 
         await new AccountsIntegrationPublisher(new FailingCheckpoints(), publisher)
             .ApplyAsync(e, default).ContinueWith(_ => { }, TaskScheduler.Default);

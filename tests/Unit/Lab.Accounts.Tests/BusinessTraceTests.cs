@@ -84,8 +84,8 @@ public sealed class BusinessTraceTests : IDisposable
         IDomainEvent[] events =
         [
             new AccountOpened(Guid.NewGuid(), T0, id, Guid.NewGuid(), "BRL"),
-            new MoneyDeposited(Guid.NewGuid(), T0.AddMinutes(1), 300m, null),
-            new CardPurchaseAuthorized(Guid.NewGuid(), T0.AddMinutes(2), 90m, "Padaria Central", null),
+            new MoneyDeposited(Guid.NewGuid(), T0.AddMinutes(1), 30_000, "BRL", null),
+            new CardPurchaseAuthorized(Guid.NewGuid(), T0.AddMinutes(2), 9000, "BRL", "Padaria Central", null),
         ];
         for (var i = 0; i < events.Length; i++)
         {

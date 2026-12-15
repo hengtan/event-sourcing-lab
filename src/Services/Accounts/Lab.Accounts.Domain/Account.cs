@@ -117,7 +117,8 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             return MoneyErrors.OutOfRange;
         }
 
-        Raise(new MoneyDeposited(eventId ?? Guid.CreateVersion7(), now, amount, reference, DepositChannels.Api, counterpartyAccountId));
+        Raise(new MoneyDeposited(
+            eventId ?? Guid.CreateVersion7(), now, money.Value.Minor, money.Value.Currency.Code, reference, DepositChannels.Api, counterpartyAccountId));
         return Result.Success();
     }
 
@@ -129,7 +130,7 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             return check;
         }
 
-        Raise(new MoneyWithdrawn(eventId ?? Guid.CreateVersion7(), now, amount, reference));
+        Raise(new MoneyWithdrawn(eventId ?? Guid.CreateVersion7(), now, check.Value!.Minor, check.Value.Currency.Code, reference));
         return Result.Success();
     }
 
@@ -156,7 +157,7 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             return AccountErrors.CurrencyMismatch;
         }
 
-        Raise(new MoneyTransferred(eventId ?? Guid.CreateVersion7(), now, amount, destinationAccountId, reference));
+        Raise(new MoneyTransferred(eventId ?? Guid.CreateVersion7(), now, check.Value!.Minor, check.Value.Currency.Code, destinationAccountId, reference));
         return Result.Success();
     }
 
@@ -173,7 +174,7 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             return check;
         }
 
-        Raise(new CardPurchaseAuthorized(eventId ?? Guid.CreateVersion7(), now, amount, merchant, reference));
+        Raise(new CardPurchaseAuthorized(eventId ?? Guid.CreateVersion7(), now, check.Value!.Minor, check.Value.Currency.Code, merchant, reference));
         return Result.Success();
     }
 
@@ -229,7 +230,14 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
                 continue;
             }
 
-            Raise(new ShardSwept(Guid.CreateVersion7(), now, p.Shard, p.Revision, p.Credited, amount));
+            var credited = InAccountCurrency(p.Credited);
+            var swept = InAccountCurrency(amount);
+            if (credited.IsFailure || swept.IsFailure)
+            {
+                return credited.IsFailure ? credited.Error : swept.Error;
+            }
+
+            Raise(new ShardSwept(Guid.CreateVersion7(), now, p.Shard, p.Revision, credited.Value.Minor, swept.Value.Minor, Currency));
             moved += amount;
         }
 
@@ -247,19 +255,19 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
                 Currency = e.Currency;
                 break;
             case MoneyDeposited e:
-                Balance += e.Amount;
+                Balance += e.Amount.ToMajor();
                 Track(e.Reference, e.EventId);
                 break;
             case MoneyWithdrawn e:
-                Balance -= e.Amount;
+                Balance -= e.Amount.ToMajor();
                 Track(e.Reference, e.EventId);
                 break;
             case MoneyTransferred e:
-                Balance -= e.Amount;
+                Balance -= e.Amount.ToMajor();
                 Track(e.Reference, e.EventId);
                 break;
             case CardPurchaseAuthorized e:
-                Balance -= e.Amount;
+                Balance -= e.Amount.ToMajor();
                 Track(e.Reference, e.EventId);
                 break;
             case HotAccountEnabled e:
@@ -268,8 +276,8 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
                 _sweptUpTo = [.. Enumerable.Repeat(-1L, e.Shards)];
                 break;
             case ShardSwept e:
-                Balance += e.Amount;
-                _sweptTotal[e.Shard] = e.Credited;
+                Balance += e.Amount.ToMajor();
+                _sweptTotal[e.Shard] = e.Credited.ToMajor();
                 _sweptUpTo[e.Shard] = e.ShardRevision;
                 break;
             default:
@@ -277,7 +285,8 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
         }
     }
 
-    private Result CheckDebit(decimal amount, string? reference, Guid? eventId, out bool duplicate)
+    /// <summary>A repeat succeeds with no amount, so the caller raises nothing; a new debit succeeds with the exact amount in the account's currency.</summary>
+    private Result<Money?> CheckDebit(decimal amount, string? reference, Guid? eventId, out bool duplicate)
     {
         duplicate = IsDuplicate(reference) || HasKeyedEvent(eventId);
         if (amount <= 0)
@@ -287,7 +296,7 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
 
         if (duplicate)
         {
-            return Result.Success();
+            return Result.Success<Money?>(null);
         }
 
         var money = InAccountCurrency(amount);
@@ -296,10 +305,10 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             return money.Error;
         }
 
-        return Balance < amount ? AccountErrors.InsufficientFunds : Result.Success();
+        return Balance < amount ? AccountErrors.InsufficientFunds : money.Value;
     }
 
-    /// <summary>Events keep the amount in decimal major units, so the stored shape does not change; what changes is that only an exact amount of the account's currency gets in.</summary>
+    /// <summary>The command still takes decimal major units at the edge; only an exact amount of the account's currency gets in, and the event stores it in minor units.</summary>
     private Result<Money> InAccountCurrency(decimal amount) => Money.FromMajor(amount, Currency);
 
     private bool IsDuplicate(string? reference) => reference is not null && _references.Contains(reference);

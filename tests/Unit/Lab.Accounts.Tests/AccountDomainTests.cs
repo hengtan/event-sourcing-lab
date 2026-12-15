@@ -21,10 +21,10 @@ public class AccountDomainTests
         IDomainEvent[] history =
         [
             new AccountOpened(Guid.NewGuid(), Now, id, Guid.NewGuid(), "BRL"),
-            new MoneyDeposited(Guid.NewGuid(), Now, 10_000m, null),
-            new MoneyWithdrawn(Guid.NewGuid(), Now, 1_500m, null),
-            new MoneyTransferred(Guid.NewGuid(), Now, 2_000m, Guid.NewGuid(), "pix-1"),
-            new CardPurchaseAuthorized(Guid.NewGuid(), Now, 850m, "Mercado Livre", null),
+            new MoneyDeposited(Guid.NewGuid(), Now, 1_000_000, "BRL", null),
+            new MoneyWithdrawn(Guid.NewGuid(), Now, 150_000, "BRL", null),
+            new MoneyTransferred(Guid.NewGuid(), Now, 200_000, "BRL", Guid.NewGuid(), "pix-1"),
+            new CardPurchaseAuthorized(Guid.NewGuid(), Now, 85_000, "BRL", "Mercado Livre", null),
         ];
 
         var account = (Account)Activator.CreateInstance(typeof(Account), nonPublic: true)!;

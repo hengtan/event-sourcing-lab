@@ -28,19 +28,19 @@ public sealed class TenantAnalyticsTests
     private static IReadOnlyList<SubscribedEvent> Fixture() =>
     [
         Event(1, Brl, new AccountOpened(Guid.NewGuid(), On("2024-12-01"), Brl, Guid.NewGuid(), "BRL", "BR")),
-        Event(2, Brl, new MoneyDeposited(Guid.NewGuid(), On("2025-01-08"), 100.00m, null)),
-        Event(3, Brl, new MoneyWithdrawn(Guid.NewGuid(), On("2025-01-15"), 40m, null)),
-        Event(4, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-01-06"), 150.50m, "salário")),
-        Event(5, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-01-07"), 49.50m, null)),
-        Event(6, Brl, new CardPurchaseAuthorized(Guid.NewGuid(), On("2026-01-07"), 12.34m, "Padaria", null)),
-        Event(7, Brl, new MoneyWithdrawn(Guid.NewGuid(), On("2026-01-13"), 20m, null)),
-        Event(8, Brl, new MoneyTransferred(Guid.NewGuid(), On("2026-01-14"), 30m, Other, "t1:debit")),
-        Event(9, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-01-15"), 5m, "t2:credit", DepositChannels.Api, Other)),
-        Event(10, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-01-15"), 30m, "t1:refund")),
+        Event(2, Brl, new MoneyDeposited(Guid.NewGuid(), On("2025-01-08"), 10_000, "BRL", null)),
+        Event(3, Brl, new MoneyWithdrawn(Guid.NewGuid(), On("2025-01-15"), 4000, "BRL", null)),
+        Event(4, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-01-06"), 15_050, "BRL", "salário")),
+        Event(5, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-01-07"), 4950, "BRL", null)),
+        Event(6, Brl, new CardPurchaseAuthorized(Guid.NewGuid(), On("2026-01-07"), 1234, "BRL", "Padaria", null)),
+        Event(7, Brl, new MoneyWithdrawn(Guid.NewGuid(), On("2026-01-13"), 2000, "BRL", null)),
+        Event(8, Brl, new MoneyTransferred(Guid.NewGuid(), On("2026-01-14"), 3000, "BRL", Other, "t1:debit")),
+        Event(9, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-01-15"), 500, "BRL", "t2:credit", DepositChannels.Api, Other)),
+        Event(10, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-01-15"), 3000, "BRL", "t1:refund")),
         Event(11, Usd, new AccountOpened(Guid.NewGuid(), On("2024-12-01"), Usd, Guid.NewGuid(), "USD", "br")),
-        Event(12, Usd, new MoneyDeposited(Guid.NewGuid(), On("2026-01-06"), 999m, null)),
+        Event(12, Usd, new MoneyDeposited(Guid.NewGuid(), On("2026-01-06"), 99_900, "USD", null)),
         Event(13, Other, new AccountOpened(Guid.NewGuid(), On("2024-12-01"), Other, Guid.NewGuid(), "BRL", "us")),
-        Event(14, Other, new MoneyDeposited(Guid.NewGuid(), On("2026-01-06"), 777m, null)),
+        Event(14, Other, new MoneyDeposited(Guid.NewGuid(), On("2026-01-06"), 77_700, "BRL", null)),
     ];
 
     private static async Task<InMemoryTenantAnalyticsStore> ProjectedAsync(IEnumerable<SubscribedEvent>? more = null)
@@ -123,7 +123,7 @@ public sealed class TenantAnalyticsTests
     [Fact]
     public async Task Week_53_has_no_comparable_week_after_a_52_week_year()
     {
-        var store = await ProjectedAsync([Event(20, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-12-30"), 10m, null))]);
+        var store = await ProjectedAsync([Event(20, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-12-30"), 1000, "BRL", null))]);
 
         var series = (await Service(store, "2027-01-02").SeriesAsync("br", "BRL", new DateOnly(2026, 12, 21), null, default)).Value;
 
@@ -187,7 +187,7 @@ public sealed class TenantAnalyticsTests
         var shards = new ShardAnalyticsProjection(store);
         var shard = $"{Hot}:0";
         await shards.ApplyAsync(Event(1, Hot, new AccountShardOpened(Guid.NewGuid(), On("2026-01-01"), Hot, 0, "BRL", "br"), HotShardRouter.StreamCategory) with { Stream = StreamId.For(HotShardRouter.StreamCategory, shard) }, default);
-        await shards.ApplyAsync(Event(2, Hot, new AccountShardCredited(Guid.NewGuid(), On("2026-01-06"), 1m, 1m, "tok", null), HotShardRouter.StreamCategory) with { Stream = StreamId.For(HotShardRouter.StreamCategory, shard) }, default);
+        await shards.ApplyAsync(Event(2, Hot, new AccountShardCredited(Guid.NewGuid(), On("2026-01-06"), 100, 100, "BRL", "tok", null), HotShardRouter.StreamCategory) with { Stream = StreamId.For(HotShardRouter.StreamCategory, shard) }, default);
         var service = Service(store);
 
         var both = (await service.SeriesAsync("br", "BRL", new DateOnly(2026, 1, 5), new DateOnly(2026, 1, 11), default)).Value;
@@ -201,7 +201,7 @@ public sealed class TenantAnalyticsTests
     [Fact]
     public void A_sweep_and_an_opening_are_not_movements()
     {
-        AnalyticsClassifier.Classify(new ShardSwept(Guid.NewGuid(), On("2026-01-06"), 0, 3, 10m, 10m)).ShouldBeNull();
+        AnalyticsClassifier.Classify(new ShardSwept(Guid.NewGuid(), On("2026-01-06"), 0, 3, 1000, 1000, "BRL")).ShouldBeNull();
         AnalyticsClassifier.Classify(new AccountOpened(Guid.NewGuid(), On("2026-01-06"), Brl, Guid.NewGuid(), "BRL")).ShouldBeNull();
         AnalyticsClassifier.Classify(new HotAccountEnabled(Guid.NewGuid(), On("2026-01-06"), 4)).ShouldBeNull();
     }
@@ -216,13 +216,32 @@ public sealed class TenantAnalyticsTests
     }
 
     [Fact]
-    public async Task A_legacy_amount_finer_than_the_currency_is_left_out_and_the_checkpoint_still_moves()
+    public async Task A_legacy_amount_finer_than_the_currency_never_reaches_the_series_because_reading_it_fails_closed()
+    {
+        var store = await ProjectedAsync();
+        var before = store.Cells();
+        var projection = new AccountAnalyticsProjection(store);
+        var checkpoint = await projection.GetCheckpointAsync(default);
+        var registry = new EventTypeRegistry([typeof(Account).Assembly]);
+        var serializer = new EventSerializer(registry, new UpcasterChain(registry, AccountUpcasters.All));
+        var legacy = System.Text.Encoding.UTF8.GetBytes(
+            """{"eventId":"0198a3b0-0000-7000-8000-000000000015","occurredAt":"2026-01-06T00:00:00+00:00","amount":0.005,"reference":"legacy-fraction","channel":"api"}""");
+
+        Should.Throw<EventUpcastException>(() => serializer.Deserialize("account.money-deposited.v2", legacy, System.Text.Encoding.UTF8.GetBytes("""{"currency":"BRL"}""")))
+            .Reason.ShouldContain("money.too_many_decimals");
+
+        store.Cells().ShouldBe(before);
+        (await projection.GetCheckpointAsync(default)).ShouldBe(checkpoint);
+    }
+
+    [Fact]
+    public async Task A_movement_in_another_currency_than_its_stream_is_left_out_and_the_checkpoint_still_moves()
     {
         var store = await ProjectedAsync();
         var before = store.Cells();
         var projection = new AccountAnalyticsProjection(store);
 
-        await projection.ApplyAsync(Event(15, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-01-06"), 0.005m, "legacy-fraction")), default);
+        await projection.ApplyAsync(Event(15, Brl, new MoneyDeposited(Guid.NewGuid(), On("2026-01-06"), 500, "USD", "wrong-currency")), default);
 
         store.Cells().ShouldBe(before);
         (await projection.GetCheckpointAsync(default)).ShouldBe(15);

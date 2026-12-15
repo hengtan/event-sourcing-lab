@@ -19,10 +19,10 @@ public static class AccountIntegrationMapper
         (string Type, object Data)? mapped = e.Data switch
         {
             AccountOpened x => (AccountEventTypes.Opened, new AccountOpenedData(x.HolderId, x.Currency)),
-            MoneyDeposited x => (AccountEventTypes.MoneyDeposited, new MoneyMovedData(x.Amount, x.Reference)),
-            MoneyWithdrawn x => (AccountEventTypes.MoneyWithdrawn, new MoneyMovedData(x.Amount, x.Reference)),
-            MoneyTransferred x => (AccountEventTypes.MoneyTransferred, new MoneyTransferredData(x.Amount, x.DestinationAccountId, x.Reference)),
-            CardPurchaseAuthorized x => (AccountEventTypes.CardPurchaseAuthorized, new CardPurchaseData(x.Amount, x.Merchant, x.Reference)),
+            MoneyDeposited x => (AccountEventTypes.MoneyDeposited, new MoneyMovedData(x.Amount.ToMajor(), x.Reference)),
+            MoneyWithdrawn x => (AccountEventTypes.MoneyWithdrawn, new MoneyMovedData(x.Amount.ToMajor(), x.Reference)),
+            MoneyTransferred x => (AccountEventTypes.MoneyTransferred, new MoneyTransferredData(x.Amount.ToMajor(), x.DestinationAccountId, x.Reference)),
+            CardPurchaseAuthorized x => (AccountEventTypes.CardPurchaseAuthorized, new CardPurchaseData(x.Amount.ToMajor(), x.Merchant, x.Reference)),
             _ => null,
         };
 

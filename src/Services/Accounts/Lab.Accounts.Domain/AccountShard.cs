@@ -69,13 +69,19 @@ public sealed class AccountShard : AggregateRoot<string>, ISnapshotable<AccountS
             return money.Error;
         }
 
-        var total = Money.FromMajor(Credited, money.Value.Currency, MidpointRounding.ToZero);
-        if (total.IsFailure || !total.Value.TryAdd(money.Value, out _))
+        var total = Money.FromMajor(Credited, money.Value.Currency);
+        if (total.IsFailure)
+        {
+            return total.Error;
+        }
+
+        if (!total.Value.TryAdd(money.Value, out var newTotal))
         {
             return MoneyErrors.OutOfRange;
         }
 
-        Raise(new AccountShardCredited(Guid.CreateVersion7(), now, amount, Credited + amount, token, reference, counterpartyAccountId));
+        Raise(new AccountShardCredited(
+            Guid.CreateVersion7(), now, money.Value.Minor, newTotal.Minor, money.Value.Currency.Code, token, reference, counterpartyAccountId));
         return Result.Success();
     }
 
@@ -91,7 +97,7 @@ public sealed class AccountShard : AggregateRoot<string>, ISnapshotable<AccountS
                 TenantId = e.TenantId;
                 break;
             case AccountShardCredited e:
-                Credited += e.Amount;
+                Credited += e.Amount.ToMajor();
                 _tokens.Add(e.Token);
                 break;
             default:

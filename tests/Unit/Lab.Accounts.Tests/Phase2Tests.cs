@@ -38,10 +38,10 @@ public class Phase2Tests
     private static IDomainEvent[] Canonical(Guid id) =>
     [
         new AccountOpened(Guid.NewGuid(), T0, id, Guid.NewGuid(), "BRL"),
-        new MoneyDeposited(Guid.NewGuid(), T0.AddHours(1), 10_000m, null),
-        new MoneyWithdrawn(Guid.NewGuid(), T0.AddHours(2), 1_500m, null),
-        new MoneyTransferred(Guid.NewGuid(), T0.AddHours(3), 2_000m, Guid.NewGuid(), "pix-1"),
-        new CardPurchaseAuthorized(Guid.NewGuid(), T0.AddDays(40), 850m, "Mercado Livre", null),
+        new MoneyDeposited(Guid.NewGuid(), T0.AddHours(1), 1_000_000, "BRL", null),
+        new MoneyWithdrawn(Guid.NewGuid(), T0.AddHours(2), 150_000, "BRL", null),
+        new MoneyTransferred(Guid.NewGuid(), T0.AddHours(3), 200_000, "BRL", Guid.NewGuid(), "pix-1"),
+        new CardPurchaseAuthorized(Guid.NewGuid(), T0.AddDays(40), 85_000, "BRL", "Mercado Livre", null),
     ];
 
     private static SubscribedEvent Sub(long pos, Guid id, long rev, IDomainEvent e) =>
@@ -71,7 +71,7 @@ public class Phase2Tests
     {
         var id = Guid.NewGuid();
         Should.Throw<InvalidOperationException>(() =>
-            AccountProjector.Apply(null, Sub(0, id, 0, new MoneyDeposited(Guid.NewGuid(), T0, 1m, null))));
+            AccountProjector.Apply(null, Sub(0, id, 0, new MoneyDeposited(Guid.NewGuid(), T0, 100, "BRL", null))));
     }
 
     [Fact]

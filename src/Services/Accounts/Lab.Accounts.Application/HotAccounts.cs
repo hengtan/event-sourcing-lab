@@ -179,7 +179,7 @@ public sealed class HotAccounts(
         var newest = await Task.WhenAll(Enumerable.Range(0, primary.HotShards)
             .Select(k => store.ReadLastAsync(StreamId.For(HotShardRouter.StreamCategory, AccountShard.IdOf(primary.Id, k)), ct)));
         var balances = newest.Select((e, k) => new ShardBalance(
-            k, e?.Revision ?? -1, e?.Data is AccountShardCredited c ? c.Total : 0m, primary.SweptTotal[k])).ToList();
+            k, e?.Revision ?? -1, e?.Data is AccountShardCredited c ? c.Total.ToMajor() : 0m, primary.SweptTotal[k])).ToList();
         return new HotAccountView(primary, balances);
     }
 
@@ -262,11 +262,11 @@ public sealed class HotAccounts(
         {
             var (delta, isSweep) = e switch
             {
-                MoneyDeposited d => (d.Amount, false),
-                MoneyWithdrawn w => (-w.Amount, false),
-                MoneyTransferred t => (-t.Amount, false),
-                CardPurchaseAuthorized c => (-c.Amount, false),
-                ShardSwept s => (s.Amount, true),
+                MoneyDeposited d => (d.Amount.ToMajor(), false),
+                MoneyWithdrawn w => (-w.Amount.ToMajor(), false),
+                MoneyTransferred t => (-t.Amount.ToMajor(), false),
+                CardPurchaseAuthorized c => (-c.Amount.ToMajor(), false),
+                ShardSwept s => (s.Amount.ToMajor(), true),
                 _ => (0m, false),
             };
 
@@ -275,7 +275,7 @@ public sealed class HotAccounts(
             if (isSweep)
             {
                 var sweep = (ShardSwept)e;
-                sweptByShard[sweep.Shard] += sweep.Amount;
+                sweptByShard[sweep.Shard] += sweep.Amount.ToMajor();
             }
             else
             {
@@ -300,8 +300,8 @@ public sealed class HotAccounts(
             var credited = 0m;
             foreach (var credit in events.Select(e => e.Data).OfType<AccountShardCredited>())
             {
-                credited += credit.Amount;
-                if (credit.Total != credited)
+                credited += credit.Amount.ToMajor();
+                if (credit.Total.ToMajor() != credited)
                 {
                     problems.Add($"shard_{k}_running_total_is_wrong");
                     break;
@@ -350,7 +350,7 @@ public sealed class HotShardProjection(IReadModelStore<ShardTotal> store) : IPro
             AccountShardOpened o => store.ApplyAsync(Name, e.Position, id, _ => new ShardTotal(id, o.AccountId, o.Shard, 0m, e.Revision), ct),
             AccountShardCredited c => store.ApplyAsync(Name, e.Position, id,
                 current => (current ?? throw new InvalidOperationException($"Credit arrived before the shard was opened on {e.Stream}."))
-                    with { Credited = current.Credited + c.Amount, Version = e.Revision }, ct),
+                    with { Credited = current.Credited + c.Amount.ToMajor(), Version = e.Revision }, ct),
             _ => store.CheckpointAsync(Name, e.Position, ct),
         };
     }
