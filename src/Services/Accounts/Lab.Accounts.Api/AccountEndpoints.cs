@@ -151,7 +151,11 @@ public static class AccountEndpoints
         await RespondAsync(
             await handler.HandleAsync(new TransferOutCommand(id, body.DestinationAccountId, body.Amount, body.Reference), ct), id, ledger, ct);
 
-    /// <summary>Writes answer from the event store, so the caller always sees its own write.</summary>
+    /// <summary>
+    /// Writes answer from the event store, so the caller always sees its own write. When the store stops answering that read, the write
+    /// has already been applied and its idempotency record kept, so the caller hears store.outcome_unknown and the repeat with the same key
+    /// replays the result; store.unavailable would tell it the request stopped before it finished, which is false here.
+    /// </summary>
     private static async Task<IResult> RespondAsync(Result<Unit> result, Guid id, IAccountLedger ledger, CancellationToken ct)
     {
         if (result.IsFailure)
@@ -159,8 +163,16 @@ public static class AccountEndpoints
             return result.Error.ToProblem();
         }
 
-        var view = await ledger.GetAsync(id, ct);
-        return view is null ? NotFound(id) : Results.Ok(ToResponse(view));
+        try
+        {
+            var view = await ledger.GetAsync(id, ct);
+            return view is null ? NotFound(id) : Results.Ok(ToResponse(view));
+        }
+        catch (StoreUnavailableException e)
+        {
+            throw new StoreOutcomeUnknownException(
+                $"Account '{id}' was written, but reading it back for the response did not finish: the event store stopped answering.", e);
+        }
     }
 
     private static async Task<IResult> ListAsync(ClaimsPrincipal user, IConfiguration configuration, IAccountQueries queries, CancellationToken ct)

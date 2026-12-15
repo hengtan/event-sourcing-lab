@@ -26,8 +26,11 @@ public sealed class StoreOutcomeUnknownHttpTests
     {
         private StreamId? _armed;
         private StreamId? _silent;
+        private StreamId? _silencedAfterWrite;
 
         public void Arm(StreamId stream) => _armed = stream;
+
+        public void SilenceAfterNextWrite(StreamId stream) => _silencedAfterWrite = stream;
 
         public void Heal() => _silent = null;
 
@@ -46,6 +49,12 @@ public sealed class StoreOutcomeUnknownHttpTests
                 _armed = null;
                 _silent = stream;
                 throw new AppendOutcomeUnknownException(stream, expected);
+            }
+
+            if (stream == _silencedAfterWrite)
+            {
+                _silencedAfterWrite = null;
+                _silent = stream;
             }
 
             return revision;
@@ -145,6 +154,37 @@ public sealed class StoreOutcomeUnknownHttpTests
         var repeat = await client.SendAsync(Post($"/accounts/{id}/deposits", new MoneyRequest(6.83m), key));
 
         repeat.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await memory.ReadStreamAsync(stream, 0, default)).Count(e => e.Data is MoneyDeposited).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_deposit_applied_whose_response_read_goes_unanswered_answers_503_store_outcome_unknown_and_its_repeat_replays_the_result()
+    {
+        await using var factory = SilentStoreFactory();
+        using var client = factory.CreateClient();
+        var store = (StoreGoesSilent)factory.Services.GetRequiredService<IEventStore>();
+        var memory = factory.Services.GetRequiredService<InMemoryEventStore>();
+        var opened = await client.SendAsync(Post("/accounts", new OpenAccountRequest(Guid.NewGuid(), "BRL"), Guid.NewGuid().ToString()));
+        var id = (await opened.Content.ReadFromJsonAsync<AccountResponse>())!.AccountId;
+        var stream = StreamId.For(Lab.Accounts.Application.ServiceCollectionExtensions.StreamCategory, id);
+        var key = Guid.NewGuid().ToString();
+        store.SilenceAfterNextWrite(stream);
+
+        var first = await client.SendAsync(Post($"/accounts/{id}/deposits", new MoneyRequest(6.83m), key));
+
+        first.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        first.Headers.RetryAfter.ShouldNotBeNull();
+        var problem = await first.Content.ReadFromJsonAsync<JsonElement>();
+        problem.GetProperty("title").GetString().ShouldBe(StoreOutcomeUnknownException.Code);
+        problem.GetProperty("detail").GetString().ShouldBe(StoreOutcomeUnknownHandler.SettledDetail);
+        (await memory.ReadStreamAsync(stream, 0, default)).Count(e => e.Data is MoneyDeposited).ShouldBe(1);
+
+        store.Heal();
+        var repeat = await client.SendAsync(Post($"/accounts/{id}/deposits", new MoneyRequest(6.83m), key));
+
+        repeat.StatusCode.ShouldBe(HttpStatusCode.OK);
+        repeat.Headers.Contains("Idempotency-Replayed").ShouldBeTrue();
+        (await repeat.Content.ReadFromJsonAsync<AccountResponse>())!.Balance.ShouldBe(6.83m);
         (await memory.ReadStreamAsync(stream, 0, default)).Count(e => e.Data is MoneyDeposited).ShouldBe(1);
     }
 

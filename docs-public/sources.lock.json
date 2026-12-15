@@ -95,7 +95,7 @@
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
         "docs/en/CONSISTENCY-PER-OPERATION.md": "1810931944dc82544c55eaaabf1c14078944d9b454cdf3c4c7de61841774bf74",
         "docs/en/EVENT-REPLAY.md": "e8d8ea169196d298c09868dc85024bdc9f404b208a3ef013c50042e656d3e6ac",
-        "docs/en/HOT-ACCOUNT.md": "0d835b0d07afdcf636b1c3323ace9cc7b899d1d396d8badd906a13974b5c60f4",
+        "docs/en/HOT-ACCOUNT.md": "f9a94de9c191209b74868e70720b8ccc73450f0c761d3e3945e444fc28c9586d",
         "docs/en/LEDGER.md": "6356aae48d1cc8360777880b6e94ede924ef154e2ec7bd0c47df5370f3cfc1bd",
         "docs/en/MODULAR-MONOLITH.md": "1124e4f3277d1da357ab3a12bf223bdabb9270af99742eb51d2c8a578f03d4e3",
         "docs/en/MONEY.md": "9ace55e1ea2a2843e18f307e654f444666a475ff2026801fc64d64cee50178f7",
@@ -227,10 +227,10 @@
       "sources": {
         "docs-site/openapi-examples/accounts.json": "cfaf76b2ce83a08a705b08ad32bda7b25938d2f43630ec0227fbb2bc4f91c5e7",
         "docs/CACHE-QUENTE.md": "91ca3ade9c79b016bde40a29f0f9eea01f1ab82f5b048852b2fed1ee0e0a8049",
-        "docs/CONTA-QUENTE.md": "b9e998be13f33b81401dadc83a6deb013ce00b5665d68dd5e2e4056456f97fdd",
+        "docs/CONTA-QUENTE.md": "c506ec4c0c62ba4a49241b175dbc42a51ae709164bace083b84553387b3f69ed",
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
         "docs/en/CACHE-STAMPEDE.md": "01d0c0d1f4304aa161027538e9db882455a8d7414398898d02e219fa5ef02e19",
-        "docs/en/HOT-ACCOUNT.md": "0d835b0d07afdcf636b1c3323ace9cc7b899d1d396d8badd906a13974b5c60f4",
+        "docs/en/HOT-ACCOUNT.md": "f9a94de9c191209b74868e70720b8ccc73450f0c761d3e3945e444fc28c9586d",
         "docs/en/KYC-UPLOAD.md": "3ba80b1702c44cd8e6a190e0f9ae3ceb391194a079685916bf77b3e862b49502",
         "docs/en/LEADER-ELECTION.md": "a22c2189bf937e646cd9c557e6afb219187fbd17ef8686061b1cacdc6904dbf1",
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
@@ -239,7 +239,7 @@
         "docs/en/TENANT-ANALYTICS.md": "bf10564163a62a085102ecfce3410154afeb61b8cf6273e125301e863f0cb6c2",
         "docs/GATEWAY.md": "2d00198e09c779652fb5a38af2bf84f178ca21a8fdecd09698e79c8b97bbfa89",
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
-        "src/Services/Accounts": "b8af72280708b187d64ca7918fefcaa18de72436df8f94d6652bf3ed63031f14"
+        "src/Services/Accounts": "3c1d5eeb4eee35b781c3c6e1b63e992d6e018bb8ef45d6d4bf9e64886c6be405"
       }
     },
     "areas/transfers": {
