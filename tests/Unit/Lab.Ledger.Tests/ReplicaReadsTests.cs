@@ -99,6 +99,20 @@ public sealed class ReplicaReadsTests
     }
 
     [Fact]
+    public async Task A_replica_that_hangs_instead_of_refusing_still_costs_at_most_the_wait()
+    {
+        var positions = new ScriptedPositions { Hang = true };
+        var route = await new ReadYourWritesRouter(positions, Short, TimeProvider.System).RouteAsync(At("0/200"), default)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        route.Source.ShouldBe(ReadSource.Primary);
+        route.Reason.ShouldBe(ReadReasons.ReplicaUnavailable);
+        route.Waited.ShouldBeGreaterThanOrEqualTo(Short.MaxWait);
+        route.Waited.ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        positions.Asked.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task A_copy_that_is_not_replaying_is_never_trusted_with_a_token()
     {
         var positions = new ScriptedPositions { Replayed = null };
@@ -140,6 +154,8 @@ public sealed class ReplicaReadsTests
 
         public bool Fail { get; init; }
 
+        public bool Hang { get; init; }
+
         public int Asked { get; private set; }
 
         public Task<WalPosition> PrimaryAsync(CancellationToken ct) => Task.FromResult(new WalPosition(0));
@@ -152,12 +168,23 @@ public sealed class ReplicaReadsTests
                 throw new FakeDbException();
             }
 
+            if (Hang)
+            {
+                return HangAsync();
+            }
+
             if (Asked > CatchUpAfter)
             {
                 Replayed = CatchUpTo;
             }
 
             return Task.FromResult(Replayed);
+        }
+
+        private static async Task<WalPosition?> HangAsync()
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan);
+            return null;
         }
 
         public Task<ReplicaLag> LagAsync(CancellationToken ct) => Task.FromResult(new ReplicaLag(new WalPosition(0), Replayed, 0, null));

@@ -67,7 +67,7 @@ X-Read-Reason: caught_up
 | `replica` | `unpinned` | A leitura não mandou token e aceita o atraso da réplica |
 | `replica` | `caught_up` | A réplica já tinha reaplicado até o token, ou chegou lá dentro da espera |
 | `primary` | `replica_behind` | A réplica não chegou ao token em `ReplicaMaxWaitMilliseconds` |
-| `primary` | `replica_unavailable` | A réplica falhou ao informar a posição ou durante a própria leitura |
+| `primary` | `replica_unavailable` | A réplica falhou ao informar a posição, não respondeu dentro do que restava da espera ou falhou durante a própria leitura |
 | `primary` | `replica_not_replaying` | A conexão da réplica aponta para um banco que não está em recuperação, como uma réplica promovida |
 
 Um `X-Min-Position` que não é uma posição do WAL, ou que vem repetido, recebe 400 `read.invalid_min_position`. Um token de uma posição que o primário ainda nem alcançou, inventado ou de outro banco, custa a espera máxima e termina no primário, então ele nunca faz a leitura mentir.
@@ -104,13 +104,14 @@ Numa execução dos testes de integração num notebook, com o replay pausado, 2
 
 ## Os testes
 
-Os testes unitários em `tests/Unit/Lab.Ledger.Tests/ReplicaReadsTests.cs` cobrem a leitura e a escrita da posição no formato do Postgres e a recusa de tudo que não é posição. Eles também provam cada decisão do roteador: sem token vai para a réplica sem consultá-la, com a réplica adiante vai para ela, com a réplica alcançando no meio da espera também, com a réplica parada atrás cai no primário depois do prazo, e com a réplica fora do ar ou fora de recuperação cai no primário na hora. Por fim, mostram que uma réplica que falha durante a leitura é trocada pelo primário e que um erro de programação não é confundido com indisponibilidade.
+Os testes unitários em `tests/Unit/Lab.Ledger.Tests/ReplicaReadsTests.cs` cobrem a leitura e a escrita da posição no formato do Postgres e a recusa de tudo que não é posição. Eles também provam cada decisão do roteador: sem token vai para a réplica sem consultá-la, com a réplica adiante vai para ela, com a réplica alcançando no meio da espera também, com a réplica parada atrás cai no primário depois do prazo, e com a réplica fora do ar ou fora de recuperação cai no primário na hora. Uma réplica que trava em vez de recusar a conexão também não segura a leitura além do prazo, porque cada consulta da posição recebe só o que sobra da espera. Por fim, mostram que uma réplica que falha durante a leitura é trocada pelo primário e que um erro de programação não é confundido com indisponibilidade.
 
 Os testes de integração em `tests/Integration/Lab.Ledger.IntegrationTests/ReadReplicaTests.cs` sobem, com Testcontainers, um Postgres 16 primário e uma réplica de verdade feita com `pg_basebackup`, numa rede Docker própria e em portas aleatórias (`PostgresReplicaFixture.cs`). Para que o atraso seja um fato controlado e não uma corrida, o teste pausa o replay da réplica com `pg_wal_replay_pause()`. Com isso eles provam que:
 
 - sem token, a leitura logo depois da escrita vem da réplica e mostra o saldo antigo, enquanto o primário já mostra o novo;
 - com o token, a leitura fica esperando enquanto o replay está pausado e, quando ele volta, é servida pela réplica com o saldo novo;
 - com o token e a réplica parada além do prazo, a leitura vem do primário com o saldo novo;
+- com o token e o contêiner da réplica congelado (`docker pause`), que não responde nem recusa, a leitura vem do primário com `replica_unavailable` em menos de 2 s, mesmo com a espera de 300 ms; sem o limite por consulta, a mesma leitura ficava presa por dezenas de segundos nos timeouts do driver;
 - o atraso em bytes é maior que zero com o replay pausado e cai depois que ele volta;
 - com o streaming normal, 30 leituras com token seguidas de 30 escritas foram todas servidas pela réplica com o valor certo;
 - pela API, com o Ledger inteiro em `WebApplicationFactory`, o `POST /wallets/fund` devolve `X-Commit-Position`, o extrato sem token vem da réplica com saldo zero, com o token vem do primário enquanto a réplica está pausada e da réplica depois que ela alcança, e um token inválido recebe 400.
@@ -127,4 +128,7 @@ Esses testes se pulam sozinhos quando não há Docker rodando, e um teste pulado
 - O contrato OpenAPI e o cliente TypeScript não anunciam `X-Commit-Position`, `X-Min-Position` nem os cabeçalhos de origem, e nem o BFF nem o console guardam ou repassam o token. Só os testes chamam o Ledger com ele.
 - A réplica não está ligada na demo pública nem no deploy, e a métrica de atraso não tem painel nem alerta.
 - A posição devolvida é a do primário depois do commit, não o LSN exato do commit. Ela é segura, porque nunca fica antes do commit, mas pode fazer a leitura esperar por escritas de outros clientes que vieram logo depois. O efeito disso sob carga não foi medido.
+- Só a consulta da posição respeita o prazo. Uma leitura sem token, ou uma com token que já foi liberada para a réplica, roda a consulta do saldo direto nela e, se a réplica travar nesse momento, espera os timeouts do Npgsql antes de cair no primário.
+- Uma leitura sem token não pergunta se a réplica ainda está em recuperação. Se ela for promovida e passar a divergir do primário, essas leituras continuam nela, cada vez mais desatualizadas, até alguém trocar a configuração.
+- O token supõe `synchronous_commit` ligado, que é o padrão e o que o laboratório usa. Com ele desligado, `pg_current_wal_lsn()` pode ficar antes do registro de commit, e o token deixaria de garantir a leitura da própria escrita. Isso não foi testado.
 - Alternativas que o Postgres oferece, como `synchronous_commit = remote_apply` para que o commit só volte depois que a réplica aplicou, não foram testadas nem comparadas.

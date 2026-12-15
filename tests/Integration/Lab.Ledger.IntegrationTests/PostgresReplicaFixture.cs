@@ -146,6 +146,11 @@ public sealed class PostgresReplicaFixture : IAsyncLifetime
 
     public Task ResumeReplayAsync() => Exec(Replica, "SELECT pg_wal_replay_resume()");
 
+    /// <summary>Freezes the replica's processes, so it neither answers nor refuses: the case a dropped network or a stuck host produces.</summary>
+    public Task FreezeReplicaAsync() => _replica!.PauseAsync();
+
+    public Task ThawReplicaAsync() => _replica!.UnpauseAsync();
+
     /// <summary>Waits until the replica replayed everything the primary had written when the call started.</summary>
     public async Task WaitForReplicaAsync(TimeSpan bound)
     {

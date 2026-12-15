@@ -67,7 +67,7 @@ X-Read-Reason: caught_up
 | `replica` | `unpinned` | The read sent no token and accepts the replica's lag |
 | `replica` | `caught_up` | The replica had already replayed up to the token, or got there within the wait |
 | `primary` | `replica_behind` | The replica did not reach the token within `ReplicaMaxWaitMilliseconds` |
-| `primary` | `replica_unavailable` | The replica failed to report its position, or failed during the read itself |
+| `primary` | `replica_unavailable` | The replica failed to report its position, did not report it within what was left of the wait, or failed during the read itself |
 | `primary` | `replica_not_replaying` | The replica connection points at a database that is not in recovery, such as a promoted replica |
 
 An `X-Min-Position` that isn't a WAL position, or that is sent more than once, gets a 400 `read.invalid_min_position`. A token for a position the primary hasn't even reached, whether made up or taken from another database, costs the full wait and ends on the primary, so it can never make a read lie.
@@ -104,13 +104,14 @@ In one run of the integration tests on a laptop, with replay paused, 20 postings
 
 ## The tests
 
-The unit tests in `tests/Unit/Lab.Ledger.Tests/ReplicaReadsTests.cs` cover reading and printing a position in Postgres's format and rejecting anything that isn't one. They also prove every routing decision: no token goes to the replica without asking it anything, a replica already past the token serves the read, a replica that catches up during the wait serves it too, a replica stuck behind sends the read to the primary after the bound, and a replica that is down or not in recovery sends it to the primary at once. Finally, they show that a replica failing during the read is replaced by the primary and that a programming error is not mistaken for an outage.
+The unit tests in `tests/Unit/Lab.Ledger.Tests/ReplicaReadsTests.cs` cover reading and printing a position in Postgres's format and rejecting anything that isn't one. They also prove every routing decision: no token goes to the replica without asking it anything, a replica already past the token serves the read, a replica that catches up during the wait serves it too, a replica stuck behind sends the read to the primary after the bound, and a replica that is down or not in recovery sends it to the primary at once. A replica that hangs instead of refusing the connection can't hold the read past the bound either, because each position check only gets what is left of the wait. Finally, they show that a replica failing during the read is replaced by the primary and that a programming error is not mistaken for an outage.
 
 The integration tests in `tests/Integration/Lab.Ledger.IntegrationTests/ReadReplicaTests.cs` use Testcontainers to start a Postgres 16 primary and a real replica built with `pg_basebackup`, on their own Docker network and random ports (`PostgresReplicaFixture.cs`). To make lag a fact the test controls rather than a race it hopes to win, the test pauses replay on the replica with `pg_wal_replay_pause()`. With that, they prove that:
 
 - without a token, a read right after a write comes from the replica and shows the old balance, while the primary already shows the new one;
 - with the token, the read keeps waiting while replay is paused and, once it resumes, is served by the replica with the new balance;
 - with the token and the replica stuck past the bound, the read comes from the primary with the new balance;
+- with the token and the replica container frozen (`docker pause`), so it neither answers nor refuses, the read comes from the primary with `replica_unavailable` in under 2 s against a 300 ms wait; without the per-check bound, the same read sat for tens of seconds in the driver's timeouts;
 - lag in bytes is above zero while replay is paused and drops once it resumes;
 - with normal streaming, 30 reads with a token after 30 writes were all served by the replica with the right value;
 - over the API, with the whole Ledger in `WebApplicationFactory`, `POST /wallets/fund` returns `X-Commit-Position`, the statement without a token comes from the replica with a zero balance, with the token it comes from the primary while the replica is paused and from the replica once it catches up, and an invalid token gets a 400.
@@ -127,4 +128,7 @@ These tests skip themselves when Docker isn't running, and a skipped test doesn'
 - The OpenAPI contract and the TypeScript client don't advertise `X-Commit-Position`, `X-Min-Position` or the source headers, and neither the BFF nor the console stores or forwards the token. Only the tests call the Ledger with it.
 - The replica isn't wired into the public demo or the deployment, and the lag metric has no dashboard or alert.
 - The position handed out is the primary's position after the commit, not the commit's exact LSN. That is safe, because it is never before the commit, but it can make a read wait for other clients' writes that landed right after. The effect of that under load was not measured.
+- Only the position check honours the bound. A read without a token, or a pinned read already cleared for the replica, runs its balance query straight on the replica, and if the replica hangs at that moment the read waits out Npgsql's timeouts before it falls back to the primary.
+- A read without a token never asks whether the replica is still in recovery. If it gets promoted and starts to drift from the primary, those reads keep landing on it, further and further behind, until someone changes the configuration.
+- The token assumes `synchronous_commit` is on, which is the default and what the lab runs. With it off, `pg_current_wal_lsn()` can sit before the commit record, and the token would no longer guarantee that you read your own write. That was not tested.
 - Alternatives Postgres offers, such as `synchronous_commit = remote_apply` so a commit only returns once the replica has applied it, were not tested or compared.

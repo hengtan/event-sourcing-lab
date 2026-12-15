@@ -93,6 +93,35 @@ public sealed class ReadReplicaTests(PostgresReplicaFixture db, ITestOutputHelpe
     }
 
     [RequiresDockerFact]
+    public async Task A_frozen_replica_costs_a_pinned_read_no_more_than_the_wait()
+    {
+        var customer = Guid.NewGuid();
+        var wallet = AccountCode.Wallet(_tenant, customer, "GBP");
+        await new PostgresJournalStore(db.Primary).PostAsync(Fund("a", customer, 70_00), default);
+        var token = await db.Positions().PrimaryAsync(default);
+
+        await db.FreezeReplicaAsync();
+        RoutedRead<long> routed;
+        TimeSpan took;
+        try
+        {
+            var started = Stopwatch.GetTimestamp();
+            routed = await Reads(TimeSpan.FromMilliseconds(300)).ReadAsync(token, (store, ct) => store.BalanceAsync(wallet, ct), default);
+            took = Stopwatch.GetElapsedTime(started);
+        }
+        finally
+        {
+            await db.ThawReplicaAsync();
+        }
+
+        output.WriteLine($"frozen replica: answered by {routed.Route.Source} in {took.TotalMilliseconds:F0} ms");
+        routed.Route.Source.ShouldBe(ReadSource.Primary);
+        routed.Route.Reason.ShouldBe(ReadReasons.ReplicaUnavailable);
+        routed.Value.ShouldBe(70_00);
+        took.ShouldBeLessThan(TimeSpan.FromSeconds(2), "a replica that hangs must not hold the read for the driver's own timeouts");
+    }
+
+    [RequiresDockerFact]
     public async Task The_lag_is_measured_in_wal_bytes_and_drains_once_replay_resumes()
     {
         var positions = db.Positions();
