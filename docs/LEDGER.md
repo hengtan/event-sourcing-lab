@@ -23,6 +23,7 @@ Aqui você entende como o `Lab.Ledger` guarda o dinheiro, que garantias ele dá 
 | Saldo nunca negativo | Verificação ao postar e `CHECK` na tabela de saldos | 20 gastos concorrentes de 30 sobre 100 deixam passar exatamente 3, no Postgres real |
 | Saldo = soma dos lançamentos | `BalancesFromPostingsAsync` | teste que compara o saldo guardado com o recalculado |
 | Retry não duplica | Referência determinística por passo | repetir `open`, `authorize`, `fund` e as transições não move dinheiro duas vezes |
+| Nenhuma escrita concorrente se perde | `SELECT ... FOR UPDATE` nas linhas de saldo, em ordem fixa de conta, sob Read Committed | 60 créditos simultâneos na mesma carteira somam exatamente 60, e 60 transferências em sentidos opostos terminam sem deadlock ([NIVEIS-DE-ISOLAMENTO.md](NIVEIS-DE-ISOLAMENTO.md)) |
 
 ## Depósito a prazo (o produto)
 
@@ -154,6 +155,7 @@ outcome: moved
 - 4 regras de arquitetura: domínio puro, aplicação sem infraestrutura, contratos sem dependências nossas e nenhuma referência a outro serviço.
 - As 46 operações da API passam pelo client TypeScript, e 15 delas são do Ledger.
 - As células são cobertas por `LedgerCellTests` (integração, 13 testes contra o Postgres real, um banco por célula) e `CellPlacementTests` (unitário, 16 casos). O que cada um prova está em [MULTITENANCY.md](MULTITENANCY.md).
+- O `PostgresJournalStore` e a agenda de reservas também rodam sob corrida em `LabPathsUnderConcurrencyTests` (integração, 8 testes, cada um num schema próprio). Foi ali que apareceu um defeito real: quando a mesma referência chegava muitas vezes ao mesmo tempo, cada chamada repetida segurava uma conexão e pedia outra para ler o lançamento que já existia, por isso 30 repetições com um pool de 20 esgotavam o pool e falhavam depois de 15 segundos. Agora a conexão é devolvida antes da leitura, e o teste confere que exatamente uma das 30 grava e as outras 29 voltam como duplicata. O porquê de cada trava está em [NIVEIS-DE-ISOLAMENTO.md](NIVEIS-DE-ISOLAMENTO.md).
 
 ## O que não está provado
 

@@ -7,7 +7,7 @@ public sealed class RequiresPostgresTheoryAttribute : TheoryAttribute
     {
         if (!IsolatedSchema.Available)
         {
-            Skip = "Infrastructure not running: localhost:5432 refused the connection (run `make up`).";
+            Skip = "Infrastructure not running: localhost:5432 refused the connection (run `make up-infra`).";
         }
     }
 }
