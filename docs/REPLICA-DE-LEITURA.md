@@ -66,9 +66,11 @@ X-Read-Reason: caught_up
 |---|---|---|
 | `replica` | `unpinned` | A leitura não mandou token e aceita o atraso da réplica |
 | `replica` | `caught_up` | A réplica já tinha reaplicado até o token, ou chegou lá dentro da espera |
-| `primary` | `replica_behind` | A réplica não chegou ao token em `ReplicaMaxWaitMilliseconds` |
-| `primary` | `replica_unavailable` | A réplica falhou ao informar a posição, não respondeu dentro do que restava da espera ou falhou durante a própria leitura |
+| `primary` | `replica_behind` | A réplica não chegou ao token em `ReplicaMaxWaitMilliseconds`, inclusive quando já tinha respondido atrasada e a consulta seguinte não terminou dentro do que restava da espera |
+| `primary` | `replica_unavailable` | A réplica falhou ao informar a posição, não respondeu à primeira consulta dentro da espera ou falhou durante a própria leitura |
 | `primary` | `replica_not_replaying` | A conexão da réplica aponta para um banco que não está em recuperação, como uma réplica promovida |
+
+Uma réplica que já respondeu atrasada e cuja consulta seguinte esgota o resto da espera continua sendo `replica_behind`. A última consulta recebe só o que sobrou da espera, às vezes poucos milissegundos, e num runner lento ela estoura sem que a réplica tenha caído. Antes isso virava `replica_unavailable`, e o CI da main pegou a diferença em `ReadReplicaTests` em 15/12/2026. O teste `A_replica_that_answered_behind_and_runs_out_the_wait_on_a_later_check_is_behind_not_unavailable` reproduz o caso sem depender de tempo de máquina.
 
 Um `X-Min-Position` que não é uma posição do WAL, ou que vem repetido, recebe 400 `read.invalid_min_position`. Um token de uma posição que o primário ainda nem alcançou, inventado ou de outro banco, custa a espera máxima e termina no primário, então ele nunca faz a leitura mentir.
 
