@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Lab.Messaging\Lab.Messaging.csproj" />
     <ProjectReference Include="..\Lab.Privacy\Lab.Privacy.csproj" />
+    <ProjectReference Include="..\Lab.Projections\Lab.Projections.csproj" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
   </ItemGroup>

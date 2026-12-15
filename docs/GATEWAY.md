@@ -23,7 +23,7 @@ flowchart LR
 
 O gateway é um processo .NET com YARP e não conhece o código de nenhum serviço, coisa que o teste de arquitetura `The_gateway_reaches_replicas_only_over_http_and_knows_no_service_code_or_store` garante. Toda a política mora em `appsettings.json`, na seção `ReverseProxy`, e o resto são quatro peças pequenas: a política passiva `ConsecutiveFailuresPassivePolicy`, a repetição `ReplayOnTransportFailure`, o fecho de stream `StreamDrainMiddleware` e a drenagem `ShutdownDrain`, que fica em `Lab.Web` e vale para todo serviço.
 
-As duas réplicas leem e escrevem no mesmo EventStoreDB e no mesmo Mongo, por isso qualquer uma atende qualquer conta. Só a primeira roda as projeções. A segunda sobe com `Projections:Run=false`, porque hoje as projeções não têm líder nem trava entre processos, e duas réplicas projetando no mesmo Mongo nunca foram testadas (o gasto mensal, por exemplo, soma). O aviso de saldo do SSE sai da projeção e chega à outra réplica pelo Redis, então um stream aberto na réplica 2 recebe o depósito projetado pela réplica 1.
+As duas réplicas leem e escrevem no mesmo EventStoreDB e no mesmo Mongo, por isso qualquer uma atende qualquer conta. No Compose local só a primeira roda as projeções, e a segunda sobe com `Projections:Run=false`, já que duas réplicas projetando no mesmo Mongo sem coordenação somariam o gasto mensal duas vezes. O serviço já sabe eleger um líder por lease no Postgres, com um fencing token em cada escrita de checkpoint ([ELEICAO-DE-LIDER.md](ELEICAO-DE-LIDER.md)), mas o Compose ainda não liga essa eleição. O aviso de saldo do SSE sai da projeção e chega à outra réplica pelo Redis, então um stream aberto na réplica 2 recebe o depósito projetado pela réplica 1.
 
 ## Balanceamento: PowerOfTwoChoices, e por que não LeastRequests
 
@@ -217,8 +217,8 @@ Os testes do gateway (`tests/Integration/Lab.Gateway.IntegrationTests`) sobem o 
 ## Limites (leia antes de afirmar algo)
 
 - As réplicas reais do Accounts atrás do gateway foram exercitadas só no Compose local, numa máquina; nenhum teste automatizado sobe as duas réplicas reais, e a demo pública continua com uma réplica e sem gateway.
-- Só a réplica 1 projeta. Se ela cair, as leituras do read model e o SSE param de avançar até ela voltar, embora as escritas continuem na réplica 2. Não há eleição de líder para as projeções.
-- O `HotAccountSweeper` e o `StatementExportWorker` rodam nas duas réplicas, e a concorrência deles entre processos não foi testada.
+- No Compose local só a réplica 1 projeta. Se ela cair, as leituras do read model e o SSE param de avançar até ela voltar, embora as escritas continuem na réplica 2. A eleição de líder com `Leadership:ConnectionString` resolve isso e está provada em teste ([ELEICAO-DE-LIDER.md](ELEICAO-DE-LIDER.md)), mas o Compose ainda não a liga.
+- Sem a eleição ligada, o `HotAccountSweeper` e o `StatementExportWorker` rodam nas duas réplicas. Com ela, cada um roda só no dono do seu lease.
 - O limite por chamador fica na memória de cada réplica, então com duas réplicas ele dobra (já documentado em [LIMITES-E-DEGRADACAO.md](LIMITES-E-DEGRADACAO.md)). E, como o gateway não está na lista de proxies confiáveis, o limite por endereço de quem não tem token passa a enxergar o IP do gateway.
 - O gateway é um só, e ele mesmo vira ponto único de falha; a resiliência descrita aqui é das réplicas atrás dele.
 - O gateway não valida token nem aplica limite de taxa. Ele só encaminha, e quem decide continua sendo o serviço.

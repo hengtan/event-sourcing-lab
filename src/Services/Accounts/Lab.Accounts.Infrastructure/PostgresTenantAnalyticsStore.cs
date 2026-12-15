@@ -1,4 +1,5 @@
 using Lab.Accounts.Application;
+using Lab.Postgres;
 using Npgsql;
 
 namespace Lab.Accounts.Infrastructure;
@@ -36,6 +37,7 @@ public sealed class PostgresTenantAnalyticsStore(NpgsqlDataSource dataSource) : 
         CREATE TABLE IF NOT EXISTS analytics_checkpoints (
             projection text PRIMARY KEY,
             position bigint NOT NULL);
+        ALTER TABLE analytics_checkpoints ADD COLUMN IF NOT EXISTS fence bigint NOT NULL DEFAULT 0;
         """;
 
     public const string ReadSql = """
@@ -92,6 +94,7 @@ public sealed class PostgresTenantAnalyticsStore(NpgsqlDataSource dataSource) : 
         await ReadyAsync();
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
+        await PostgresCheckpointFence.ClaimAsync(connection, tx, "analytics_checkpoints", projection, ct);
 
         await using (var seed = new NpgsqlCommand(
             "INSERT INTO analytics_checkpoints (projection, position) VALUES (@projection, -1) ON CONFLICT (projection) DO NOTHING", connection, tx))
@@ -182,9 +185,15 @@ public sealed class PostgresTenantAnalyticsStore(NpgsqlDataSource dataSource) : 
     public async Task<long?> GetCheckpointAsync(string projection, CancellationToken ct)
     {
         await ReadyAsync();
-        await using var command = dataSource.CreateCommand("SELECT position FROM analytics_checkpoints WHERE projection = @projection AND position >= 0");
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        await PostgresCheckpointFence.ClaimAsync(connection, tx, "analytics_checkpoints", projection, ct);
+        await using var command = new NpgsqlCommand(
+            "SELECT position FROM analytics_checkpoints WHERE projection = @projection AND position >= 0", connection, tx);
         command.Parameters.AddWithValue("projection", projection);
-        return await command.ExecuteScalarAsync(ct) is long position ? position : null;
+        var position = await command.ExecuteScalarAsync(ct) is long p ? p : (long?)null;
+        await tx.CommitAsync(ct);
+        return position;
     }
 
     public async Task ResetAsync(string projection, CancellationToken ct)
@@ -192,10 +201,11 @@ public sealed class PostgresTenantAnalyticsStore(NpgsqlDataSource dataSource) : 
         await ReadyAsync();
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
+        await PostgresCheckpointFence.ClaimAsync(connection, tx, "analytics_checkpoints", projection, ct);
         await using (var command = new NpgsqlCommand("""
             DELETE FROM analytics_weekly WHERE projection = @projection;
             DELETE FROM analytics_streams WHERE projection = @projection;
-            DELETE FROM analytics_checkpoints WHERE projection = @projection;
+            UPDATE analytics_checkpoints SET position = -1 WHERE projection = @projection;
             """, connection, tx))
         {
             command.Parameters.AddWithValue("projection", projection);

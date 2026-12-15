@@ -6,6 +6,8 @@ using Lab.EventSourcing;
 using Lab.EventSourcing.EventStoreDb;
 using Lab.InMemory;
 using Lab.Mongo;
+using Lab.Postgres;
+using Lab.Projections;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -66,6 +68,7 @@ public static class ServiceCollectionExtensions
                 .AddInMemoryReadModel<ShardTotal>();
         }
 
+        services.AddAccountsLeaderElection(configuration);
         services.AddAccountsHotPath(configuration);
         services.AddStatementExports(configuration);
         services.AddStatementSearch(configuration);
@@ -85,6 +88,38 @@ public static class ServiceCollectionExtensions
         }
 
         return services;
+    }
+
+    /// <summary>
+    /// Leadership:ConnectionString points leader election at a Postgres database that keeps one lease row per role (projections, hot account
+    /// sweeper, statement exports). With it, every replica campaigns and only the lease holder runs that role, carrying the lease's fencing
+    /// token on its checkpoint writes. Leadership:TtlSeconds (default 10), Leadership:RenewSeconds (default 3) and Leadership:RetrySeconds
+    /// (default 2) tune the timing. Without it election is off and Projections:Run decides, as before.
+    /// </summary>
+    public static IServiceCollection AddAccountsLeaderElection(this IServiceCollection services, IConfiguration configuration)
+    {
+        var connection = configuration["Leadership:ConnectionString"];
+        if (string.IsNullOrWhiteSpace(connection))
+        {
+            return services;
+        }
+
+        var d = LeadershipOptions.Default;
+        var options = d with
+        {
+            Scope = "accounts",
+            Ttl = TimeSpan.FromSeconds(configuration.GetValue("Leadership:TtlSeconds", d.Ttl.TotalSeconds)),
+            RenewEvery = TimeSpan.FromSeconds(configuration.GetValue("Leadership:RenewSeconds", d.RenewEvery.TotalSeconds)),
+            RetryEvery = TimeSpan.FromSeconds(configuration.GetValue("Leadership:RetrySeconds", d.RetryEvery.TotalSeconds)),
+        };
+        if (options.RenewEvery >= options.Ttl - options.SafetyMargin)
+        {
+            throw new InvalidOperationException("Leadership:RenewSeconds must be shorter than the lease TTL minus its safety margin (a fifth of the TTL).");
+        }
+
+        return services
+            .Replace(ServiceDescriptor.Singleton(options))
+            .Replace(ServiceDescriptor.Singleton<ILeaseStore>(_ => new PostgresLeaseStore(Npgsql.NpgsqlDataSource.Create(connection))));
     }
 
     /// <summary>

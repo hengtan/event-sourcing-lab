@@ -32,7 +32,7 @@ Sending the same request with the same key returns the same job with the same id
 
 Building a long statement and writing it to an external store can take longer than a request should hold, and the store might be down at that very moment. So the request only stores the job and answers, and a worker does the rest.
 
-The job lands in the Mongo collection `statement_exports` before the response goes out, with a unique index on `(TenantId, AccountId, IdempotencyKey)`. That index is what lets a repeated request find the existing job instead of creating another one. The worker runs in every Accounts replica and takes work with a single `FindOneAndUpdate`, which picks the oldest job that is `pending`, or `running` with an expired lease, marks it `running`, renews the lease and counts the attempt. While a lease is valid, two workers never hold the same job.
+The job lands in the Mongo collection `statement_exports` before the response goes out, with a unique index on `(TenantId, AccountId, IdempotencyKey)`. That index is what lets a repeated request find the existing job instead of creating another one. The worker runs in every Accounts replica, or only in the one holding the `accounts/statement-exports` lease when leader election is on ([LEADER-ELECTION.md](LEADER-ELECTION.md)), and takes work with a single `FindOneAndUpdate`, which picks the oldest job that is `pending`, or `running` with an expired lease, marks it `running`, renews the lease and counts the attempt. While a lease is valid, two workers never hold the same job.
 
 Every step is safe to run twice, because:
 

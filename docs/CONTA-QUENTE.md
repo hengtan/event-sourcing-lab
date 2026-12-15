@@ -41,7 +41,7 @@ O shard só recebe: nada sai dele diretamente. O dinheiro passa para a principal
 
 Uma varredura é um append só na principal, com um evento por shard, por isso ou acontece inteira ou não acontece. Não existe dinheiro "em trânsito" entre dois streams.
 
-O `HotAccountSweeper` varre todas as contas quentes a cada `HotAccounts:SweepIntervalSeconds` (5 s por padrão; 0 desliga). Débitos também varrem sob demanda.
+O `HotAccountSweeper` varre todas as contas quentes a cada `HotAccounts:SweepIntervalSeconds` (5 s por padrão; 0 desliga). Débitos também varrem sob demanda. Com a eleição de líder ligada, a varredura periódica roda só na réplica que detém o lease `accounts/hot-account-sweeper` ([ELEICAO-DE-LIDER.md](ELEICAO-DE-LIDER.md)).
 
 ### Débito
 

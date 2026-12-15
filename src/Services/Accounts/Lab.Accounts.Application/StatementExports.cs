@@ -300,15 +300,20 @@ public sealed class StatementExportProcessor(
     }
 }
 
+/// <summary>With leader election on, only the replica that holds the exports lease claims and runs jobs; the others stand by.</summary>
 public sealed class StatementExportWorker(
-    StatementExportProcessor processor, IExportObjectStore objects, StatementExportOptions options, ILogger<StatementExportWorker> logger) : BackgroundService
+    StatementExportProcessor processor, IExportObjectStore objects, StatementExportOptions options, ILogger<StatementExportWorker> logger,
+    LeaderElection? election = null) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    public const string Role = "statement-exports";
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        !options.WorkerEnabled || !objects.Available
+            ? Task.CompletedTask
+            : (election ?? LeaderElection.Off).RunAsLeaderAsync(Role, (_, ct) => WorkAsync(ct), stoppingToken);
+
+    private async Task WorkAsync(CancellationToken stoppingToken)
     {
-        if (!options.WorkerEnabled || !objects.Available)
-        {
-            return;
-        }
 
         while (!stoppingToken.IsCancellationRequested)
         {

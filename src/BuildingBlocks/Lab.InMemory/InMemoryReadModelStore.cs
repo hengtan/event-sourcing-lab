@@ -2,11 +2,12 @@ using Lab.Projections;
 
 namespace Lab.InMemory;
 
-/// <summary>One lock covers the document and its checkpoint, mirroring the atomicity of the real store.</summary>
+/// <summary>One lock covers the document, its checkpoint and the checkpoint's fence, mirroring the atomicity of the real store.</summary>
 public sealed class InMemoryReadModelStore<TModel> : IReadModelStore<TModel> where TModel : class
 {
     private readonly Dictionary<string, TModel> _docs = [];
     private readonly Dictionary<string, long> _checkpoints = [];
+    private readonly InMemoryFences _fences = new();
     private readonly Lock _gate = new();
 
     public Task<TModel?> GetAsync(string id, CancellationToken ct)
@@ -30,6 +31,7 @@ public sealed class InMemoryReadModelStore<TModel> : IReadModelStore<TModel> whe
     {
         lock (_gate)
         {
+            _fences.Claim(projection);
             _docs[id] = fold(_docs.GetValueOrDefault(id));
             _checkpoints[projection] = position;
         }
@@ -41,6 +43,7 @@ public sealed class InMemoryReadModelStore<TModel> : IReadModelStore<TModel> whe
     {
         lock (_gate)
         {
+            _fences.Claim(projection);
             _checkpoints[projection] = position;
         }
 
@@ -51,6 +54,7 @@ public sealed class InMemoryReadModelStore<TModel> : IReadModelStore<TModel> whe
     {
         lock (_gate)
         {
+            _fences.Claim(projection);
             return Task.FromResult<long?>(_checkpoints.TryGetValue(projection, out var p) ? p : null);
         }
     }
@@ -59,6 +63,7 @@ public sealed class InMemoryReadModelStore<TModel> : IReadModelStore<TModel> whe
     {
         lock (_gate)
         {
+            _fences.Claim(projection);
             _docs.Clear();
             _checkpoints.Remove(projection);
         }

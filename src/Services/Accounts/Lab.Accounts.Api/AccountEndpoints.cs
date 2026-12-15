@@ -401,7 +401,15 @@ public static class AccountEndpoints
             return Error.NotFound("projection.not_found", $"Unknown projection '{name}'.").ToProblem();
         }
 
-        await rebuilder.RebuildAsync(name, ct);
+        try
+        {
+            await rebuilder.RebuildAsync(name, ct);
+        }
+        catch (NotLeaderException e)
+        {
+            return Error.Conflict("projection.not_leader", e.Message).ToProblem();
+        }
+
         return Results.Accepted();
     }
 }
