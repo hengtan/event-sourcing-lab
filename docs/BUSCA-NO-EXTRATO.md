@@ -1,6 +1,6 @@
 # Busca no extrato
 
-Com esta página você busca texto no extrato de uma conta, entende por que a busca mora no Postgres enquanto o extrato continua no Mongo e sabe quais índices sustentam a consulta. No fim estão os testes que provam cada parte e o que ainda ficou sem prova.
+Com esta página você busca texto no extrato de uma conta, sugere estabelecimentos enquanto o cliente digita, entende por que a busca mora no Postgres enquanto o extrato continua no Mongo e sabe quais índices sustentam cada consulta. Ela também diz quando valeria levar a busca para um motor dedicado alimentado por CDC e quanto isso custaria. No fim estão os testes que provam cada parte e o que ainda ficou sem prova.
 
 Versão em inglês: [en/STATEMENT-SEARCH.md](en/STATEMENT-SEARCH.md).
 
@@ -72,6 +72,51 @@ O fallback só roda quando a busca textual não acha nada em nenhuma página e a
 
 A busca é eventual, como o extrato sem `X-Min-Revision`: uma linha recém-gravada aparece quando a projeção a alcança. A rota não aceita `X-Min-Revision`, então quem precisa da própria escrita na hora lê o extrato com o cabeçalho ([CONSISTENCIA-POR-OPERACAO.md](CONSISTENCIA-POR-OPERACAO.md)).
 
+## Autocomplete de estabelecimentos
+
+Enquanto o cliente digita, o app pode pedir sugestões de estabelecimento já vistos naquela conta:
+
+```http
+GET /accounts/{id}/statement/merchants?prefix=pad&limit=8
+```
+
+A resposta traz no máximo `limit` estabelecimentos distintos (de 1 a 10, 8 por padrão), cada um com o nome como apareceu no lançamento mais recente, o número de lançamentos (`uses`), a data do último (`lastSeenAt`), um `score` e o `match`. O `match` vale `prefix` quando o nome, ou uma das palavras do nome, começa com o que foi digitado, e `fuzzy` quando só a semelhança por trigramas encontrou o estabelecimento. Acento e maiúsculas não contam dos dois lados, então `pao d` sugere "Pão de Açúcar" e `cic` sugere "Café Padre Cícero". `prefix` precisa ter de 1 a 50 caracteres; fora disso a resposta é 400 `search.invalid_prefix`, e um `limit` fora da faixa é 400 `search.invalid_limit`.
+
+A ordem é sempre a mesma: primeiro quem começa com o prefixo, depois quem tem uma palavra que começa com ele, e dentro de cada grupo o estabelecimento mais usado vem antes. A tolerância a erro de digitação só entra a partir de 3 caracteres e só completa a lista depois dos acertos por prefixo, com `word_similarity` e o mesmo limiar de 0,4 da busca. Com isso `padria` ainda sugere "Padaria Estrela", mas `padr` mostra "Padre Ramos Livraria" na frente, porque esse é um acerto de verdade. Os curingas do `LIKE` que o cliente digita (`%`, `_` e a barra invertida) são escapados, então `50%` não acha "500 Bar" como prefixo.
+
+As sugestões não varrem as linhas do extrato. A mesma projeção que indexa as linhas mantém a tabela `statement_search_merchants`, com uma linha por estabelecimento distinto de cada conta e chave `(tenant_id, account_id, merchant_key)`, em que `merchant_key` é o nome dobrado por `SearchText.Fold`. O contador só sobe quando a linha do extrato é nova de fato, já que o `INSERT` da linha que já existe não afeta nada e o contador fica na mesma transação. Por isso reaplicar um evento, ou reconstruir a projeção pelo replay, devolve os mesmos números. O isolamento segue a busca: a rota responde 404 `aggregate.not_found` para a conta de outro tenant ou de outro cliente, e o SQL filtra por `tenant_id` e `account_id`.
+
+### Latência com limite
+
+Cada consulta roda numa transação com `statement_timeout` igual ao orçamento configurado em `Search:SuggestTimeoutMilliseconds`, 200 ms por padrão. Quando o banco estoura esse tempo, o Postgres cancela a consulta (SQLSTATE `57014`) e a rota responde 503 `search.suggest_timeout`. Uma lista vazia diria "esse estabelecimento não existe", o que seria mentira, e o app consegue simplesmente ignorar a sugestão que falhou. O orçamento cobre o tempo da consulta no servidor, inclusive a espera por lock, mas não a fila do pool de conexões nem a rede.
+
+O custo acompanha o número de estabelecimentos da conta, não o tamanho da plataforma. Com 50 mil estabelecimentos no banco, 5 mil deles numa conta só, o planejador do Postgres 16 local vai pela chave primária, que começa por `(tenant_id, account_id)`, e só filtra os estabelecimentos dessa conta, tanto na consulta por prefixo quanto na que usa trigramas. Um GIN de trigramas sobre `merchant_key` foi testado e o planejador não o escolheu nesse volume, por isso ele não existe: seria custo de escrita sem uso. Num `EXPLAIN ANALYZE` feito à mão nesse cenário, a consulta com trigramas levou cerca de 5 ms e a de prefixo cerca de 1 ms, mas esses números não estão travados em teste.
+
+As tabelas novas nascem vazias num banco que já existia, e o contador só cresce com lançamentos novos. Para preencher o histórico é preciso reconstruir a projeção (`POST /admin/projections/accounts-statement-search/rebuild`), que agora também esvazia `statement_search_merchants`.
+
+## Quando a busca sairia do Postgres
+
+Hoje a busca e o autocomplete moram no mesmo Postgres que outras partes do lab usam, e isso é uma escolha deliberada: um banco a menos para operar, a mesma transação para linha e checkpoint e um índice que se reconstrói pelo replay. O lab levaria a busca para um motor dedicado, como OpenSearch, Elasticsearch, Typesense ou Meilisearch, quando um destes sinais aparecer, e nenhum deles foi medido aqui ainda:
+
+- A busca precisar atravessar contas, por exemplo o atendimento procurando um estabelecimento em todas as contas de um tenant. Os índices atuais começam por `(tenant_id, account_id)` justamente porque a consulta é sempre de uma conta só.
+- O produto pedir recursos que o full text do Postgres resolve mal, como sinônimos, distância de edição por campo, facetas e agregações sobre milhões de linhas ou ranking ajustado por comportamento.
+- A escrita do índice começar a disputar o banco com o caminho do dinheiro. Cada lançamento atualiza um `tsvector` e dois GIN, e a demo pública usa o mesmo Postgres das transferências.
+- A busca precisar de um SLO de latência próprio, que o lab não consegue dar enquanto ela divide CPU, memória e I/O com o resto.
+
+Nesse cenário, o caminho natural é CDC: o Debezium lê `statement_search_lines` e `statement_search_merchants` pelo log do Postgres, publica no Kafka e um consumidor grava no motor. O teste automatizado do outbox com Debezium ([DUAL-WRITE.md](DUAL-WRITE.md)) mostra que esse trecho funciona com o conector que o lab já tem. Também daria para alimentar o motor direto por uma projeção nova a partir do EventStoreDB, sem CDC, o que tira um salto do caminho mas duplica a lógica de `StatementLines.Of` em outro lugar.
+
+O custo é concreto e aparece em várias camadas:
+
+- Operar mais um cluster com estado: backup, atualização de versão, memória dimensionada para o heap e o cache de índice, além de alertas próprios.
+- Consistência mais fraca. O atraso passa a ser o da projeção, mais o do CDC, mais o intervalo de refresh do motor (cerca de 1 s por padrão no OpenSearch), e o `match` de uma busca feita logo após o lançamento pode não ver a linha.
+- Retenção de WAL. Enquanto o conector está parado, o slot de replicação segura o WAL no Postgres. É por isso que a linha gravada com o Connect fora do ar chega quando ele volta, mas um conector esquecido enche o disco.
+- Entrega *at least once*. O consumidor precisa gravar por id estável (`{tenant}:{conta}:{revisão}`) com upsert, e o contador `uses` deixaria de ser um incremento e passaria a ser recalculado ou guardado com a versão da linha.
+- Isolamento reimplementado. O filtro de tenant teria que ir em toda consulta ao motor, ou cada tenant ganharia um índice próprio com roteamento, e o 404 de dono continuaria na API.
+- Idioma reimplementado. Os analisadores do motor precisariam reproduzir `lab_portuguese`, `lab_english` e `lab_simple`, e o golden do replay deixaria de cobrir o que o motor indexa.
+- Reconstrução mais cara. Um rebuild vira reindexar num índice novo e trocar um alias, em vez de um `TRUNCATE` seguido de replay.
+
+Enquanto nenhum desses sinais for medido, o Postgres continua sendo a resposta mais barata para uma busca que é sempre dentro de uma conta.
+
 ## O que os testes provam
 
 - `tests/Integration/Lab.Accounts.IntegrationTests/StatementSearchTests.cs`, contra um Postgres real, com um banco novo por teste:
@@ -84,13 +129,25 @@ A busca é eventual, como o extrato sem `X-Min-Revision`: uma linha recém-grava
   - reconstruir a projeção pelo replay devolve os mesmos resultados;
   - o `EXPLAIN` da consulta real, com 40 mil linhas e estatísticas atualizadas, usa `ix_statement_search_document` e não tem `Seq Scan`;
   - sem Postgres, a rota responde 503 `search.unavailable`.
+- `tests/Integration/Lab.Accounts.IntegrationTests/MerchantAutocompleteTests.cs`, também contra um Postgres real com um banco novo por teste:
+  - o prefixo vem antes da palavra do meio, sem acento e sem diferença de maiúsculas, com um estabelecimento por nome dobrado e a contagem de lançamentos;
+  - um erro de digitação (`padria`, `mercdo`) ainda sugere o estabelecimento como `fuzzy`, enquanto um acerto por prefixo continua na frente e `50%` não casa "500 Bar" como prefixo;
+  - outro tenant e outro cliente recebem 404, e a consulta no store com o tenant errado volta vazia;
+  - prefixo vazio, longo demais e `limit` fora da faixa dão 400;
+  - aplicar a mesma linha duas vezes e reconstruir a projeção pelo replay mantêm as mesmas contagens;
+  - com a tabela travada por outra transação, a consulta é cancelada no orçamento, o store informa o estouro em menos de 2 s e a rota responde 503 `search.suggest_timeout`, voltando a 200 quando o lock sai;
+  - o `EXPLAIN` das duas consultas, com 50 mil estabelecimentos e estatísticas atualizadas, usa a chave primária com `tenant_id` e `account_id` no `Index Cond` e não tem `Seq Scan`.
 - `scripts/smoke-public.sh`: na demo pública, que liga a busca no mesmo Postgres das transferências, a busca acha um texto do extrato de uma conta demo e a busca vazia responde 400.
 - `tests/Unit/Lab.Accounts.Tests/StatementSearchTests.cs`: escolha da configuração pelo locale, dobra de acento, limites de entrada, quando o fallback roda e o filtro de tenant dentro do serviço.
+- `tests/Unit/Lab.Accounts.Tests/MerchantAutocompleteTests.cs`: limites do autocomplete, dobra do prefixo, trigramas só a partir de 3 caracteres, o orçamento repassado ao store, o filtro de tenant dentro do serviço e o estouro virando 503, nunca lista vazia.
 - `tests/Unit/Lab.Replay.Tests`: a projeção entra no replay do corpus, com o golden `accounts-statement-search.json`, que fixa as linhas indexadas e a configuração de cada tenant (inglês para `uk`, português para `br` e `default`). Os goldens das outras projeções não mudaram com a troca para `StatementLines.Of`.
 
 ## O que ainda não foi provado
 
-- Latência e volume: só o plano foi conferido, com 40 mil linhas num nó. Não há medida de tempo de resposta nem de custo de escrita do índice.
+- Latência e volume: só o plano foi conferido, com 40 mil linhas num nó para a busca e 50 mil estabelecimentos para o autocomplete. Não há medida de tempo de resposta travada em teste nem de custo de escrita dos índices; os 5 ms e 1 ms do autocomplete vieram de um `EXPLAIN ANALYZE` feito à mão.
+- O orçamento do autocomplete limita o tempo da consulta no Postgres, mas não a espera por uma conexão do pool nem a rede, então a latência vista pelo cliente pode passar dele.
+- A qualidade das sugestões foi checada em poucos nomes. O limiar de 0,4 pode sugerir estabelecimentos parecidos demais em contas com muitos nomes curtos, e isso não foi medido.
+- Os sinais para sair do Postgres são critérios, não medições: o lab não tem carga, volume nem SLO que mostre em que ponto o motor dedicado se paga, e o caminho por CDC até um motor de busca não foi construído.
 - A busca roda na demo pública, no mesmo Postgres das transferências, mas não está ligada no Compose local nem no Kubernetes; ali ela só roda nos testes e onde alguém configurar `Search:ConnectionString`.
 - A qualidade do ranking foi checada em poucos casos. O stemmer português tem limites conhecidos, por exemplo "aluguel" e "aluguéis" não viram o mesmo radical.
 - A troca de locale de um tenant não reindexa sozinha; é preciso reconstruir a projeção.
