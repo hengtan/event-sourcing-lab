@@ -133,7 +133,11 @@ public interface IKycObjectStore
 
     Task<string> StartMultipartAsync(string key, string contentType, CancellationToken ct);
 
-    Uri PresignPart(string key, string uploadId, int partNumber, TimeSpan ttl);
+    /// <summary>
+    /// A PUT URL for one part that signs <paramref name="size"/> as the Content-Length, so the bucket refuses a body of any other size
+    /// instead of storing it until the upload expires.
+    /// </summary>
+    Uri PresignPart(string key, string uploadId, int partNumber, long size, TimeSpan ttl);
 
     /// <summary>The parts the store holds for the upload, ordered by number, or null when the upload no longer exists.</summary>
     Task<IReadOnlyList<KycUploadedPart>?> ListPartsAsync(string key, string uploadId, CancellationToken ct);
@@ -148,6 +152,9 @@ public interface IKycObjectStore
 
     Task<byte[]> ReadPrefixAsync(string key, int bytes, CancellationToken ct);
 
+    /// <summary>Removes the stored object. Removing one that does not exist is not an error.</summary>
+    Task DeleteAsync(string key, CancellationToken ct);
+
     Uri PresignGet(string key, string fileName, string contentType, TimeSpan ttl);
 }
 
@@ -161,7 +168,7 @@ public sealed class UnavailableKycObjectStore : IKycObjectStore
 
     public Task<string> StartMultipartAsync(string key, string contentType, CancellationToken ct) => throw Missing();
 
-    public Uri PresignPart(string key, string uploadId, int partNumber, TimeSpan ttl) => throw Missing();
+    public Uri PresignPart(string key, string uploadId, int partNumber, long size, TimeSpan ttl) => throw Missing();
 
     public Task<IReadOnlyList<KycUploadedPart>?> ListPartsAsync(string key, string uploadId, CancellationToken ct) => throw Missing();
 
@@ -172,6 +179,8 @@ public sealed class UnavailableKycObjectStore : IKycObjectStore
     public Task<long?> SizeAsync(string key, CancellationToken ct) => throw Missing();
 
     public Task<byte[]> ReadPrefixAsync(string key, int bytes, CancellationToken ct) => throw Missing();
+
+    public Task DeleteAsync(string key, CancellationToken ct) => throw Missing();
 
     public Uri PresignGet(string key, string fileName, string contentType, TimeSpan ttl) => throw Missing();
 
@@ -417,7 +426,7 @@ public sealed class KycDocuments(IKycDocumentStore store, IKycObjectStore object
         }
 
         var pending = missing
-            .Select(n => new KycPendingPart(n, plan.SizeOf(n), objects.PresignPart(document.ObjectKey, document.UploadId, n, ttl), now + ttl))
+            .Select(n => new KycPendingPart(n, plan.SizeOf(n), objects.PresignPart(document.ObjectKey, document.UploadId, n, plan.SizeOf(n), ttl), now + ttl))
             .ToList();
         return new KycUploadSession(document, held, pending);
     }

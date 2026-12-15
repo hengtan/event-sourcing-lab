@@ -221,8 +221,8 @@
     },
     "areas/accounts": {
       "pages": {
-        "en": "2041bd5422092bca",
-        "pt": "542d714202e86f13"
+        "en": "5d63084fc09a386f",
+        "pt": "db6b2667ab50eb51"
       },
       "sources": {
         "docs-site/openapi-examples/accounts.json": "cfaf76b2ce83a08a705b08ad32bda7b25938d2f43630ec0227fbb2bc4f91c5e7",
@@ -231,14 +231,14 @@
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
         "docs/en/CACHE-STAMPEDE.md": "01d0c0d1f4304aa161027538e9db882455a8d7414398898d02e219fa5ef02e19",
         "docs/en/HOT-ACCOUNT.md": "7326c69808dc34f8f9f7ec2aaa8b638ac9af0f60e02df37198b81ff83bdd3697",
-        "docs/en/KYC-UPLOAD.md": "00353933fa7ed2e55d8097011751ae9afd56ece12855a1be6f9dd641a02b4172",
+        "docs/en/KYC-UPLOAD.md": "3ba80b1702c44cd8e6a190e0f9ae3ceb391194a079685916bf77b3e862b49502",
         "docs/en/MULTITENANCY.md": "e825f188c7e8eac040e407f54a69918edd7ec1800c2637d7a03be50d1de9e435",
         "docs/en/STATEMENT-EXPORT.md": "6df82d819525c55ce2530035309c89e1c5ed4c251246b914199f36266912820d",
         "docs/en/STATEMENT-SEARCH.md": "06916fbd4d45754f74bca0f03bfe0a0ff49d2ba5eb8b24722dde57ab16f4abbf",
         "docs/en/TENANT-ANALYTICS.md": "d97a1b26f2addeb33e774f9c4d7280b416c2dede728cfa3ed16346cb0dc7c376",
         "docs/GATEWAY.md": "568b5e45cbf5a87afa450c30bae6a96d9e2fea29665e5aee02109c8ef333f897",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
-        "src/Services/Accounts": "0d8828fc6b29769c0274fafcbe76b5754f4adbc6908ec9181f0246f90c807416"
+        "src/Services/Accounts": "ff9305a2982d881e29c36ae8b5e40b66b7e8cc49f75046dd300c7c9e92f6dbf4"
       }
     },
     "areas/transfers": {

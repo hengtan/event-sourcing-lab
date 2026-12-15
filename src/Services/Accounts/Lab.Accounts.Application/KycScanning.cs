@@ -141,7 +141,34 @@ public sealed class KycScanProcessor(
     {
         var status = verdict.Clean ? KycDocumentStatus.Verified : KycDocumentStatus.Rejected;
         var applied = await store.DecideAsync(document.Id, document.ScanAttempts, status, verdict.Code, verdict.Message, clock.GetUtcNow(), ct);
-        return !applied ? KycScanOutcome.Lost : verdict.Clean ? KycScanOutcome.Verified : KycScanOutcome.Rejected;
+        if (!applied)
+        {
+            return KycScanOutcome.Lost;
+        }
+
+        if (verdict.Clean)
+        {
+            return KycScanOutcome.Verified;
+        }
+
+        await DiscardAsync(document, CancellationToken.None);
+        return KycScanOutcome.Rejected;
+    }
+
+    /// <summary>
+    /// A rejected document gives its quota slot back, so its bytes must leave the bucket too; otherwise a customer could fill the bucket
+    /// by uploading files that are rejected. A delete that fails is logged and the row stays rejected, because the decision is already final.
+    /// </summary>
+    private async Task DiscardAsync(KycDocument document, CancellationToken ct)
+    {
+        try
+        {
+            await objects.DeleteAsync(document.ObjectKey, ct);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "The object of the rejected KYC document {DocumentId} could not be deleted", document.Id);
+        }
     }
 }
 

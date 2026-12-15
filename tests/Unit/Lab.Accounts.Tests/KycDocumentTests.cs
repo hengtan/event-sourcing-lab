@@ -25,6 +25,10 @@ internal sealed class FakeKycObjectStore : IKycObjectStore
 
     public bool FailReads { get; set; }
 
+    public bool FailDeletes { get; set; }
+
+    public List<string> Deleted { get; } = [];
+
     public bool Available => true;
 
     public Task PrepareAsync(CancellationToken ct) => Task.CompletedTask;
@@ -40,8 +44,22 @@ internal sealed class FakeKycObjectStore : IKycObjectStore
         return Task.FromResult(id);
     }
 
-    public Uri PresignPart(string key, string uploadId, int partNumber, TimeSpan ttl) =>
-        new($"https://bucket.test/{key}?uploadId={uploadId}&partNumber={partNumber}&ttl={(int)ttl.TotalSeconds}");
+    public Uri PresignPart(string key, string uploadId, int partNumber, long size, TimeSpan ttl) =>
+        new($"https://bucket.test/{key}?uploadId={uploadId}&partNumber={partNumber}&contentLength={size}&ttl={(int)ttl.TotalSeconds}");
+
+    public bool HasObject(string key) => _objects.ContainsKey(key);
+
+    public Task DeleteAsync(string key, CancellationToken ct)
+    {
+        if (FailDeletes)
+        {
+            throw new IOException("the bucket is unreachable");
+        }
+
+        _objects.Remove(key);
+        Deleted.Add(key);
+        return Task.CompletedTask;
+    }
 
     public void PutPart(string uploadId, int number, byte[] bytes) => _uploads[uploadId].Parts[number] = bytes;
 
@@ -206,6 +224,7 @@ public class KycDocumentTests
         first.PendingParts.Select(p => p.PartNumber).ShouldBe([1, 2, 3]);
         first.PendingParts.Select(p => p.Size).ShouldBe([5 * MiB, 5 * MiB, 1 * MiB]);
         first.PendingParts.ShouldAllBe(p => p.UrlExpiresAt == T0 + rig.Options.PartUrlTtl);
+        first.PendingParts.ShouldAllBe(p => p.Url.Query.Contains($"contentLength={p.Size}&"));
         again.Document.Id.ShouldBe(first.Document.Id);
         rig.Objects.Started.ShouldBe(1);
         reused.Error.Code.ShouldBe("kyc.idempotency_key_reused");
@@ -340,6 +359,23 @@ public class KycDocumentTests
         var rejected = (await rig.Store.GetAsync(infected.Id, CancellationToken.None))!;
         rejected.RejectionCode.ShouldBe("kyc.malware_detected");
         rig.Service.View(rejected).DownloadUrl.ShouldBeNull();
+        rig.Objects.HasObject(mismatch.ObjectKey).ShouldBeFalse();
+        rig.Objects.HasObject(infected.ObjectKey).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_verified_document_keeps_its_object_and_a_rejection_stays_final_when_the_delete_fails()
+    {
+        var rig = new Rig();
+        var clean = await UploadedAsync(rig, PdfBytes(300));
+        (await rig.Processor.ScanOnceAsync(CancellationToken.None)).ShouldBe(KycScanOutcome.Verified);
+        rig.Objects.HasObject(clean.ObjectKey).ShouldBeTrue();
+        rig.Objects.Deleted.ShouldBeEmpty();
+
+        var infected = await UploadedAsync(rig, PdfBytes(300, FakeKycDocumentScanner.EicarSignature));
+        rig.Objects.FailDeletes = true;
+        (await rig.Processor.ScanOnceAsync(CancellationToken.None)).ShouldBe(KycScanOutcome.Rejected);
+        (await rig.Store.GetAsync(infected.Id, CancellationToken.None))!.Status.ShouldBe(KycDocumentStatus.Rejected);
     }
 
     [Fact]

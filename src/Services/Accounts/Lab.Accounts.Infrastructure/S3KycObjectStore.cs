@@ -71,8 +71,9 @@ public sealed class S3KycObjectStore : IKycObjectStore, IDisposable
         return response.UploadId;
     }
 
-    public Uri PresignPart(string key, string uploadId, int partNumber, TimeSpan ttl) =>
-        new(_signer.GetPreSignedURL(new GetPreSignedUrlRequest
+    public Uri PresignPart(string key, string uploadId, int partNumber, long size, TimeSpan ttl)
+    {
+        var request = new GetPreSignedUrlRequest
         {
             BucketName = _options.Bucket,
             Key = key,
@@ -81,7 +82,21 @@ public sealed class S3KycObjectStore : IKycObjectStore, IDisposable
             PartNumber = partNumber,
             Expires = DateTime.UtcNow.Add(ttl),
             Protocol = _publicProtocol,
-        }));
+        };
+        request.Headers.ContentLength = size;
+        return new Uri(_signer.GetPreSignedURL(request));
+    }
+
+    public async Task DeleteAsync(string key, CancellationToken ct)
+    {
+        try
+        {
+            await _writer.DeleteObjectAsync(new DeleteObjectRequest { BucketName = _options.Bucket, Key = key }, ct);
+        }
+        catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
+        {
+        }
+    }
 
     /// <summary>
     /// Asks with the key as the prefix and keeps only exact matches. MinIO answers a listing only for an exact object key: a prefix that is

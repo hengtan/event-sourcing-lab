@@ -138,9 +138,16 @@ public static class ServiceCollectionExtensions
             throw new InvalidOperationException($"Kyc:PartSizeBytes must be at least {KycDocumentOptions.MinPartSize}; it is {partSize}.");
         }
 
+        var maxBytes = configuration.GetValue("Kyc:MaxBytes", d.MaxBytes);
+        if ((maxBytes + partSize - 1) / partSize > KycDocumentOptions.MaxParts)
+        {
+            throw new InvalidOperationException(
+                $"Kyc:MaxBytes {maxBytes} would need more than {KycDocumentOptions.MaxParts} parts of {partSize} bytes, the most S3 accepts.");
+        }
+
         services.Replace(ServiceDescriptor.Singleton(d with
         {
-            MaxBytes = configuration.GetValue("Kyc:MaxBytes", d.MaxBytes),
+            MaxBytes = maxBytes,
             PartSize = partSize,
             MaxDocumentsPerCustomer = configuration.GetValue("Kyc:MaxDocumentsPerCustomer", d.MaxDocumentsPerCustomer),
             MaxBytesPerCustomer = configuration.GetValue("Kyc:MaxBytesPerCustomer", d.MaxBytesPerCustomer),

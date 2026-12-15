@@ -283,6 +283,43 @@ public sealed class KycUploadTests(KycInfrastructure infra)
         infected.Status.ShouldBe(KycDocumentStatus.Rejected);
         infected.Rejection!.Code.ShouldBe("kyc.malware_detected");
         infected.DownloadUrl.ShouldBeNull();
+
+        var objects = host.Services.GetRequiredService<IKycObjectStore>();
+        foreach (var rejected in new[] { mismatch, infected })
+        {
+            (await objects.SizeAsync($"{KycDocuments.KeyPrefix}{s.TenantA}/{holder}/{rejected.DocumentId}", CancellationToken.None))
+                .ShouldBeNull("a rejected document gives its quota back, so its bytes leave the bucket");
+        }
+    }
+
+    [RequiresDockerFact]
+    public async Task A_part_url_only_accepts_a_body_of_the_planned_size()
+    {
+        var s = await NewSetupAsync();
+        await using var host = NewHost(s, new Dictionary<string, string> { ["Kyc:Worker:Enabled"] = "false" });
+        using var client = host.CreateClient();
+        var holder = Guid.NewGuid();
+        var token = Token(holder, LabRoles.Customer, s.TenantA);
+        var file = Pdf(6 * MiB);
+        var session = await ReadAsync<KycUploadResponse>(
+            await client.SendAsync(Request(HttpMethod.Post, "/kyc-documents", token, Start(holder, file))), HttpStatusCode.Created);
+        var first = session.PendingParts[0];
+
+        using (var larger = new ByteArrayContent(new byte[first.Size + 1]))
+        {
+            var refused = await Bucket.PutAsync(first.Url, larger);
+            refused.IsSuccessStatusCode.ShouldBeFalse(await refused.Content.ReadAsStringAsync());
+        }
+
+        using (var smaller = new ByteArrayContent(new byte[first.Size - 1]))
+        {
+            (await Bucket.PutAsync(first.Url, smaller)).IsSuccessStatusCode.ShouldBeFalse();
+        }
+
+        var resumed = await ReadAsync<KycUploadResponse>(
+            await client.SendAsync(Request(HttpMethod.Get, $"/kyc-documents/{session.DocumentId}/upload", token)), HttpStatusCode.OK);
+        resumed.UploadedParts.ShouldBeEmpty();
+        await SendPartAsync(first, file, session.PartSize);
     }
 
     [RequiresDockerFact]
@@ -316,7 +353,7 @@ public sealed class KycUploadTests(KycInfrastructure infra)
 
         using var s3 = S3();
         var uploads = await s3.ListMultipartUploadsAsync(new ListMultipartUploadsRequest { BucketName = s.Bucket });
-        (uploads.MultipartUploads ?? []).Count.ShouldBe(2, "the refused start aborts the upload it opened");
+        (uploads.MultipartUploads ?? []).Count.ShouldBe(2, "the refused start never opens an upload");
     }
 
     [RequiresDockerFact]
