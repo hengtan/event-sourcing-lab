@@ -96,6 +96,7 @@ Ramifique sempre pelo `title`, que é o código estável do erro. O `detail` é 
 | 404 | Recurso não existe |
 | 409 | Conflito de concorrência, recurso já existe ou `idempotency.in_progress` (a mesma chave ainda está sendo processada), e vale tentar de novo em instantes |
 | 422 | Regra de negócio, por exemplo saldo insuficiente, ou chave reutilizada com outro corpo |
+| 503 | O serviço está no limite (`service_saturated`), o event store não respondeu uma leitura a tempo (`store.unavailable`) ou não confirmou uma escrita a tempo (`store.outcome_unknown`). Em todos os casos, repita a mesma requisição com a mesma `Idempotency-Key` depois do `Retry-After`. Com `store.outcome_unknown` a escrita pode já ter entrado, então nunca troque a chave: no depósito, no saque e na compra no cartão do Accounts, a repetição com a mesma chave nunca aplica duas vezes; nas outras escritas, confira o recurso antes de mandar um pedido novo para a mesma intenção |
 
 Cada recurso tem o seu código de 404: `aggregate.not_found` (conta), `transfer.not_found`, `order.not_found`, `payment.not_found`, `invoice.not_found`, `fraud_flag.not_found`, `stock.not_found` e `projection.not_found`.
 

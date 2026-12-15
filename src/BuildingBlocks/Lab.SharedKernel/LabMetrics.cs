@@ -29,6 +29,7 @@ public static class LabMetrics
     private static readonly Counter<long> Commands = Meter.CreateCounter<long>("lab.aggregate.commands", description: "Aggregate commands, by outcome.");
     private static readonly Counter<long> HotSweeps = Meter.CreateCounter<long>("lab.accounts.hot_sweeps", description: "Sweeps that moved money from the shards of a hot account into its primary balance.");
     private static readonly Counter<long> ConcurrencyRetries = Meter.CreateCounter<long>("lab.aggregate.concurrency_retries", description: "Commands retried after losing an expected-revision race.");
+    private static readonly Counter<long> OutcomeUnknownRetries = Meter.CreateCounter<long>("lab.aggregate.outcome_unknown_retries", description: "Commands reloaded and decided again after an append whose outcome the event store never confirmed.");
 
     private static readonly Counter<long> RefreshAttempts = Meter.CreateCounter<long>("lab.identity.refresh", description: "Refresh token exchanges, by outcome (rotated, rejected, reused, denied). reused means a spent token came back and its whole family was revoked.");
 
@@ -185,6 +186,9 @@ public static class LabMetrics
 
     public static void ConcurrencyRetried(string aggregate) =>
         ConcurrencyRetries.Add(1, new TagList { { "aggregate", aggregate } });
+
+    public static void AppendOutcomeUnknown(string aggregate) =>
+        OutcomeUnknownRetries.Add(1, new TagList { { "aggregate", aggregate } });
 
     public static void HotAccountSwept(int shards) =>
         HotSweeps.Add(1, new TagList { { "shards", shards } });

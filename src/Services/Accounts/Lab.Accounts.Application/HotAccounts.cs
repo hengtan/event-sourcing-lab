@@ -15,7 +15,8 @@ namespace Lab.Accounts.Application;
 
 /// <summary>
 /// Accounts listed in <see cref="Accounts"/> (account id to shard count) are turned hot at startup; none are by default. A credit to a shard
-/// retries with <see cref="CreditRetry"/>, because a credit has no rule a newer state could break, so retrying it longer is always safe.
+/// retries with <see cref="CreditRetry"/>, because a credit has no rule a newer state could break, so retrying it longer is always safe. It
+/// always resolves an append whose outcome is unknown, whatever this policy says, because the shard finds the credit's token after a reload.
 /// <see cref="SweepInterval"/> of zero turns the background sweep off; debits still sweep on demand. <see cref="QueuePerShard"/> makes the
 /// credits of one process wait their turn on each shard, so only writers in other processes can still collide.
 /// </summary>
@@ -98,12 +99,15 @@ public sealed class HotAccounts(
     IEventStore store,
     HotAccountDirectory directory,
     HotAccountOptions options,
-    TimeProvider time)
+    TimeProvider time,
+    UnknownOutcomeBudget? unknownOutcome = null)
 {
+    private readonly UnknownOutcomeBudget _unknownOutcome = unknownOutcome ?? UnknownOutcomeBudget.Default;
+
     public async Task<Result> EnableAsync(Guid accountId, int shardCount, CancellationToken ct)
     {
         var enabled = await accounts.ExecuteAsync(accountId, a => a.EnableHot(shardCount, time.GetUtcNow()), EventMetadata.Empty, ct,
-            [("command", "enable-hot"), ("hot.shards", shardCount)]);
+            [("command", "enable-hot"), ("hot.shards", shardCount)], ConcurrencyRetry.Default.Resolving(_unknownOutcome));
         if (enabled.IsFailure)
         {
             return enabled;
@@ -143,6 +147,7 @@ public sealed class HotAccounts(
         var id = AccountShard.IdOf(accountId, shard);
         var tags = new (string, object?)[] { ("command", "deposit"), ("hot.shard", shard), ("command.amount", (double)amount) };
         var gate = options.QueuePerShard ? directory.GateFor(id) : null;
+        var retry = options.CreditRetry.Resolving(_unknownOutcome);
         if (gate is not null)
         {
             await gate.WaitAsync(ct);
@@ -150,11 +155,11 @@ public sealed class HotAccounts(
 
         try
         {
-            var result = await shards.ExecuteAsync(id, s => s.Credit(amount, token, reference, counterparty, time.GetUtcNow()), metadata, ct, tags, options.CreditRetry);
+            var result = await shards.ExecuteAsync(id, s => s.Credit(amount, token, reference, counterparty, time.GetUtcNow()), metadata, ct, tags, retry);
             if (result.IsFailure && result.Error.Type == ErrorType.NotFound && await accountRepository.LoadAsync(accountId, ct) is { IsHot: true } account)
             {
                 await EnsureShardAsync(account, shard, ct);
-                result = await shards.ExecuteAsync(id, s => s.Credit(amount, token, reference, counterparty, time.GetUtcNow()), metadata, ct, tags, options.CreditRetry);
+                result = await shards.ExecuteAsync(id, s => s.Credit(amount, token, reference, counterparty, time.GetUtcNow()), metadata, ct, tags, retry);
             }
 
             return result;
@@ -183,8 +188,18 @@ public sealed class HotAccounts(
         return new HotAccountView(primary, balances);
     }
 
-    /// <summary>One append on the primary stream moves every shard's new money at once, so a sweep either happens whole or not at all.</summary>
+    /// <summary>
+    /// One append on the primary stream moves every shard's new money at once, so a sweep either happens whole or not at all. An append whose
+    /// outcome is unknown is decided again: the watermark of each shard makes the second decision move nothing the first one moved. The
+    /// amount returned is only what this call knows it moved, so it is 0 when the money moved under an answer that was lost.
+    /// </summary>
     public async Task<Result<decimal>> SweepAsync(Guid accountId, CancellationToken ct)
+    {
+        var swept = await SweepPendingAsync(accountId, ct);
+        return swept.IsSuccess ? swept.Value.Moved : swept.Error;
+    }
+
+    private async Task<Result<(decimal Moved, bool HadPending)>> SweepPendingAsync(Guid accountId, CancellationToken ct)
     {
         var primary = await accountRepository.LoadAsync(accountId, ct);
         if (primary is null)
@@ -195,14 +210,14 @@ public sealed class HotAccounts(
         var view = await ViewAsync(primary, ct);
         if (view is null)
         {
-            return 0m;
+            return (0m, false);
         }
 
         directory.Remember(primary);
         var positions = view.Shards.Where(s => s.Revision >= 0).Select(s => new ShardPosition(s.Shard, s.Revision, s.Credited)).ToList();
         if (positions.Count == 0 || view.Pending == 0m)
         {
-            return 0m;
+            return (0m, false);
         }
 
         var moved = 0m;
@@ -211,7 +226,7 @@ public sealed class HotAccounts(
             var outcome = a.SweepShards(positions, time.GetUtcNow());
             moved = outcome.IsSuccess ? outcome.Value : 0m;
             return outcome;
-        }, EventMetadata.Empty, ct, [("command", "sweep")]);
+        }, EventMetadata.Empty, ct, [("command", "sweep")], ConcurrencyRetry.Default.Resolving(_unknownOutcome));
 
         if (swept.IsFailure)
         {
@@ -223,10 +238,14 @@ public sealed class HotAccounts(
             LabMetrics.HotAccountSwept(primary.HotShards);
         }
 
-        return moved;
+        return (moved, true);
     }
 
-    /// <summary>A debit only spends the primary balance. When that is short and the account is hot, the shards are swept once and the debit is tried again.</summary>
+    /// <summary>
+    /// A debit only spends the primary balance. When that is short and the account is hot, the shards are swept once and the debit is tried
+    /// again whenever the sweep found money pending and succeeded, whatever amount it reports, because a sweep settled after a lost answer
+    /// reports 0 although the money is on the primary. The second debit reloads the primary, so it spends only what is really there.
+    /// </summary>
     public static async Task<Result> DebitAsync(HotAccounts? hot, Guid accountId, Func<Task<Result>> debit, CancellationToken ct)
     {
         var result = await debit();
@@ -235,8 +254,8 @@ public sealed class HotAccounts(
             return result;
         }
 
-        var swept = await hot.SweepAsync(accountId, ct);
-        return swept.IsSuccess && swept.Value > 0m ? await debit() : result;
+        var swept = await hot.SweepPendingAsync(accountId, ct);
+        return swept.IsSuccess && swept.Value.HadPending ? await debit() : result;
     }
 
     public async Task<HotReconciliation?> ReconcileAsync(Guid accountId, CancellationToken ct)

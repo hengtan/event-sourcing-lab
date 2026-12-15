@@ -22,13 +22,13 @@ public static class AccountEndpoints
         accounts.MapPost("/", OpenAsync).WithName("openAccount").RequiresIdempotencyKey()
             .Produces<AccountResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict);
-        accounts.MapPost("/{id:guid}/deposits", DepositAsync).WithName("deposit").RequiresIdempotencyKey()
+        accounts.MapPost("/{id:guid}/deposits", DepositAsync).WithName("deposit").RequiresIdempotencyKey().SettlesUnknownOutcomeOnRepeat()
             .Produces<AccountResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
-        accounts.MapPost("/{id:guid}/withdrawals", WithdrawAsync).WithName("withdraw").RequiresIdempotencyKey()
+        accounts.MapPost("/{id:guid}/withdrawals", WithdrawAsync).WithName("withdraw").RequiresIdempotencyKey().SettlesUnknownOutcomeOnRepeat()
             .Produces<AccountResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
-        accounts.MapPost("/{id:guid}/card-purchases", CardPurchaseAsync).WithName("authorizeCardPurchase").RequiresIdempotencyKey()
+        accounts.MapPost("/{id:guid}/card-purchases", CardPurchaseAsync).WithName("authorizeCardPurchase").RequiresIdempotencyKey().SettlesUnknownOutcomeOnRepeat()
             .Produces<AccountResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         accounts.MapPost("/{id:guid}/transfers-out", TransferOutAsync).WithName("transferOut")
