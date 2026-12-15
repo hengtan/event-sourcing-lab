@@ -23,6 +23,7 @@ internal sealed class TransferHarness : IAsyncDisposable
     private readonly WebApplicationFactory<Program> _accountsHost = new();
     private readonly string _suffix = Guid.NewGuid().ToString("N")[..8];
     private WebApplication? _transfersHost;
+    private WebApplication? _peerHost;
 
     public TransferHarness() => Accounts = _accountsHost.CreateClient();
 
@@ -34,13 +35,26 @@ internal sealed class TransferHarness : IAsyncDisposable
 
     public async Task StartTransfersAsync(Func<IAccountsGateway, IAccountsGateway>? decorate = null, IReadOnlyDictionary<string, string?>? extra = null)
     {
+        _transfersHost = await StartHostAsync(decorate, extra);
+        Transfers = _transfersHost.GetTestClient();
+    }
+
+    /// <summary>A second Transfers replica on the same database, as a deployment with two replicas would run. Stopped with the harness.</summary>
+    public async Task<HttpClient> StartPeerAsync(Func<IAccountsGateway, IAccountsGateway>? decorate = null, IReadOnlyDictionary<string, string?>? extra = null)
+    {
+        _peerHost = await StartHostAsync(decorate, extra);
+        return _peerHost.GetTestClient();
+    }
+
+    private async Task<WebApplication> StartHostAsync(Func<IAccountsGateway, IAccountsGateway>? decorate, IReadOnlyDictionary<string, string?>? extra)
+    {
         var config = new Dictionary<string, string?> { ["Postgres:Database"] = $"transfers_{_suffix}", ["Transfers:RetryAttempts"] = "3" };
         foreach (var (key, value) in extra ?? new Dictionary<string, string?>())
         {
             config[key] = value;
         }
 
-        _transfersHost = TransfersService.Build([], new HostOverrides(
+        var host = TransfersService.Build([], new HostOverrides(
             Config: config,
             WebHost: host => host.UseTestServer(),
             Services: services =>
@@ -52,8 +66,8 @@ internal sealed class TransferHarness : IAsyncDisposable
                     return decorate?.Invoke(real) ?? real;
                 });
             }));
-        await _transfersHost.StartAsync();
-        Transfers = _transfersHost.GetTestClient();
+        await host.StartAsync();
+        return host;
     }
 
     public async Task StopTransfersAsync()
@@ -132,6 +146,12 @@ internal sealed class TransferHarness : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (_peerHost is not null)
+        {
+            await _peerHost.StopAsync();
+            await _peerHost.DisposeAsync();
+        }
+
         await StopTransfersAsync();
         Accounts.Dispose();
         await _accountsHost.DisposeAsync();

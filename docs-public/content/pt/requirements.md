@@ -39,7 +39,7 @@ O lab é um núcleo bancário orientado a eventos e multi-tenant. Ele existe par
 3. O caminho do dinheiro deve ficar de pé: o objetivo do lab é 99,5% em 30 dias, e a meta é **99,9% por mês**, cerca de 43 minutos de orçamento.
 4. Dinheiro nunca anda duas vezes (**CONSISTÊNCIA**): ACID dentro de um stream e de um lançamento, eventual entre serviços, e **toda escrita de dinheiro exige `Idempotency-Key`**.
 5. Um tenant não pode atrasar os outros (**VIZINHO BARULHENTO**): **cota de escrita por tenant no Redis**, compartilhada entre réplicas, e teto por tenant de transferências em andamento.
-6. Sob sobrecarga, o sistema recusa rápido: **429 com `Retry-After`** e 503 rápido, e acima do teto de transferências uma **sala de espera virtual** entrega um token assinado e a posição, depois libera em lotes justos entre tenants. A fila mora num processo só, por isso atende uma réplica de Transferências.
+6. Sob sobrecarga, o sistema recusa rápido: **429 com `Retry-After`** e 503 rápido, e acima do teto de transferências uma **sala de espera virtual** entrega um token assinado e a posição, depois libera em lotes justos entre tenants. Por padrão a fila mora num processo só e, com uma conexão de Redis configurada, passa para o Redis, de modo que várias réplicas de Transferências dividem uma fila justa só e, se o Redis cair, a admissão volta ao teto simples.
 :::
 
 :::note Hoje é medido, meta é alvo

@@ -55,7 +55,7 @@ public sealed record Claim(ClaimOutcome Outcome, TicketView? Ticket);
 /// sends a burst lines up behind itself while a tenant that arrives later is placed near the front. Releasing hands out reserved slots
 /// in that order, in batches, and a released ticket has a short window to be used before its slot returns.
 /// </summary>
-public sealed class WaitingRoom(WaitingRoomSettings settings, TimeProvider time)
+public sealed class WaitingRoom(WaitingRoomSettings settings, TimeProvider time) : IWaitingRoom
 {
     public const long CostScale = 1_000_000;
 
@@ -257,6 +257,49 @@ public sealed class WaitingRoom(WaitingRoomSettings settings, TimeProvider time)
         }
     }
 
+    public IReadOnlyList<Guid> Release(int batch, int globalFree, IReadOnlyDictionary<string, int> tenantFree)
+    {
+        lock (_gate)
+        {
+            Sweep(time.GetUtcNow(), force: true);
+            var reserved = _tickets.Values.Where(t => t.State == TicketState.Released).ToList();
+            var budget = Math.Min(batch, globalFree - reserved.Count);
+            if (budget <= 0)
+            {
+                return [];
+            }
+
+            var free = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var tenant in _queue.Select(e => _tickets[e.Id].Tenant).Distinct(StringComparer.Ordinal))
+            {
+                free[tenant] = tenantFree.TryGetValue(tenant, out var left) ? left - reserved.Count(t => t.Tenant == tenant) : 0;
+            }
+
+            return Release(budget, free);
+        }
+    }
+
+    Task<int> IWaitingRoom.WaitingAsync(CancellationToken ct) => Task.FromResult(Waiting);
+
+    Task<TicketView?> IWaitingRoom.JoinAsync(string tenant, string customer, Guid transferId, long weight, CancellationToken ct) =>
+        Task.FromResult(Join(tenant, customer, transferId, weight));
+
+    Task<TicketView?> IWaitingRoom.FindAsync(Guid ticketId, string tenant, string customer, CancellationToken ct) =>
+        Task.FromResult(Find(ticketId, tenant, customer));
+
+    Task<Guid?> IWaitingRoom.HeldForAsync(string tenant, string customer, Guid transferId, CancellationToken ct) =>
+        Task.FromResult(HeldFor(tenant, customer, transferId));
+
+    Task<Claim> IWaitingRoom.TryClaimAsync(Guid ticketId, string tenant, string customer, Guid transferId, CancellationToken ct) =>
+        Task.FromResult(TryClaim(ticketId, tenant, customer, transferId));
+
+    Task<(int Global, int Tenant)> IWaitingRoom.ReservedAsync(string tenant, CancellationToken ct) => Task.FromResult(Reserved(tenant));
+
+    Task<IReadOnlyList<string>> IWaitingRoom.WaitingTenantsAsync(CancellationToken ct) => Task.FromResult(WaitingTenants());
+
+    Task<IReadOnlyList<Guid>> IWaitingRoom.ReleaseAsync(int batch, int globalFree, IReadOnlyDictionary<string, int> tenantFree, CancellationToken ct) =>
+        Task.FromResult(Release(batch, globalFree, tenantFree));
+
     private void Drop(Ticket ticket)
     {
         _tickets.Remove(ticket.Id);
@@ -333,15 +376,8 @@ public sealed class WaitingRoom(WaitingRoomSettings settings, TimeProvider time)
         return new TicketView(ticket.Id, ticket.State, position, _queue.Count, EstimatedWait(position, now), ticket.ExpiresAt, null);
     }
 
-    /// <summary>From the releases of the last minute when there were any, otherwise from one full batch per release interval. An estimate, never a promise.</summary>
-    private TimeSpan EstimatedWait(int position, DateTimeOffset now)
-    {
-        var observed = _recentReleases.Sum(r => r.Count);
-        var perSecond = observed > 0
-            ? observed / Math.Max(1.0, (now - _recentReleases.Peek().At).TotalSeconds + settings.ReleaseInterval.TotalSeconds)
-            : settings.BatchSize / settings.ReleaseInterval.TotalSeconds;
-        return TimeSpan.FromSeconds(Math.Ceiling(position / Math.Max(perSecond, 0.001)));
-    }
+    private TimeSpan EstimatedWait(int position, DateTimeOffset now) =>
+        WaitEstimate.For(position, _recentReleases.Sum(r => r.Count), _recentReleases.TryPeek(out var oldest) ? oldest.At : null, now, settings);
 
     private readonly record struct Entry(long Finish, long Sequence, Guid Id);
 

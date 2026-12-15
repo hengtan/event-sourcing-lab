@@ -13,18 +13,18 @@
     },
     "requirements": {
       "pages": {
-        "en": "466f94969dcb47aa",
-        "pt": "1e6c7780b67ece3e"
+        "en": "ded9bb21958fc09e",
+        "pt": "b3ee959476ba9165"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "697fcea8605507dc012ac33faa7ddbd299fda5988a8d191d7eed0875e2391981",
+        "docs-site/translations/en/requisitos.md": "94c9732802add459fc58f175573d916225882f04d74a29db3c80ce4b5137c184",
         "docs/CARGA.md": "dc45c6a67d7ce66efa2065a1b130b56f21bf886cbbcf664dac862c09c83c6527",
         "docs/diagramas/fontes/requirements-consistency.json": "59492cf57cf1bab138c80df2f342dc60d3c365b2b9a41aec0aa040cd20e82480",
         "docs/diagramas/fontes/requirements-high-level.json": "6baa89fc11e577af37659c4e408c00eb935c2a3187892750564a72870d064708",
         "docs/diagramas/fontes/requirements-roadmap.json": "7af79e52523cd7e0056f149e3ddbd8c1215e84e36f21e07d72175b8a370542cb",
         "docs/diagramas/fontes/requirements-tenancy.json": "eb57b0b02d6df7c647062904a428b413aa61b02a4aee8c9ad9f3c28b0e53661e",
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
-        "docs/REQUISITOS.md": "c292fd84da185bf3f319420189cbc3fc2569ee612e0c7dd6c83df9892779b4fa",
+        "docs/REQUISITOS.md": "9b649c83e732c04dadaa5b2a5e3c5574a0b8b70df0156a301aafe9cccac91ee0",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
         "README.md": "47c168342319710c2be28be86a7e325da6dfb430ebee91cc9cffa70def058cf0"
       }
@@ -55,7 +55,7 @@
         "pt": "46a4dce6ac168a29"
       },
       "sources": {
-        "contracts/openapi": "27c44fb3b2bf62c3e7633457718f79bde0ad8b427400284a309a8df3bbad5142",
+        "contracts/openapi": "e5474b4aeca49b0421c78b51558ef6d04ec0b191f5a5daf0713210a70439292f",
         "docs-site/content/manifest.json": "c9834ad1b2700def147c6da2cfcc379027331d8bdba8059d17583ce5837046f5",
         "docs-site/openapi-examples": "1b9aed75d29a967f3f3a3e5fad88f325200057efd1be609a61cf0b2516226e70"
       }
@@ -242,8 +242,8 @@
     },
     "areas/transfers": {
       "pages": {
-        "en": "b19151253f70d010",
-        "pt": "f749e7ae0638a709"
+        "en": "54323893d2715296",
+        "pt": "446664fcc2638c51"
       },
       "sources": {
         "docs-site/openapi-examples/transfers.json": "7454c3cf94ef34e705cf4707b6c606c0f9ca2c2b04ff4238753330eeb86abde1",
@@ -251,7 +251,7 @@
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "dc0b97581285eb18f091082215fb2e1297226987619c706ceeecfde1afcb5c45",
         "docs/en/RECEIPT-CODES.md": "e2293e2b26bbbf035569ee677e955be5fe1b025b1d18e73c07c8eb3099283d38",
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
-        "src/Services/Transfers": "fc88cf5fdefae3bd584619d864281f2c7049330f5827be0f127f05305232fabf"
+        "src/Services/Transfers": "99dd51af8b400e56e2a6a53943bad80bda91f48ebe480bf7badb2580eaefb04d"
       }
     },
     "areas/checkout": {

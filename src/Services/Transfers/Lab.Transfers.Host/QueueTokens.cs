@@ -45,6 +45,10 @@ public sealed class QueueTokens(byte[] key)
             : RandomNumberGenerator.GetBytes(MinimumKeyBytes);
     }
 
+    /// <summary>True when the key comes from configuration, so every replica that reads the same settings signs and checks tokens with the same key.</summary>
+    public static bool HasSharedKey(IConfiguration configuration) =>
+        configuration["Transfers:WaitingRoom:SigningKey"] is { Length: > 0 } || configuration["Auth:SigningKey"] is { Length: > 0 };
+
     public string Issue(Guid ticketId, DateTimeOffset expiresAt, string tenant, string customer)
     {
         var payload = Payload(ticketId, expiresAt);

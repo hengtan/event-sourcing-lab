@@ -1120,6 +1120,16 @@
               }
             }
           },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
           "default": {
             "content": {
               "application/problem+json": {
