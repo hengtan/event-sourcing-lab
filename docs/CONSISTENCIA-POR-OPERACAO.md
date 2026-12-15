@@ -21,6 +21,7 @@ Vale um cuidado antes de tudo: o lab roda um nó de cada armazenamento (`EVENTST
 | Exibir saldo logo depois de escrever | `GET /accounts/{id}` com `X-Min-Revision` | Read-your-writes: espera a projeção chegar à revisão pedida | Mongo, sem passar pelo cache | Até `ReadYourWrites:MaxWaitMilliseconds` (1 s); depois, 409 `projection.behind` com `Retry-After` | PC/EC: prefere recusar a mostrar o saldo velho |
 | Saldo forte | `GET /accounts/{id}/ledger`, `GET /accounts/{id}/balance-at` | Forte: dobra os eventos do stream (`balance-at` só até o instante pedido) | EventStoreDB | Zero | PC/EC |
 | Saldo da carteira e extrato do razão | `GET /wallets/{cliente}/{moeda}`, `/statement`, `GET /ledger/trial-balance` | Forte: lido das tabelas que a própria transação de lançamento atualiza | Postgres | Zero | PC/EC |
+| Saldo e extrato da carteira com réplica ligada | `GET /wallets/{cliente}/{moeda}`, `/statement`, com ou sem `X-Min-Position` | Sem o cabeçalho, eventual; com a `X-Commit-Position` que a escrita devolveu, read-your-writes: espera a réplica reaplicar até a posição ou lê do primário ([REPLICA-DE-LEITURA.md](REPLICA-DE-LEITURA.md)) | Réplica do Postgres por streaming; o primário quando ela não chega, falha ou não está em recuperação | O atraso de replay sem o cabeçalho; com ele, zero, ao custo de até `Postgres:ReplicaMaxWaitMilliseconds` (500 ms) de espera | PA/EL sem o cabeçalho, PC/EC com ele, só que cai no primário em vez de recusar |
 | Extrato da conta | `GET /accounts/{id}/statement` | Eventual; aceita `X-Min-Revision` como o saldo | Mongo (`AccountReadModel`), sem cache | O atraso da projeção; com o cabeçalho, até 1 s e depois 409 | PA/EL sem o cabeçalho, PC/EC com ele |
 | Diário da conta | `GET /accounts/{id}/journal` | Eventual | Mongo (`JournalProjection`) | O atraso da projeção | PA/EL |
 | Busca no extrato | `GET /accounts/{id}/statement/search?q=` | Eventual: uma projeção própria indexa cada linha do extrato com busca textual do Postgres, no idioma do tenant; não aceita `X-Min-Revision` ([BUSCA-NO-EXTRATO.md](BUSCA-NO-EXTRATO.md)) | Postgres (`statement_search_lines`, `StatementSearchProjection`), com o dono e o tenant conferidos no stream | O atraso da projeção | PA/EL |
@@ -39,7 +40,7 @@ Há duas exceções conscientes. A conta quente nunca é cacheada, porque o sald
 
 ## O que esta página não prova
 
-- Nenhuma linha foi medida sob partição de rede nem com réplicas em máquinas diferentes. A espera do `X-Min-Revision` foi provada num processo só.
+- Nenhuma linha foi medida sob partição de rede nem com réplicas em máquinas diferentes. A espera do `X-Min-Revision` foi provada num processo só. A réplica de leitura do razão foi provada com primário e réplica na mesma máquina.
 - Os atrasos de projeção não têm meta nem alerta. A métrica do cache (`lab_cache_reads_total`) existe sem painel, e não há métrica para os 409 `projection.behind`.
 - A busca no extrato não foi medida em latência nem em volume, e não está ligada no Compose nem na demo pública; só os testes de integração a exercitam contra um Postgres real.
 - Os analytics do tenant também não foram medidos em latência, volume nem atraso. No Compose a projeção roda em memória, porque `Analytics:ConnectionString` não está configurada lá, e só os testes de integração a exercitam contra um Postgres real.
