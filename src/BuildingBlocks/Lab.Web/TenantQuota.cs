@@ -14,6 +14,7 @@ public enum QuotaStoreFailMode
 {
     Open,
     Closed,
+    Local,
 }
 
 public sealed record TenantQuotaSettings(bool Enabled, int DefaultWriteQuota, TimeSpan Window, QuotaStoreFailMode WhenStoreUnavailable, string? RedisConnection, TimeSpan StoreTimeout, TimeSpan BreakFor)
@@ -33,7 +34,8 @@ public sealed record TenantQuotaSettings(bool Enabled, int DefaultWriteQuota, Ti
             {
                 "open" => QuotaStoreFailMode.Open,
                 "closed" => QuotaStoreFailMode.Closed,
-                _ => throw new InvalidOperationException("TenantQuota:WhenStoreUnavailable must be open or closed."),
+                "local" => QuotaStoreFailMode.Local,
+                _ => throw new InvalidOperationException("TenantQuota:WhenStoreUnavailable must be open, closed or local."),
             },
             section["Redis"] is { Length: > 0 } own ? own : configuration["Redis:ConnectionString"] is { Length: > 0 } shared ? shared : null,
             TimeSpan.FromMilliseconds(section.GetValue("StoreTimeoutMs", 250)),
@@ -211,10 +213,13 @@ public enum QuotaOutcome
     StoreUnavailable,
 }
 
-public sealed record TenantQuotaResult(QuotaOutcome Outcome, string Tenant, QuotaRule Rule, TimeSpan RetryAfter);
+public sealed record TenantQuotaResult(QuotaOutcome Outcome, string Tenant, QuotaRule Rule, TimeSpan RetryAfter, bool DecidedLocally = false);
 
-/// <summary>Resolves the tenant's write quota from the catalog (the service default when the tenant sets none) and takes one write from its bucket.</summary>
-public sealed class TenantQuota(ITenantQuotaStore store, TenantCatalog catalog, TenantQuotaSettings settings)
+/// <summary>
+/// Resolves the tenant's write quota from the catalog (the service default when the tenant sets none) and takes one write from its bucket.
+/// With a fallback store (the local fail mode), a shared store that cannot answer hands the decision to a per replica bucket instead.
+/// </summary>
+public sealed class TenantQuota(ITenantQuotaStore store, TenantCatalog catalog, TenantQuotaSettings settings, ITenantQuotaStore? fallback = null)
 {
     public QuotaRule RuleFor(string tenant) =>
         new(catalog.Find(tenant)?.WriteQuota ?? settings.DefaultWriteQuota, settings.Window);
@@ -226,11 +231,18 @@ public sealed class TenantQuota(ITenantQuotaStore store, TenantCatalog catalog, 
         var id = tenant.ToLowerInvariant();
         var rule = RuleFor(id);
         var decision = await store.TryTakeAsync(id, rule, ct);
+        var local = false;
+        if (decision is null && fallback is not null)
+        {
+            decision = await fallback.TryTakeAsync(id, rule, ct);
+            local = true;
+        }
+
         return decision switch
         {
             null => new TenantQuotaResult(QuotaOutcome.StoreUnavailable, id, rule, TimeSpan.Zero),
-            { Allowed: true } => new TenantQuotaResult(QuotaOutcome.Allowed, id, rule, TimeSpan.Zero),
-            { } refused => new TenantQuotaResult(QuotaOutcome.Exceeded, id, rule, refused.RetryAfter),
+            { Allowed: true } => new TenantQuotaResult(QuotaOutcome.Allowed, id, rule, TimeSpan.Zero, local),
+            { } refused => new TenantQuotaResult(QuotaOutcome.Exceeded, id, rule, refused.RetryAfter, local),
         };
     }
 }
@@ -268,7 +280,10 @@ public static class LabTenantQuota
             services.AddSingleton<ITenantQuotaStore>(_ => new InMemoryTenantQuotaStore(TimeProvider.System));
         }
 
-        services.AddSingleton(sp => new TenantQuota(sp.GetRequiredService<ITenantQuotaStore>(), sp.GetRequiredService<TenantCatalog>(), settings));
+        var fallback = settings.WhenStoreUnavailable == QuotaStoreFailMode.Local && settings.RedisConnection is not null
+            ? new InMemoryTenantQuotaStore(TimeProvider.System)
+            : null;
+        services.AddSingleton(sp => new TenantQuota(sp.GetRequiredService<ITenantQuotaStore>(), sp.GetRequiredService<TenantCatalog>(), settings, fallback));
         return services;
     }
 
@@ -295,6 +310,11 @@ public static class LabTenantQuota
             }
 
             var result = await quota.TakeAsync(tenant, context.RequestAborted);
+            if (result.DecidedLocally)
+            {
+                LabMetrics.TenantQuotaUnavailable("local");
+            }
+
             switch (result.Outcome)
             {
                 case QuotaOutcome.Exceeded:

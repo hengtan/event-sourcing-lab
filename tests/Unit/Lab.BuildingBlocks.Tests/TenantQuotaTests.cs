@@ -171,4 +171,26 @@ public sealed class TenantQuotaTests
         Should.Throw<InvalidOperationException>(() => TenantQuotaSettings.Validate(TenantCatalog.From(Config(new() { ["Tenants:uk:Settings:WriteQuota"] = "0" }))));
         Should.NotThrow(() => TenantQuotaSettings.Validate(TenantCatalog.Demo()));
     }
+
+    private sealed class DownStore : ITenantQuotaStore
+    {
+        public Task<QuotaDecision?> TryTakeAsync(string tenant, QuotaRule rule, CancellationToken ct) => Task.FromResult<QuotaDecision?>(null);
+    }
+
+    [Fact]
+    public async Task In_local_mode_a_store_that_cannot_answer_hands_the_decision_to_a_per_replica_bucket()
+    {
+        var catalog = TenantCatalog.From(Config(new() { ["Tenants:uk:Settings:WriteQuota"] = "2" }));
+        var settings = TenantQuotaSettings.From(Config(new() { ["TenantQuota:WhenStoreUnavailable"] = "local" }));
+        var quota = new TenantQuota(new DownStore(), catalog, settings, new InMemoryTenantQuotaStore(TimeProvider.System));
+
+        settings.WhenStoreUnavailable.ShouldBe(QuotaStoreFailMode.Local);
+        (await quota.TakeAsync("uk", default)).ShouldSatisfyAllConditions(r => r.Outcome.ShouldBe(QuotaOutcome.Allowed), r => r.DecidedLocally.ShouldBeTrue());
+        (await quota.TakeAsync("uk", default)).Outcome.ShouldBe(QuotaOutcome.Allowed);
+        var refused = await quota.TakeAsync("uk", default);
+        refused.Outcome.ShouldBe(QuotaOutcome.Exceeded);
+        refused.DecidedLocally.ShouldBeTrue();
+        refused.RetryAfter.ShouldBeInRange(TimeSpan.FromSeconds(29), TimeSpan.FromSeconds(30));
+        (await new TenantQuota(new DownStore(), catalog, settings).TakeAsync("uk", default)).Outcome.ShouldBe(QuotaOutcome.StoreUnavailable);
+    }
 }
