@@ -6,6 +6,10 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-15 | platform | Alerts reach a webhook already routed and grouped, and a request's log is found in Loki by its correlation id
+
+Alertmanager now sits in the observability profile with a critical route and a default route, grouping by alert and job, two inhibition rules and resolved notices, all delivered to a local test webhook receiver that records which call brought each alert. Integration tests fire synthetic alerts into the running Alertmanager and check the route, the grouping, the inhibition and the resolved notice at the receiver. Every HTTP service now logs one line per request with the route template and the correlation id, and writes JSON with its logging scopes inside a container, so Grafana Alloy ships every container's output to Loki and a test finds a request by its id, by text and by field. Loki keeps 72 hours on local disk, nobody is actually paged, and the raw request path still appears in the JSON scope.
+
 ## 2026-12-14 | agent-tools | An agent can ask why the book and the bank disagree, with the payout rebuilt as of the moment it happened
 
 The new `explain_divergence` tool takes a reconciliation item, or a currency, a bank reference and a date, and answers with the payout rebuilt from its own events up to that instant or revision, the clearing balance on that date, the settlement journal or its absence, the bank line and a likely cause in plain language, such as a bank fee or a settlement webhook that never arrived. It reads through a new staff-only `GET /ops/divergence-evidence` on the Ledger, which never opens or closes a queue item. The tool caps events and the time window, refuses a tenant other than the token's, masks the customer, the destination and the transfer id, and logs every call in the existing audit chain. An architecture test reads the compiled IL and fails if the path reaches any write, and it caught both mutations it was tried against. The cause is a rule-based hypothesis, not a verified one, and the cases with a bank line were tested against a scripted bank, not a real one.
