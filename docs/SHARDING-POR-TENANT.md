@@ -71,6 +71,8 @@ No Postgres local, com 600 a 2.100 lançamentos e quatro escritores, o congelame
 
 Qualquer falha antes da troca derruba a cerca da origem e devolve a entrada para `active` na origem, de modo que o tenant volta a escrever onde estava. As cópias que ficaram no destino continuam cercadas e sem uso, e uma nova tentativa as reaproveita, porque a importação pula o que já existe. Se a entrada do diretório mudou durante a cópia, a migração para antes de congelar qualquer coisa. Se o processo cai no meio, rodar a migração de novo continua do estado gravado: de `copying` ela refaz a cópia, e de `frozen` ela vai direto para a conferência. Enquanto ninguém roda de novo, um tenant que caiu em `frozen` continua com as escritas recusadas.
 
+A retomada a partir de `frozen` também passa por um compare-and-set: ela grava a entrada de novo em `frozen`, a partir da versão que leu, antes de tocar em qualquer cerca. Assim, se a primeira execução ainda estiver viva quando uma segunda retoma, só uma delas é dona da entrada. A que perdeu nunca desfaz o trabalho da outra: o aborto só baixa a cerca da origem depois de devolver a entrada a `active` na origem a partir da versão que ela mesma gravou, e uma troca que perde o compare-and-set relê o diretório e acerta as cercas pelo que ele diz agora. Quando a outra execução já levou o tenant para o destino, a que perdeu deixa as cercas como estão, em vez de congelar o shard onde o tenant passou a morar ou de tirar a cerca do shard que ele deixou.
+
 ## Tenant quente
 
 Um tenant grande demais para dividir um shard é o caso do diretório: ele migra online para um shard dedicado fora do anel, e os outros tenants nem percebem, porque o anel não muda. Isso resolve o tenant que pesa no shard inteiro, mas não resolve uma única conta que recebe uma rajada de créditos. Para essa existe a conta quente com sub-saldos ([CONTA-QUENTE.md](CONTA-QUENTE.md)), já que o sharding por tenant nunca divide um tenant entre dois bancos.
@@ -102,6 +104,7 @@ A transferência é uma saga orquestrada ([ARQUITETURA.md](ARQUITETURA.md)): deb
   - um destino com um lançamento que a origem não tem aborta a mudança, e o tenant volta a escrever na origem;
   - um tenant grande vai para um shard dedicado e os outros continuam no anel;
   - uma migração que cai depois de uma rodada de cópia, ou sob o congelamento, termina quando roda de novo;
+  - quando uma segunda execução retoma e conclui uma migração enquanto a primeira ainda está sob o congelamento, a primeira não congela o destino nem tira a cerca da origem, tanto quando não acha nada novo quanto quando aborta por ver no destino uma escrita feita depois da troca;
   - de 20 escritas concorrentes no diretório a partir da mesma versão, só uma vence.
 
 ## O que ainda não foi provado
@@ -113,4 +116,5 @@ A transferência é uma saga orquestrada ([ARQUITETURA.md](ARQUITETURA.md)): deb
 - O roteador lê o diretório a cada chamada. O custo dessa leitura extra por operação não foi medido, e o diretório de controle é um ponto único que ainda não tem réplica nem cache.
 - A troca do anel é um plano em código, mas a sequência de fixar, trocar o anel e migrar cada tenant não é automatizada nem foi testada de ponta a ponta.
 - Um tenant que caiu em `frozen` fica com as escritas recusadas até alguém rodar a migração de novo. Não há alarme nem retomada automática para esse caso.
+- As cercas no banco do shard não guardam a versão da entrada do diretório. Duas execuções simultâneas da mesma migração estão cobertas nas ordens que os testes montam, mas uma execução que já tinha lido a entrada e ergue a cerca logo depois de a outra concluir a troca ainda pode congelar o destino, e nada desfaz isso sozinho.
 - Não existe consulta entre shards, e a afirmação sobre a saga vale pelo desenho dela, já que nenhum teste roda a saga de transferência com as contas em bancos diferentes.

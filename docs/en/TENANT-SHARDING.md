@@ -71,6 +71,8 @@ On a local Postgres, with about 600 to 2,100 journals and four writers, the free
 
 Any failure before the switch lowers the source fence and puts the entry back to `active` on the source, so the tenant writes where it was before. Copies left on the target stay fenced and unused, and a later attempt reuses them because the import skips what's already there. If the directory entry changed during the copy, the migration stops before freezing anything. If the process dies mid-way, running the migration again picks up from the recorded state: from `copying` it redoes the copy, and from `frozen` it goes straight to the check. Until someone runs it again, a tenant left in `frozen` keeps getting its writes refused.
 
+Resuming from `frozen` also goes through a compare and set: it writes the entry as `frozen` again, from the version it read, before it touches any fence. So if the first run is still alive when a second one resumes, only one of them owns the entry. The run that lost never undoes the other's work: an abort lowers the source fence only after it has put the entry back to `active` on the source from the version that run wrote itself, and a switch that loses its compare and set reads the directory again and sets the fences to match what it says now. When the other run has already moved the tenant to the target, the losing run leaves the fences alone, instead of freezing the shard the tenant now lives on or lifting the fence of the shard it left.
+
 ## Hot tenants
 
 A tenant too large to share a shard is what the directory is for: it moves online to a dedicated shard outside the ring, and the other tenants don't notice, because the ring doesn't change. That handles a tenant that weighs on a whole shard, but not a single account hit by a burst of credits. For that case there are hot accounts with sub-balances ([HOT-ACCOUNT.md](HOT-ACCOUNT.md)), since tenant sharding never splits one tenant across two databases.
@@ -102,6 +104,7 @@ A transfer is an orchestrated saga ([ARCHITECTURE.md](ARCHITECTURE.md)): debit a
   - a target holding a journal the source lacks aborts the move, and the tenant writes on the source again;
   - a large tenant moves to a dedicated shard while everyone else stays on the ring;
   - a move that dies after a copy round, or under the freeze, finishes when it runs again;
+  - when a second run resumes and finishes a move while the first is still under the freeze, the first neither freezes the target nor lifts the source fence, both when it finds nothing new and when it aborts because it sees on the target a write made after the switch;
   - out of 20 concurrent directory writes from the same version, only one wins.
 
 ## What is not proven yet
@@ -113,4 +116,5 @@ A transfer is an orchestrated saga ([ARCHITECTURE.md](ARCHITECTURE.md)): debit a
 - The router reads the directory on every call. The cost of that extra read per operation has not been measured, and the control directory is a single point with no replica or cache yet.
 - Changing the ring is a plan in code, but the sequence of pinning, switching the ring and migrating each tenant is neither automated nor tested end to end.
 - A tenant left in `frozen` keeps its writes refused until someone runs the migration again. Nothing raises an alert or resumes it automatically.
+- The fences in the shard database do not carry the version of the directory entry. Two simultaneous runs of the same move are covered in the orders the tests set up, but a run that had already read the entry and raises its fence right after the other run finished the switch can still freeze the target, and nothing undoes that on its own.
 - There is no cross-shard query, and the claim about the saga rests on its design, since no test runs the transfer saga with accounts in different databases.

@@ -291,7 +291,7 @@
         "docs/en/FAIL-CLOSED.md": "5a4ba7ba2512167fb3ccaa3614f497f91a79a7f310e42c5b243acceb96b888e9",
         "docs/en/LEDGER.md": "3cbaeee58983638c3b4e73e27adf2a3659f35b2ae20e8aff19af63d0611cad6d",
         "docs/RAZAO.md": "5ef59fc1ce736424c0dfb3a960a9d9cfd56f7d0fcb6a227f26e6a3611bb126f5",
-        "src/Services/Ledger": "ba77f277c7f62aa5ada9c199f60c451806d204305291639d9f26b1940aad8a42"
+        "src/Services/Ledger": "ac2053cc8362b352cf7381f10e4f4e0170c4eb792dc396580e9e9374bac72aba"
       }
     },
     "areas/fakebank": {

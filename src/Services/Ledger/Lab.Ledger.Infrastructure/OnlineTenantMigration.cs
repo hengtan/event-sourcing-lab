@@ -39,7 +39,8 @@ public sealed record OnlineMigrationReport(
 /// is small enough, the entry goes to frozen and the source fence is raised, which waits for writes in flight. Under the freeze only the
 /// tail is copied, plus any journal that committed late below a sequence already read, found by comparing ids. Both shards must then give
 /// the same checksum before the entry flips to the target, and each directory change is accepted only from the version this run read.
-/// Any failure before the flip lifts the freeze and leaves the tenant on the source.
+/// Any failure before the flip lifts the freeze and leaves the tenant on the source, as long as this run still owns the entry. A run that
+/// resumes a frozen move claims the entry with its own compare and set first, so two runs never both believe they own the freeze.
 /// </summary>
 public sealed class OnlineTenantMigration(
     IReadOnlyDictionary<string, PostgresJournalStore> shards, ConsistentHashRing ring, ITenantShardDirectory directory, OnlineMigrationOptions? options = null)
@@ -116,7 +117,13 @@ public sealed class OnlineTenantMigration(
         }
         else
         {
-            move.Log.Add($"resuming the frozen move of {tenant} from {move.From} to {to}");
+            move.Entry = await directory.CompareAndSetAsync(tenant, entry.Version, move.From, ShardEntryState.Frozen, to, "resumed", ct);
+            if (move.Entry is null)
+            {
+                return move.Done(MigrationOutcome.Refused, $"the directory entry of {tenant} changed while the frozen move was resuming");
+            }
+
+            move.Log.Add($"resuming the frozen move of {tenant} from {move.From} to {to} (directory version {move.Entry.Version})");
         }
 
         if (move.Entry is not { State: ShardEntryState.Frozen } frozen)
@@ -175,9 +182,7 @@ public sealed class OnlineTenantMigration(
         move.Frozen = Stopwatch.GetElapsedTime(frozenAt);
         if (switched is null)
         {
-            await target.FreezeAsync(tenant, FenceState.Frozen, null, ct);
-            await source.FreezeAsync(tenant, FenceState.Frozen, null, ct);
-            return move.Done(MigrationOutcome.Refused, "the directory entry changed during the freeze; the tenant stays frozen until an operator aborts");
+            return await LostTheEntryAsync(source, target, move, ct);
         }
 
         move.Entry = switched;
@@ -208,22 +213,61 @@ public sealed class OnlineTenantMigration(
         }
     }
 
+    /// <summary>
+    /// Gives the tenant back to the source, but only while this run still owns the directory entry: the entry flips to active on the source
+    /// from the version this run wrote, and only then is the source fence lowered. A run that lost the entry to another run touches nothing,
+    /// because the fences now belong to that run and the tenant may already live on the target.
+    /// </summary>
     private async Task<OnlineMigrationReport> AbortAsync(PostgresJournalStore source, Move move, string reason, CancellationToken ct, long? frozenAt = null)
     {
-        await source.UnfreezeAsync(move.Tenant, ct);
         if (frozenAt is { } started)
         {
             move.Frozen = Stopwatch.GetElapsedTime(started);
         }
 
-        var current = await directory.FindAsync(move.Tenant, ct);
-        if (current is { State: not ShardEntryState.Active } && current.Shard == move.From)
+        var aborted = move.Entry is { } owned
+            ? await directory.CompareAndSetAsync(move.Tenant, owned.Version, move.From, ShardEntryState.Active, null, "aborted", ct)
+            : null;
+        if (aborted is null)
         {
-            move.Entry = await directory.CompareAndSetAsync(move.Tenant, current.Version, move.From, ShardEntryState.Active, null, "aborted", ct) ?? current;
+            move.Entry = await directory.FindAsync(move.Tenant, ct);
+            move.Log.Add($"stopped: {reason.TrimEnd('.')}; another run owns the directory entry of {move.Tenant} now, so this run leaves every fence as it is");
+            return move.Done(MigrationOutcome.Aborted, reason);
         }
 
+        move.Entry = aborted;
+        await source.UnfreezeAsync(move.Tenant, ct);
         move.Log.Add($"aborted: {reason.TrimEnd('.')}; {move.Tenant} stays on {move.From} with writes open, the copies on {move.To} stay fenced and unused");
         return move.Done(MigrationOutcome.Aborted, reason);
+    }
+
+    /// <summary>
+    /// The switch lost the compare and set, after this run had already opened the target and put the moved fence on the source. The fences
+    /// are set back to match whatever the directory says now: if another run already switched the tenant to the target they are left alone,
+    /// otherwise the target is fenced again and the source is frozen or reopened according to the current entry.
+    /// </summary>
+    private async Task<OnlineMigrationReport> LostTheEntryAsync(PostgresJournalStore source, PostgresJournalStore target, Move move, CancellationToken ct)
+    {
+        var current = await directory.FindAsync(move.Tenant, ct);
+        move.Entry = current;
+        if (current is { State: ShardEntryState.Active } && current.Shard == move.To)
+        {
+            move.Log.Add($"another run already switched {move.Tenant} to {move.To}; this run leaves the fences as that run set them");
+            return move.Done(MigrationOutcome.Refused, $"another run already moved {move.Tenant} to {move.To}");
+        }
+
+        await target.FreezeAsync(move.Tenant, FenceState.Frozen, null, ct);
+        if (current is { State: ShardEntryState.Frozen })
+        {
+            await source.FreezeAsync(move.Tenant, FenceState.Frozen, null, ct);
+        }
+        else if (current is null || current.Shard == move.From)
+        {
+            await source.UnfreezeAsync(move.Tenant, ct);
+        }
+
+        move.Log.Add($"the directory entry of {move.Tenant} changed during the freeze; the fences now follow it");
+        return move.Done(MigrationOutcome.Refused, "the directory entry changed during the freeze");
     }
 
     private Task StepAsync(string step, CancellationToken ct) => _options.AfterStep?.Invoke(step, ct) ?? Task.CompletedTask;

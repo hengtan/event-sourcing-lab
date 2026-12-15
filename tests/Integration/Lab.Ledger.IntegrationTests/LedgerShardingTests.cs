@@ -329,6 +329,54 @@ public sealed class LedgerShardingTests(ITestOutputHelper output) : IAsyncLifeti
     }
 
     [RequiresInfraFact(5432)]
+    public Task A_second_run_that_finishes_a_frozen_move_is_not_undone_by_the_first_when_it_finds_nothing_new() =>
+        SecondRunFinishesWhileTheFirstIsFrozen(writeAfterTheSwitch: false);
+
+    [RequiresInfraFact(5432)]
+    public Task A_second_run_that_finishes_a_frozen_move_is_not_undone_by_the_first_when_it_aborts() =>
+        SecondRunFinishesWhileTheFirstIsFrozen(writeAfterTheSwitch: true);
+
+    private async Task SecondRunFinishesWhileTheFirstIsFrozen(bool writeAfterTheSwitch)
+    {
+        var tenant = TenantOn("s1");
+        var book = Book();
+        (await book.PostAsync(Fund(tenant, 1, 100, "first"), default)).IsSuccess.ShouldBeTrue();
+        OnlineMigrationReport? second = null;
+
+        var first = await Migration(new OnlineMigrationOptions
+        {
+            AfterStep = async (step, ct) =>
+            {
+                if (step != "frozen")
+                {
+                    return;
+                }
+
+                second = await Migration().RunAsync(tenant, "s2", ct);
+                if (writeAfterTheSwitch)
+                {
+                    (await book.PostAsync(Fund(tenant, 2, 7, "on-target"), ct)).IsSuccess.ShouldBeTrue();
+                }
+            },
+        }).RunAsync(tenant, "s2", default);
+
+        foreach (var line in first.Log)
+        {
+            output.WriteLine(line);
+        }
+
+        second!.Outcome.ShouldBe(MigrationOutcome.Moved, second.Reason);
+        first.Outcome.ShouldNotBe(MigrationOutcome.Moved);
+        var entry = await _directory.FindAsync(tenant, default);
+        entry!.Shard.ShouldBe("s2");
+        entry.State.ShouldBe(ShardEntryState.Active);
+        (await _shards["s2"].FenceOfAsync(tenant, default)).ShouldBeNull("the first run must not freeze the shard the tenant now lives on");
+        (await _shards["s1"].FenceOfAsync(tenant, default))!.State.ShouldBe(FenceState.Moved, "the first run must not lift the fence of the shard the tenant left");
+        (await book.PostAsync(Fund(tenant, 1, 5, "after"), default)).IsSuccess.ShouldBeTrue();
+        Wallets(await _shards["s2"].BalancesAsync(tenant, default)).ShouldBe(writeAfterTheSwitch ? 112 : 105);
+    }
+
+    [RequiresInfraFact(5432)]
     public async Task A_whale_moves_to_a_dedicated_shard_that_the_ring_never_gives_to_anyone_else()
     {
         var shards = new Dictionary<string, PostgresJournalStore> { ["s1"] = _shards["s1"], ["whale-1"] = _shards["s2"] };
