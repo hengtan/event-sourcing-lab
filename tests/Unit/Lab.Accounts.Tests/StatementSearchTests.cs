@@ -131,6 +131,9 @@ public sealed class StatementSearchTests
 
         public Task<bool> AnyFullTextMatchAsync(StatementSearchQuery query, CancellationToken ct) => Task.FromResult(FullText > 0);
 
+        public Task<MerchantSuggestions> SuggestMerchantsAsync(MerchantSuggestionQuery query, CancellationToken ct) =>
+            Task.FromResult(MerchantSuggestions.Empty);
+
         public Task<long?> GetCheckpointAsync(string projection, CancellationToken ct) => Task.FromResult<long?>(null);
 
         public Task ResetAsync(string projection, CancellationToken ct) => Task.CompletedTask;

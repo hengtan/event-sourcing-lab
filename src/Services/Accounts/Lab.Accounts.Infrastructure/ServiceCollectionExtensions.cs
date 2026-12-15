@@ -126,9 +126,12 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Search:ConnectionString points statement search at a Postgres database: the projection indexes every statement line there and the
     /// search endpoint queries it. Without it the projection keeps its rows in memory and the endpoint answers 503 search.unavailable.
+    /// Search:SuggestTimeoutMilliseconds is the database time budget of one merchant autocomplete query, 200 by default.
     /// </summary>
     public static IServiceCollection AddStatementSearch(this IServiceCollection services, IConfiguration configuration)
     {
+        services.Replace(ServiceDescriptor.Singleton(new MerchantAutocompleteOptions(TimeSpan.FromMilliseconds(configuration.GetValue(
+            "Search:SuggestTimeoutMilliseconds", MerchantAutocompleteOptions.Default.Budget.TotalMilliseconds)))));
         var connection = configuration["Search:ConnectionString"];
         if (string.IsNullOrWhiteSpace(connection))
         {
