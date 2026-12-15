@@ -35,11 +35,13 @@ public sealed class RedisWaitingRoom : IWaitingRoom
         local function tq(t) return P .. ':q:' .. t end
         local function trel(t) return P .. ':rel:' .. t end
         local function tk(id) return P .. ':t:' .. id end
-        local function bykey(x) return P .. ':k:' .. x end
+        local function bykey(tenant, customer, transfer)
+          return P .. ':k:' .. transfer .. ':' .. string.len(tenant) .. ':' .. tenant .. ':' .. customer
+        end
 
         local function drop(id)
-          local h = redis.call('HMGET', tk(id), 'tenant', 'transfer', 'member')
-          local tenant, transfer, member = h[1], h[2], h[3]
+          local h = redis.call('HMGET', tk(id), 'tenant', 'transfer', 'member', 'customer')
+          local tenant, transfer, member, customer = h[1], h[2], h[3], h[4]
           if tenant then
             if member then
               redis.call('ZREM', Q, member)
@@ -47,7 +49,9 @@ public sealed class RedisWaitingRoom : IWaitingRoom
               if redis.call('ZCARD', tq(tenant)) == 0 then redis.call('SREM', TEN, tenant) end
             end
             redis.call('ZREM', trel(tenant), id)
-            if transfer and redis.call('GET', bykey(transfer)) == id then redis.call('DEL', bykey(transfer)) end
+            if transfer and customer and redis.call('GET', bykey(tenant, customer, transfer)) == id then
+              redis.call('DEL', bykey(tenant, customer, transfer))
+            end
           end
           redis.call('ZREM', ALIVE, id)
           redis.call('ZREM', REL, id)
@@ -64,12 +68,12 @@ public sealed class RedisWaitingRoom : IWaitingRoom
         end
 
         local function live(id)
-          local h = redis.call('HMGET', tk(id), 'state', 'seen', 'expires', 'before')
+          local h = redis.call('HMGET', tk(id), 'state', 'seen', 'expires', 'before', 'member')
           if not h[1] then return nil end
           local seen, expires = tonumber(h[2]), tonumber(h[3])
           local dead
           if h[1] == 'waiting' then
-            dead = now - seen > idle or now > expires - window
+            dead = now - seen > idle or now > expires - window or not h[5] or not redis.call('ZSCORE', Q, h[5])
           elseif h[1] == 'released' then
             dead = now > tonumber(h[4])
           else
@@ -115,7 +119,7 @@ public sealed class RedisWaitingRoom : IWaitingRoom
         local tenant, customer, transfer = ARGV[5], ARGV[6], ARGV[7]
         local cost, maxqueued, id = tonumber(ARGV[8]), tonumber(ARGV[9]), ARGV[10]
         sweep()
-        local held = redis.call('GET', bykey(transfer))
+        local held = redis.call('GET', bykey(tenant, customer, transfer))
         if held then
           local state = live(held)
           if state and owned(held, tenant, customer) then
@@ -137,7 +141,7 @@ public sealed class RedisWaitingRoom : IWaitingRoom
         redis.call('ZADD', tq(tenant), fmt(finish), member)
         redis.call('SADD', TEN, tenant)
         redis.call('ZADD', ALIVE, fmt(math.min(now + idle, expires - window)), id)
-        redis.call('SET', bykey(transfer), id)
+        redis.call('SET', bykey(tenant, customer, transfer), id)
         return view(id)
         """;
 
@@ -153,7 +157,7 @@ public sealed class RedisWaitingRoom : IWaitingRoom
     private const string HeldScript = Prelude + """
         local transfer, tenant, customer = ARGV[5], ARGV[6], ARGV[7]
         sweep()
-        local id = redis.call('GET', bykey(transfer))
+        local id = redis.call('GET', bykey(tenant, customer, transfer))
         if not id or not live(id) or not owned(id, tenant, customer) then return false end
         return id
         """;
@@ -200,12 +204,27 @@ public sealed class RedisWaitingRoom : IWaitingRoom
         for i = 7, #ARGV, 2 do
           free[ARGV[i]] = tonumber(ARGV[i + 1]) - redis.call('ZCARD', trel(ARGV[i]))
         end
+        local front = redis.call('ZRANGE', Q, 0, 99, 'WITHSCORES')
+        for i = 1, #front, 2 do
+          local h = redis.call('HMGET', tk(string.sub(front[i], 18)), 'tenant', 'state')
+          if h[2] == 'waiting' then
+            redis.call('ZADD', tq(h[1]), 'NX', front[i + 1], front[i])
+            redis.call('SADD', TEN, h[1])
+          else
+            redis.call('ZREM', Q, front[i])
+          end
+        end
         local function head(t)
           while true do
             local r = redis.call('ZRANGE', tq(t), 0, 0, 'WITHSCORES')
-            if #r == 0 then return nil end
+            if #r == 0 then
+              redis.call('SREM', TEN, t)
+              return nil
+            end
             local id = string.sub(r[1], 18)
-            if live(id) then return { tonumber(r[2]), r[1], id } end
+            if live(id) == 'waiting' then return { tonumber(r[2]), r[1], id } end
+            redis.call('ZREM', tq(t), r[1])
+            redis.call('ZREM', Q, r[1])
           end
         end
         local candidates = {}

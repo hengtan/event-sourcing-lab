@@ -290,6 +290,49 @@ public sealed class RedisWaitingRoomTests
     }
 
     [RequiresInfraFact(6379)]
+    public async Task Keys_lost_to_eviction_never_hang_the_release_and_the_line_heals_around_them()
+    {
+        await using var pair = new Pair();
+        var a = new List<Guid>();
+        var b = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            a.Add((await pair.A.Room.JoinAsync("a", $"a{i}", Guid.NewGuid(), 3000, default))!.Id);
+            b.Add((await pair.B.Room.JoinAsync("b", $"b{i}", Guid.NewGuid(), 3000, default))!.Id);
+        }
+
+        await using var redis = await ConnectionMultiplexer.ConnectAsync(RequiresInfraFactAttribute.RedisConnection);
+        var db = redis.GetDatabase();
+        var tag = "{" + pair.Prefix + "}";
+        await db.KeyDeleteAsync($"{tag}:t:{a[0]:N}");
+        await db.KeyDeleteAsync($"{tag}:tenants");
+        await db.KeyDeleteAsync($"{tag}:q:b");
+
+        (await pair.A.Room.FindAsync(a[0], "a", "a0", default)).ShouldBeNull();
+        (await pair.A.Room.FindAsync(b[1], "b", "b1", default)).ShouldNotBeNull();
+        var released = await pair.B.Room.ReleaseAsync(10, int.MaxValue, NoTenantCap("a", "b"), default);
+
+        released.ShouldBe([b[0], a[1], b[1], a[2], b[2]]);
+        (await pair.A.Room.WaitingAsync(default)).ShouldBe(0);
+        (await pair.A.Room.WaitingTenantsAsync(default)).ShouldBeEmpty();
+    }
+
+    [RequiresInfraFact(6379)]
+    public async Task The_ticket_held_for_a_transfer_belongs_to_its_tenant_and_customer_even_when_another_caller_sends_the_same_id()
+    {
+        await using var pair = new Pair();
+        var transfer = Guid.NewGuid();
+        var alice = await pair.A.Room.JoinAsync("a", "alice", transfer, 3000, default);
+        var bob = await pair.B.Room.JoinAsync("b", "bob", transfer, 3000, default);
+
+        bob!.Id.ShouldNotBe(alice!.Id);
+        (await pair.B.Room.HeldForAsync("a", "alice", transfer, default)).ShouldBe(alice.Id);
+        (await pair.A.Room.HeldForAsync("b", "bob", transfer, default)).ShouldBe(bob.Id);
+        (await pair.A.Room.JoinAsync("a", "alice", transfer, 3000, default))!.Id.ShouldBe(alice.Id);
+        (await pair.A.Room.HeldForAsync("a", "bob", transfer, default)).ShouldBeNull();
+    }
+
+    [RequiresInfraFact(6379)]
     public async Task What_redis_holds_carries_no_token_and_lives_under_one_hash_tag()
     {
         await using var pair = new Pair(maxInFlight: 1);
