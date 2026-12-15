@@ -34,6 +34,6 @@ E-mail ou senha errados devolvem 401. O login aceita até 10 tentativas por minu
 
 Os testes do Keycloak precisam de um realm em execução e são ignorados quando ele não está de pé. O realm e os usuários são só de demonstração, e não há rotação de chaves no Keycloak, MFA no Keycloak nem federação.
 
-O ES256 vem desligado, e a rotação é feita à mão em três etapas, com as chaves privadas em variável de ambiente. Mesmo com ele ligado, o token de serviço continua HS256 com a chave compartilhada, e um validador que não alcança o JWKS segue aceitando as chaves que já tinha em cache, inclusive uma já aposentada.
+O ES256 vem desligado, e a rotação é feita à mão em três etapas, com as chaves privadas em variável de ambiente. Mesmo com ele ligado, o token de serviço continua HS256 com a chave compartilhada, o Ledger ainda aceita dela o token de operador com que as ferramentas de agente leem, e um validador que não alcança o JWKS segue aceitando as chaves que já tinha em cache, inclusive uma já aposentada.
 
 Fora de Development, o Identity não sobe sem a chave atual do pepper nem com parâmetros de Argon2id abaixo do mínimo do OWASP. Enquanto uma conta com hash PBKDF2 não entra de novo, uma senha errada nela responde mais rápido que um e-mail desconhecido, ou seja, a proteção de tempo só cobre as contas já migradas, e quem nunca entra fica no PBKDF2. O pepper fica numa variável de ambiente, não num cofre, e tirar uma chave antiga da lista tranca quem ainda não migrou, sem recuperação de senha para destrancar.

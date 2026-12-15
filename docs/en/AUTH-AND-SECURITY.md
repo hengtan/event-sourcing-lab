@@ -404,7 +404,7 @@ Keycloak is the second token issuer. These details come from `docs/MULTITENANCY.
 
 This summary pulls together the open items from the four Portuguese documents:
 
-- Without ES256 the signing key is symmetric and shared, so anyone who validates could also sign. With ES256 on, customer tokens come from Identity's private key, but service tokens are still HS256 with the shared key, so whoever holds it can still mint a `service` token. See [JWT-KEY-ROTATION.md](JWT-KEY-ROTATION.md).
+- Without ES256 the signing key is symmetric and shared, so anyone who validates could also sign. With ES256 on, customer tokens come from Identity's private key, but service tokens are still HS256 with the shared key, so whoever holds it can still mint a `service` token and, on the Ledger, an operator token too, which `Lab.AgentTools` uses to read. See [JWT-KEY-ROTATION.md](JWT-KEY-ROTATION.md).
 - Revocation exists per access token and per refresh-token family, but its reach is limited to those who share the list, and logout with only the bearer doesn't find the refresh-token family.
 - Besides the per-account lockout there's a per-IP rate limit in Identity, but no CAPTCHA.
 - The read-only checkout services (inventory, payments, invoices, notifications, antifraud) remain open. They're internal and shouldn't be exposed outside a private network.

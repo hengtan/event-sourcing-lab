@@ -18,7 +18,9 @@ Os outros serviços recebem `Auth:JwksUrl` e passam a validar ES256 por um cache
 
 A chave de verificação é escolhida pelo algoritmo que o cabeçalho declara. Um token ES256 só é conferido contra a chave do JWKS com o mesmo `kid`, e um token HS256 só contra a chave compartilhada. Assim, o ataque clássico de confusão de algoritmo, que assina um HS256 usando a chave pública como segredo, nunca chega a encontrar essa chave pública, e `alg: none` não está na lista de algoritmos aceitos.
 
-A chave compartilhada não sumiu, porque cada serviço ainda emite o próprio token de serviço (`ServiceTokenHandler`) com ela. Por outro lado, com ES256 ligado, um token HS256 só passa se tiver o papel `service`. Um token de cliente, operador ou administrador assinado com a chave compartilhada recebe 401.
+A chave compartilhada não sumiu, porque cada serviço ainda emite o próprio token de serviço (`ServiceTokenHandler`) com ela. Por outro lado, com ES256 ligado, um token HS256 só passa se todos os papéis que ele declara estiverem na lista `Auth:Es256:SharedKeyRoles`, que por padrão tem só `service`. Por isso um token de cliente, operador ou administrador assinado com a chave compartilhada recebe 401, e o mesmo vale para um token que junta `service` com outro papel, já que a claim `role` aceita uma lista e um `["service", "admin"]` passaria por uma checagem que só olhasse a presença de `service`.
+
+A única exceção que o compose liga é no Ledger, onde a lista vira `service,operator`. Isso porque o `Lab.AgentTools` lê o Ledger com um token de operador que ele mesmo assina com a chave compartilhada (`HttpLedgerReader`), e sem essa exceção todas as ferramentas dos agentes deixariam de responder assim que o ES256 fosse ligado. A lista só aceita `service` e `operator`, e o serviço não sobe com qualquer outro valor, de modo que cliente e administrador nunca vêm da chave compartilhada. O preço é que, no Ledger, quem tem a chave compartilhada continua podendo agir como operador.
 
 Se a busca do JWKS falha, o cache segue com as chaves que já tinha e tenta de novo depois do intervalo mínimo. Se ele nunca conseguiu buscar nada, não há chave, e todo token ES256 recebe 401.
 
@@ -33,6 +35,7 @@ Tudo é opcional e, sem as variáveis abaixo, o comportamento é exatamente o de
 | `AUTH_JWKS_URL` | `Auth:JwksUrl` | Demais serviços | Endereço do JWKS, no compose `http://identity:8080/.well-known/jwks.json` |
 | | `Auth:Jwks:CacheSeconds` | Todos | Validade da cópia do JWKS (padrão 300) |
 | | `Auth:Jwks:MinRefreshSeconds` | Todos | Intervalo mínimo entre buscas (padrão 30) |
+| | `Auth:Es256:SharedKeyRoles` | Quem valida | Papéis aceitos num token HS256 com ES256 ligado, só `service` e `operator` (padrão `service`; o Ledger usa `service,operator`) |
 
 `make jwt-key` gera uma entrada pronta, `es-AAAAMMDDhhmm:base64`, com uma chave P-256 nova em PKCS#8. Já `make key` continua gerando o pepper e as outras chaves simétricas, e `AUTH_SIGNING_KEY` continua obrigatória. Ligue as duas pontas juntas: um serviço com `AUTH_JWKS_URL` e um Identity sem anel recusaria todo token de cliente, já que esse Identity ainda assinaria HS256.
 
@@ -64,6 +67,10 @@ Os testes de integração em `tests/Integration/Lab.Identity.IntegrationTests/Jw
 - Quando a etapa de publicar é pulada, o `kid` novo provoca exatamente uma busca e é aceito. Um token de uma chave que o Identity nunca publicou recebe 401 e não gera busca extra dentro do intervalo.
 - Um validador que nunca viu a chave aposentada recusa o token dela, e o próprio Identity também.
 - O HS256 assinado com a chave pública (no formato do JWKS, em DER e em PEM), o `alg: none` e um token de cliente HS256 com a chave compartilhada recebem 401 no Accounts e no Identity, e um token de serviço HS256 continua passando.
+- Um token HS256 que junta `service` com `admin`, `operator` ou `customer` recebe 401. Um token de operador HS256 recebe 401 no serviço com a lista padrão e passa no que admite `operator`, enquanto administrador e cliente continuam recusados ali. Uma lista com qualquer papel além de `service` e `operator` impede o serviço de subir.
+- Um bearer cujo cabeçalho não é JSON recebe 401, e não um erro 500, tanto no Accounts quanto no Identity.
+
+Em `tests/Integration/Lab.AgentTools.IntegrationTests/Es256LedgerTests.cs`, o Ledger valida por JWKS e o `Lab.AgentTools` consulta o balancete por ele. Com `service,operator` a ferramenta responde, e com a lista padrão ela devolve erro, que é exatamente a quebra que a exceção do compose evita.
 
 Por fim, `tests/Integration/Lab.Bff.IntegrationTests/RealIdentityTests.cs` roda o fluxo do BFF contra um Identity real com ES256: cadastro, login, `GET /me` pelo proxy e logout funcionam, e o token que o BFF guarda tem `alg` ES256 e o `kid` configurado.
 
@@ -73,5 +80,6 @@ Por fim, `tests/Integration/Lab.Bff.IntegrationTests/RealIdentityTests.cs` roda 
 - O ES256 é opcional e vem desligado no `infra/docker-compose.yml`. Os manifestos de `deploy/k8s` e `deploy/vps` não foram alterados, e o smoke, o e2e do console e o demo não rodaram com ES256 ligado.
 - As chaves privadas ficam em variável de ambiente, não num cofre ou HSM, e não há rotação automática nem agendada: as três etapas são feitas à mão.
 - Uma busca que falha mantém as chaves antigas sem prazo, então, enquanto o JWKS estiver inalcançável, uma chave já aposentada continua valendo no validador que ainda a tem em cache. Não existe teste com várias réplicas do Identity, que precisam receber o mesmo anel.
-- O endpoint `/.well-known/jwks.json` fica fora do contrato OpenAPI, os tokens do `Lab.AgentTools` continuam HS256 com a chave própria deles e o caminho do Keycloak não mudou.
+- O endpoint `/.well-known/jwks.json` fica fora do contrato OpenAPI, os tokens de agente do `Lab.AgentTools` continuam HS256 com a chave própria deles e o caminho do Keycloak não mudou.
+- O Identity só emite token de cliente, então, com ES256 ligado e sem Keycloak, ninguém consegue um token de operador ou administrador aceito fora do Ledger. Isso inclui o `POST /agent-tokens` do `Lab.AgentTools` e o `scripts/demo-product.sh`, que assina tokens de equipe com a chave compartilhada. Nenhum dos dois foi exercitado com ES256 ligado.
 - O custo de CPU da verificação ECDSA comparada ao HMAC não foi medido sob carga.

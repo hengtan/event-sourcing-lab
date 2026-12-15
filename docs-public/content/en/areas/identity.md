@@ -34,6 +34,6 @@ A wrong e-mail or password gets 401. Sign-in allows 10 attempts per minute per a
 
 The Keycloak tests need a running realm, so they are skipped when there is none, and the realm and its users exist only for demonstration. There is no key rotation in Keycloak, no MFA in Keycloak and no federation.
 
-ES256 is off by default, and rotating is a manual, three-step job with the private keys in environment variables. Even with it on, service tokens stay HS256 with the shared key, and a validator that can't reach the JWKS keeps accepting the keys it has cached, including one that was already retired.
+ES256 is off by default, and rotating is a manual, three-step job with the private keys in environment variables. Even with it on, service tokens stay HS256 with the shared key, the Ledger still accepts operator tokens signed with that key so the agent tools can read from it, and a validator that can't reach the JWKS keeps accepting the keys it has cached, including one that was already retired.
 
 Outside Development, Identity refuses to start without the current pepper key or with Argon2id parameters below the OWASP minimum. Until an account with a PBKDF2 hash signs in again, a wrong password on it answers faster than an unknown e-mail, so the timing protection only covers migrated accounts, and accounts that never sign in stay on PBKDF2. The pepper lives in an environment variable rather than a vault, and removing an old pepper key locks out anyone who hasn't migrated yet, with no password recovery to let them back in.

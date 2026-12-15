@@ -93,7 +93,7 @@ O pepper das senhas fica em `PASSWORD_PEPPER` (base64 de no mínimo 32 bytes, `m
 
 ## Limites conhecidos
 
-- Sem ES256 a chave é simétrica e compartilhada, ou seja, quem valida também poderia assinar. Com ES256 ligado, o token de cliente sai da chave privada do Identity, mas o token de serviço continua HS256 com a chave compartilhada, e quem a tem ainda emite um token `service`. Veja [ROTACAO-DE-CHAVES-JWT.md](ROTACAO-DE-CHAVES-JWT.md).
+- Sem ES256 a chave é simétrica e compartilhada, ou seja, quem valida também poderia assinar. Com ES256 ligado, o token de cliente sai da chave privada do Identity, mas o token de serviço continua HS256 com a chave compartilhada, e quem a tem ainda emite um token `service` e, no Ledger, também um de operador, que o `Lab.AgentTools` usa para ler. Veja [ROTACAO-DE-CHAVES-JWT.md](ROTACAO-DE-CHAVES-JWT.md).
 - Existe revogação por token de acesso (logout) e por família de refresh token, mas a lista de revogação só alcança quem a compartilha. Um logout feito só com o bearer não encontra a família do refresh token, que continua viva até `Auth:RefreshHours` ou até alguém apresentar o token. Veja `docs/SEGURANCA-IDENTIDADE.md`.
 - Além do bloqueio por conta, o Identity tem limite de taxa por IP, mas não há CAPTCHA. Veja `docs/SEGURANCA-IDENTIDADE.md`.
 - Os serviços do checkout que só leem (estoque, pagamentos, notas, notificações, antifraude) continuam abertos. Eles são internos e não deveriam ficar expostos fora de uma rede privada.

@@ -188,7 +188,7 @@
         "pt": "41d3b2ead36565b6"
       },
       "sources": {
-        "docs/AUTENTICACAO.md": "86e70e84b21b4d63481813538c71990bc4d4446c6348922e7c857690a79c8a33",
+        "docs/AUTENTICACAO.md": "78c2741b00d45bc5575dcf69736ff03cf2ca6f6cc1f205ced8bb8e7d319e6362",
         "docs/BFF.md": "aa10d7ac78c278598f55210be7e41f25e7699c5a7406948fe4d18d275ccc6fce",
         "docs/diagramas/fontes/browser-cookie-session.json": "7a457b0ca2600de1df335a8e26f40d9e6fd0be8ebd0d9db26732f1f6ceb50b9e"
       }
@@ -269,11 +269,11 @@
     },
     "areas/identity": {
       "pages": {
-        "en": "ca7253ec64fd838c",
-        "pt": "0db998f62df65cea"
+        "en": "1bc84fc2c443c858",
+        "pt": "90fb068920cb5fbc"
       },
       "sources": {
-        "docs/AUTENTICACAO.md": "86e70e84b21b4d63481813538c71990bc4d4446c6348922e7c857690a79c8a33",
+        "docs/AUTENTICACAO.md": "78c2741b00d45bc5575dcf69736ff03cf2ca6f6cc1f205ced8bb8e7d319e6362",
         "docs/en/MULTITENANCY.md": "e825f188c7e8eac040e407f54a69918edd7ec1800c2637d7a03be50d1de9e435",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
         "docs/SEGURANCA-IDENTIDADE.md": "04289f29d05e451dd101fd59814c52a56efa4b25032c1831f647d33a89f8b3e5",
