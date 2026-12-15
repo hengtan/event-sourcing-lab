@@ -47,6 +47,9 @@ public static class LabMetrics
     private static readonly Counter<long> TenantQuotaRejections = Meter.CreateCounter<long>("lab.tenant_quota.rejections", description: "Writes refused with 429 tenant_quota_exceeded because the tenant used its shared quota, by tenant.");
     private static readonly Counter<long> TenantQuotaStoreUnavailable = Meter.CreateCounter<long>("lab.tenant_quota.store_unavailable", description: "Writes decided without the shared quota store (Redis down, slow or skipped by the breaker), by mode (open lets the write through, closed answers 503).");
 
+    private static readonly UpDownCounter<long> OpenStreams = Meter.CreateUpDownCounter<long>("lab.sse.open_streams", description: "Server-Sent Events streams open right now, by service, stream (account, transfer) and tenant. Goes up when the stream starts and down when it ends for any reason, client disconnect included.");
+    private static readonly Histogram<double> StreamDelivery = Meter.CreateHistogram<double>("lab.sse.delivery_latency", unit: "s", description: "Time from the moment an event happened to the moment its frame was flushed on the wire, by service and stream. Only live frames are measured, never the current state sent when the stream opens.");
+
     private static readonly Histogram<double> LedgerJournalDuration = Meter.CreateHistogram<double>("lab.ledger.journal.duration", unit: "s", description: "Time of one call to a cell's journal store, by cell, operation (post, read) and outcome (posted, duplicate, refused, frozen, error).");
     private static readonly Counter<long> LedgerJournalErrors = Meter.CreateCounter<long>("lab.ledger.journal.errors", description: "Calls to a cell's journal store that failed with an exception (timeout, lock wait, unreachable database), by cell, operation and reason.");
 
@@ -108,6 +111,15 @@ public static class LabMetrics
         BffUpstreamDuration.Record(Stopwatch.GetElapsedTime(startedAt).TotalSeconds, new TagList { { "service", service }, { "status", $"{status / 100}xx" } });
 
     public static void BffUpstreamFailed(string service, string reason) => BffUpstreamFailures.Add(1, new TagList { { "service", service }, { "reason", reason } });
+
+    public static void StreamOpened(string service, string stream, string tenant) =>
+        OpenStreams.Add(1, new TagList { { "service", service }, { "stream", stream }, { "tenant", tenant } });
+
+    public static void StreamClosed(string service, string stream, string tenant) =>
+        OpenStreams.Add(-1, new TagList { { "service", service }, { "stream", stream }, { "tenant", tenant } });
+
+    public static void StreamDelivered(string service, string stream, DateTimeOffset occurredAt, TimeProvider clock) =>
+        StreamDelivery.Record(Math.Max(0, (clock.GetUtcNow() - occurredAt).TotalSeconds), new TagList { { "service", service }, { "stream", stream } });
 
     public static void LedgerJournal(string cell, string operation, string outcome, long startedAt) =>
         LedgerJournalDuration.Record(Stopwatch.GetElapsedTime(startedAt).TotalSeconds, new TagList { { "cell", cell }, { "operation", operation }, { "outcome", outcome } });

@@ -250,7 +250,7 @@ public static class AccountEndpoints
             ? null
             : AccountChange.Of(current, current.Statement.Length > 0 ? current.Statement[^1].At : DateTimeOffset.UnixEpoch);
 
-        await ServerSentEvents.PumpAsync(http, AccountFramesAsync(initial, after, subscription, http.RequestAborted));
+        await ServerSentEvents.PumpAsync(http, "account", AccountFramesAsync(initial, after, subscription, http.RequestAborted));
         return Results.Empty;
     }
 
@@ -261,7 +261,7 @@ public static class AccountEndpoints
         if (initial is not null)
         {
             last = initial.Revision;
-            yield return AccountFrame(initial);
+            yield return AccountFrame(initial, live: false);
         }
 
         await foreach (var change in subscription.ReadAllAsync(ct))
@@ -269,14 +269,15 @@ public static class AccountEndpoints
             if (change.Revision > last)
             {
                 last = change.Revision;
-                yield return AccountFrame(change);
+                yield return AccountFrame(change, live: true);
             }
         }
     }
 
-    private static SseFrame AccountFrame(AccountChange change) =>
+    private static SseFrame AccountFrame(AccountChange change, bool live) =>
         new(change.Revision.ToString(CultureInfo.InvariantCulture), "balance",
-            JsonSerializer.Serialize(new AccountChangedEvent(change.Balance, change.Currency, change.Revision, change.OccurredAt), StreamJson));
+            JsonSerializer.Serialize(new AccountChangedEvent(change.Balance, change.Currency, change.Revision, change.OccurredAt), StreamJson),
+            OccurredAt: live ? change.OccurredAt : null);
 
     private static readonly JsonSerializerOptions StreamJson = new(JsonSerializerDefaults.Web);
 

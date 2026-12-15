@@ -184,7 +184,7 @@ public static class TransfersService
         }
 
         var poll = TimeSpan.FromMilliseconds(Math.Max(10, configuration.GetValue("Streams:TransferPollMillis", 250)));
-        await ServerSentEvents.PumpAsync(http, TransferFramesAsync(id, first, http.Request.LastEventId(), store, poll, http.RequestAborted));
+        await ServerSentEvents.PumpAsync(http, "transfer", TransferFramesAsync(id, first, http.Request.LastEventId(), store, poll, http.RequestAborted));
         return Results.Empty;
     }
 
@@ -193,13 +193,16 @@ public static class TransfersService
     {
         var saga = first;
         var last = after ?? -1L;
+        var live = false;
         while (true)
         {
             if (saga.Version > last)
             {
                 last = saga.Version;
-                yield return TransferFrame(saga, saga.IsTerminal);
+                yield return TransferFrame(saga, saga.IsTerminal, live);
             }
+
+            live = true;
 
             if (saga.IsTerminal)
             {
@@ -211,14 +214,15 @@ public static class TransfersService
         }
     }
 
-    private static SseFrame TransferFrame(SagaInstance saga, bool final)
+    private static SseFrame TransferFrame(SagaInstance saga, bool final, bool live)
     {
         var timeline = saga.Timeline ?? [];
         var at = timeline.Count > 0 ? timeline[^1].At : saga.UpdatedAt;
         var step = saga.History.Count > 0 ? saga.History[^1] : null;
         return new SseFrame(
             saga.Version.ToString(CultureInfo.InvariantCulture), "transfer",
-            JsonSerializer.Serialize(new TransferStateEvent(saga.Status.ToString(), step, at, saga.Version, saga.FailureReason), StreamJson), final);
+            JsonSerializer.Serialize(new TransferStateEvent(saga.Status.ToString(), step, at, saga.Version, saga.FailureReason), StreamJson), final,
+            live ? at : null);
     }
 
     private static readonly JsonSerializerOptions StreamJson = new(JsonSerializerDefaults.Web);

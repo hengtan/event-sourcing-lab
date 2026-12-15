@@ -161,4 +161,44 @@ public class TransferStreamTests
         State(last).State.ShouldBe("Completed");
         (await two.NextEventAsync()).Event.ShouldBe("end");
     }
+
+    [RequiresInfraFact(5432)]
+    public async Task A_transfer_stream_counts_in_the_gauge_until_its_end_and_only_the_live_transitions_record_delivery_latency()
+    {
+        using var metrics = new MetricRecorder();
+        var service = $"transfers-{Guid.NewGuid():N}";
+        var debit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var harness = new TransferHarness();
+        await harness.StartTransfersAsync(
+            decorate: inner => new HeldDebitGateway(inner, debit.Task),
+            extra: new Dictionary<string, string?>(Secured) { ["Otel:ServiceName"] = service });
+        var from = await harness.OpenAccountAsync(1_000m);
+        var to = await harness.OpenAccountAsync(0m);
+        harness.Transfers.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("customer-1", LabRoles.Service, "default"));
+        var id = await harness.StartTransferAsync(from, to, 100m);
+        harness.Transfers.DefaultRequestHeaders.Authorization = null;
+
+        using var stream = await SseReader.OpenAsync(harness.Transfers, $"/transfers/{id}/stream", Token("customer-1", LabRoles.Customer, "default"));
+        State(await stream.NextEventAsync(TimeSpan.FromSeconds(30))).State.ShouldBe("Running");
+        metrics.Sum("lab.sse.open_streams", "service", service).ShouldBe(1);
+        var opened = metrics.Of("lab.sse.open_streams", "service", service)[0];
+        opened.Tags["stream"].ShouldBe("transfer");
+        opened.Tags["tenant"].ShouldBe("default");
+        metrics.Of("lab.sse.delivery_latency", "service", service).ShouldBeEmpty();
+
+        debit.SetResult();
+        SseMessage last;
+        do
+        {
+            last = await stream.NextEventAsync(TimeSpan.FromSeconds(30));
+        }
+        while (last.Event == "transfer" && State(last).State == "Running");
+
+        State(last).State.ShouldBe("Completed");
+        (await stream.NextEventAsync()).Event.ShouldBe("end");
+        await Eventually.Satisfies(() => Task.FromResult(metrics.Sum("lab.sse.open_streams", "service", service)), n => n == 0);
+        var delivered = metrics.Of("lab.sse.delivery_latency", "service", service);
+        delivered.ShouldNotBeEmpty();
+        delivered.ShouldAllBe(s => (string?)s.Tags["stream"] == "transfer" && s.Value >= 0 && s.Value < 30);
+    }
 }
