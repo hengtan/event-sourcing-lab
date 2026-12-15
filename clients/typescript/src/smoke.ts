@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createLabClient, errorCode, localUrls, newIdempotencyKey, openAccountStream, openTransferStream, type AccountChanged, type OpenStream, type StreamEnd, type TransferState } from "./index.js";
-import { confirmationToken } from "./mailbox.js";
+import { confirmationToken, passwordResetToken } from "./mailbox.js";
 import { bffSmoke } from "./smoke-bff.js";
 
 const session: { token?: string; customerId?: string; refreshToken?: string } = {};
@@ -101,6 +101,38 @@ async function identity() {
   expect(settings.response.status === 403, "a customer cannot read tenant settings");
   const anonymous = await createLabClient().identity.GET("/tenants/{id}/settings", { params: { path: { id: "uk" }, header: {} } });
   expect(anonymous.response.status === 401, "tenant settings without a token is a 401");
+}
+
+async function passwordReset() {
+  const email = `smoke-reset-${crypto.randomUUID().slice(0, 8)}@example.com`;
+  const password = `smoke ${crypto.randomUUID()}`;
+  const newPassword = `smoke reset ${crypto.randomUUID()}`;
+  const bare = createLabClient();
+  const me = (token: string) => bare.identity.GET("/me", { params: { header: {} }, headers: { Authorization: `Bearer ${token}` } });
+  await bare.identity.POST("/customers", { body: { email, password } });
+  await bare.identity.POST("/customers/confirm", { body: { token: await confirmationToken(email) } });
+  const before = await bare.identity.POST("/sessions", { body: { email, password } });
+  expect(before.response.status === 200 && !!before.data?.accessToken, "the customer who will reset the password signs in first");
+  const requested = await call("requestPasswordReset", () => bare.identity.POST("/customers/password-reset", { body: { email } }));
+  const stranger = await bare.identity.POST("/customers/password-reset", { body: { email: `ghost-${email}` } });
+  expect(requested.response.status === 202 && stranger.response.status === 202 && JSON.stringify(requested.data) === JSON.stringify(stranger.data),
+    "a reset request answers 202 alike for a known and an unknown address");
+  const token = await passwordResetToken(email);
+  const forged = await bare.identity.POST("/customers/password-reset/confirm", { body: { token: "A".repeat(43), newPassword } });
+  expect(forged.response.status === 400 && errorCode(forged.error) === "identity.invalid_reset_token", "a reset token nobody issued is a 400");
+  const weak = await bare.identity.POST("/customers/password-reset/confirm", { body: { token, newPassword: "short" } });
+  expect(weak.response.status === 400 && errorCode(weak.error) === "identity.weak_password", "a weak new password is a 400 and does not spend the token");
+  const reset = await call("resetPassword", () => bare.identity.POST("/customers/password-reset/confirm", { body: { token, newPassword } }));
+  expect(reset.response.status === 204, "the token from the mail sets the new password");
+  const replayed = await bare.identity.POST("/customers/password-reset/confirm", { body: { token, newPassword } });
+  expect(replayed.response.status === 400 && errorCode(replayed.error) === "identity.invalid_reset_token", "a used reset token is a 400");
+  expect((await me(before.data!.accessToken)).response.status === 401, "the reset ends the session opened with the old password");
+  const old = await bare.identity.POST("/sessions", { body: { email, password } });
+  expect(old.response.status === 401, "the old password no longer signs in");
+  const after = await bare.identity.POST("/sessions", { body: { email, password: newPassword } });
+  expect(after.response.status === 200 && !!after.data?.accessToken, "the new password signs in");
+  const profile = await me(after.data!.accessToken);
+  expect(profile.response.status === 200 && profile.data?.email === email, "the session opened with the new password reads the profile");
 }
 
 async function customerRoutesStatuses() {
@@ -251,6 +283,15 @@ async function accounts() {
       || (search.response.status === 503 && errorCode(search.error) === "search.unavailable"),
     "statement search finds the card purchase by merchant, or says it is not configured",
   );
+  const suggested = await call("suggestStatementMerchants", () =>
+    lab.accounts.GET("/accounts/{id}/statement/merchants", { params: { path, query: { prefix: "smo", limit: 5 }, header: {} } }));
+  expect(
+    (suggested.response.status === 200 && suggested.data!.accountId === id && suggested.data!.items.some((i) => i.merchant === "Smoke Store" && i.match === "prefix" && i.uses >= 1))
+      || (suggested.response.status === 503 && errorCode(suggested.error) === "search.unavailable"),
+    "merchant autocomplete suggests the card purchase merchant by prefix, or says statement search is not configured",
+  );
+  const foreignSuggest = await lab.accounts.GET("/accounts/{id}/statement/merchants", { params: { path: { id: crypto.randomUUID() }, query: { prefix: "smo" }, header: {} } });
+  expect(foreignSuggest.response.status === 404 && errorCode(foreignSuggest.error) === "aggregate.not_found", "merchant suggestions of an account that is not yours are a 404");
   const tenant = opened.data!.tenantId;
   const tenantAdmin = { Authorization: `Bearer ${serviceToken(crypto.randomUUID(), "admin", tenant)}` };
   const analytics = await eventually("tenant analytics", async () => {
@@ -360,6 +401,52 @@ async function tenantFeed(id: string) {
   expect(customer.response.status === 403 && errorCode(customer.error) === "events.forbidden", "a customer cannot read the tenant feed");
   const bad = await lab.accounts.GET("/v1/events", { params: { query: { after: "not-a-cursor" }, header: {} }, headers: integrator });
   expect(bad.response.status === 400 && errorCode(bad.error) === "events.invalid_cursor", "a malformed cursor is a 400");
+}
+
+async function kycUpload() {
+  const holderId = session.customerId!;
+  const file = new Uint8Array(4096);
+  crypto.getRandomValues(file);
+  file.set(new TextEncoder().encode("%PDF-1.7\n"));
+  const body = { holderId, kind: "proof-of-address", fileName: "smoke-proof.pdf", contentType: "application/pdf", sizeBytes: file.length };
+  const key = newIdempotencyKey();
+  const started = await call("startKycUpload", () => lab.accounts.POST("/kyc-documents", { params: { header: { "Idempotency-Key": key } }, body }));
+  expect(started.response.status === 201 && started.data?.status === "uploading" && started.data.sizeBytes === file.length && started.data.partCount === 1
+    && started.data.uploadedParts.length === 0 && started.data.pendingParts.length === 1 && started.data.pendingParts[0]!.size === file.length,
+    "startKycUpload plans one part for a small file and hands out its pre-signed URL");
+  const documentId = started.data!.documentId;
+  const again = await lab.accounts.POST("/kyc-documents", { params: { header: { "Idempotency-Key": key } }, body });
+  expect(again.response.status === 201 && again.data?.documentId === documentId, "the same Idempotency-Key returns the same upload");
+  const missingKey = await fetch(`${localUrls.accounts}/kyc-documents`, {
+    method: "POST", headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  expect(missingKey.status === 400, "starting an upload without an Idempotency-Key is a 400");
+  const path = { id: documentId };
+  const waiting = await call("getKycUpload", () => lab.accounts.GET("/kyc-documents/{id}/upload", { params: { path, header: {} } }));
+  expect(waiting.response.status === 200 && waiting.data!.uploadedParts.length === 0 && waiting.data!.pendingParts.map((p) => p.partNumber).join() === "1",
+    "resuming before any part was sent lists every part as pending");
+  const early = await lab.accounts.POST("/kyc-documents/{id}/complete", { params: { path, header: {} } });
+  expect(early.response.status === 409 && errorCode(early.error) === "kyc.upload_incomplete", "completing before the part reached the bucket is a 409");
+  const part = waiting.data!.pendingParts[0]!;
+  const sent = await fetch(part.url, { method: "PUT", body: file });
+  expect(sent.status === 200 && !!sent.headers.get("etag"), `the bucket takes the part through its pre-signed URL (${sent.status})`);
+  const resumed = await lab.accounts.GET("/kyc-documents/{id}/upload", { params: { path, header: {} } });
+  expect(resumed.response.status === 200 && resumed.data!.pendingParts.length === 0 && resumed.data!.uploadedParts.length === 1 && resumed.data!.uploadedParts[0]!.size === file.length,
+    "resuming after the part was sent shows it stored and nothing pending");
+  const completed = await call("completeKycUpload", () => lab.accounts.POST("/kyc-documents/{id}/complete", { params: { path, header: {} } }));
+  expect(completed.response.status === 202 && completed.data?.documentId === documentId && ["pending", "scanning", "verified"].includes(completed.data.status),
+    "completeKycUpload joins the parts and queues the scan");
+  const settled = await eventually("the KYC scan", async () => {
+    const r = await call("getKycDocument", () => lab.accounts.GET("/kyc-documents/{id}", { params: { path, header: {} } }));
+    expect(r.response.status === 200 && r.data!.documentId === documentId, "getKycDocument");
+    return ["verified", "rejected"].includes(r.data!.status) ? r.data! : undefined;
+  });
+  expect(settled.status === "verified" && settled.rejection == null && settled.holderId === holderId && settled.sizeBytes === file.length && !!settled.downloadUrl,
+    `the scanner verifies a real PDF and the document gets a download URL (${settled.status} ${settled.rejection?.code ?? ""})`);
+  const download = await fetch(settled.downloadUrl!);
+  const bytes = new Uint8Array(await download.arrayBuffer());
+  expect(download.status === 200 && bytes.length === file.length && bytes.every((b, i) => b === file[i]), "the download URL serves the uploaded file byte for byte");
+  const unknown = await lab.accounts.GET("/kyc-documents/{id}", { params: { path: { id: crypto.randomUUID() }, header: {} } });
+  expect(unknown.response.status === 404 && errorCode(unknown.error) === "kyc.not_found", "an unknown KYC document is a 404");
 }
 
 async function checkout() {
@@ -587,6 +674,21 @@ async function transfers(from: string, to: string) {
   expect(credit?.counterpartyAccountId === from && credit.eventType === "MoneyDeposited" && !!credit.correlationId, "the credit names the source account, its event and its correlation id");
 }
 
+async function fxQuote() {
+  const quote = await call("quoteFx", () => lab.transfers.GET("/fx/quotes", { params: { query: { from: "usd", to: "BRL", amountMinor: 10_000 }, header: {} } }));
+  expect(quote.response.status === 200 && quote.data!.from === "USD" && quote.data!.to === "BRL" && quote.data!.amountMinor === 10_000, "quoteFx answers the pair and amount asked");
+  const answered = quote.data!.providers.filter((p) => p.status === "quoted" && p.rateMicros != null);
+  expect(answered.length > 0 && answered.some((p) => p.provider === quote.data!.provider && p.rateMicros === quote.data!.rateMicros)
+    && answered.every((p) => p.rateMicros! <= quote.data!.rateMicros), "the quote keeps the best rate among the providers that answered");
+  expect(BigInt(quote.data!.convertedMinor) === (10_000n * BigInt(quote.data!.rateMicros)) / 1_000_000n, "the converted amount is the amount times the rate, in minor units, rounded down");
+  const same = await lab.transfers.GET("/fx/quotes", { params: { query: { from: "BRL", to: "BRL", amountMinor: 100 }, header: {} } });
+  expect(same.response.status === 400 && errorCode(same.error) === "fx.invalid_pair", "a pair of the same currency is a 400");
+  const nothing = await lab.transfers.GET("/fx/quotes", { params: { query: { from: "USD", to: "BRL", amountMinor: 0 }, header: {} } });
+  expect(nothing.response.status === 400 && errorCode(nothing.error) === "fx.invalid_amount", "a zero amount is a 400");
+  const anonymous = await createLabClient().transfers.GET("/fx/quotes", { params: { query: { from: "USD", to: "BRL", amountMinor: 100 }, header: {} } });
+  expect(anonymous.response.status === 401, "a quote without a token is a 401");
+}
+
 async function transferStream(id: string) {
   const states = await watch<TransferState>((on) => openTransferStream(localUrls.transfers, id, { token: () => session.token }, { onState: on }));
   const last = await states.next("the terminal state", (s) => s.state === "Completed");
@@ -638,12 +740,15 @@ function contractOperations(): string[] {
 }
 
 await identity();
+await passwordReset();
 await withoutATokenEveryProtectedRouteIs401();
 const { from, to } = await accounts();
 await checkout();
 await transfers(from, to);
+await fxQuote();
 await accountStream(from);
 await ledger();
+await kycUpload();
 await unknownIdsAnswerWithAProblem();
 await corsFromTheFrontOrigin();
 await logout();
