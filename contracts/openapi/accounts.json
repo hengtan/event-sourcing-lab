@@ -341,6 +341,194 @@
         "type": "object"
       },
       "JsonElement": {},
+      "KycDocumentResponse": {
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decidedAt": {
+            "default": null,
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "downloadExpiresAt": {
+            "default": null,
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "downloadUrl": {
+            "default": null,
+            "nullable": true,
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "holderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "rejection": {
+            "$ref": "#/components/schemas/KycRejectionResponse"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "uploadExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "uploadedAt": {
+            "default": null,
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentId",
+          "holderId",
+          "kind",
+          "fileName",
+          "contentType",
+          "sizeBytes",
+          "status",
+          "createdAt",
+          "uploadExpiresAt"
+        ],
+        "type": "object"
+      },
+      "KycPendingPartResponse": {
+        "properties": {
+          "partNumber": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "urlExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "partNumber",
+          "size",
+          "url",
+          "urlExpiresAt"
+        ],
+        "type": "object"
+      },
+      "KycRejectionResponse": {
+        "default": null,
+        "nullable": true,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "KycUploadResponse": {
+        "properties": {
+          "documentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "partCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "partSize": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pendingParts": {
+            "items": {
+              "$ref": "#/components/schemas/KycPendingPartResponse"
+            },
+            "type": "array"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "uploadExpiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "uploadedParts": {
+            "items": {
+              "$ref": "#/components/schemas/KycUploadedPartResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "documentId",
+          "status",
+          "sizeBytes",
+          "partSize",
+          "partCount",
+          "uploadExpiresAt",
+          "uploadedParts",
+          "pendingParts"
+        ],
+        "type": "object"
+      },
+      "KycUploadedPartResponse": {
+        "properties": {
+          "eTag": {
+            "type": "string"
+          },
+          "partNumber": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "partNumber",
+          "size",
+          "eTag"
+        ],
+        "type": "object"
+      },
       "MerchantSuggestionResponse": {
         "properties": {
           "lastSeenAt": {
@@ -570,6 +758,35 @@
           "accountId",
           "month",
           "spent"
+        ],
+        "type": "object"
+      },
+      "StartKycUploadRequest": {
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "holderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "holderId",
+          "kind",
+          "fileName",
+          "contentType",
+          "sizeBytes"
         ],
         "type": "object"
       },
@@ -5213,6 +5430,867 @@
         ]
       }
     },
+    "/kyc-documents": {
+      "post": {
+        "operationId": "startKycUpload",
+        "parameters": [
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Unique key of this write. Repeating it returns the first result instead of doing the work again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartKycUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycUploadResponse"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present and \"true\" when this response is the stored result of an earlier call with the same Idempotency-Key.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too many requests. The title is rate_limited when this caller passed its own limit, or tenant_quota_exceeded when the whole tenant used its shared write quota (the body then names tenant, quota and windowSeconds). Wait the time in Retry-After and try again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "tags": [
+          "KYC"
+        ]
+      }
+    },
+    "/kyc-documents/{id}": {
+      "get": {
+        "operationId": "getKycDocument",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycDocumentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "tags": [
+          "KYC"
+        ]
+      }
+    },
+    "/kyc-documents/{id}/complete": {
+      "post": {
+        "operationId": "completeKycUpload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycDocumentResponse"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "tags": [
+          "KYC"
+        ]
+      }
+    },
+    "/kyc-documents/{id}/upload": {
+      "get": {
+        "operationId": "getKycUpload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
+            "in": "header",
+            "name": "X-Correlation-Id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycUploadResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "description": "Missing, expired or invalid access token."
+          },
+          "403": {
+            "description": "The token is valid but may not act on this resource."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "format": "int32",
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Any other error. The body is a problem document whose title is the stable error code to branch on."
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "tags": [
+          "KYC"
+        ]
+      }
+    },
     "/statement-exports/{id}": {
       "get": {
         "operationId": "getStatementExport",
@@ -5824,6 +6902,9 @@
     },
     {
       "name": "Tenant admin"
+    },
+    {
+      "name": "KYC"
     }
   ]
 }

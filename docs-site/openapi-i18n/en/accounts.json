@@ -7,7 +7,8 @@
     "Accounts": "Open accounts, post money movements and read balances, statements, the journal and the live stream.",
     "Admin": "Operator-only routes guarded by the X-Admin-Key header: reconciliation and projection rebuild.",
     "Events": "The tenant event feed: every integration event of the caller's tenant, paged by an opaque cursor.",
-    "Tenant admin": "Routes for an admin of one tenant, with a Bearer token that carries the admin role and a tenant claim: the tenant analytics series."
+    "Tenant admin": "Routes for an admin of one tenant, with a Bearer token that carries the admin role and a tenant claim: the tenant analytics series.",
+    "KYC": "Resumable KYC document uploads: pre-signed multipart parts straight to the object store, resume, completion and the scan status."
   },
   "operations": {
     "listAccounts": {
@@ -93,6 +94,22 @@
     "getTenantAnalytics": {
       "summary": "Read the tenant's weekly analytics",
       "description": "Returns, for the caller's tenant and one currency, a series of ISO weeks (Monday to Sunday, in UTC) with every movement type in every week: `deposit`, `withdrawal`, `card`, `transfer-in`, `transfer-out` and `transfer-reversal`. Each one carries `count` and `totalMinor`, an integer in minor units of the currency (`exponent` says how many decimals a minor unit has), plus the same ISO week a year earlier. The prior fields are `null` when that week does not exist (week 53 after a 52 week year) and `0` when it existed but had no movement; `totalChangeBasisPoints` is `null` when the prior total is `null` or zero. `from` and `to` are dates that widen to their week; the default is the last 12 weeks, and at most 53 are allowed (`400 analytics.range_too_long`, `400 analytics.invalid_range`). `currency` defaults to the tenant's currency and an unknown code is `400 analytics.invalid_currency`; amounts in other currencies are never added in. The tenant comes only from the token: a customer, an operator, a service or an admin without a tenant claim gets `403`. Read from a projection, so a movement just written can take a moment to show up; `lastMovementAt` is the newest movement already counted."
+    },
+    "startKycUpload": {
+      "summary": "Start a resumable KYC upload",
+      "description": "Opens a multipart upload for one KYC document of the signed-in customer and answers `201` with `Location: /kyc-documents/{documentId}`, the part size, the part count and one pre-signed `PUT` URL per part. Send each part straight to the object store; the bytes and the bucket credentials never pass through the API. Requires `Idempotency-Key`: the same key with the same file returns the same document, and with another file it is `409 kyc.idempotency_key_reused`. `kind` is `identity-front`, `identity-back`, `proof-of-address` or `selfie`, `contentType` is `application/pdf`, `image/jpeg` or `image/png` (`400 kyc.unsupported_kind` or `400 kyc.unsupported_content_type` otherwise), and `sizeBytes` is at most 20 MiB (`400 kyc.too_large`). A customer holds at most 10 documents and 100 MiB at once (`422 kyc.quota_exceeded`). Another customer's id is `403 kyc.forbidden`, and without an object store the route answers `503 kyc.unavailable`."
+    },
+    "getKycUpload": {
+      "summary": "Resume a KYC upload",
+      "description": "Lists the parts the object store already holds for the upload, with number, size and ETag, and returns a fresh pre-signed URL only for each part still missing or stored at the wrong size. Ask again after any failure and send only what is missing. Only the customer who owns the document may resume it; anyone else, staff included, gets `404 kyc.not_found`."
+    },
+    "completeKycUpload": {
+      "summary": "Complete a KYC upload",
+      "description": "Checks that every part is in the object store at its planned size, joins them into the final object and moves the document to `pending`, answering `202`. A missing part is `409 kyc.upload_incomplete` with the missing part numbers, and an upload whose window closed is `409 kyc.upload_expired`. Calling it again returns the document as it is. A document of another customer or tenant answers `404 kyc.not_found`."
+    },
+    "getKycDocument": {
+      "summary": "Read a KYC document",
+      "description": "Returns the document's status: `uploading`, `pending`, `scanning`, `verified`, `rejected` (with `rejection.code`) or `expired`. Only a verified document carries `downloadUrl`, a pre-signed URL that works for 60 seconds by default; read the document again for a fresh one. The owner and staff of the same tenant may read it; anyone else gets `404 kyc.not_found`, the same answer as for an id that does not exist."
     }
   }
 }

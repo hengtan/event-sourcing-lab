@@ -99,3 +99,33 @@ public sealed record AnalyticsWeekResponse(string Week, DateOnly Start, string? 
 public sealed record TenantAnalyticsResponse(
     string TenantId, string Currency, int Exponent, string From, string To, DateTimeOffset? LastMovementAt, IReadOnlyList<string> Types,
     IReadOnlyList<AnalyticsWeekResponse> Weeks, IReadOnlyList<AnalyticsMovementResponse> Totals);
+
+/// <summary>
+/// Opens a resumable KYC upload for the customer HolderId. Kind is identity-front, identity-back, proof-of-address or selfie; ContentType
+/// is application/pdf, image/jpeg or image/png; SizeBytes is the exact size of the file, which fixes how it is cut into parts.
+/// </summary>
+public sealed record StartKycUploadRequest(Guid HolderId, string Kind, string FileName, string ContentType, long SizeBytes);
+
+public sealed record KycUploadedPartResponse(int PartNumber, long Size, string ETag);
+
+/// <summary>Send exactly Size bytes of the file, starting at (PartNumber - 1) * PartSize, as the body of a PUT to Url before UrlExpiresAt.</summary>
+public sealed record KycPendingPartResponse(int PartNumber, long Size, string Url, DateTimeOffset UrlExpiresAt);
+
+/// <summary>
+/// Where an upload stands. UploadedParts are already in the bucket; every part in PendingParts still has to be sent, each with a fresh
+/// pre-signed URL. Ask again after a failure to resume, and complete the upload once PendingParts is empty.
+/// </summary>
+public sealed record KycUploadResponse(
+    Guid DocumentId, string Status, long SizeBytes, long PartSize, int PartCount, DateTimeOffset UploadExpiresAt,
+    IReadOnlyList<KycUploadedPartResponse> UploadedParts, IReadOnlyList<KycPendingPartResponse> PendingParts);
+
+public sealed record KycRejectionResponse(string Code, string Message);
+
+/// <summary>
+/// A KYC document. Status is uploading, pending, scanning, verified, rejected or expired. Only a verified document has a DownloadUrl, a
+/// pre-signed URL that works until DownloadExpiresAt; ask again for a fresh one.
+/// </summary>
+public sealed record KycDocumentResponse(
+    Guid DocumentId, Guid HolderId, string Kind, string FileName, string ContentType, long SizeBytes, string Status, DateTimeOffset CreatedAt,
+    DateTimeOffset UploadExpiresAt, DateTimeOffset? UploadedAt = null, DateTimeOffset? DecidedAt = null, KycRejectionResponse? Rejection = null,
+    string? DownloadUrl = null, DateTimeOffset? DownloadExpiresAt = null);

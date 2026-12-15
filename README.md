@@ -163,6 +163,7 @@ EN means the document exists in English. PT means the original is in Portuguese,
 | [Realtime](docs/en/REALTIME.md) ([PT](docs/TEMPO-REAL.md)) | Server-Sent Events streams, resume, fallback, limits (the long section that used to live here) |
 | [Hot read cache](docs/CACHE-QUENTE.md) (PT) | Redis and in-memory cache, consistency rule |
 | [Statement export](docs/en/STATEMENT-EXPORT.md) ([PT](docs/EXPORTACAO-EXTRATO.md)) | Asynchronous CSV export to MinIO, durable jobs, pre-signed URLs, retention |
+| [Resumable KYC upload](docs/en/KYC-UPLOAD.md) ([PT](docs/UPLOAD-KYC.md)) | Pre-signed multipart upload straight to MinIO, resume by listing parts, per-customer quota, fail-closed scan state machine |
 | [Hot accounts](docs/en/HOT-ACCOUNT.md) ([PT](docs/CONTA-QUENTE.md)) | Sub-balance shards for an account under a burst of credits, sweep, conservation checks, before and after numbers |
 
 ### Operations and delivery

@@ -4,6 +4,8 @@
     <PackageReference Include="MongoDB.Driver" />
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Testcontainers" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Kafka\Lab.Kafka.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Accounts\Lab.Accounts.Api\Lab.Accounts.Api.csproj" />
     <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />

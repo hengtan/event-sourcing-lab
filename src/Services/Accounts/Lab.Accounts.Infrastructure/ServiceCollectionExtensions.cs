@@ -71,6 +71,7 @@ public static class ServiceCollectionExtensions
         services.AddAccountsLeaderElection(configuration);
         services.AddAccountsHotPath(configuration);
         services.AddStatementExports(configuration);
+        services.AddKycDocuments(configuration);
         services.AddStatementSearch(configuration);
         services.AddTenantAnalytics(configuration);
         services.Replace(ServiceDescriptor.Singleton(HotAccountsFrom(configuration)));
@@ -156,6 +157,64 @@ public static class ServiceCollectionExtensions
             configuration["ObjectStore:SecretKey"] ?? throw new InvalidOperationException("ObjectStore:SecretKey is required with ObjectStore:Endpoint."),
             configuration["ObjectStore:Region"] ?? "us-east-1");
         return services.Replace(ServiceDescriptor.Singleton<IExportObjectStore>(_ => new S3ExportObjectStore(options)));
+    }
+
+    /// <summary>
+    /// KYC uploads share the object store of statement exports (ObjectStore:Endpoint and its credentials) but write to their own bucket,
+    /// ObjectStore:KycBucket. Kyc:ConnectionString keeps the document rows in Postgres; without it they live in memory. Without an object
+    /// store the KYC endpoints answer 503 kyc.unavailable. Kyc:* tunes sizes, quota, URL life and the scan worker.
+    /// </summary>
+    public static IServiceCollection AddKycDocuments(this IServiceCollection services, IConfiguration configuration)
+    {
+        var d = KycDocumentOptions.Default;
+        var partSize = configuration.GetValue("Kyc:PartSizeBytes", d.PartSize);
+        if (partSize < KycDocumentOptions.MinPartSize)
+        {
+            throw new InvalidOperationException($"Kyc:PartSizeBytes must be at least {KycDocumentOptions.MinPartSize}; it is {partSize}.");
+        }
+
+        var maxBytes = configuration.GetValue("Kyc:MaxBytes", d.MaxBytes);
+        if ((maxBytes + partSize - 1) / partSize > KycDocumentOptions.MaxParts)
+        {
+            throw new InvalidOperationException(
+                $"Kyc:MaxBytes {maxBytes} would need more than {KycDocumentOptions.MaxParts} parts of {partSize} bytes, the most S3 accepts.");
+        }
+
+        services.Replace(ServiceDescriptor.Singleton(d with
+        {
+            MaxBytes = maxBytes,
+            PartSize = partSize,
+            MaxDocumentsPerCustomer = configuration.GetValue("Kyc:MaxDocumentsPerCustomer", d.MaxDocumentsPerCustomer),
+            MaxBytesPerCustomer = configuration.GetValue("Kyc:MaxBytesPerCustomer", d.MaxBytesPerCustomer),
+            PartUrlTtl = TimeSpan.FromSeconds(configuration.GetValue("Kyc:PartUrlTtlSeconds", d.PartUrlTtl.TotalSeconds)),
+            DownloadUrlTtl = TimeSpan.FromSeconds(configuration.GetValue("Kyc:DownloadUrlTtlSeconds", d.DownloadUrlTtl.TotalSeconds)),
+            UploadWindow = TimeSpan.FromSeconds(configuration.GetValue("Kyc:UploadWindowSeconds", d.UploadWindow.TotalSeconds)),
+            ScanLease = TimeSpan.FromSeconds(configuration.GetValue("Kyc:ScanLeaseSeconds", d.ScanLease.TotalSeconds)),
+            MaxScanAttempts = configuration.GetValue("Kyc:MaxScanAttempts", d.MaxScanAttempts),
+            PollInterval = TimeSpan.FromMilliseconds(configuration.GetValue("Kyc:PollMilliseconds", d.PollInterval.TotalMilliseconds)),
+            WorkerEnabled = configuration.GetValue("Kyc:Worker:Enabled", d.WorkerEnabled),
+        }));
+
+        var connection = configuration["Kyc:ConnectionString"];
+        if (!string.IsNullOrWhiteSpace(connection))
+        {
+            services.Replace(ServiceDescriptor.Singleton<IKycDocumentStore>(_ => new PostgresKycDocumentStore(Npgsql.NpgsqlDataSource.Create(connection))));
+        }
+
+        var endpoint = configuration["ObjectStore:Endpoint"];
+        if (string.IsNullOrWhiteSpace(endpoint))
+        {
+            return services;
+        }
+
+        var options = new ObjectStoreOptions(
+            endpoint,
+            configuration["ObjectStore:PublicEndpoint"] is { Length: > 0 } pub ? pub : endpoint,
+            configuration["ObjectStore:KycBucket"] ?? "lab-kyc-documents",
+            configuration["ObjectStore:AccessKey"] ?? throw new InvalidOperationException("ObjectStore:AccessKey is required with ObjectStore:Endpoint."),
+            configuration["ObjectStore:SecretKey"] ?? throw new InvalidOperationException("ObjectStore:SecretKey is required with ObjectStore:Endpoint."),
+            configuration["ObjectStore:Region"] ?? "us-east-1");
+        return services.Replace(ServiceDescriptor.Singleton<IKycObjectStore>(_ => new S3KycObjectStore(options)));
     }
 
     /// <summary>

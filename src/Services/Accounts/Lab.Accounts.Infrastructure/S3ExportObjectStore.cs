@@ -95,7 +95,7 @@ public sealed class S3ExportObjectStore : IExportObjectStore, IDisposable
         _signer.Dispose();
     }
 
-    private static AmazonS3Config Config(string endpoint, string region) => new()
+    internal static AmazonS3Config Config(string endpoint, string region) => new()
     {
         ServiceURL = endpoint,
         ForcePathStyle = true,
