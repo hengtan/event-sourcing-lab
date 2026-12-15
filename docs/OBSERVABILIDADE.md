@@ -51,7 +51,7 @@ Sem `OTEL_ENDPOINT`, nada sai do processo: a configuração fica registrada, mas
 ## O que não está provado
 
 - O Debezium com o novo header não foi validado. O mapeamento está escrito, mas os traces acima passaram pelo relay por polling, não pelo CDC, e não repeti a validação manual do Debezium depois de acrescentar `traceparent`.
-- Esta parte cobre só traces. Métricas e logs estruturados por OpenTelemetry ficam de fora, e a amostragem é a padrão (tudo), o que é certo para um lab e errado para produção.
+- Esta parte cobre só traces. Métricas e logs vêm nas seções seguintes e em [Alertas e logs](ALERTAS-E-LOGS.md), mas os logs não saem por OpenTelemetry, e a amostragem é a padrão (tudo), o que é certo para um lab e errado para produção.
 - O Jaeger guarda em memória, ou seja, reiniciar o container apaga os traces.
 - A saga roda fora da requisição, por isso o trace da transferência começa no passo da saga, e não no `POST /transfers` que a iniciou.
 
@@ -91,12 +91,14 @@ Depois, recrie os serviços com essas variáveis (por exemplo, `make up-checkout
 | Grafana, dashboard "Event Sourcing Lab" | http://localhost:3100 (usuário `admin`, senha `GRAFANA_ADMIN_PASSWORD`, padrão `admin`) |
 | Prometheus | http://localhost:9091 |
 | Jaeger | http://localhost:16687 |
+| Alertmanager e o receptor de alertas | http://localhost:9094 e http://localhost:5093/alerts |
+| Loki, consultado pelo Grafana | http://localhost:3110 |
 
 As portas 3100 e 9091 evitam conflito com outros projetos na mesma máquina. O dashboard, o datasource e as regras de alerta ficam versionados em `infra/observability/`, e o Grafana os carrega sozinho.
 
 ## Alertas
 
-São sete regras em `infra/observability/alerts.yml`, todas pensadas para a falha silenciosa: `OutboxBacklogGrowing`, `OutboxStuck`, `DeadLetterAppeared`, `SagaNeedsAttention`, `ProjectionStale`, `HighServerErrorRate` e `ServiceSilent`. O Prometheus mostra o estado delas em http://localhost:9091/alerts. Como nenhum canal de notificação está configurado, hoje o alerta é visto na tela e não chega por e-mail nem por chat.
+São sete regras em `infra/observability/alerts.yml`, todas pensadas para a falha silenciosa: `OutboxBacklogGrowing`, `OutboxStuck`, `DeadLetterAppeared`, `SagaNeedsAttention`, `ProjectionStale`, `HighServerErrorRate` e `ServiceSilent`. O Prometheus mostra o estado delas em http://localhost:9091/alerts e entrega o que dispara ao Alertmanager, que roteia, agrupa, inibe e chama um webhook de teste. O caminho inteiro, com os testes que o provam, está em [Alertas e logs](ALERTAS-E-LOGS.md). Ainda não há e-mail, chat nem plantão de verdade.
 
 ## A prova com falha provocada
 
@@ -114,8 +116,8 @@ Sem as métricas, o único sinal seria um pedido que nunca avança.
 
 ## Limites das métricas
 
-- Não há logs centralizados. O Loki não está incluído, então os logs continuam em cada container, ligados só pelo correlation id.
-- Não há notificação: os alertas aparecem no Prometheus, mas nenhum Alertmanager envia para ninguém.
+- Os logs de todos os containers vão para o Loki pelo Alloy e são achados pelo correlation id, mas guardados só por 72 horas e num disco local. Ver [Alertas e logs](ALERTAS-E-LOGS.md).
+- A notificação para num webhook de teste. O Alertmanager roteia e agrupa de verdade, mas ninguém recebe e-mail nem é chamado no plantão.
 - As métricas são enviadas por push. Um serviço que cai para de enviar e some do gráfico; o `ServiceSilent` cobre isso, mas depende do nome da métrica de runtime.
 - A dead letter está provada só no teste. O caminho de mensagem envenenada tem teste automatizado, mas eu não o provoquei na pilha em containers.
 - A retenção é de 2 dias e o Jaeger guarda os dados em memória, o que serve para treinar, não para produção.

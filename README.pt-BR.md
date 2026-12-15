@@ -36,7 +36,7 @@ English version: [README.md](README.md). Os documentos técnicos em inglês fica
 | Rede de cartão | Autorização, clearing, liquidação e estorno, clearing órfão e duplicado | A própria rede | Regras e prazos reais das bandeiras |
 | Multi-tenant e acesso | Tenant vindo do token em todo comando, evento e consulta. Papéis. Testes de isolamento | Identidade (emissor interno) | Os testes de Keycloak precisam de um realm no ar e são pulados sem ele |
 | Ferramentas para agentes | MCP sobre HTTP, tokens curtos com escopo, leitura somente GET, trilha com cadeia de hash, ao vivo em container | | Um cliente MCP de terceiros |
-| Observabilidade | Traces em 6 serviços em containers, métricas, alertas de queima de SLO que chegaram ao Alertmanager e resolveram, testes de promtool | | Paging real, logs centralizados |
+| Observabilidade | Traces em 6 serviços em containers, métricas, alertas de queima de SLO que chegaram ao Alertmanager e resolveram, testes de promtool. Rota, agrupamento, inibição e aviso de resolução testados contra o Alertmanager em execução, e uma requisição achada no Loki pelo correlation id | O plantão (um receptor de webhook de teste) | Paging real, retenção de logs além de 72 horas num disco local |
 | Entrega | CI a cada push, varredura de segredo no hook e no CI, Kubernetes local (k3s) com segurança restrita e políticas de rede, Bicep do Azure compilado e verificado pelo linter no CI | | O desenho Bicep do Azure nunca foi implantado (sem assinatura, então sem `what-if`). Imagens só publicam em tag de versão |
 | Open banking, PSP, KYC | A suíte de contrato roda contra os simuladores | Adaptadores no estilo Plaid, Stripe e KYC | Os adaptadores de sandbox nunca rodaram, precisam das suas chaves |
 | Desempenho e escala | Script de carga reproduzível e uma execução local: leitura, depósito e transferência em degraus de concorrência, com e sem o limitador. Números, pontos de saturação e ressalvas em [docs/CARGA.md](docs/CARGA.md) | | Capacidade. É uma máquina, um nó, Docker, degraus de 10 s, uma execução por modo. Vários nós e carga de produção não foram medidos |
@@ -144,7 +144,7 @@ Quando aparece EN, existe uma versão em inglês em `docs/en/`.
 |---|---|
 | [Entrega](docs/ENTREGA.md), [Deploy do lab público](docs/DEPLOY.md), [Operações](docs/OPERACOES.md) | Imagens, k3s, a VPS pública, runbooks |
 | [Escala dos consumidores pelo atraso do Kafka](docs/ESCALA-KEDA.md) ([EN](docs/en/KEDA-SCALING.md)) | KEDA no k3s local, teto de réplicas no número de partições, uma execução ao vivo de 1 a 6 réplicas e de volta, validação sem cluster no CI |
-| [SLOs](docs/SLO.md), [Observabilidade](docs/OBSERVABILIDADE.md) | Alertas de queima, traces, métricas |
+| [SLOs](docs/SLO.md), [Observabilidade](docs/OBSERVABILIDADE.md), [Alertas e logs](docs/ALERTAS-E-LOGS.md) | Alertas de queima, traces, métricas, rotas do Alertmanager, logs no Loki pelo correlation id |
 | [Teste de carga](docs/CARGA.md), [Limites e degradação](docs/LIMITES-E-DEGRADACAO.md) | Uma execução local com ressalvas, contrato 429 e 503 |
 | [Cronograma](docs/ROADMAP.md) (histórico), [Roadmap do produto](docs/ROADMAP-PRODUTO.md) | Fases 0 a 11 e 12 a 22 |
 

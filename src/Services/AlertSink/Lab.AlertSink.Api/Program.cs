@@ -9,6 +9,9 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 app.MapPost("/alerts", (JsonObject payload, string? route, AlertInbox inbox) =>
 {
+    var delivery = inbox.NextDelivery();
+    var receiver = payload["receiver"]?.GetValue<string>();
+    var groupKey = payload["groupKey"]?.GetValue<string>();
     foreach (var alert in payload["alerts"]?.AsArray() ?? [])
     {
         inbox.Add(new ReceivedAlert(
@@ -18,7 +21,10 @@ app.MapPost("/alerts", (JsonObject payload, string? route, AlertInbox inbox) =>
             alert?["labels"]?["alertname"]?.GetValue<string>() ?? "unknown",
             alert?["labels"]?["job"]?.GetValue<string>(),
             alert?["labels"]?["severity"]?.GetValue<string>(),
-            alert?["annotations"]?["summary"]?.GetValue<string>()));
+            alert?["annotations"]?["summary"]?.GetValue<string>(),
+            delivery,
+            receiver,
+            groupKey));
     }
 
     return Results.Accepted();
