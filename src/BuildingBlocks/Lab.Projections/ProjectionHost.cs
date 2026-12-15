@@ -114,9 +114,16 @@ public sealed class ProjectionHost(
                 await current.Task;
             }
 
-            using (ProjectionFence.Enter(_fence))
+            try
             {
-                await registration.Projection.ResetAsync(ct);
+                using (ProjectionFence.Enter(_fence))
+                {
+                    await registration.Projection.ResetAsync(ct);
+                }
+            }
+            catch (FencedWriteRejectedException e)
+            {
+                throw new NotLeaderException($"A newer leader owns '{name}', so this replica cannot rebuild it.", e);
             }
 
             logger.LogInformation("Projection {Projection} reset, replaying from event zero.", name);

@@ -64,7 +64,8 @@ public sealed class MongoReadModelStore<TModel> : IReadModelStore<TModel> where 
 
     public async Task ResetAsync(string projection, CancellationToken ct)
     {
-        await _checkpoints.ResetAsync(null, projection, ct);
+        await _checkpoints.ClaimAsync(projection, ct);
         await _docs.DeleteManyAsync(FilterDefinition<Document<TModel>>.Empty, ct);
+        await _checkpoints.ResetAsync(null, projection, ct);
     }
 }

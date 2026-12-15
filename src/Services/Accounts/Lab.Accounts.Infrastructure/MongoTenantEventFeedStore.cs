@@ -78,9 +78,10 @@ public sealed class MongoTenantEventFeedStore : ITenantEventFeedStore
 
     public async Task ResetAsync(string projection, CancellationToken ct)
     {
-        await _checkpoints.ResetAsync(null, projection, ct);
+        await _checkpoints.ClaimAsync(projection, ct);
         await _feed.DeleteManyAsync(FilterDefinition<FeedDocument>.Empty, ct);
         await _accounts.DeleteManyAsync(FilterDefinition<FeedAccountDocument>.Empty, ct);
+        await _checkpoints.ResetAsync(null, projection, ct);
     }
 
     internal sealed class FeedDocument

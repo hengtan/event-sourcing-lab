@@ -39,17 +39,32 @@ public sealed class MongoFencedCheckpoints
     {
         if (ProjectionFence.Current is { } token)
         {
-            var claimed = await FencedAsync(name, token, () => _checkpoints.FindOneAndUpdateAsync(
-                Fenced(name, token),
-                Builders<CheckpointDocument>.Update.Set(c => c.Fence, token),
-                new FindOneAndUpdateOptions<CheckpointDocument> { IsUpsert = true, ReturnDocument = ReturnDocument.After },
-                ct));
-            return claimed?.Position;
+            return (await ClaimAsync(name, token, ct)).Position;
         }
 
         var doc = await _checkpoints.Find(c => c.Id == name).FirstOrDefaultAsync(ct);
         return doc?.Position;
     }
+
+    /// <summary>
+    /// Under a token, raises the fence to it or throws <see cref="FencedWriteRejectedException"/> when a newer token already holds the
+    /// checkpoint. A reset calls it before it deletes any read-model document, so a stale leader is turned away before it destroys anything.
+    /// Without a token it does nothing.
+    /// </summary>
+    public async Task ClaimAsync(string name, CancellationToken ct)
+    {
+        if (ProjectionFence.Current is { } token)
+        {
+            await ClaimAsync(name, token, ct);
+        }
+    }
+
+    private Task<CheckpointDocument> ClaimAsync(string name, long token, CancellationToken ct) =>
+        FencedAsync(name, token, () => _checkpoints.FindOneAndUpdateAsync(
+            Fenced(name, token),
+            Builders<CheckpointDocument>.Update.Set(c => c.Fence, token),
+            new FindOneAndUpdateOptions<CheckpointDocument> { IsUpsert = true, ReturnDocument = ReturnDocument.After },
+            ct));
 
     public async Task<long> FenceOfAsync(string name, CancellationToken ct)
     {
