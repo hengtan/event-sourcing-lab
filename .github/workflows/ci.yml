@@ -105,6 +105,9 @@ jobs:
       - uses: ./.github/actions/lab-env
       - name: Start the infrastructure early, so it boots while the solution builds
         run: make up-infra
+      - name: Build the simulated Service Bus image in the background while the solution builds
+        if: matrix.key == 'checkout'
+        run: nohup docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout build fakeservicebus > /tmp/fakeservicebus-build.log 2>&1 &
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json

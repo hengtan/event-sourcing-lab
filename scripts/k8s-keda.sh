@@ -11,7 +11,7 @@ for name in keda-operator keda-metrics-apiserver keda-admission; do
 done
 
 for name in antifraud invoices; do
-  docker build -q -f src/Services/Checkout/Dockerfile --target "$name" -t "lab/$name:dev" . >/dev/null
+  docker build -q -f src/Services/Dockerfile --target "$name" -t "lab/$name:dev" . >/dev/null
   import_image "lab/$name:dev"
 done
 for name in apache/kafka:3.8.0 postgres:16; do
