@@ -11,8 +11,11 @@ Regras para qualquer agente de IA (Claude, Codex ou outro) que altere este repos
 
 ```bash
 dotnet build EventSourcingLab.sln -warnaserror
-dotnet test EventSourcingLab.sln --nologo
+dotnet test EventSourcingLab.sln --nologo --filter "Category!=TimingParity"
+dotnet test tests/Integration/Lab.Identity.IntegrationTests --nologo --filter "Category=TimingParity"
 ```
+
+- Os testes de paridade de tempo (`TimingParityTests`) comparam medianas de milissegundos e só valem com a máquina livre. Rode-os sozinhos, depois da solução, como o CI e o `make test` fazem.
 
 - O build trata aviso como erro. Não suprima aviso para fazer passar: corrija a causa.
 - Testes que dependem de EventStoreDB, Mongo, Postgres ou Kafka se pulam sozinhos quando a infraestrutura não está de pé. Um teste pulado não é um teste aprovado: diga qual foi pulado.

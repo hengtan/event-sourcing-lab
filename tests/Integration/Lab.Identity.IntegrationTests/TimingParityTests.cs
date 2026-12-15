@@ -3,8 +3,9 @@ using System.Net;
 
 namespace Lab.Identity.IntegrationTests;
 
-/// <summary>Tests that compare how long two kinds of request take. A ratio of medians this small is only meaningful when nothing else competes for the CPU, so these tests run alone, after every parallel test, and never beside a class that burns Argon2 on every core.</summary>
+/// <summary>Tests that compare how long two kinds of request take. A ratio of medians this small is only meaningful when nothing else competes for the CPU. Inside this project they run alone, after every parallel test; the Category trait lets CI and <c>make test</c> leave them out of the solution run, where other test projects run at the same time, and run them in a step of their own.</summary>
 [Collection(TimingRunsAlone.Name)]
+[Trait("Category", "TimingParity")]
 public sealed class TimingParityTests
 {
     private static string NewEmail() => $"user-{Guid.NewGuid():N}@example.com";

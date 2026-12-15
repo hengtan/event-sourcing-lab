@@ -57,7 +57,9 @@ jobs:
       - name: Replay the recorded corpus through every projector and upcaster and compare with the approved golden files
         run: dotnet test tests/Unit/Lab.Replay.Tests --no-build --nologo
       - name: Tests (the ones that need real infrastructure skip themselves)
-        run: dotnet test EventSourcingLab.sln --no-build --nologo
+        run: dotnet test EventSourcingLab.sln --no-build --nologo --filter "Category!=TimingParity"
+      - name: Timing parity tests, alone on the runner so no other test project competes for the CPU
+        run: dotnet test tests/Integration/Lab.Identity.IntegrationTests --no-build --nologo --filter "Category=TimingParity"
 
   integration:
     runs-on: ubuntu-latest
@@ -94,7 +96,7 @@ jobs:
           docker compose -f infra/docker-compose.yml --env-file .env --profile identity up -d keycloak
           timeout 240 bash -c 'until curl -sf http://localhost:8180/realms/lab/.well-known/openid-configuration >/dev/null; do sleep 4; done'
       - name: Tests against the real infrastructure
-        run: LAB_KEYCLOAK_URL=http://localhost:8180 dotnet test EventSourcingLab.sln --nologo
+        run: LAB_KEYCLOAK_URL=http://localhost:8180 dotnet test EventSourcingLab.sln --nologo --filter "Category!=TimingParity"
       - name: Checkout choreography on the simulated Service Bus (only the broker configuration changes)
         run: |
           make up-servicebus

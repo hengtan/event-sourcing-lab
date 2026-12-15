@@ -1,4 +1,4 @@
-.PHONY: up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger up-replica test down logs ps connector clean test-cdc
+.PHONY: test-timing up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger up-replica test down logs ps connector clean test-cdc
 C=docker compose -f infra/docker-compose.yml --env-file .env
 
 up:
@@ -80,7 +80,10 @@ connector:
 clean:
 	$(C) --profile core --profile saga --profile checkout --profile services --profile transfers down -v
 test:
-	dotnet test EventSourcingLab.sln
+	dotnet test EventSourcingLab.sln --filter "Category!=TimingParity"
+	$(MAKE) test-timing
+test-timing:
+	dotnet test tests/Integration/Lab.Identity.IntegrationTests --filter "Category=TimingParity"
 test-cdc:
 	dotnet test tests/Integration/Lab.Messaging.IntegrationTests --filter Category=Cdc
 

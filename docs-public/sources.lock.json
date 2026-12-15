@@ -66,7 +66,7 @@
         "pt": "3187c661d0e3bfcc"
       },
       "sources": {
-        "AGENTS.md": "3f8b4b1a5679f6dcce127b606ff4ebadc05ad60da1b7112179be7497ff0b6cc2",
+        "AGENTS.md": "b9894b306377e2449834b97298885f7515e445eaf9c08638ce58f703a381c2df",
         "docs/DOCUMENTACAO-VISUAL.md": "9ddf36a7f707e940e737a49cc2fd6a62cba115defb01de036c4e2add58f05b3b"
       }
     },
@@ -199,7 +199,7 @@
         "pt": "518a50a0404d4b45"
       },
       "sources": {
-        "AGENTS.md": "3f8b4b1a5679f6dcce127b606ff4ebadc05ad60da1b7112179be7497ff0b6cc2",
+        "AGENTS.md": "b9894b306377e2449834b97298885f7515e445eaf9c08638ce58f703a381c2df",
         "docs/AGENTES.md": "cf0546544c006f4a967a5e87c91ac992f5854bd7649be5a52691fb6231d51857",
         "docs/diagramas/fontes/agent-guardrails.json": "c80d109f6f1d0e0acc2f1361e2d328831e705c15f69bd2339be1294586e85f76",
         "docs/REVIEW-RULES.md": "6795af23ad51ada0bdff12e7dd137be1ce5a5e82fea71ff14e14382df718f6b6"
@@ -280,7 +280,7 @@
         "docs/en/CONCURRENCY-AND-PARALLELISM.md": "c3004e1f8f16de4df408448c54d74e120d1bc57ffbdee6d035ad7e0e55722869",
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
-        "docs/SEGURANCA-IDENTIDADE.md": "0c541f5fb649966480abfa31ba664997f80f4844eab4fe10eb36da44916563e8",
+        "docs/SEGURANCA-IDENTIDADE.md": "f2fc23cf2bebaf481ad884323a661ba40bcdb6f6fceaa8cf2c995ef37575cd58",
         "src/Services/Identity": "b09bb2735b72dc706f60ca46102d944e9243ea3a88c6c37bdba1ee6e53ec4662"
       }
     },
@@ -316,7 +316,7 @@
         "pt": "08a2a867d5e79804"
       },
       "sources": {
-        "AGENTS.md": "3f8b4b1a5679f6dcce127b606ff4ebadc05ad60da1b7112179be7497ff0b6cc2",
+        "AGENTS.md": "b9894b306377e2449834b97298885f7515e445eaf9c08638ce58f703a381c2df",
         "docs/AGENTES.md": "cf0546544c006f4a967a5e87c91ac992f5854bd7649be5a52691fb6231d51857",
         "docs/EXPLICAR-DIVERGENCIA.md": "2e26f09ddd79fe1de87b4ac365255e44f64e3eeee9545e5c2dc9c69b351ab5e1",
         "src/BuildingBlocks/Lab.AgentTools": "632b261cde234479c5ec361f2ab443e232210a4053a687df6191d8be3deb1321",
