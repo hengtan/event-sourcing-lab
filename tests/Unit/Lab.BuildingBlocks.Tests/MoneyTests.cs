@@ -140,6 +140,16 @@ public class MoneyTests
         Money.Parse(money.Format(), money.Currency).Value.ShouldBe(money);
     }
 
+    [Theory]
+    [InlineData(1050, "BRL", "10.50")]
+    [InlineData(298000, "GBP", "2980.00")]
+    [InlineData(-1, "BRL", "-0.01")]
+    [InlineData(1500, "JPY", "1500")]
+    [InlineData(125, "KWD", "0.125")]
+    [InlineData(long.MinValue, "BRL", "-92233720368547758.08")]
+    public void Major_units_keep_the_currency_scale_so_the_decimal_prints_like_the_amount_it_came_from(long minor, string code, string text) =>
+        Money.Of(minor, Currency.From(code)).ToMajor().ToString(System.Globalization.CultureInfo.InvariantCulture).ShouldBe(text);
+
     [Fact]
     public void Formatting_and_parsing_round_trip_at_the_extremes()
     {
