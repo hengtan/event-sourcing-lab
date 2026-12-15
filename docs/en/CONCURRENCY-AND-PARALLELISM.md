@@ -21,9 +21,9 @@ CPU bound work has no waiting to give back. Computing a hash is one instruction 
 `FxQuoteBroker` does the job in four steps:
 
 1. It validates the currency pair and the amount before calling any provider, so bad input never costs a remote call.
-2. It fires all three calls at once and awaits them with `Task.WhenAll`. Every call gets its own deadline (`Fx:PerProviderTimeoutMs`, 800 ms by default) linked to the request's cancellation, so a hung provider is cut off at its own deadline and a client that gives up cancels every call still in flight.
-3. It labels each answer `quoted`, `timed_out`, `failed` or `not_quoted` and picks the highest rate among those that arrived. Ties go to the provider name in ordinal order, which keeps the result deterministic.
-4. It converts the amount from source minor units to target minor units. The rate is a `long` scaled by 1,000,000 (`RateMicros`), and the math runs in `Int128`, rounding toward zero, so no `double` ever touches money. When the result doesn't fit in a `long`, the quote is refused rather than overflowing.
+2. It fires all three calls at once and awaits them with `Task.WhenAll`. Every call gets its own deadline (`Fx:PerProviderTimeoutMs`, 800 ms by default) linked to the request's cancellation, so a hung provider is cut off at its own deadline and a client that gives up cancels every call still in flight. The deadline applies to the wait itself, not only to the token, so even a provider that ignores cancellation stops holding up the quote once its time is up, and the broker cancels that call before moving on.
+3. It labels each answer `quoted`, `timed_out`, `failed` or `not_quoted` and picks the highest rate among those that arrived. An unexpected exception from a provider counts as `failed` for that provider and doesn't bring the whole quote down. Ties go to the provider name in ordinal order, which keeps the result deterministic.
+4. It converts the amount from source minor units to target minor units. The rate is a `long` scaled by 1,000,000 (`RateMicros`), and the math runs in `Int128`, rounding toward zero, so no `double` ever touches money. When the result, or the intermediate product on the way to it, doesn't fit, the quote is refused rather than overflowing. The `Int128` multiplication is checked, because without that an absurd rate from a provider would wrap around silently and come out as a negative amount.
 
 A partial failure doesn't sink the quote, since a single answering provider is enough. The response lists how every provider did, which makes a slow or broken desk easy to spot. When nobody answers in time, you get a 503 with `Retry-After`, the same way the rest of the lab reports an unavailable dependency.
 
@@ -81,14 +81,15 @@ Two things stand out. Without the gate, the pool reached 24 concurrent hashes on
 | A hung provider is cut at its deadline, the cancellation reaches it, and the others still answer | `FxQuoteBrokerTests` |
 | A failing provider and one that doesn't quote the pair are recorded, and the best of the rest wins | `FxQuoteBrokerTests` |
 | No answer in time is an `Unavailable` error with `RetryAfter`; a client that gives up cancels everything | `FxQuoteBrokerTests` |
-| Conversion honors each currency's exponent (BRL, USD, JPY), rounds toward zero and refuses an overflow | `FxQuoteBrokerTests` |
+| Conversion honors each currency's exponent (BRL, USD, JPY), rounds toward zero and refuses an overflow, including one where the intermediate product would exceed `Int128` | `FxQuoteBrokerTests` |
+| A provider that ignores its cancellation token is cut at the deadline, and one that throws an unexpected exception, before or after its first `await`, becomes `failed` without bringing the quote down | `FxQuoteBrokerTests` |
 | The endpoint, with a real Postgres, answers in about the slowest provider and picks the smallest spread | `FxQuoteTests` (integration) |
 | Through the endpoint, a hung provider shows as `timed_out`, a failing one as `failed`, and the quote still comes back | `FxQuoteTests` |
 | Through the endpoint, no answer is a 503 with `Retry-After`; the same currency twice or a zero amount is a 400; no token is a 401 | `FxQuoteTests` |
 | Slots are the smaller of the cores and the memory budget per hash, with a floor of one | `HashingGateTests` (unit) |
 | 32 calls through a 2-slot gate never have more than 2 in flight | `HashingGateTests` |
 | With slots and queue full, the next caller is refused in under 1 s with `Retry-After` and its work never runs | `HashingGateTests` |
-| A caller who waits past the deadline is refused; one who cancels while queued leaves the queue and never runs | `HashingGateTests` |
+| A caller who waits past the deadline is refused; one who cancels while queued leaves the queue and never runs; work that throws gives its slot back | `HashingGateTests` |
 | A sign-in refused by the gate counts no failed attempt and locks nothing; sign-up and unknown e-mails are refused too | `HashingGateTests` |
 | 24 simultaneous sign-ins through a 1-slot gate with no queue: some 200, the rest 503 with `Retry-After: 2`, no 500, peak of 1 hash | `HashingGateTests` (Identity integration) |
 | Configuration sizes the slots from the budget and rejects `MaxConcurrent` 0 | `HashingGateTests` (Identity integration) |
@@ -98,6 +99,7 @@ Two things stand out. Without the gate, the pool reached 24 concurrent hashes on
 - That the gate keeps the thread pool from starving under real load. No test measures the latency of other requests during a sign-in burst, or the pool's thread count, so that part is this page's reasoning rather than a measurement.
 - The process's memory use. The measurement multiplies hashes in flight by the Argon2id memory and doesn't read actual memory or garbage collection.
 - The effect of Argon2id lanes. With `Parallelism` above 1 the library may use more than one thread per hash, while the slot computation counts one core per hash. No test checks how many threads a hash uses.
+- The path where the gate turns away only the rehash of an outdated hash and the sign-in goes through on the old hash. The code does that, but no test manages to fill the gate exactly between the check and the rehash, so this behavior has no test of its own.
 - The gate is per process. With N replicas the total limit is N times one replica's, and nothing coordinates them.
 - The FX providers are simulated. There is no real HTTP client, no retry, no per-provider breaker and no quote cache, and the rate table is fixed rather than a market feed. No transfer uses the quote either: it is a read only.
 - The timing tests use the real clock and wide margins to survive a busy machine. They prove the shape (slowest versus sum), not an exact latency.

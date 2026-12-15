@@ -242,12 +242,12 @@
     },
     "areas/transfers": {
       "pages": {
-        "en": "ad204ce7a9efb9e1",
-        "pt": "6b0610e8a45a8212"
+        "en": "b19151253f70d010",
+        "pt": "f749e7ae0638a709"
       },
       "sources": {
         "docs-site/openapi-examples/transfers.json": "7454c3cf94ef34e705cf4707b6c606c0f9ca2c2b04ff4238753330eeb86abde1",
-        "docs/en/CONCURRENCY-AND-PARALLELISM.md": "132c19725b91d7b2044f2ef7983acdecc9c18c038158d74ae6b5b0c67757de39",
+        "docs/en/CONCURRENCY-AND-PARALLELISM.md": "de99a78618e6558c7595c7c10c470794f30156a16e074b036623410dee630cf6",
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "dc0b97581285eb18f091082215fb2e1297226987619c706ceeecfde1afcb5c45",
         "docs/en/RECEIPT-CODES.md": "e2293e2b26bbbf035569ee677e955be5fe1b025b1d18e73c07c8eb3099283d38",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
@@ -275,7 +275,7 @@
       },
       "sources": {
         "docs/AUTENTICACAO.md": "8472c5b9136286f1a434d01e32663360e6e4a8443c65e6a7e005257eab03a9b8",
-        "docs/en/CONCURRENCY-AND-PARALLELISM.md": "132c19725b91d7b2044f2ef7983acdecc9c18c038158d74ae6b5b0c67757de39",
+        "docs/en/CONCURRENCY-AND-PARALLELISM.md": "de99a78618e6558c7595c7c10c470794f30156a16e074b036623410dee630cf6",
         "docs/en/MULTITENANCY.md": "e825f188c7e8eac040e407f54a69918edd7ec1800c2637d7a03be50d1de9e435",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
         "docs/SEGURANCA-IDENTIDADE.md": "04289f29d05e451dd101fd59814c52a56efa4b25032c1831f647d33a89f8b3e5",

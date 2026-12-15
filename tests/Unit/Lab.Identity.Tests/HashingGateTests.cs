@@ -92,6 +92,17 @@ public sealed class HashingGateTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task Work_that_throws_gives_its_slot_back()
+    {
+        using var gate = new HashingGate(new HashingGateSettings(1, 0, TimeSpan.Zero, 1));
+
+        await Should.ThrowAsync<FormatException>(() => gate.RunAsync<int>(() => throw new FormatException("a malformed stored hash"), CancellationToken.None));
+
+        gate.Running.ShouldBe(0);
+        (await gate.RunAsync(() => 7, CancellationToken.None)).Value.ShouldBe(7);
+    }
+
+    [Fact]
     public async Task A_caller_that_gives_up_while_queued_leaves_the_queue_and_never_runs()
     {
         using var gate = new HashingGate(new HashingGateSettings(1, 4, TimeSpan.FromSeconds(30), 1));

@@ -21,9 +21,9 @@ Num trabalho CPU bound, não existe espera para liberar. Calcular um hash é ins
 O `FxQuoteBroker` faz o trabalho em quatro passos:
 
 1. Valida o par de moedas e o valor antes de chamar qualquer provedor, assim uma entrada ruim não custa nenhuma chamada remota.
-2. Dispara as três chamadas de uma vez e espera todas com `Task.WhenAll`. Cada chamada tem o próprio prazo (`Fx:PerProviderTimeoutMs`, 800 ms por padrão), ligado ao cancelamento da requisição, de modo que um provedor travado é cortado no prazo dele e um cliente que desiste cancela todas as chamadas ainda pendentes.
-3. Classifica cada resposta como `quoted`, `timed_out`, `failed` ou `not_quoted` e escolhe a maior taxa entre as que chegaram. Um empate fica com o nome em ordem ordinal, para o resultado ser determinístico.
-4. Converte o valor em unidade menor de origem para unidade menor de destino. A taxa é um `long` multiplicado por 1.000.000 (`RateMicros`), e a conta usa `Int128` com arredondamento em direção a zero, então nenhum `double` toca o dinheiro. Se o resultado não cabe num `long`, a cotação é recusada em vez de estourar.
+2. Dispara as três chamadas de uma vez e espera todas com `Task.WhenAll`. Cada chamada tem o próprio prazo (`Fx:PerProviderTimeoutMs`, 800 ms por padrão), ligado ao cancelamento da requisição, de modo que um provedor travado é cortado no prazo dele e um cliente que desiste cancela todas as chamadas ainda pendentes. O prazo vale sobre a própria espera, e não só sobre o token, por isso até um provedor que ignora o cancelamento para de segurar a cotação quando o prazo vence, e o broker cancela a chamada antes de seguir.
+3. Classifica cada resposta como `quoted`, `timed_out`, `failed` ou `not_quoted` e escolhe a maior taxa entre as que chegaram. Uma exceção inesperada de um provedor conta como `failed` daquele provedor e não derruba a cotação inteira. Um empate fica com o nome em ordem ordinal, para o resultado ser determinístico.
+4. Converte o valor em unidade menor de origem para unidade menor de destino. A taxa é um `long` multiplicado por 1.000.000 (`RateMicros`), e a conta usa `Int128` com arredondamento em direção a zero, então nenhum `double` toca o dinheiro. Se o resultado, ou o produto intermediário que leva até ele, não cabe, a cotação é recusada em vez de estourar. A multiplicação em `Int128` é verificada (`checked`), porque sem isso uma taxa absurda vinda de um provedor daria a volta em silêncio e viraria um valor negativo.
 
 Falha parcial não derruba a cotação: basta um provedor responder. A resposta lista como cada provedor se saiu, o que deixa visível quem está lento ou fora do ar. Se nenhum responde a tempo, a resposta é 503 com `Retry-After`, como o resto do lab faz para um recurso indisponível.
 
@@ -81,14 +81,15 @@ Dá para ler duas coisas daí. Sem portão, o pool chegou a 24 hashes simultâne
 | Um provedor travado é cortado no prazo, o cancelamento chega até ele e os outros respondem | `FxQuoteBrokerTests` |
 | Provedor que falha e provedor que não cota o par ficam registrados, e a melhor das outras vence | `FxQuoteBrokerTests` |
 | Nenhuma resposta a tempo vira erro `Unavailable` com `RetryAfter`; cliente que desiste cancela tudo | `FxQuoteBrokerTests` |
-| Conversão respeita o expoente de cada moeda (BRL, USD, JPY), arredonda para zero e recusa estouro | `FxQuoteBrokerTests` |
+| Conversão respeita o expoente de cada moeda (BRL, USD, JPY), arredonda para zero e recusa estouro, inclusive quando o produto intermediário passaria do `Int128` | `FxQuoteBrokerTests` |
+| Um provedor que ignora o token de cancelamento é cortado no prazo, e um que lança uma exceção inesperada, antes ou depois do primeiro `await`, vira `failed` sem derrubar a cotação | `FxQuoteBrokerTests` |
 | O endpoint, com Postgres real, responde em cerca do provedor mais lento e escolhe o menor spread | `FxQuoteTests` (integração) |
 | Pelo endpoint, provedor travado aparece como `timed_out`, provedor em falha como `failed`, e a cotação sai | `FxQuoteTests` |
 | Pelo endpoint, nenhuma resposta vira 503 com `Retry-After`; par igual ou valor zero viram 400; sem token, 401 | `FxQuoteTests` |
 | As vagas são o menor entre núcleos e orçamento de memória por hash, com mínimo de um | `HashingGateTests` (unidade) |
 | 32 chamadas num portão de 2 vagas nunca passam de 2 em andamento | `HashingGateTests` |
 | Com vagas e fila cheias, o próximo é recusado em menos de 1 s com `Retry-After` e o trabalho dele não roda | `HashingGateTests` |
-| Quem espera além do prazo é recusado; quem cancela na fila sai dela e não roda | `HashingGateTests` |
+| Quem espera além do prazo é recusado; quem cancela na fila sai dela e não roda; um trabalho que lança exceção devolve a vaga | `HashingGateTests` |
 | Login recusado pelo portão não conta tentativa errada nem bloqueia a conta; cadastro e e-mail desconhecido também são recusados | `HashingGateTests` |
 | 24 logins simultâneos num portão de 1 vaga sem fila: alguns 200, os outros 503 com `Retry-After: 2`, nenhum 500, pico de 1 hash | `HashingGateTests` (integração do Identity) |
 | A configuração calcula as vagas pelo orçamento e recusa `MaxConcurrent` 0 | `HashingGateTests` (integração do Identity) |
@@ -98,6 +99,7 @@ Dá para ler duas coisas daí. Sem portão, o pool chegou a 24 hashes simultâne
 - Que o portão evita a falta de threads no pool sob carga real. Nenhum teste mede a latência de outras requisições durante uma rajada de logins, nem a contagem de threads do pool, então essa parte é o raciocínio desta página, não uma medida.
 - O consumo de memória do processo. A tabela da medida multiplica hashes em andamento pela memória do Argon2id e não lê o uso real de memória, nem a coleta de lixo.
 - O efeito das lanes do Argon2id. Com `Parallelism` maior que 1, a biblioteca pode usar mais de uma thread por hash, e o cálculo das vagas conta um núcleo por hash. Nenhum teste verifica quantas threads um hash usa.
+- O caminho em que o portão recusa só a atualização de um hash antigo e o login segue com o hash antigo. O código faz isso, mas nenhum teste consegue ocupar o portão exatamente entre a verificação e a atualização, então esse comportamento não tem teste próprio.
 - O portão é por processo. Com N réplicas, o limite total é N vezes o de uma, e não há coordenação entre elas.
 - Os provedores de câmbio são simulados. Não há cliente HTTP real, nem retry, nem disjuntor por provedor, nem cache de cotação, e a tabela de taxas é fixa e não é cotação de mercado. A cotação também não é usada por nenhuma transferência: é só uma leitura.
 - Os testes de tempo usam relógio real e margens largas para aguentar uma máquina ocupada. Eles provam a forma (o mais lento contra a soma), não um número exato de latência.
