@@ -129,13 +129,22 @@ public sealed class PostgresTenantPlacementDirectory(NpgsqlDataSource control) :
         new(reader.GetString(0), reader.GetString(1), reader.GetString(2) == "migrating" ? PlacementState.Migrating : PlacementState.Active, reader.IsDBNull(3) ? null : reader.GetString(3));
 }
 
+/// <summary>Where a tenant's journals are read and written right now, as the cell router asks for it on every call.</summary>
+public interface ITenantCellResolver
+{
+    Task<TenantPlacement?> ResolveAsync(string tenant, CancellationToken ct);
+
+    /// <summary>Drops any cached answer for the tenant, so the next call asks the directory again.</summary>
+    void Forget(string tenant);
+}
+
 /// <summary>
 /// Resolves a tenant's cell: the recorded placement if a migration left one, otherwise the catalog's. Answers are cached for
 /// Ledger:Placement:CacheSeconds, spread by Ledger:Placement:CacheJitter. Concurrent misses for the same tenant in one process share a single
 /// directory read. A stale answer cannot misplace money: the fence in the old cell refuses the write, and the router then asks again.
 /// If the directory cannot answer, the last known placement is used; with none known the call fails.
 /// </summary>
-public sealed class TenantPlacements(ITenantPlacementDirectory directory, LedgerCellTopology topology, TimeProvider time)
+public sealed class TenantPlacements(ITenantPlacementDirectory directory, LedgerCellTopology topology, TimeProvider time) : ITenantCellResolver
 {
     private readonly ConcurrentDictionary<string, (TenantPlacement Placement, DateTimeOffset Until)> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly SingleFlight<string, TenantPlacement> _flights = new(StringComparer.OrdinalIgnoreCase);
