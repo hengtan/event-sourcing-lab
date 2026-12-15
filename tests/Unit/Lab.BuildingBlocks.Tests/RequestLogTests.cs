@@ -112,7 +112,7 @@ public sealed class RequestLogTests
     }
 
     [Fact]
-    public async Task The_line_carries_the_route_template_and_never_the_id_in_the_path()
+    public async Task The_line_carries_the_route_template_and_never_the_id_from_the_path_in_its_message()
     {
         var (logs, _) = await CallAsync(("/accounts/0f8fad5b-d9cb-469f-a165-70867728950e", "c-route"), ("/nowhere", "c-404"));
 

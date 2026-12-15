@@ -6,7 +6,7 @@ name: event-sourcing-lab
 #   services -> API de Accounts (exige o perfil core)
 #   checkout -> Orders, Inventory, Payments, Invoices, Notifications, Antifraud (exigem o perfil saga)
 # Subir o checkout: make up-checkout
-#   observability -> Jaeger (traces), Prometheus (metricas) e Grafana. Veja docs/OBSERVABILIDADE.md
+#   observability -> Jaeger (traces), Prometheus (metricas), Alertmanager, Loki (logs) e Grafana. Veja docs/OBSERVABILIDADE.md
 #   transfers -> orquestrador de transferencias (exige core, saga e services)
 #   gateway -> segunda replica de Accounts e o gateway YARP na porta 5095 (exige core e services). Veja docs/GATEWAY.md
 # Subir o gateway: make up-gateway
@@ -592,6 +592,28 @@ services:
     ports:
       - "127.0.0.1:${ALERTSINK_PORT:-5093}:8080"
 
+  loki:
+    profiles: [observability]
+    image: grafana/loki:3.5.3
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./observability/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:${LOKI_PORT:-3110}:3100"
+
+  alloy:
+    profiles: [observability]
+    image: grafana/alloy:v1.9.1
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    environment:
+      LAB_COMPOSE_PROJECT: ${LAB_COMPOSE_PROJECT:-event-sourcing-lab}
+    volumes:
+      - ./observability/alloy.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+
   grafana:
     profiles: [observability]
     image: grafana/grafana:11.6.0
@@ -607,10 +629,12 @@ services:
     depends_on:
       - prometheus
       - jaeger
+      - loki
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3100}:3000"
 
 volumes:
+  loki-data:
   eventstore-data:
   minio-data:
   mongo-data:

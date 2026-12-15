@@ -39,7 +39,7 @@ public static partial class LabLogging
         return services;
     }
 
-    /// <summary>The route template, never the raw path, so account and order ids stay out of the log line.</summary>
+    /// <summary>The route template, never the raw path, so account and order ids stay out of the message and its fields.</summary>
     public static string RouteOf(HttpContext context) =>
         context.GetEndpoint() is RouteEndpoint { RoutePattern.RawText: { } template } ? template : Unmatched;
 
