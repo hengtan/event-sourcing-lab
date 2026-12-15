@@ -84,6 +84,7 @@ Search is eventually consistent, like the statement without `X-Min-Revision`: a 
   - rebuilding the projection by replay gives back the same results;
   - the `EXPLAIN` of the real query, over 40 thousand rows with fresh statistics, uses `ix_statement_search_document` and has no `Seq Scan`;
   - without Postgres the route answers 503 `search.unavailable`.
+- `scripts/smoke-public.sh`: on the public demo, which runs search on the same Postgres as transfers, search finds text from a demo account statement and an empty search answers 400.
 - `tests/Unit/Lab.Accounts.Tests/StatementSearchTests.cs`: the configuration picked per locale, accent folding, input limits, when the fallback runs and the tenant check inside the service.
 - `tests/Unit/Lab.Replay.Tests`: the projection is part of the corpus replay, with the golden `accounts-statement-search.json` pinning the indexed rows and each tenant's configuration (English for `uk`, Portuguese for `br` and `default`). The goldens of the other projections did not change when they moved to `StatementLines.Of`.
 

@@ -197,7 +197,7 @@ Both touch only the `lab` project, the marked Caddyfile block and `/srv/lab`.
 
 ### Verification
 
-`scripts/smoke-public.sh` (variable `DEMO_PASSWORD`, optional `LAB_URL`) checks all of this over HTTPS: a valid certificate, HSTS and CSP, a redirect from 80 to 443, `/dev/outbox` down, sign-up closed, a login without the CSRF header refused, a login through the BFF, the `__Host-` cookie with `HttpOnly`/`Secure`/`SameSite=Strict`/no `Domain`, a login body with no token, a deposit, a balance event arriving over unbuffered SSE, a completed transfer, a write without CSRF refused, logout and a refused replay of the cookie.
+`scripts/smoke-public.sh` (variable `DEMO_PASSWORD`, optional `LAB_URL`) checks all of this over HTTPS: a valid certificate, HSTS and CSP, a redirect from 80 to 443, `/dev/outbox` down, sign-up closed, a login without the CSRF header refused, a login through the BFF, the `__Host-` cookie with `HttpOnly`/`Secure`/`SameSite=Strict`/no `Domain`, a login body with no token, a deposit, a balance event arriving over unbuffered SSE, a completed transfer, a receipt code that leads back to the same transfer and a malformed code answering 404, statement search finding text from the statement and an empty search answering 400, tenant analytics answering 403 to a plain customer, a forged waiting room token refused, a write without CSRF refused, logout and a refused replay of the cookie.
 
 To run Playwright against the public URL: `cd clients/web && DEMO_PASSWORD=... npx playwright test -c playwright.public.config.ts --output=/tmp/pw-public`.
 

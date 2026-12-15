@@ -106,6 +106,7 @@ services:
       Auth__Audience: lab
       Auth__RequireHttpsMetadata: "false"
       Redis__ConnectionString: redis:6379
+      Search__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=${POSTGRES_PASSWORD};Database=ledger
       Cache__HotRead__TtlSeconds: "5"
       Cors__Disabled: "true"
       RateLimit__Global__Permit: ${ACCOUNTS_GLOBAL_PERMIT:-300}
@@ -121,6 +122,7 @@ services:
       eventstore: {condition: service_healthy}
       mongo: {condition: service_healthy}
       redis: {condition: service_healthy}
+      postgres: {condition: service_healthy}
 
   identity:
     <<: *dotnet

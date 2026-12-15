@@ -84,6 +84,7 @@ A busca é eventual, como o extrato sem `X-Min-Revision`: uma linha recém-grava
   - reconstruir a projeção pelo replay devolve os mesmos resultados;
   - o `EXPLAIN` da consulta real, com 40 mil linhas e estatísticas atualizadas, usa `ix_statement_search_document` e não tem `Seq Scan`;
   - sem Postgres, a rota responde 503 `search.unavailable`.
+- `scripts/smoke-public.sh`: na demo pública, que liga a busca no mesmo Postgres das transferências, a busca acha um texto do extrato de uma conta demo e a busca vazia responde 400.
 - `tests/Unit/Lab.Accounts.Tests/StatementSearchTests.cs`: escolha da configuração pelo locale, dobra de acento, limites de entrada, quando o fallback roda e o filtro de tenant dentro do serviço.
 - `tests/Unit/Lab.Replay.Tests`: a projeção entra no replay do corpus, com o golden `accounts-statement-search.json`, que fixa as linhas indexadas e a configuração de cada tenant (inglês para `uk`, português para `br` e `default`). Os goldens das outras projeções não mudaram com a troca para `StatementLines.Of`.
 

@@ -248,6 +248,37 @@ def main():
         time.sleep(0.5)
     check(state and state.get("status") == "Completed", "the transfer saga completes")
 
+    code = state.get("receiptCode")
+    check(bool(code), f"the completed transfer carries a receipt code ({code})")
+    status, receipt, _ = s.request("GET", f"/api/transfers/receipts/{code}")
+    check(status == 200 and receipt.get("transferId") == started["transferId"], "the receipt code resolves to the same transfer for its owner")
+    status, _, _ = s.request("GET", "/api/transfers/receipts/TRF-not-a-code")
+    check(status == 404, "a malformed receipt code is a 404")
+
+    target = word = None
+    for account in ids:
+        _, lines, _ = s.request("GET", f"/api/accounts/accounts/{account}/statement")
+        text = next((l.get("merchant") or l.get("reference") for l in (lines or {}).get("lines", []) if (l.get("merchant") or l.get("reference") or "").strip()[:1].isalpha()), None)
+        if text:
+            target, word = account, text.split()[0]
+            break
+    check(word is not None, "a demo statement has a merchant or reference to search for")
+    hits = None
+    for _ in range(60):
+        status, found, _ = s.request("GET", f"/api/accounts/accounts/{target}/statement/search?q={urllib.parse.quote(word)}&limit=5")
+        hits = found.get("items") if status == 200 and isinstance(found, dict) else None
+        if hits:
+            break
+        time.sleep(0.5)
+    check(status == 200 and bool(hits), f"statement search finds '{word}' ({status}, match {found.get('match') if isinstance(found, dict) else None})")
+    status, _, _ = s.request("GET", f"/api/accounts/accounts/{dst}/statement/search?q=")
+    check(status == 400, "an empty statement search is refused with 400")
+
+    status, _, _ = s.request("GET", "/api/accounts/tenant-admin/analytics")
+    check(status == 403, f"tenant analytics is closed to a plain customer ({status})")
+    status, _, _ = s.request("GET", "/api/transfers/transfers/waiting-room", headers={"Queue-Token": "forged.token"})
+    check(status in (400, 410), f"a forged waiting room token is refused ({status})")
+
     status, _, _ = s.request("POST", f"/api/accounts/accounts/{src}/deposits", {"amount": 1}, csrf=False, key=True)
     check(status == 403, "a write without the CSRF header is refused")
     status, _, _ = s.request("DELETE", "/bff/session")

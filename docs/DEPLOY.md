@@ -126,7 +126,7 @@ Os dois só tocam no projeto `lab`, no bloco marcado do Caddyfile e em `/srv/lab
 
 ## Verificação
 
-O `scripts/smoke-public.sh` (variável `DEMO_PASSWORD`, `LAB_URL` opcional) confere tudo isto por HTTPS: certificado válido, HSTS e CSP, redirecionamento de 80 para 443, `/dev/outbox` fora do ar, cadastro fechado, login sem o cabeçalho CSRF recusado, login pelo BFF, cookie `__Host-` com `HttpOnly`/`Secure`/`SameSite=Strict`/sem `Domain`, corpo do login sem token, depósito, evento de saldo chegando pelo SSE sem buffer, transferência concluída, escrita sem CSRF recusada, logout e replay do cookie recusado.
+O `scripts/smoke-public.sh` (variável `DEMO_PASSWORD`, `LAB_URL` opcional) confere tudo isto por HTTPS: certificado válido, HSTS e CSP, redirecionamento de 80 para 443, `/dev/outbox` fora do ar, cadastro fechado, login sem o cabeçalho CSRF recusado, login pelo BFF, cookie `__Host-` com `HttpOnly`/`Secure`/`SameSite=Strict`/sem `Domain`, corpo do login sem token, depósito, evento de saldo chegando pelo SSE sem buffer, transferência concluída, código de comprovante que leva à mesma transferência e código malformado em 404, busca no extrato achando um texto do extrato e busca vazia em 400, analytics do tenant em 403 para cliente comum, token forjado da sala de espera recusado, escrita sem CSRF recusada, logout e replay do cookie recusado.
 
 Para rodar o Playwright contra a URL pública: `cd clients/web && DEMO_PASSWORD=... npx playwright test -c playwright.public.config.ts --output=/tmp/pw-public`.
 
