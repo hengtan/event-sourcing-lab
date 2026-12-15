@@ -99,6 +99,11 @@ public static partial class LedgerEndpoints
         }
 
         var result = await next(context);
+        if (write)
+        {
+            await StampCommitPositionAsync(http, result);
+        }
+
         return result switch
         {
             ProblemHttpResult { ProblemDetails.Title: CellErrors.MigratingCode } => Migrating(),
@@ -162,14 +167,16 @@ public static partial class LedgerEndpoints
     private static async Task<IResult> WalletAsync(Guid customerId, string currency, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
     {
         var tenant = TenantOf(http.User);
-        return Guard(http, configuration, tenant, customerId) ?? Results.Ok(await queries.WalletAsync(tenant, customerId, currency, ct));
+        return Guard(http, configuration, tenant, customerId)
+            ?? await RoutedReadAsync(http, (store, token) => BookReads.WalletAsync(store, tenant, customerId, currency, token), () => queries.WalletAsync(tenant, customerId, currency, ct), ct);
     }
 
     private static async Task<IResult> StatementAsync(Guid customerId, string currency, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
     {
         var tenant = TenantOf(http.User);
+        var account = AccountCode.Wallet(tenant, customerId, currency.ToUpperInvariant());
         return Guard(http, configuration, tenant, customerId)
-            ?? Results.Ok(await queries.StatementAsync(AccountCode.Wallet(tenant, customerId, currency.ToUpperInvariant()), ct));
+            ?? await RoutedReadAsync(http, (store, token) => BookReads.StatementAsync(store, account, token), () => queries.StatementAsync(account, ct), ct);
     }
 
     private static async Task<IResult> OpenDepositAsync(

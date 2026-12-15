@@ -51,6 +51,7 @@ public static class ServiceCollectionExtensions
                 services.AddLedgerCells(cells);
             }
 
+            services.AddReplicaReads(configuration, cells is not null);
             services.AddSingleton<IOpsStore, PostgresOpsStore>();
             services.AddSingleton<PostgresFundHoldSchedule>();
             services.AddSingleton<IFundHoldSchedule>(sp => sp.GetRequiredService<PostgresFundHoldSchedule>());
@@ -67,6 +68,42 @@ public static class ServiceCollectionExtensions
 
         services.AddDeadLetterWatcher(configuration);
         return services.AddBank(configuration);
+    }
+
+    /// <summary>
+    /// Postgres:ReplicaConnectionString points the wallet and statement reads at a streaming replica. Writes stay on the primary, every
+    /// successful write answers with X-Commit-Position, and a read that sends it back as X-Min-Position waits up to
+    /// Postgres:ReplicaMaxWaitMilliseconds (500 by default) for the replica before it falls back to the primary. Cells are not supported yet.
+    /// </summary>
+    private static IServiceCollection AddReplicaReads(this IServiceCollection services, IConfiguration configuration, bool cells)
+    {
+        var replica = configuration["Postgres:ReplicaConnectionString"];
+        if (string.IsNullOrWhiteSpace(replica))
+        {
+            return services;
+        }
+
+        if (cells)
+        {
+            throw new InvalidOperationException("Postgres:ReplicaConnectionString cannot be combined with Ledger:Cells: each cell would need its own replica.");
+        }
+
+        var options = new ReplicaReadOptions(
+            TimeSpan.FromMilliseconds(configuration.GetValue("Postgres:ReplicaMaxWaitMilliseconds", ReplicaReadOptions.Default.MaxWait.TotalMilliseconds)),
+            TimeSpan.FromMilliseconds(configuration.GetValue("Postgres:ReplicaPollMilliseconds", ReplicaReadOptions.Default.PollInterval.TotalMilliseconds)));
+        var sampleEvery = TimeSpan.FromSeconds(configuration.GetValue("Postgres:ReplicaLagSampleSeconds", 5d));
+
+        services.AddSingleton(options);
+        services.AddSingleton(_ => new ReplicaDataSource(NpgsqlDataSource.Create(replica)));
+        services.AddSingleton<IWalPositions>(sp => new PostgresWalPositions(
+            sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<ReplicaDataSource>(), sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.AddSingleton(sp => new ReadYourWritesRouter(sp.GetRequiredService<IWalPositions>(), options, sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.AddSingleton(sp => new ReplicaRoutedReads(
+            sp.GetRequiredService<IJournalStore>(),
+            new PostgresJournalStore(sp.GetRequiredService<ReplicaDataSource>().Value),
+            sp.GetRequiredService<ReadYourWritesRouter>()));
+        services.AddHostedService(sp => new ReplicaLagSampler(sp.GetRequiredService<IWalPositions>(), sampleEvery, sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        return services;
     }
 
     /// <summary>
