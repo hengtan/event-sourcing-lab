@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
+import { createHash } from "node:crypto";
 import { PUBLIC, buildInto, textFiles, walk } from "./helpers.mjs";
 import { parseFrontmatter, hashSource, REPO } from "../build/lib/util.mjs";
 import { splitSections } from "../build/lib/md.mjs";
@@ -10,8 +11,16 @@ const CONTENT = join(PUBLIC, "content");
 const files = (loc) => walk(join(CONTENT, loc)).map((f) => relative(join(CONTENT, loc), f));
 const read = (loc, f) => parseFrontmatter(readFileSync(join(CONTENT, loc, f), "utf8"), `${loc}/${f}`);
 
+const DENIED_WORD_HASHES = new Set([
+  "d7636f263b7a8893d2412b7c7f435a6ac2027a6633356297921518eddf3af794",
+  "fc51faad8db3c20edb316633958a93877f75496308e33f3ac0876bf4577ae313",
+]);
+
+const deniedWord = (text) =>
+  (text.toLowerCase().match(/[a-z]+/g) ?? []).find((w) => DENIED_WORD_HASHES.has(createHash("sha256").update(w).digest("hex")));
+
 const DENY = [
-  [/\bStoa\b/i, "company name"],
+  [{ exec: (text) => { const w = deniedWord(text); return w ? [w] : null; } }, "company or vendor name"],
   [/interview/i, "interview"],
   [/entrevista/i, "entrevista"],
   [/\bjob (description|fit|offer|spec|posting)\b/i, "job description"],
