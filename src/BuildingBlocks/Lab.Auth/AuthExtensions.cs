@@ -24,6 +24,7 @@ public static class AuthExtensions
 
     public const string JwksUrlSetting = "Auth:JwksUrl";
     public const string JwksPath = "/.well-known/jwks.json";
+    public const string SharedKeyRolesSetting = "Auth:Es256:SharedKeyRoles";
 
     public static bool IsEnabled(this IConfiguration configuration) =>
         !string.IsNullOrWhiteSpace(configuration["Auth:SigningKey"]) || !string.IsNullOrWhiteSpace(configuration["Auth:Authority"])
@@ -107,7 +108,8 @@ public static class AuthExtensions
             settings,
             configuration["Auth:Issuer"] ?? settings?.Issuer ?? "lab-identity",
             configuration["Auth:Audience"] ?? settings?.Audience ?? "lab",
-            es256);
+            es256,
+            SharedKeyRolesFrom(configuration));
         if (es256)
         {
             AddJwks(services, configuration, ring, jwksUrl);
@@ -181,7 +183,34 @@ public static class AuthExtensions
         }
     }
 
-    private sealed record InternalValidation(AuthSettings? Settings, string Issuer, string Audience, bool Es256);
+    private sealed record InternalValidation(AuthSettings? Settings, string Issuer, string Audience, bool Es256, IReadOnlySet<string> SharedKeyRoles);
+
+    /// <summary>
+    /// The roles an HS256 token may carry once ES256 is on: <c>service</c> by default. A host may also admit <c>operator</c> for a peer that mints
+    /// operator tokens with the shared key (the ledger for the agent tools); customer and admin are never accepted from the shared key.
+    /// </summary>
+    private static HashSet<string> SharedKeyRolesFrom(IConfiguration configuration)
+    {
+        var raw = configuration[SharedKeyRolesSetting];
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return new HashSet<string>(StringComparer.Ordinal) { LabRoles.Service };
+        }
+
+        var roles = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
+        if (roles.Count == 0 || roles.Any(r => r is not (LabRoles.Service or LabRoles.Operator)))
+        {
+            throw new InvalidOperationException($"{SharedKeyRolesSetting} may only list {LabRoles.Service} and {LabRoles.Operator}.");
+        }
+
+        return roles;
+    }
+
+    private static bool OnlySharedKeyRoles(ClaimsPrincipal? principal, IReadOnlySet<string> allowed)
+    {
+        var roles = principal?.FindAll(LabClaims.Role).Select(c => c.Value).ToList() ?? [];
+        return roles.Count > 0 && roles.TrueForAll(allowed.Contains);
+    }
 
     private static void AddJwks(IServiceCollection services, IConfiguration configuration, Es256KeyRing? ring, string? jwksUrl)
     {
@@ -254,7 +283,7 @@ public static class AuthExtensions
         var revocation = o.Events.OnTokenValidated;
         o.Events.OnTokenValidated = async context =>
         {
-            if (context.SecurityToken is JsonWebToken { Alg: SecurityAlgorithms.HmacSha256 } && context.Principal?.IsInRole(LabRoles.Service) != true)
+            if (context.SecurityToken is JsonWebToken { Alg: SecurityAlgorithms.HmacSha256 } && !OnlySharedKeyRoles(context.Principal, validation.SharedKeyRoles))
             {
                 context.Fail("With ES256 on, the shared key only signs service tokens.");
                 return;
@@ -303,7 +332,16 @@ public static class AuthExtensions
             return;
         }
 
-        var jwt = handler.ReadJsonWebToken(raw);
+        JsonWebToken jwt;
+        try
+        {
+            jwt = handler.ReadJsonWebToken(raw);
+        }
+        catch (Exception ex) when (ex is ArgumentException or SecurityTokenException)
+        {
+            return;
+        }
+
         if (jwt.Alg == SecurityAlgorithms.EcdsaSha256)
         {
             await cache.EnsureAsync(string.IsNullOrEmpty(jwt.Kid) ? null : jwt.Kid, context.HttpContext.RequestAborted);

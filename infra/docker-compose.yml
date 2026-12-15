@@ -443,6 +443,7 @@ services:
       Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
       Auth__Authority: ${AUTH_AUTHORITY:-}
       Auth__JwksUrl: ${AUTH_JWKS_URL:-}
+      Auth__Es256__SharedKeyRoles: service,operator
       Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
       Auth__Audience: ${AUTH_AUDIENCE:-lab}
       Auth__RequireHttpsMetadata: "false"

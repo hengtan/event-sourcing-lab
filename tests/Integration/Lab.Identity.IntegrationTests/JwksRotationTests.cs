@@ -46,10 +46,15 @@ public sealed class JwksRotationTests
             [Es256KeyRing.ActiveKidSetting] = active,
         });
 
-    private static WebApplicationFactory<AccountsProgram> Accounts(SwitchableJwksHandler jwks, TimeProvider clock) =>
+    private static WebApplicationFactory<AccountsProgram> Accounts(SwitchableJwksHandler jwks, TimeProvider clock, string? sharedKeyRoles = null) =>
         new WebApplicationFactory<AccountsProgram>().WithWebHostBuilder(b =>
         {
             b.UseSetting("Auth:SigningKey", Harness.SigningKey);
+            if (sharedKeyRoles is not null)
+            {
+                b.UseSetting(AuthExtensions.SharedKeyRolesSetting, sharedKeyRoles);
+            }
+
             b.UseSetting(AuthExtensions.JwksUrlSetting, "http://identity.test" + AuthExtensions.JwksPath);
             b.UseSetting("Auth:Jwks:CacheSeconds", ((int)CacheLifetime.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture));
             b.UseSetting("Auth:Jwks:MinRefreshSeconds", "1");
@@ -79,13 +84,15 @@ public sealed class JwksRotationTests
     private static string Unsigned(object header, object payload) =>
         $"{Base64UrlEncoder.Encode(JsonSerializer.Serialize(header))}.{Base64UrlEncoder.Encode(JsonSerializer.Serialize(payload))}";
 
-    private static Dictionary<string, object> CustomerClaims()
+    private static Dictionary<string, object> CustomerClaims() => Claims(LabRoles.Customer);
+
+    private static Dictionary<string, object> Claims(object role)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         return new Dictionary<string, object>
         {
             ["sub"] = Guid.NewGuid().ToString(),
-            ["role"] = LabRoles.Customer,
+            ["role"] = role,
             ["iss"] = "lab-identity",
             ["aud"] = "lab",
             ["iat"] = now,
@@ -95,11 +102,16 @@ public sealed class JwksRotationTests
         };
     }
 
-    private static string Hs256(string kid, byte[] secret)
+    private static string Hs256(string kid, byte[] secret) => Hs256(new { alg = "HS256", typ = "JWT", kid }, CustomerClaims(), secret);
+
+    private static string Hs256(object header, object payload, byte[] secret)
     {
-        var body = Unsigned(new { alg = "HS256", typ = "JWT", kid }, CustomerClaims());
+        var body = Unsigned(header, payload);
         return $"{body}.{Base64UrlEncoder.Encode(HMACSHA256.HashData(secret, Encoding.ASCII.GetBytes(body)))}";
     }
+
+    private static string SharedKeyToken(object role) =>
+        Hs256(new { alg = "HS256", typ = "JWT" }, Claims(role), Encoding.UTF8.GetBytes(Harness.SigningKey));
 
     [Fact]
     public async Task Identity_publishes_every_ring_key_signs_with_the_active_kid_and_still_honors_its_own_tokens()
@@ -258,5 +270,70 @@ public sealed class JwksRotationTests
 
         var service = new TokenIssuer(new AuthSettings(Harness.SigningKey), TimeProvider.System).Issue("transfers", LabRoles.Service, TimeSpan.FromMinutes(5)).Value;
         (await ListAccountsAsync(accounts, service)).ShouldNotBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task A_shared_key_token_that_adds_any_other_role_to_service_is_refused()
+    {
+        var a = Es256KeyRing.Generate("a1");
+        using var identityFactory = Identity("a1", a);
+        var jwks = new SwitchableJwksHandler();
+        using var accountsFactory = Accounts(jwks, new TestClock());
+        using var accounts = accountsFactory.CreateClient();
+        Point(jwks, identityFactory);
+
+        (await ListAccountsAsync(accounts, SharedKeyToken(LabRoles.Service))).ShouldNotBe(HttpStatusCode.Unauthorized);
+        foreach (var extra in new[] { LabRoles.Admin, LabRoles.Operator, LabRoles.Customer })
+        {
+            (await ListAccountsAsync(accounts, SharedKeyToken(new[] { LabRoles.Service, extra }))).ShouldBe(HttpStatusCode.Unauthorized, extra);
+        }
+    }
+
+    [Fact]
+    public async Task Operator_tokens_from_the_shared_key_pass_only_where_the_host_admits_them()
+    {
+        var a = Es256KeyRing.Generate("a1");
+        using var identityFactory = Identity("a1", a);
+        var jwks = new SwitchableJwksHandler();
+        Point(jwks, identityFactory);
+        using var strictFactory = Accounts(jwks, new TestClock());
+        using var strict = strictFactory.CreateClient();
+        using var admittingFactory = Accounts(jwks, new TestClock(), $"{LabRoles.Service},{LabRoles.Operator}");
+        using var admitting = admittingFactory.CreateClient();
+        var operatorToken = SharedKeyToken(LabRoles.Operator);
+
+        (await ListAccountsAsync(strict, operatorToken)).ShouldBe(HttpStatusCode.Unauthorized);
+        (await ListAccountsAsync(admitting, operatorToken)).ShouldNotBe(HttpStatusCode.Unauthorized);
+        (await ListAccountsAsync(admitting, SharedKeyToken(LabRoles.Admin))).ShouldBe(HttpStatusCode.Unauthorized);
+        (await ListAccountsAsync(admitting, SharedKeyToken(LabRoles.Customer))).ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Theory]
+    [InlineData("customer")]
+    [InlineData("admin")]
+    [InlineData("service,admin")]
+    [InlineData(",")]
+    public void A_shared_key_role_list_beyond_service_and_operator_stops_the_host(string roles)
+    {
+        var jwks = new SwitchableJwksHandler();
+        using var factory = Accounts(jwks, new TestClock(), roles);
+
+        Should.Throw<InvalidOperationException>(() => factory.CreateClient()).Message.ShouldContain(AuthExtensions.SharedKeyRolesSetting);
+    }
+
+    [Fact]
+    public async Task A_bearer_whose_header_is_not_json_is_a_401_and_never_a_server_error()
+    {
+        var a = Es256KeyRing.Generate("a1");
+        using var identityFactory = Identity("a1", a);
+        var jwks = new SwitchableJwksHandler();
+        using var accountsFactory = Accounts(jwks, new TestClock());
+        using var accounts = accountsFactory.CreateClient();
+        using var identity = identityFactory.CreateClient();
+        Point(jwks, identityFactory);
+        var garbage = $"{Base64UrlEncoder.Encode("not json")}.{Base64UrlEncoder.Encode("{}")}.c2ln";
+
+        (await ListAccountsAsync(accounts, garbage)).ShouldBe(HttpStatusCode.Unauthorized);
+        (await identity.SendAsync(Harness.Authed(HttpMethod.Get, "/me", garbage))).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 }
