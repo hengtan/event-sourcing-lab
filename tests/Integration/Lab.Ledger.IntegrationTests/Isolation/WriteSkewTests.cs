@@ -79,14 +79,31 @@ public sealed class WriteSkewTests : SchemaTest
     [RequiresInfraFact(5432)]
     public async Task Serializable_with_retry_rereads_after_the_abort_and_refuses_the_hold_that_no_longer_fits()
     {
-        await using (var first = await Tx.BeginAsync(Db.Data, IsolationLevel.Serializable))
+        await using var first = await Tx.BeginAsync(Db.Data, IsolationLevel.Serializable);
+        (await first.ScalarAsync<long>(Available)).ShouldBe(100_00);
+        var seenOnEachAttempt = new List<long>();
+
+        var retried = await SerializableRetry.RunAsync(Db.Data, async tx =>
         {
-            await TryPlace(first, 70_00);
-            await first.CommitAsync();
-        }
+            var available = await tx.ScalarAsync<long>(Available);
+            seenOnEachAttempt.Add(available);
+            if (seenOnEachAttempt.Count == 1)
+            {
+                await first.ExecuteAsync(Place, 70_00L);
+                await first.CommitAsync();
+            }
 
-        var retried = await SerializableRetry.RunAsync(Db.Data, tx => TryPlace(tx, 60_00));
+            if (available < 60_00)
+            {
+                return false;
+            }
 
+            await tx.ExecuteAsync(Place, 60_00L);
+            return true;
+        });
+
+        retried.Attempts.ShouldBe(2, "the first attempt read 100.00 free, wrote its hold after the 70.00 committed and was aborted with 40001");
+        seenOnEachAttempt.ShouldBe([100_00, 30_00]);
         retried.Value.ShouldBeFalse();
         (await Held()).ShouldBe(70_00);
     }

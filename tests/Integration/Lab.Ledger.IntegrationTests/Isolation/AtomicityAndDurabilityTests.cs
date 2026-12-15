@@ -88,7 +88,7 @@ public sealed class AtomicityAndDurabilityTests : SchemaTest
     }
 
     [RequiresInfraFact(5432)]
-    public async Task With_synchronous_commit_off_commit_returns_without_waiting_and_the_flush_only_catches_up_later()
+    public async Task With_synchronous_commit_off_the_setting_lasts_one_transaction_and_the_flush_catches_up_with_the_write()
     {
         await using var tx = await Tx.BeginAsync(Db.Data);
         await tx.ExecuteAsync("SET LOCAL synchronous_commit = off");
