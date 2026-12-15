@@ -65,7 +65,8 @@ services:
     profiles: [services]
     build:
       context: ..
-      dockerfile: src/Services/Accounts/Lab.Accounts.Api/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: accounts
     environment:
       EventStore__Provider: EventStoreDb
       EventStore__ConnectionString: esdb://eventstore:2113?tls=false
@@ -131,7 +132,8 @@ services:
     profiles: [gateway]
     build:
       context: ..
-      dockerfile: src/Services/Gateway/Lab.Gateway/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: gateway
     environment:
       Shutdown__DrainSeconds: ${GATEWAY_DRAIN_SECONDS:-5}
       Shutdown__GraceSeconds: ${GATEWAY_GRACE_SECONDS:-20}
@@ -150,7 +152,8 @@ services:
     profiles: [services]
     build:
       context: ..
-      dockerfile: src/Services/Identity/Lab.Identity.Host/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: identity
     environment:
       Mongo__ConnectionString: mongodb://mongo:27017/?directConnection=true
       Mongo__Database: identity
@@ -211,7 +214,8 @@ services:
     profiles: [services]
     build:
       context: ..
-      dockerfile: src/Services/Bff/Lab.Bff.Host/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: bff
     environment:
       Bff__SessionKey: ${BFF_SESSION_KEY:?set BFF_SESSION_KEY in .env (openssl rand -base64 48)}
       Bff__SecureCookies: ${BFF_SECURE_COOKIES:-false}
@@ -411,7 +415,7 @@ services:
     <<: *checkout
     build:
       context: ..
-      dockerfile: src/Services/Checkout/Dockerfile
+      dockerfile: src/Services/Dockerfile
       target: orders
     ports:
       - "127.0.0.1:${ORDERS_PORT:-5081}:8080"
@@ -420,7 +424,7 @@ services:
     <<: *checkout
     build:
       context: ..
-      dockerfile: src/Services/Checkout/Dockerfile
+      dockerfile: src/Services/Dockerfile
       target: inventory
     ports:
       - "127.0.0.1:${INVENTORY_PORT:-5082}:8080"
@@ -429,7 +433,7 @@ services:
     <<: *checkout
     build:
       context: ..
-      dockerfile: src/Services/Checkout/Dockerfile
+      dockerfile: src/Services/Dockerfile
       target: payments
     ports:
       - "127.0.0.1:${PAYMENTS_PORT:-5083}:8080"
@@ -438,7 +442,7 @@ services:
     <<: *checkout
     build:
       context: ..
-      dockerfile: src/Services/Checkout/Dockerfile
+      dockerfile: src/Services/Dockerfile
       target: invoices
     ports:
       - "127.0.0.1:${INVOICES_PORT:-5084}:8080"
@@ -447,7 +451,7 @@ services:
     <<: *checkout
     build:
       context: ..
-      dockerfile: src/Services/Checkout/Dockerfile
+      dockerfile: src/Services/Dockerfile
       target: notifications
     ports:
       - "127.0.0.1:${NOTIFICATIONS_PORT:-5085}:8080"
@@ -456,7 +460,7 @@ services:
     <<: *checkout
     build:
       context: ..
-      dockerfile: src/Services/Checkout/Dockerfile
+      dockerfile: src/Services/Dockerfile
       target: antifraud
     ports:
       - "127.0.0.1:${ANTIFRAUD_PORT:-5086}:8080"
@@ -465,7 +469,8 @@ services:
     profiles: [ledger]
     build:
       context: ..
-      dockerfile: src/Services/Ledger/Lab.Ledger.Api/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: ledger
     environment:
       EventStore__Provider: EventStoreDb
       EventStore__ConnectionString: esdb://eventstore:2113?tls=false
@@ -507,7 +512,8 @@ services:
     profiles: [agents]
     build:
       context: ..
-      dockerfile: src/Services/AgentTools/Lab.AgentTools.Api/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: agenttools
     environment:
       Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
       Auth__Authority: ${AUTH_AUTHORITY:-}
@@ -529,7 +535,8 @@ services:
     profiles: [servicebus, checkout]
     build:
       context: ..
-      dockerfile: src/Services/FakeServiceBus/Lab.FakeServiceBus.Api/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: fakeservicebus
     ports:
       - "127.0.0.1:${FAKESERVICEBUS_PORT:-5091}:8080"
 
@@ -537,7 +544,8 @@ services:
     profiles: [ledger]
     build:
       context: ..
-      dockerfile: src/Services/FakeBank/Lab.FakeBank.Api/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: fakebank
     environment:
       Bank__ApiKey: ${BANK_API_KEY:-dev-bank-key}
       Webhook__Url: http://ledger:8080/webhooks/bank
@@ -550,7 +558,8 @@ services:
     profiles: [transfers]
     build:
       context: ..
-      dockerfile: src/Services/Transfers/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: transfers
     environment:
       Postgres__ConnectionString: Host=postgres;Port=5432;Username=lab;Password=lab;Database=ledger
       Accounts__BaseUrl: http://accounts-api:8080
@@ -634,7 +643,8 @@ services:
     profiles: [observability]
     build:
       context: ..
-      dockerfile: src/Services/AlertSink/Lab.AlertSink.Api/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: alertsink
     ports:
       - "127.0.0.1:${ALERTSINK_PORT:-5093}:8080"
 

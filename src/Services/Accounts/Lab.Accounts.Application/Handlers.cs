@@ -63,7 +63,8 @@ public static class KeyedEventIds
 /// it already holds.
 /// </summary>
 public sealed class DepositHandler(
-    AggregateExecutor<Account, Guid> executor, TimeProvider time, HotAccounts? hot = null, HotAccountDirectory? directory = null)
+    AggregateExecutor<Account, Guid> executor, TimeProvider time, HotAccounts? hot = null, HotAccountDirectory? directory = null,
+    UnknownOutcomeBudget? unknownOutcome = null)
     : ICommandHandler<DepositCommand, Unit>
 {
     private static readonly Error RouteToShard = Error.Failure("account.route_to_shard", "The account is hot.");
@@ -90,7 +91,8 @@ public sealed class DepositHandler(
                 },
                 metadata,
                 ct,
-                [("command", "deposit"), ("command.amount", (double)command.Amount)]);
+                [("command", "deposit"), ("command.amount", (double)command.Amount)],
+                ConcurrencyRetry.Default.Resolving(unknownOutcome ?? UnknownOutcomeBudget.Default));
             if (result.IsFailure && ReferenceEquals(result.Error, RouteToShard))
             {
                 return await CreditShardAsync(command, shards!.Value, metadata, ct);
@@ -117,7 +119,8 @@ public sealed class DepositHandler(
     }
 }
 
-public sealed class WithdrawHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time, HotAccounts? hot = null)
+public sealed class WithdrawHandler(
+    AggregateExecutor<Account, Guid> executor, TimeProvider time, HotAccounts? hot = null, UnknownOutcomeBudget? unknownOutcome = null)
     : ICommandHandler<WithdrawCommand, Unit>
 {
     public async Task<Result<Unit>> HandleAsync(WithdrawCommand command, CancellationToken ct)
@@ -127,12 +130,14 @@ public sealed class WithdrawHandler(AggregateExecutor<Account, Guid> executor, T
             account => account.Withdraw(command.Amount, time.GetUtcNow(), command.Reference, KeyedEventIds.For(command.AccountId, "withdraw", command.IdempotencyKey)),
             new EventMetadata(CausationId: command.IdempotencyKey),
             ct,
-            [("command", "withdraw"), ("command.amount", (double)command.Amount)]), ct);
+            [("command", "withdraw"), ("command.amount", (double)command.Amount)],
+            ConcurrencyRetry.Default.Resolving(unknownOutcome ?? UnknownOutcomeBudget.Default)), ct);
         return result.IsSuccess ? Unit.Value : result.Error;
     }
 }
 
-public sealed class AuthorizeCardPurchaseHandler(AggregateExecutor<Account, Guid> executor, TimeProvider time, HotAccounts? hot = null)
+public sealed class AuthorizeCardPurchaseHandler(
+    AggregateExecutor<Account, Guid> executor, TimeProvider time, HotAccounts? hot = null, UnknownOutcomeBudget? unknownOutcome = null)
     : ICommandHandler<AuthorizeCardPurchaseCommand, Unit>
 {
     public async Task<Result<Unit>> HandleAsync(AuthorizeCardPurchaseCommand command, CancellationToken ct)
@@ -143,14 +148,16 @@ public sealed class AuthorizeCardPurchaseHandler(AggregateExecutor<Account, Guid
                 command.Amount, command.Merchant, time.GetUtcNow(), command.Reference, KeyedEventIds.For(command.AccountId, "card-purchase", command.IdempotencyKey)),
             new EventMetadata(CausationId: command.IdempotencyKey),
             ct,
-            [("command", "card-purchase"), ("command.amount", (double)command.Amount), ("command.merchant", command.Merchant)]), ct);
+            [("command", "card-purchase"), ("command.amount", (double)command.Amount), ("command.merchant", command.Merchant)],
+            ConcurrencyRetry.Default.Resolving(unknownOutcome ?? UnknownOutcomeBudget.Default)), ct);
         return result.IsSuccess ? Unit.Value : result.Error;
     }
 }
 
 /// <summary>A destination in another tenant, or one that does not exist, is not inspected here: the credit step fails on it and the saga refunds.</summary>
 public sealed class TransferOutHandler(
-    AggregateExecutor<Account, Guid> executor, IAggregateRepository<Account, Guid> accounts, TimeProvider time, HotAccounts? hot = null)
+    AggregateExecutor<Account, Guid> executor, IAggregateRepository<Account, Guid> accounts, TimeProvider time, HotAccounts? hot = null,
+    UnknownOutcomeBudget? unknownOutcome = null)
     : ICommandHandler<TransferOutCommand, Unit>
 {
     public async Task<Result<Unit>> HandleAsync(TransferOutCommand command, CancellationToken ct)
@@ -164,7 +171,8 @@ public sealed class TransferOutHandler(
                 KeyedEventIds.For(command.AccountId, "transfer-out", command.IdempotencyKey)),
             new EventMetadata(CausationId: command.Reference),
             ct,
-            [("command", "transfer-out"), ("command.amount", (double)command.Amount), ("command.destination", command.DestinationAccountId.ToString())]), ct);
+            [("command", "transfer-out"), ("command.amount", (double)command.Amount), ("command.destination", command.DestinationAccountId.ToString())],
+            ConcurrencyRetry.Default.Resolving(unknownOutcome ?? UnknownOutcomeBudget.Default)), ct);
         return result.IsSuccess ? Unit.Value : result.Error;
     }
 }

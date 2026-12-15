@@ -1,5 +1,6 @@
 using System.Text.Json;
 using EventStore.Client;
+using Grpc.Core;
 
 namespace Lab.EventSourcing.EventStoreDb;
 
@@ -14,6 +15,18 @@ public sealed class EventStoreDbSnapshotStore(EventStoreClient client) : ISnapsh
     private static string NameOf(StreamId stream) => $"snapshot-{stream.Value}";
 
     public async Task<Snapshot?> LoadAsync(StreamId stream, CancellationToken ct)
+    {
+        try
+        {
+            return await ReadNewestAsync(stream, ct);
+        }
+        catch (RpcException e) when (StoreFaults.LeavesOutcomeUnknown(e, ct))
+        {
+            throw StoreFaults.ReadFailed(new StreamId(NameOf(stream)), e);
+        }
+    }
+
+    private async Task<Snapshot?> ReadNewestAsync(StreamId stream, CancellationToken ct)
     {
         var result = client.ReadStreamAsync(Direction.Backwards, NameOf(stream), StreamPosition.End, maxCount: 1, cancellationToken: ct);
         if (await result.ReadState == ReadState.StreamNotFound)

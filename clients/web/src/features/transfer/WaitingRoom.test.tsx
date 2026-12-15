@@ -72,6 +72,7 @@ describe("TransferForm in the waiting room", () => {
     await waitFor(() => expect(timer.pending()).toBe(1));
     timer.next();
     await waitFor(() => expect(live).toHaveTextContent("Posição 1 de 5."));
+    await waitFor(() => expect(timer.pending()).toBe(1));
     timer.next();
 
     await waitFor(() => expect(started).toBe("t-1"));

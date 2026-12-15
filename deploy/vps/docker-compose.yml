@@ -91,7 +91,8 @@ services:
     <<: *dotnet
     build:
       context: ../..
-      dockerfile: src/Services/Accounts/Lab.Accounts.Api/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: accounts
     image: lab/accounts:local
     mem_limit: 256m
     cpus: 0.75
@@ -128,7 +129,8 @@ services:
     <<: *dotnet
     build:
       context: ../..
-      dockerfile: src/Services/Identity/Lab.Identity.Host/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: identity
     image: lab/identity:local
     mem_limit: 256m
     cpus: 0.75
@@ -173,7 +175,8 @@ services:
     <<: *dotnet
     build:
       context: ../..
-      dockerfile: src/Services/Transfers/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: transfers
     image: lab/transfers:local
     mem_limit: 256m
     cpus: 0.75
@@ -207,7 +210,8 @@ services:
     <<: *dotnet
     build:
       context: ../..
-      dockerfile: src/Services/Bff/Lab.Bff.Host/Dockerfile
+      dockerfile: src/Services/Dockerfile
+      target: bff
     image: lab/bff:local
     mem_limit: 256m
     cpus: 0.75

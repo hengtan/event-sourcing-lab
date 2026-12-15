@@ -67,7 +67,7 @@ Todos os serviços exportam métricas por OTLP direto para o Prometheus, sem col
 | `lab_messages_consumed_total`, `lab_message_duration_seconds` | Mensagens tratadas por tópico e resultado (`ok`, `dead_lettered`), e quanto cada uma demorou |
 | `lab_projection_event_age_seconds` | Defasagem entre o evento acontecer e a leitura mostrá-lo |
 | `lab_saga_steps_total`, `lab_saga_outcomes_total` | Passos e desfechos das sagas, incluindo as que pararam esperando uma pessoa |
-| `lab_aggregate_commands_total`, `lab_aggregate_concurrency_retries_total` | Comandos por resultado e corridas de concorrência perdidas |
+| `lab_aggregate_commands_total`, `lab_aggregate_concurrency_retries_total`, `lab_aggregate_outcome_unknown_retries_total` | Comandos por resultado (o resultado `outcome_unknown` conta as execuções que terminaram com o resultado desconhecido subindo como 503), corridas de concorrência perdidas e appends que o event store não confirmou e foram decididos de novo. Ver [Conta quente](CONTA-QUENTE.md) |
 | `lab_idempotency_hits_total` | Respostas repetidas por `Idempotency-Key` |
 | `lab_kafka_consumer_lag` | Mensagens que um grupo ainda não confirmou, por grupo e tópico. Ver [Atraso Kafka](LAG-KAFKA.md) |
 | `lab_cache_reads_total` | Leituras do cache quente por resultado (`hit`, `miss`, `error`, `bypassed`). Ver [Cache quente](CACHE-QUENTE.md) |

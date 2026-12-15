@@ -1,0 +1,23 @@
+{
+  "solution": {
+    "path": "..\\..\\EventSourcingLab.sln",
+    "projects": [
+      "src\\Services\\Accounts\\Lab.Accounts.Api\\Lab.Accounts.Api.csproj",
+      "src\\Services\\AgentTools\\Lab.AgentTools.Api\\Lab.AgentTools.Api.csproj",
+      "src\\Services\\AlertSink\\Lab.AlertSink.Api\\Lab.AlertSink.Api.csproj",
+      "src\\Services\\Bff\\Lab.Bff.Host\\Lab.Bff.Host.csproj",
+      "src\\Services\\Checkout\\Lab.Orders.Host\\Lab.Orders.Host.csproj",
+      "src\\Services\\Checkout\\Lab.Inventory.Host\\Lab.Inventory.Host.csproj",
+      "src\\Services\\Checkout\\Lab.Payments.Host\\Lab.Payments.Host.csproj",
+      "src\\Services\\Checkout\\Lab.Invoices.Host\\Lab.Invoices.Host.csproj",
+      "src\\Services\\Checkout\\Lab.Notifications.Host\\Lab.Notifications.Host.csproj",
+      "src\\Services\\Checkout\\Lab.Antifraud.Host\\Lab.Antifraud.Host.csproj",
+      "src\\Services\\FakeBank\\Lab.FakeBank.Api\\Lab.FakeBank.Api.csproj",
+      "src\\Services\\FakeServiceBus\\Lab.FakeServiceBus.Api\\Lab.FakeServiceBus.Api.csproj",
+      "src\\Services\\Gateway\\Lab.Gateway\\Lab.Gateway.csproj",
+      "src\\Services\\Identity\\Lab.Identity.Host\\Lab.Identity.Host.csproj",
+      "src\\Services\\Ledger\\Lab.Ledger.Api\\Lab.Ledger.Api.csproj",
+      "src\\Services\\Transfers\\Lab.Transfers.Host\\Lab.Transfers.Host.csproj"
+    ]
+  }
+}

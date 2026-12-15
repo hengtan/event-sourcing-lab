@@ -45,7 +45,7 @@ O compilador exige o `Idempotency-Key` onde o contrato o exige, e `reference` é
 
 ```bash
 make client     # npm ci, gera os tipos e compila
-make smoke      # chama as 22 operações pelo client, contra os serviços no ar
+make smoke      # chama todas as operações dos contratos pelo client, contra os serviços no ar
 make audit      # confere os contratos (regras abaixo)
 ```
 
@@ -56,7 +56,7 @@ make audit      # confere os contratos (regras abaixo)
 | `make openapi` em modo estrito (CI) | Os 8 serviços publicam o documento, e um serviço que falha reprova o build em vez de ser pulado |
 | `scripts/audit-contracts.py` | Toda operação tem `operationId` único, resposta 2xx tipada, resposta `default` com `application/problem+json`, o header de correlação, `Idempotency-Key` (ou `reference` obrigatório) nos POST e `X-Admin-Key` nas rotas admin. A exceção são os POST que já se repetem sem efeito dobrado, listados em `NATURALLY_IDEMPOTENT`: cadastro, login e sessão, confirmação de e-mail, pedido e confirmação de troca de senha (o token vale uma vez só) e a conclusão do upload de KYC, que devolve o mesmo documento na segunda chamada |
 | `git diff --exit-code` nos contratos e nos tipos | Nenhum endpoint mudou sem o contrato e o client acompanharem |
-| `make smoke` | As 22 operações foram chamadas pelo client tipado e voltaram com o status esperado, e a checagem falha se uma operação do contrato ficar sem chamada |
+| `make smoke` | Todas as operações dos contratos (85 hoje) são chamadas pelo client tipado e voltam com o status esperado, e a checagem falha se uma operação do contrato ficar sem chamada |
 | Testes de CORS | Os 8 serviços respondem o preflight da origem do front, expõem `X-Correlation-Id` e recusam outra origem |
 
 ### O que ainda não existe, e o front precisa saber
@@ -96,6 +96,7 @@ Ramifique sempre pelo `title`, que é o código estável do erro. O `detail` é 
 | 404 | Recurso não existe |
 | 409 | Conflito de concorrência, recurso já existe ou `idempotency.in_progress` (a mesma chave ainda está sendo processada), e vale tentar de novo em instantes |
 | 422 | Regra de negócio, por exemplo saldo insuficiente, ou chave reutilizada com outro corpo |
+| 503 | O serviço está no limite (`service_saturated`), o event store não respondeu uma leitura a tempo (`store.unavailable`) ou não confirmou uma escrita a tempo (`store.outcome_unknown`). Em todos os casos, repita a mesma requisição com a mesma `Idempotency-Key` depois do `Retry-After`. Com `store.outcome_unknown` a escrita pode já ter entrado, então nunca troque a chave: no depósito, no saque e na compra no cartão do Accounts, a repetição com a mesma chave nunca aplica duas vezes; nas outras escritas, confira o recurso antes de mandar um pedido novo para a mesma intenção |
 
 Cada recurso tem o seu código de 404: `aggregate.not_found` (conta), `transfer.not_found`, `order.not_found`, `payment.not_found`, `invoice.not_found`, `fraud_flag.not_found`, `stock.not_found` e `projection.not_found`.
 

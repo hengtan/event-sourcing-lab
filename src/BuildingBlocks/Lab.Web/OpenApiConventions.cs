@@ -112,7 +112,9 @@ public static class OpenApiConventions
                         conflict.Description = InProgressDescription;
                     }
 
-                    Throttle(operation, "503", "The service is at its write capacity or a dependency is saturated. Nothing was done, so the same Idempotency-Key can be retried after the time in Retry-After. The title is service_saturated, or tenant_quota_unavailable when the tenant quota store cannot answer and the service is set to fail closed.");
+                    Throttle(operation, "503", context.Description.ActionDescriptor.EndpointMetadata.OfType<UnknownOutcomeSettledOnRepeat>().Any()
+                        ? StoreUnansweredDescription + " On this endpoint the repeat finds a write that was applied, never applies it twice and answers with the result."
+                        : StoreUnansweredDescription + " Check the resource before you send a new request for the same intent.");
                 }
 
                 operation.Responses.TryAdd("default", new OpenApiResponse
@@ -129,6 +131,9 @@ public static class OpenApiConventions
                 return Task.CompletedTask;
             });
         });
+
+    private const string StoreUnansweredDescription =
+        "The service is at its write capacity, a dependency is saturated, or the event store stopped answering. Repeat the same request with the same Idempotency-Key after the time in Retry-After. The title is service_saturated, or tenant_quota_unavailable when the tenant quota store cannot answer and the service is set to fail closed: in both cases nothing was done. The title store.unavailable means the event store did not answer a read in time, so the request stopped before it finished. The title store.outcome_unknown means the event store did not confirm a write in time, so it may or may not have been applied.";
 
     private const string InProgressDescription =
         "Conflict. A title of idempotency.in_progress means an earlier request with the same Idempotency-Key still holds its reservation: nothing new was done, so repeat the same request with the same key after the time in Retry-After. Any other title is a conflict with the state of the resource.";

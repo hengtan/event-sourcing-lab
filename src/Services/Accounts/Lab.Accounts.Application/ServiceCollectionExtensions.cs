@@ -20,6 +20,7 @@ public static class ServiceCollectionExtensions
             .AddSnapshottedAggregate<Account, Guid, AccountState>(StreamCategory, snapshotEvery)
             .AddSnapshottedAggregate<AccountShard, string, AccountShardState>(HotShardRouter.StreamCategory, snapshotEvery)
             .AddSingleton(HotAccountOptions.Default)
+            .AddSingleton(UnknownOutcomeBudget.Default)
             .AddSingleton<HotAccountDirectory>()
             .AddScoped<HotAccounts>()
             .AddHostedService<HotAccountSweeper>()

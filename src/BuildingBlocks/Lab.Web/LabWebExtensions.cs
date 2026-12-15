@@ -24,6 +24,7 @@ public static class LabWebExtensions
         services.AddLabTracing(configuration);
         services.AddLabLogging(configuration);
         services.AddProblemDetails();
+        services.AddExceptionHandler<StoreOutcomeUnknownHandler>();
         services.AddLabOpenApi();
         if (configuration.IsEnabled())
         {

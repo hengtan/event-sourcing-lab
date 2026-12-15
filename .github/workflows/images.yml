@@ -25,14 +25,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: accounts, dockerfile: src/Services/Accounts/Lab.Accounts.Api/Dockerfile}
-          - {name: ledger, dockerfile: src/Services/Ledger/Lab.Ledger.Api/Dockerfile}
-          - {name: agenttools, dockerfile: src/Services/AgentTools/Lab.AgentTools.Api/Dockerfile}
-          - {name: alertsink, dockerfile: src/Services/AlertSink/Lab.AlertSink.Api/Dockerfile}
-          - {name: fakebank, dockerfile: src/Services/FakeBank/Lab.FakeBank.Api/Dockerfile}
-          - {name: fakeservicebus, dockerfile: src/Services/FakeServiceBus/Lab.FakeServiceBus.Api/Dockerfile}
-          - {name: identity, dockerfile: src/Services/Identity/Lab.Identity.Host/Dockerfile}
-          - {name: transfers, dockerfile: src/Services/Transfers/Dockerfile}
+          - {name: accounts, target: accounts}
+          - {name: ledger, target: ledger}
+          - {name: agenttools, target: agenttools}
+          - {name: alertsink, target: alertsink}
+          - {name: fakebank, target: fakebank}
+          - {name: fakeservicebus, target: fakeservicebus}
+          - {name: identity, target: identity}
+          - {name: transfers, target: transfers}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -56,7 +56,8 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          file: ${{ matrix.dockerfile }}
+          file: src/Services/Dockerfile
+          target: ${{ matrix.target }}
           push: ${{ github.event_name == 'push' || inputs.push }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

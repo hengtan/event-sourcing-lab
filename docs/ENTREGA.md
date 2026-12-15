@@ -14,9 +14,10 @@ Esta página mostra como o código vira imagem, como ele roda num cluster, como 
 
 O `images.yml` constrói 8 imagens (accounts, ledger, agenttools, alertsink, fakebank, fakeservicebus, identity, transfers) e as publica em `ghcr.io/hengtan/event-sourcing-lab/<serviço>`.
 
-- A publicação só acontece quando você manda: o gatilho é uma tag `v*` ou um disparo manual com `push` ligado. Um disparo manual sem `push` apenas constrói, o que serve para conferir que os Dockerfiles ainda funcionam sem publicar nada.
+- A publicação só acontece quando você manda: o gatilho é uma tag `v*` ou um disparo manual com `push` ligado. Um disparo manual sem `push` apenas constrói, o que serve para conferir que as imagens ainda se constroem sem publicar nada.
 - Para publicar, rode `git tag v0.1.0 && git push origin v0.1.0`.
-- A imagem do checkout (6 serviços num Dockerfile só, escolhidos por argumento) fica fora da lista por enquanto.
+- Todas as imagens saem de um Dockerfile só, `src/Services/Dockerfile`, que compila uma vez os 16 hosts listados em `src/Services/Services.slnf` e tem um alvo por serviço (`--target ledger`, `--target orders` e assim por diante). O compose local, o da VPS, os scripts do k8s, o CI e o `images.yml` usam esse arquivo, então um serviço novo entra no `.slnf`, no laço de publish e ganha um alvo.
+- As 6 imagens do checkout ficam fora da lista de publicação por enquanto.
 - Cada imagem leva o rótulo `org.opencontainers.image.source`, que liga o pacote ao repositório.
 
 ## Cluster local
@@ -71,7 +72,7 @@ O `deploy/azure/main.bicep` descreve o que seria implantado: Container Apps (led
 
 ### Compilado no CI
 
-O `make bicep-check` (`scripts/bicep-check.sh`) roda `bicep build` e `bicep lint` em todo arquivo `.bicep` versionado. A cada push, antes do build .NET, o CI baixa a CLI 0.49.2 do Bicep, confere o SHA-256 do binário e roda esse alvo.
+O `make bicep-check` (`scripts/bicep-check.sh`) roda `bicep build` e `bicep lint` em todo arquivo `.bicep` versionado. A cada push, no job `checks`, que roda em paralelo ao build .NET, o CI baixa a CLI 0.49.2 do Bicep, confere o SHA-256 do binário e roda esse alvo.
 
 - Todas as regras do linter estão como erro em `deploy/azure/bicepconfig.json`, inclusive as que vêm desligadas por padrão (segredo em saída, parâmetro seguro com valor padrão, URL de ambiente fixa, `dependsOn` desnecessário, variável e parâmetro sem uso). O script também falha em qualquer aviso do compilador.
 - A exceção é `use-recent-api-versions`, que só avisa. Essa regra mede a idade da versão de API contra a data de hoje, então o mesmo arquivo passaria hoje e quebraria daqui a alguns meses sem mudança nenhuma. Como uma versão antiga é manutenção, e não defeito, o aviso só aparece no log do CI.
