@@ -7,7 +7,8 @@
     "Accounts": "Abrir contas, lançar movimentações e consultar saldo, extrato, diário e o stream ao vivo.",
     "Admin": "Rotas exclusivas de operador, protegidas pelo header X-Admin-Key: conciliação e reconstrução de projeção.",
     "Events": "O feed de eventos do tenant: todos os eventos de integração do tenant de quem chama, paginados por um cursor opaco.",
-    "Tenant admin": "Rotas de quem administra um tenant, com token Bearer que traz o papel admin e o claim de tenant: a série de analytics do tenant."
+    "Tenant admin": "Rotas de quem administra um tenant, com token Bearer que traz o papel admin e o claim de tenant: a série de analytics do tenant.",
+    "KYC": "Upload retomável de documentos de KYC: partes multipart pré-assinadas direto no armazenamento de objetos, retomada, conclusão e o estado da verificação."
   },
   "operations": {
     "listAccounts": {
@@ -89,6 +90,22 @@
     "getTenantAnalytics": {
       "summary": "Ler os analytics semanais do tenant",
       "description": "Devolve, para o tenant de quem chama e uma moeda, uma série de semanas ISO (segunda a domingo, em UTC) com todos os tipos de movimentação em todas as semanas: `deposit`, `withdrawal`, `card`, `transfer-in`, `transfer-out` e `transfer-reversal`. Cada um traz `count` e `totalMinor`, um inteiro em unidade menor da moeda (`exponent` diz quantas casas decimais tem a unidade menor), e a mesma semana ISO um ano antes. Os campos do ano anterior vêm `null` quando aquela semana não existe (semana 53 depois de um ano de 52 semanas) e `0` quando ela existiu mas não teve movimentação; `totalChangeBasisPoints` é `null` quando o total anterior é `null` ou zero. `from` e `to` são datas que se estendem até a semana em que caem; o padrão são as últimas 12 semanas, e o limite é 53 (`400 analytics.range_too_long`, `400 analytics.invalid_range`). `currency` assume a moeda do tenant, e um código desconhecido dá `400 analytics.invalid_currency`; valores em outra moeda nunca entram na soma. O tenant vem só do token, por isso cliente, operador, serviço ou admin sem claim de tenant recebem `403`. A leitura vem de uma projeção, então uma movimentação recém-gravada pode levar um instante para aparecer; `lastMovementAt` é a movimentação mais nova já contada."
+    },
+    "startKycUpload": {
+      "summary": "Iniciar um upload retomável de KYC",
+      "description": "Abre um multipart upload para um documento de KYC do cliente autenticado e responde `201` com `Location: /kyc-documents/{documentId}`, o tamanho de parte, o número de partes e uma URL pré-assinada de `PUT` para cada parte. Mande cada parte direto para o armazenamento de objetos; os bytes e as credenciais do bucket nunca passam pela API. Exige `Idempotency-Key`: a mesma chave com o mesmo arquivo devolve o mesmo documento, e com outro arquivo é `409 kyc.idempotency_key_reused`. `kind` é `identity-front`, `identity-back`, `proof-of-address` ou `selfie`, `contentType` é `application/pdf`, `image/jpeg` ou `image/png` (fora disso, `400 kyc.unsupported_kind` ou `400 kyc.unsupported_content_type`), e `sizeBytes` tem no máximo 20 MiB (`400 kyc.too_large`). Um cliente guarda no máximo 10 documentos e 100 MiB de uma vez (`422 kyc.quota_exceeded`). O id de outro cliente recebe `403 kyc.forbidden`, e sem armazenamento de objetos a rota responde `503 kyc.unavailable`."
+    },
+    "getKycUpload": {
+      "summary": "Retomar um upload de KYC",
+      "description": "Lista as partes que o armazenamento de objetos já tem para o upload, com número, tamanho e ETag, e devolve uma URL pré-assinada nova só para cada parte que ainda falta ou chegou com o tamanho errado. Pergunte de novo depois de qualquer falha e mande só o que falta. Só o cliente dono do documento pode retomar; qualquer outra pessoa, inclusive staff, recebe `404 kyc.not_found`."
+    },
+    "completeKycUpload": {
+      "summary": "Concluir um upload de KYC",
+      "description": "Confere que todas as partes estão no armazenamento de objetos com o tamanho planejado, junta as partes no objeto final e move o documento para `pending`, respondendo `202`. Uma parte faltando é `409 kyc.upload_incomplete` com os números que faltam, e um upload cuja janela fechou é `409 kyc.upload_expired`. Chamar de novo devolve o documento como está. Um documento de outro cliente ou de outro tenant responde `404 kyc.not_found`."
+    },
+    "getKycDocument": {
+      "summary": "Consultar um documento de KYC",
+      "description": "Devolve o estado do documento: `uploading`, `pending`, `scanning`, `verified`, `rejected` (com `rejection.code`) ou `expired`. Só o documento verificado traz `downloadUrl`, uma URL pré-assinada que vale 60 segundos por padrão; consulte o documento de novo para ter outra. O dono e o staff do mesmo tenant podem ler; qualquer outra pessoa recebe `404 kyc.not_found`, a mesma resposta de um id que não existe."
     }
   }
 }
