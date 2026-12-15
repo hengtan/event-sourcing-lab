@@ -1,0 +1,86 @@
+# Leader election with a lease and a fencing token
+
+This page shows how several Accounts replicas agree on who runs the projections, the hot account sweep and the export worker, and why a former leader that wakes up from a long pause cannot damage the new leader's work. It also covers how to turn election on, which tests prove each guarantee, and what is still unproven.
+
+Portuguese version: [../ELEICAO-DE-LIDER.md](../ELEICAO-DE-LIDER.md).
+
+## The problem
+
+Until now only replica 1 projected, and replica 2 started with `Projections:Run=false` ([GATEWAY.md](GATEWAY.md)). That keeps two replicas from adding up the same monthly spending, but reads stall whenever replica 1 goes down, because nobody takes over. The hot account sweep and the export worker, on the other hand, ran on both replicas with no coordination at all.
+
+A plain lock is not enough on its own. If the leader stalls on a GC pause, a frozen VM or a network that vanishes for a few seconds, its lease expires, another replica takes over, and the old leader wakes up still believing it is in charge. It finishes the write it was in the middle of and moves a checkpoint that already belongs to the new leader. That is why election comes with a fencing token: a number that only grows and that every checkpoint write carries, so storage can refuse anyone who shows up with a lower number than the one it has already seen.
+
+## How it works
+
+Each role has its own lease, stored as a row in the Postgres table `leader_leases`: `accounts/projections`, `accounts/hot-account-sweeper` and `accounts/statement-exports`. Roles can therefore lead from different replicas, so the load does not pile up on one of them.
+
+1. Every replica campaigns for the role through `PostgresLeaseStore.TryAcquireAsync`. It is a single upsert that takes the row only when the current lease has expired and, in the same statement, adds 1 to the token. Because the change of owner and the increment happen together, the token never repeats and never goes back.
+2. The winner runs the role's work and renews the lease every `Leadership:RenewSeconds`. A renewal only counts if the same holder still has the same token and the lease has not expired yet.
+3. The leader steps down on its own before the lease ends, measured on its own clock from the moment it sent the request, minus a margin of one fifth of the TTL. If a renewal fails with a network error, it keeps going until that deadline and then stops; if the renewal says the lease is gone, it stops right away.
+4. When it stops, `LeaderElector` cancels the work, waits for it to finish and releases the lease, so a normal shutdown hands leadership over quickly. Releasing only marks the lease as expired and keeps the token, which means the next term keeps counting from where the last one left off.
+5. Lease validity is always judged by `clock_timestamp()` on Postgres, never by a replica's clock, so replicas whose clocks disagree still agree on who holds the lease.
+
+`ProjectionHost` runs the projections inside `LeaderElection.RunAsLeaderAsync`. When it wins a term it keeps the token, starts every projection with that token set in `ProjectionFence` (an ambient value that flows with the async call chain), and when it loses the term it cancels them all and waits for them to stop. A projection whose write the fence refuses stops running on that replica, because that only happens once a newer leader has taken over.
+
+## The fence on the checkpoint
+
+Every checkpoint stores, next to its position, the highest token that ever wrote it. The rule holds in every checkpoint store in Accounts:
+
+| Where | How the fence is checked |
+|---|---|
+| Mongo (`MongoReadModelStore`, `MongoCheckpointStore`, `MongoTenantEventFeedStore`) | `MongoFencedCheckpoints` runs an upsert filtered by `Fence <= token`. When the stored fence is higher, the upsert tries to insert a second document with the same id, the duplicate key refuses it, and since this happens inside the same transaction as the read-model change, the whole transaction is rolled back. |
+| Postgres (`PostgresTenantAnalyticsStore`, `PostgresStatementSearchStore`) | `PostgresCheckpointFence.ClaimAsync` runs first in the transaction. It raises the fence to the token and locks the row, or returns no row because the fence is already higher, in which case the whole transaction is refused. |
+| Memory (`InMemoryReadModelStore`, `InMemoryCheckpointStore`) | `InMemoryFences` applies the same rule, which lets you test the host without any infrastructure. |
+
+One detail closes a gap. When the new leader reads the checkpoint to find out where to start, it already claims the fence with its own token. Without that, the old leader could still write between the new leader's read and its first write, and the new leader would apply an event twice even though it is not idempotent, such as the monthly spending sum. Because the claim happens on read, every later write from the old leader is refused.
+
+The reset behind a rebuild goes through the fence as well. Under a token it clears the position and keeps the fence, so resetting a projection does not reopen the door to an old leader. And a replica that does not run the projections answers `POST /admin/projections/{name}/rebuild` with 409 `projection.not_leader` instead of wiping a read model it would never rebuild.
+
+A write without a token, which is what you get with election turned off, neither checks nor moves the fence. Existing databases keep working, and a checkpoint written before fencing existed is read as usual and claimed by the first leader.
+
+## Sweep and exports
+
+`HotAccountSweeper` runs its periodic sweep only while it leads `accounts/hot-account-sweeper`. Enabling the hot accounts listed in configuration still runs on every replica, since it is idempotent and guarded by the stream's expected revision. A sweep from an old leader also runs into the expected revision in EventStoreDB, so this role does not need a fence of its own.
+
+`StatementExportWorker` claims and processes jobs only while it leads `accounts/statement-exports`. Each job still has its own lease in Mongo, which already kept two workers from taking the same job at the same time.
+
+## Why a Postgres lease, and not an advisory lock or Redis
+
+A Postgres advisory lock belongs to a session. It has no TTL, it needs a connection pinned for the whole term (which fights with pooling and with PgBouncer in transaction mode), and it gives you no token. Worse, a paused process with its connection still open keeps the lock, so nobody ever takes over. A Redis lease with SET NX and a TTL does expire on its own, but the token would need a separate INCR that is not atomic with ownership, and a Redis that loses writes during a failover can move that counter backwards, which breaks the one guarantee that matters. Postgres is already in the stack, stores the token durably, and does ownership and increment in a single statement using the database's own clock.
+
+## How to turn it on
+
+| Key | Default | Effect |
+|---|---|---|
+| `Leadership:ConnectionString` | empty | Turns election on, backed by this Postgres. Empty leaves election off, and `Projections:Run` decides as before. |
+| `Leadership:TtlSeconds` | 10 | Lease length. It is the worst-case time before a follower takes over after the leader dies without releasing. |
+| `Leadership:RenewSeconds` | 3 | Renewal interval. It has to be shorter than the TTL minus the margin, or the service refuses to start. |
+| `Leadership:RetrySeconds` | 2 | How often a replica that is not leading campaigns again. |
+
+With election on, both replicas can start with `Projections:Run=true`. The local Compose stack does not do that yet: replica 2 still runs with `Projections:Run=false`, and neither replica gets `Leadership:ConnectionString`.
+
+## What the tests prove
+
+| Guarantee | Test |
+|---|---|
+| Only one of two candidates leads while the leader keeps renewing | `Only_one_of_two_electors_leads_while_the_leader_keeps_renewing` (`Lab.BuildingBlocks.Tests`) |
+| The token only grows, and an expired lease cannot be renewed | `Lease_store_hands_out_one_lease_at_a_time_and_a_growing_token` (`Lab.BuildingBlocks.Tests`), `Postgres_lease_token_only_grows_and_an_expired_holder_cannot_renew` (`Lab.Accounts.IntegrationTests`) |
+| When the leader dies without releasing, the follower takes over within the TTL with a higher token | `Follower_takes_over_within_the_lease_after_the_leader_dies_without_releasing` (memory) and `Follower_takes_the_postgres_lease_within_the_ttl_after_the_leader_dies` (real Postgres) |
+| The host projects on the leader only, the follower refuses a rebuild and resumes from the checkpoint without duplicating | `Projection_host_runs_on_the_leader_only_and_the_follower_resumes_after_the_leader_dies` (`Lab.BuildingBlocks.Tests`) |
+| A leader paused mid-write loses the lease, the new one takes over, and the old leader's late write is refused | `A_leader_paused_mid_write_loses_the_lease_and_its_late_write_is_fenced_off` (`Lab.BuildingBlocks.Tests`) |
+| The fence refuses the old token on real Postgres, and the analytics read model keeps only what the new leader wrote | `A_paused_leader_wakes_up_after_losing_the_lease_and_postgres_refuses_its_analytics_write` (`Lab.Accounts.IntegrationTests`) |
+| The fence refuses the old token on real Mongo on the write, the checkpoint, the read and the reset, and a reset under a token keeps the fence | `A_paused_leader_cannot_overwrite_the_new_leaders_mongo_checkpoint_or_its_read_model` (`Lab.Accounts.IntegrationTests`) |
+| A checkpoint written before fencing existed is read and claimed | `Checkpoints_written_before_fencing_existed_are_read_and_claimed` (`Lab.Accounts.IntegrationTests`) |
+
+The integration tests need Postgres on `localhost:5432`, and the Mongo ones also need a replica set on `localhost:27017`; without them they skip. A replica's "death" is simulated with an `ILeaseStore` that, once killed, can no longer reach the database and never releases the lease, which is exactly what a dead or partitioned process does.
+
+## What is not proven yet
+
+- No test starts two real Accounts processes with election on. Failover was proven with two candidates in the same process, against real Postgres and against the in-memory host, and death is simulated by cutting off access to the lease store rather than killing a process.
+- The GC pause is simulated by a projection that stops right before writing and only resumes when the test says so. There was no real runtime pause and no frozen VM.
+- The in-memory stores for statement search, the tenant feed and analytics are not fenced, because that state lives in each process and two replicas never share it. Only the Mongo and Postgres stores, plus the generic in-memory read models, check the token.
+- `StatementExportWorker` does not carry the token down to the job. An old worker that wakes up can still complete a job whose job lease expired and that another worker picked up; the only protection there is still the job lease.
+- The hot account sweep relies on EventStoreDB's expected revision to turn away an old leader, and that was not tested with two real leaders sweeping the same account.
+- Neither the local Compose stack nor the public demo turns election on, so none of this runs outside the tests yet.
+- The failover times measured in the tests use TTLs of 0.8 s and 2 s on a single machine. There is no measurement with the default 10 s TTL under load or with a distant Postgres.
+- If the lease Postgres itself goes down, nobody can renew and every role stops at the end of its TTL. That failure mode is intentional, but there is no test for it.

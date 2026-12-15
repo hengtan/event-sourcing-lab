@@ -23,7 +23,7 @@ flowchart LR
 
 The gateway is a .NET process running YARP, and it knows nothing about any service's code, which the architecture test `The_gateway_reaches_replicas_only_over_http_and_knows_no_service_code_or_store` enforces. All the routing policy lives in the `ReverseProxy` section of `appsettings.json`. The rest is four small pieces: the passive policy `ConsecutiveFailuresPassivePolicy`, the retry step `ReplayOnTransportFailure`, the stream closer `StreamDrainMiddleware`, and `ShutdownDrain`, which lives in `Lab.Web` and applies to every service.
 
-Both replicas read and write the same EventStoreDB and the same Mongo, so either one can serve any account. Only the first one runs the projections. The second starts with `Projections:Run=false` because projections have no leader or cross-process lock today, and two replicas projecting into the same Mongo were never tested (monthly spending, for one, adds up). The SSE balance signal comes out of the projection and reaches the other replica through Redis, so a stream open on replica 2 still sees a deposit that replica 1 projected.
+Both replicas read and write the same EventStoreDB and the same Mongo, so either one can serve any account. In the local Compose stack only the first one runs the projections, and the second starts with `Projections:Run=false`, because two replicas projecting into the same Mongo without coordination would add monthly spending up twice. The service can already elect a leader through a Postgres lease, with a fencing token on every checkpoint write ([LEADER-ELECTION.md](LEADER-ELECTION.md)), but Compose does not turn that election on yet. The SSE balance signal comes out of the projection and reaches the other replica through Redis, so a stream open on replica 2 still sees a deposit that replica 1 projected.
 
 ## Load balancing: PowerOfTwoChoices, and why not LeastRequests
 
@@ -217,8 +217,8 @@ The gateway tests (`tests/Integration/Lab.Gateway.IntegrationTests`) start the r
 ## Limits (read before you claim anything)
 
 - Real Accounts replicas behind the gateway were exercised only in the local Compose stack on one machine; no automated test starts two real replicas, and the public demo still runs one replica with no gateway.
-- Only replica 1 projects. If it goes down, read-model reads and SSE stop moving forward until it comes back, even though writes keep working on replica 2. There is no leader election for projections.
-- `HotAccountSweeper` and `StatementExportWorker` run on both replicas, and how they behave concurrently across processes was not tested.
+- In the local Compose stack only replica 1 projects. If it goes down, read-model reads and SSE stop moving forward until it comes back, even though writes keep working on replica 2. Leader election with `Leadership:ConnectionString` fixes that and is proven by tests ([LEADER-ELECTION.md](LEADER-ELECTION.md)), but Compose does not turn it on yet.
+- Without election, `HotAccountSweeper` and `StatementExportWorker` run on both replicas. With it, each one runs only on the holder of its own lease.
 - The per-caller limit lives in each replica's memory, so with two replicas it doubles (already documented in [LIMITES-E-DEGRADACAO.md](../LIMITES-E-DEGRADACAO.md)). And since the gateway is not in the trusted proxy list, the per-address limit for callers without a token now sees the gateway's IP.
 - There is one gateway, and it becomes a single point of failure itself; the resilience described here is about the replicas behind it.
 - The gateway neither validates tokens nor applies rate limits. It only forwards, and the service still decides.

@@ -41,7 +41,7 @@ A shard only receives money and never pays anything out. Money moves into the pr
 
 A sweep is a single append to the primary with one event per shard, so it either happens whole or not at all. Money is never in transit between two streams.
 
-`HotAccountSweeper` sweeps every hot account every `HotAccounts:SweepIntervalSeconds` (5 s by default, 0 turns it off), and debits also sweep on demand.
+`HotAccountSweeper` sweeps every hot account every `HotAccounts:SweepIntervalSeconds` (5 s by default, 0 turns it off), and debits also sweep on demand. With leader election on, the periodic sweep runs only on the replica that holds the `accounts/hot-account-sweeper` lease ([LEADER-ELECTION.md](LEADER-ELECTION.md)).
 
 ### Debits
 

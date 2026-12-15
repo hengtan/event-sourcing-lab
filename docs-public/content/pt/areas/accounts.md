@@ -15,6 +15,7 @@ sources:
   - docs-site/openapi-examples/accounts.json
   - src/Services/Accounts
   - docs/GATEWAY.md
+  - docs/en/LEADER-ELECTION.md
 ---
 ## Fundamentos
 
@@ -60,4 +61,4 @@ Uma conta de outro tenant devolve `account.not_found`, igual a uma conta que nã
 
 O isolamento entre tenants fica na aplicação e no modelo de leitura, já que não existe um stream por tenant. Numa conta quente, o extrato, o diário e o stream ao vivo mostram cada varredura, e não cada crédito, e não existe endpoint para ligar a conta. Quando uma projeção ainda não alcançou o stream, a conciliação a marca como atrasada, e não como erro.
 
-Toda réplica responde em `/health/ready`, que vira 503 assim que o desligamento começa, e drena antes de parar: continua atendendo durante `Shutdown:DrainSeconds` e depois encerra os streams de eventos abertos com um `end` cujo motivo é `draining`, para o cliente reconectar com `Last-Event-ID`. Na pilha local, uma segunda réplica pode rodar atrás do gateway YARP com `Projections:Run=false`, já que as projeções rodam numa réplica só e ainda não têm eleição de líder. A demo pública roda uma réplica.
+Toda réplica responde em `/health/ready`, que vira 503 assim que o desligamento começa, e drena antes de parar: continua atendendo durante `Shutdown:DrainSeconds` e depois encerra os streams de eventos abertos com um `end` cujo motivo é `draining`, para o cliente reconectar com `Last-Event-ID`. Na pilha local, uma segunda réplica pode rodar atrás do gateway YARP com `Projections:Run=false`, para que as projeções rodem numa réplica só. Com `Leadership:ConnectionString` apontando para um Postgres, as réplicas elegem um líder por lease para as projeções, a varredura de contas quentes e o worker de exportação, e cada escrita de checkpoint leva um fencing token que só cresce, de modo que um líder antigo que acorda depois de uma pausa tem a escrita recusada. Os testes provam a troca de líder e a recusa com dois candidatos num mesmo processo; a pilha local e a demo pública ainda não ligam a eleição, e a demo roda uma réplica.

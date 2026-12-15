@@ -142,6 +142,7 @@ EN means the document exists in English. PT means the original is in Portuguese,
 | Document | What it covers |
 |---|---|
 | [Dual write and outbox](docs/en/DUAL-WRITE.md) ([PT](docs/DUAL-WRITE.md)) | Why two writes are dangerous and how the outbox fixes it |
+| [Leader election](docs/en/LEADER-ELECTION.md) ([PT](docs/ELEICAO-DE-LIDER.md)) | How replicas pick one projection leader through a Postgres lease, and how a fencing token keeps a paused former leader from moving a checkpoint |
 | [Messaging](docs/MENSAGERIA.md) (PT), [Kafka lag](docs/LAG-KAFKA.md) (PT) | Brokers, inbox, dead letter, consumer lag |
 
 ### Security and auth

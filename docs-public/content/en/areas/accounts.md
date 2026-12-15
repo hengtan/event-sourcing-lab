@@ -15,6 +15,7 @@ sources:
   - docs-site/openapi-examples/accounts.json
   - src/Services/Accounts
   - docs/GATEWAY.md
+  - docs/en/LEADER-ELECTION.md
 ---
 ## Fundamentals
 
@@ -60,4 +61,4 @@ Asking for another tenant's account returns `account.not_found`, the same answer
 
 Tenants are isolated in the application and in the read model, but there is no stream per tenant. On a hot account, the statement, the journal and the live stream show each sweep rather than each credit, and there is no endpoint to turn an account hot. When a projection has not caught up yet, reconciliation reports it as lagging rather than as an error.
 
-Every replica answers `/health/ready`, which turns 503 as soon as shutdown starts, and drains before it stops: it keeps serving for `Shutdown:DrainSeconds`, then ends open event streams with an `end` event whose reason is `draining`, so the client reconnects with `Last-Event-ID`. In the local stack, a second replica can run behind the YARP gateway with `Projections:Run=false`, because projections run on one replica only and have no leader election yet. The public demo runs a single replica.
+Every replica answers `/health/ready`, which turns 503 as soon as shutdown starts, and drains before it stops: it keeps serving for `Shutdown:DrainSeconds`, then ends open event streams with an `end` event whose reason is `draining`, so the client reconnects with `Last-Event-ID`. In the local stack, a second replica can run behind the YARP gateway with `Projections:Run=false`, so projections run on one replica only. Point `Leadership:ConnectionString` at a Postgres and the replicas elect a leader through a lease for the projections, the hot account sweep and the export worker, and every checkpoint write carries a fencing token that only grows, so a former leader that wakes up after a pause gets its write refused. Tests prove failover and the refusal with two candidates in one process; the local stack and the public demo do not turn election on yet, and the demo runs a single replica.

@@ -30,7 +30,7 @@ Repetir o pedido com a mesma chave devolve o mesmo job, com o mesmo id. Usar a m
 
 Montar um extrato longo e gravar num armazenamento externo pode levar mais tempo do que uma requisição deve segurar, e o armazenamento pode estar fora do ar justo naquela hora. Por isso o pedido só grava o job e responde, e um worker faz o resto.
 
-O job vai para a coleção `statement_exports` do Mongo antes da resposta, com índice único em `(TenantId, AccountId, IdempotencyKey)`. Esse índice é o que faz a repetição achar o job que já existe em vez de criar outro. O worker roda em cada réplica do Accounts e pega trabalho com um `FindOneAndUpdate` só, que escolhe o job mais antigo que está `pending` ou `running` com o lease vencido, marca `running`, renova o lease e conta a tentativa. Assim, enquanto o lease vale, dois workers nunca pegam o mesmo job.
+O job vai para a coleção `statement_exports` do Mongo antes da resposta, com índice único em `(TenantId, AccountId, IdempotencyKey)`. Esse índice é o que faz a repetição achar o job que já existe em vez de criar outro. O worker roda em cada réplica do Accounts, ou só na que detém o lease `accounts/statement-exports` quando a eleição de líder está ligada ([ELEICAO-DE-LIDER.md](ELEICAO-DE-LIDER.md)), e pega trabalho com um `FindOneAndUpdate` só, que escolhe o job mais antigo que está `pending` ou `running` com o lease vencido, marca `running`, renova o lease e conta a tentativa. Assim, enquanto o lease vale, dois workers nunca pegam o mesmo job.
 
 Cada passo pode rodar duas vezes sem estrago, já que:
 

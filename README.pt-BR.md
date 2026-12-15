@@ -118,6 +118,7 @@ Quando aparece EN, existe uma versão em inglês em `docs/en/`.
 | Documento | O que cobre |
 |---|---|
 | [Dual write e outbox](docs/DUAL-WRITE.md) ([EN](docs/en/DUAL-WRITE.md)) | Por que duas escritas são perigosas e como o outbox resolve |
+| [Eleição de líder](docs/ELEICAO-DE-LIDER.md) ([EN](docs/en/LEADER-ELECTION.md)) | Como as réplicas escolhem um líder de projeção por lease no Postgres, e como um fencing token impede um líder antigo pausado de mover um checkpoint |
 | [Mensageria](docs/MENSAGERIA.md), [Atraso Kafka](docs/LAG-KAFKA.md) | Brokers, inbox, dead letter, atraso do consumidor |
 
 ### Segurança e acesso
