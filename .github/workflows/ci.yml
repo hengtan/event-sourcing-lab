@@ -66,6 +66,8 @@ jobs:
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
           REVISION: ${{ github.sha }}
           CACHE: gha
+          BUILDX_METADATA_PROVENANCE: disabled
+          BUILDX_METADATA_WARNINGS: "false"
         with:
           source: .
           push: true
