@@ -71,7 +71,7 @@ O `deploy/azure/main.bicep` descreve o que seria implantado: Container Apps (led
 
 ### Compilado no CI
 
-O `make bicep-check` (`scripts/bicep-check.sh`) roda `bicep build` e `bicep lint` em todo arquivo `.bicep` versionado. A cada push, antes do build .NET, o CI baixa a CLI 0.49.2 do Bicep, confere o SHA-256 do binário e roda esse alvo.
+O `make bicep-check` (`scripts/bicep-check.sh`) roda `bicep build` e `bicep lint` em todo arquivo `.bicep` versionado. A cada push, no job `checks`, que roda em paralelo ao build .NET, o CI baixa a CLI 0.49.2 do Bicep, confere o SHA-256 do binário e roda esse alvo.
 
 - Todas as regras do linter estão como erro em `deploy/azure/bicepconfig.json`, inclusive as que vêm desligadas por padrão (segredo em saída, parâmetro seguro com valor padrão, URL de ambiente fixa, `dependsOn` desnecessário, variável e parâmetro sem uso). O script também falha em qualquer aviso do compilador.
 - A exceção é `use-recent-api-versions`, que só avisa. Essa regra mede a idade da versão de API contra a data de hoje, então o mesmo arquivo passaria hoje e quebraria daqui a alguns meses sem mudança nenhuma. Como uma versão antiga é manutenção, e não defeito, o aviso só aparece no log do CI.

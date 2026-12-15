@@ -13,7 +13,7 @@ Esta página junta três coisas: as **regras** que um agente segue quando escrev
 
 - O `scripts/secret-scan.sh --staged|--all` procura 14 padrões: chave privada, chaves de nuvem e de pagamento, tokens do GitHub e do Slack, cadeia de conexão com chave, JWT e atribuição de credencial longa entre aspas.
 - O **gancho de pré-commit** (`.githooks/pre-commit`) roda a varredura nos arquivos em stage e confere o formato com `dotnet format`. Para ativar, rode `make hooks`.
-- No **CI**, o primeiro passo do job `build-and-unit` roda `--all`, então um segredo que passe pelo gancho (ou por quem o desligou) para na integração.
+- No **CI**, o primeiro passo do job `checks` roda `--all`, então um segredo que passe pelo gancho (ou por quem o desligou) para na integração.
 - Valores de desenvolvimento curtos como `lab` não disparam, porque não são credenciais. O que dispara é a forma de um segredo de verdade.
 
 ## Ferramentas para agentes: servidor MCP somente leitura

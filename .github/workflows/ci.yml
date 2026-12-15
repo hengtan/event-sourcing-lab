@@ -5,18 +5,35 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to the same branch makes the older run pointless, so it is cancelled instead of holding runners.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every job starts at once and each one that needs the stack brings up its own, so the run takes as long as its slowest job instead of
+# the sum of all of them. No check was dropped: scripts/ci-test-coverage.py fails the run if a test project stops being run by some job.
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
 jobs:
-  build-and-unit:
+  checks:
+    name: Repository checks (secrets, seed, visuals, SLO, Kubernetes, Bicep, docs portal)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
       - name: No secret in the repository
         run: scripts/secret-scan.sh --all
+      - name: Every test project is run by some CI job
+        run: python3 scripts/ci-test-coverage.py
       - name: Demo seed timeline meets its targets
         run: make seed-check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
       - name: Visual docs are current
         run: make docs-visual-check
       - name: Alert rules, SLO burn rates and the Alertmanager config
@@ -41,11 +58,6 @@ jobs:
           echo "${BICEP_SHA256}  /tmp/bicep" | sha256sum -c -
           chmod +x /tmp/bicep
           BICEP=/tmp/bicep make bicep-check
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: docs-site/package-lock.json
       - name: Docs portal builds in both languages, links, images and parity hold
         working-directory: docs-site
         run: |
@@ -53,61 +65,99 @@ jobs:
           npm run build
           npm run test:static
           npm run test:links
-      - run: dotnet build EventSourcingLab.sln --nologo -warnaserror
-      - name: Replay the recorded corpus through every projector and upcaster and compare with the approved golden files
-        run: dotnet test tests/Unit/Lab.Replay.Tests --no-build --nologo
-      - name: Tests (the ones that need real infrastructure skip themselves)
-        run: dotnet test EventSourcingLab.sln --no-build --nologo --filter "Category!=TimingParity"
-      - name: Timing parity tests, alone on the runner so no other test project competes for the CPU
-        run: dotnet test tests/Integration/Lab.Identity.IntegrationTests --no-build --nologo --filter "Category=TimingParity"
 
-  integration:
+  build-and-unit:
+    name: Build and unit tests
     runs-on: ubuntu-latest
-    needs: build-and-unit
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Environment
-        run: |
-          cp .env.example .env
-          printf "RATE_LIMIT_GLOBAL_PERMIT=100000\nRATE_LIMIT_WRITE_PERMIT=100000\nRATE_LIMIT_LOGIN_PERMIT=10000\nRATE_LIMIT_REGISTER_PERMIT=10000\nRATE_LIMIT_REFRESH_PERMIT=10000\nRATE_LIMIT_CONFIRM_PERMIT=10000\nRATE_LIMIT_RESEND_PERMIT=10000\nAUTH_EMAIL_MAX_PER_HOUR=1000\nTENANT_WRITE_QUOTA=1000000\n" >> .env
-          sed -i "s|^PRIVACY_MASTER_KEY=.*|PRIVACY_MASTER_KEY=$(openssl rand -base64 32)|" .env
-          sed -i "s|^AUTH_SIGNING_KEY=.*|AUTH_SIGNING_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
-          sed -i "s|^BFF_SESSION_KEY=.*|BFF_SESSION_KEY=$(openssl rand -base64 48 | tr -d '\n')|" .env
-          sed -i "s|^PASSWORD_PEPPER=.*|PASSWORD_PEPPER=$(openssl rand -base64 32 | tr -d '\n')|" .env
-      - name: Start EventStoreDB, MongoDB, Postgres, Kafka, Redis and MinIO
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - run: dotnet build EventSourcingLab.sln --nologo -warnaserror
+      - name: Replay the recorded corpus through every projector and upcaster and compare with the approved golden files
+        run: dotnet test tests/Unit/Lab.Replay.Tests --no-build --nologo
+      - name: Tests (the ones that need real infrastructure skip themselves and run in the integration jobs)
+        run: dotnet test EventSourcingLab.sln --no-build --nologo --filter "Category!=TimingParity"
+      - name: Timing parity tests, alone on the runner so no other test project competes for the CPU
+        run: dotnet test tests/Integration/Lab.Identity.IntegrationTests --no-build --nologo --filter "Category=TimingParity"
+
+  integration:
+    name: Integration, ${{ matrix.group }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: checkout on Kafka and on the simulated Service Bus
+            key: checkout
+          - group: messaging, transfers and BFF
+            key: messaging
+          - group: accounts, ledger, identity and event store
+            key: accounts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/lab-env
+      - name: Start the infrastructure early, so it boots while the solution builds
         run: make up-infra
-      - name: Wait for the ports
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - run: dotnet build EventSourcingLab.sln --nologo
+      - uses: ./.github/actions/lab-stack
+        with:
+          stack: infra
+      - name: Checkout choreography on Kafka, then on the simulated Service Bus (only the broker configuration changes)
+        if: matrix.key == 'checkout'
         run: |
-          for port in 2113 27017 5432 9092 6379 9000; do
-            timeout 180 bash -c "until (echo > /dev/tcp/localhost/$port) 2>/dev/null; do sleep 2; done"
-          done
-          timeout 180 bash -c 'until curl -fs http://localhost:2113/health/live; do sleep 2; done'
-          timeout 180 bash -c 'until curl -fs http://localhost:9000/minio/health/live; do sleep 2; done'
-          timeout 180 bash -c 'until docker compose -f infra/docker-compose.yml --env-file .env exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1; do sleep 2; done'
-      - name: Wait until Kafka can really produce and consume
+          dotnet test tests/Integration/Lab.Checkout.IntegrationTests --no-build --nologo
+          make up-servicebus
+          timeout 120 bash -c 'until curl -fs http://localhost:5091/health; do sleep 2; done'
+          LAB_BROKER=servicebus dotnet test tests/Integration/Lab.Checkout.IntegrationTests --no-build --nologo
+      - name: Outbox, Kafka, CDC, transfers and BFF against the real infrastructure
+        if: matrix.key == 'messaging'
         run: |
-          K="docker compose -f infra/docker-compose.yml --env-file .env exec -T kafka /opt/kafka/bin"
-          timeout 240 bash -c "until echo ready | $K/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic ci.warmup >/dev/null 2>&1 && $K/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ci.warmup --group ci-warmup --from-beginning --max-messages 1 --timeout-ms 15000 >/dev/null 2>&1; do sleep 3; done"
+          dotnet test tests/Integration/Lab.Messaging.IntegrationTests --no-build --nologo
+          dotnet test tests/Integration/Lab.Transfers.IntegrationTests --no-build --nologo
+          dotnet test tests/Integration/Lab.Bff.IntegrationTests --no-build --nologo
       - name: Start Keycloak
+        if: matrix.key == 'accounts'
         run: |
           docker compose -f infra/docker-compose.yml --env-file .env --profile identity up -d keycloak
           timeout 240 bash -c 'until curl -sf http://localhost:8180/realms/lab/.well-known/openid-configuration >/dev/null; do sleep 4; done'
-      - name: Tests against the real infrastructure
-        run: LAB_KEYCLOAK_URL=http://localhost:8180 dotnet test EventSourcingLab.sln --nologo --filter "Category!=TimingParity"
-      - name: Checkout choreography on the simulated Service Bus (only the broker configuration changes)
+      - name: Accounts, ledger, identity, event store and the Mongo revocation test against the real infrastructure
+        if: matrix.key == 'accounts'
+        env:
+          LAB_KEYCLOAK_URL: http://localhost:8180
         run: |
-          make up-servicebus
-          timeout 120 bash -c 'until curl -fs http://localhost:5091/health; do sleep 2; done'
-          LAB_BROKER=servicebus dotnet test tests/Integration/Lab.Checkout.IntegrationTests --nologo
-      - name: Start every service
-        run: |
-          make up-checkout up-transfers up-ledger
-          for port in 5080 5081 5082 5083 5084 5085 5086 5087 5088 5089 5090 5094; do
-            timeout 180 bash -c "until curl -fs http://localhost:$port/health; do sleep 2; done"
-          done
+          dotnet test tests/Integration/Lab.Accounts.IntegrationTests --no-build --nologo
+          dotnet test tests/Integration/Lab.Ledger.IntegrationTests --no-build --nologo
+          dotnet test tests/Integration/Lab.Identity.IntegrationTests --no-build --nologo --filter "Category!=TimingParity"
+          dotnet test tests/Integration/Lab.EventSourcing.EventStoreDb.IntegrationTests --no-build --nologo
+          dotnet test tests/Integration/Lab.Observability.IntegrationTests --no-build --nologo
+          dotnet test tests/Unit/Lab.BuildingBlocks.Tests --no-build --nologo --filter "FullyQualifiedName~TokenRevocationTests"
+      - if: failure()
+        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile identity logs --tail 80
+
+  contracts-and-front:
+    name: Contracts, typed client, front and short session e2e against the running services
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/lab-env
+      - uses: ./.github/actions/lab-stack
+        with:
+          stack: full
       - name: Contracts are up to date and complete for the front
         run: |
           OPENAPI_STRICT=1 ./scripts/openapi.sh
@@ -117,7 +167,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: clients/typescript/package-lock.json
+          cache-dependency-path: |
+            clients/typescript/package-lock.json
+            clients/web/package-lock.json
       - name: Typed client is up to date, compiles and calls every operation
         working-directory: clients/typescript
         run: |
@@ -136,14 +188,80 @@ jobs:
           export LAB_ADMIN_KEY="$(grep '^ADMIN_API_KEY=' ../../.env | cut -d= -f2-)"
           npm run test:live
           npm run build
-      - name: Browser end to end, including the accessibility checks
-        working-directory: clients/web
-        run: npm run e2e
-      - name: Browser end to end with one minute access tokens (silent renewal, reuse, logout)
+      - name: Browser end to end with one minute access tokens (silent renewal, reuse, logout), last because it restarts identity
         run: make web-e2e-refresh
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contracts-and-front-report
+          path: |
+            clients/web/test-results
+            clients/web/playwright-report
+            /tmp/pw-refresh
+          if-no-files-found: ignore
+      - if: failure()
+        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
+
+  e2e:
+    name: Browser end to end, including the accessibility checks (part ${{ matrix.shard }} of 3)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/lab-env
+      - uses: ./.github/actions/lab-stack
+        with:
+          stack: full
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            clients/typescript/package-lock.json
+            clients/web/package-lock.json
+      - name: Install the front and the typed client it imports from source
+        run: |
+          (cd clients/typescript && npm ci)
+          (cd clients/web && npm ci)
+      - name: Every test makes its own user and data, so the suite is dealt out test by test to three stacks
+        working-directory: clients/web
+        run: npx playwright test --fully-parallel --shard=${{ matrix.shard }}/3
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report-${{ matrix.shard }}
+          path: |
+            clients/web/test-results
+            clients/web/playwright-report
+          if-no-files-found: ignore
+      - if: failure()
+        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
+
+  docs-live:
+    name: Docs portal against the running services (Schemathesis, examples, snippets, Try it)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/lab-env
+      - uses: ./.github/actions/lab-stack
+        with:
+          stack: full
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            docs-site/package-lock.json
+            clients/typescript/package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install the typed client the guide snippets compile against
+        working-directory: clients/typescript
+        run: npm ci
       - name: Docs portal, contract against the real services (Schemathesis)
         working-directory: docs-site
         run: |
@@ -161,23 +279,38 @@ jobs:
       - name: Docs portal, Try it against a service
         working-directory: docs-site
         run: npx playwright test tests/e2e/tryit.spec.mjs --output=/tmp/pw-docs-tryit
-      - name: Docs portal image under its own security policy, language switch and accessibility
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-live-report
+          path: |
+            /tmp/pw-docs-*
+            /tmp/docs-contract
+          if-no-files-found: ignore
+      - if: failure()
+        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
+
+  docs-image:
+    name: Docs portal image under its own security policy, language switch and accessibility
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+      - name: Build and serve the image, then check it in a browser (static pages, no service behind it)
         working-directory: docs-site
         run: |
-          docker build -f Dockerfile -t lab-docs .. 
+          npm ci
+          docker build -f Dockerfile -t lab-docs ..
           docker run -d --name lab-docs -p 4181:8080 lab-docs
           PORT=4181 npx playwright test tests/e2e/navigation.spec.mjs --output=/tmp/pw-docs-nav
           PORT=4181 npx playwright test tests/e2e/a11y.spec.mjs --output=/tmp/pw-docs-a11y
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-report
-          path: |
-            clients/web/test-results
-            clients/web/playwright-report
-            /tmp/pw-refresh
-            /tmp/pw-docs-*
-            /tmp/docs-contract
+          name: docs-image-report
+          path: /tmp/pw-docs-*
           if-no-files-found: ignore
-      - if: failure()
-        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80

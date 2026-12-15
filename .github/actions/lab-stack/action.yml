@@ -1,0 +1,42 @@
+name: Lab stack
+description: >
+  Starts the lab on this runner. "infra" brings up EventStoreDB, MongoDB, Postgres, Kafka, Redis and MinIO and waits until each really
+  answers. "full" also builds every service image in one parallel build while the infrastructure boots, then starts checkout, transfers,
+  ledger, identity and the BFF and waits for every health endpoint, so a missing service fails here instead of skipping tests later.
+inputs:
+  stack:
+    description: infra or full
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Start the infrastructure, and build the service images at the same time
+      shell: bash
+      run: |
+        make up-infra &
+        infra=$!
+        if [ "${{ inputs.stack }}" = "full" ]; then
+          docker compose -f infra/docker-compose.yml --env-file .env \
+            --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger \
+            build orders inventory payments invoices notifications antifraud accounts-api identity transfers bff ledger fakebank
+        fi
+        wait "$infra"
+    - name: Wait until every port, EventStoreDB, MinIO and Kafka answer
+      shell: bash
+      run: |
+        for port in 2113 27017 5432 9092 6379 9000; do
+          timeout 180 bash -c "until (echo > /dev/tcp/localhost/$port) 2>/dev/null; do sleep 2; done"
+        done
+        timeout 180 bash -c 'until curl -fs http://localhost:2113/health/live; do sleep 2; done'
+        timeout 180 bash -c 'until curl -fs http://localhost:9000/minio/health/live; do sleep 2; done'
+        timeout 180 bash -c 'until docker compose -f infra/docker-compose.yml --env-file .env exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1; do sleep 2; done'
+        K="docker compose -f infra/docker-compose.yml --env-file .env exec -T kafka /opt/kafka/bin"
+        timeout 240 bash -c "until echo ready | $K/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic ci.warmup >/dev/null 2>&1 && $K/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ci.warmup --group ci-warmup --from-beginning --max-messages 1 --timeout-ms 15000 >/dev/null 2>&1; do sleep 3; done"
+    - name: Start every service and wait for each health endpoint
+      if: inputs.stack == 'full'
+      shell: bash
+      run: |
+        make up-checkout up-transfers up-ledger
+        for port in 5080 5081 5082 5083 5084 5085 5086 5087 5088 5089 5090 5094; do
+          timeout 180 bash -c "until curl -fs http://localhost:$port/health; do sleep 2; done"
+        done
