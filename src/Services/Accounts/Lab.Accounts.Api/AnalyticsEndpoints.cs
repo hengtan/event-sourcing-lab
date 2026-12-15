@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Lab.Accounts.Application;
 using Lab.Accounts.Contracts;
@@ -37,11 +38,15 @@ public static class AnalyticsEndpoints
 
         var s = series.Value;
         return Results.Ok(new TenantAnalyticsResponse(
-            s.TenantId, s.Currency, s.Exponent, s.From.ToString(), s.To.ToString(), s.LastMovementAt, MovementTypes.All,
+            s.TenantId, s.Currency, s.TimeZone, s.Exponent, s.From.ToString(), s.To.ToString(), s.LastMovementAt, MovementTypes.All,
             [.. s.Weeks.Select(w => new AnalyticsWeekResponse(w.Week.ToString(), w.Week.Start, w.PriorWeek?.ToString(), [.. w.Movements.Select(ToResponse)]))],
             [.. s.Totals.Select(ToResponse)]));
     }
 
     private static AnalyticsMovementResponse ToResponse(AnalyticsPoint p) =>
-        new(p.Type, p.Count, p.TotalMinor, p.PriorCount, p.PriorTotalMinor, p.CountDelta, p.TotalDeltaMinor, p.TotalChangeBasisPoints);
+        new(p.Type, p.Count, Minor(p.TotalMinor), p.PriorCount, Minor(p.PriorTotalMinor), p.CountDelta, Minor(p.TotalDeltaMinor), p.TotalChangeBasisPoints);
+
+    private static string Minor(long amount) => amount.ToString(CultureInfo.InvariantCulture);
+
+    private static string? Minor(long? amount) => amount is { } a ? Minor(a) : null;
 }

@@ -3,6 +3,7 @@ using Lab.Accounts.Domain;
 using Lab.EventSourcing;
 using Lab.Projections;
 using Lab.SharedKernel;
+using Lab.Tenancy;
 
 namespace Lab.Accounts.Application;
 
@@ -27,7 +28,11 @@ public readonly record struct IsoWeek(int Year, int Week) : IComparable<IsoWeek>
         return new IsoWeek(ISOWeek.GetYear(at), ISOWeek.GetWeekOfYear(at));
     }
 
-    public static IsoWeek Of(DateTimeOffset at) => Of(DateOnly.FromDateTime(at.UtcDateTime));
+    /// <summary>
+    /// The week an instant falls in on the wall clock of a zone. Converting an instant to local time is never ambiguous, even in the hour
+    /// daylight saving repeats or skips, so a movement lands in exactly one week, and the week itself may last 167 or 169 hours.
+    /// </summary>
+    public static IsoWeek Of(DateTimeOffset at, TimeZoneInfo zone) => Of(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, zone).DateTime));
 
     public DateOnly Start => DateOnly.FromDateTime(ISOWeek.ToDateTime(Year, Week, DayOfWeek.Monday));
 
@@ -52,10 +57,11 @@ public readonly record struct IsoWeek(int Year, int Week) : IComparable<IsoWeek>
 /// <summary>Which tenant and currency a stream's movements belong to, fixed when the account or the hot account shard opens.</summary>
 public sealed record AnalyticsSource(string StreamKey, string TenantId, string Currency);
 
-public sealed record AnalyticsMovement(string TenantId, string Currency, IsoWeek Week, string Type, long AmountMinor, DateTimeOffset At);
+/// <summary>TimeZone is the IANA id the week was cut in, so rows bucketed under an older zone never mix with the current one.</summary>
+public sealed record AnalyticsMovement(string TenantId, string Currency, string TimeZone, IsoWeek Week, string Type, long AmountMinor, DateTimeOffset At);
 
-/// <summary>One stored row: how many movements of one type a tenant had in one week and one currency, and their sum in minor units.</summary>
-public sealed record AnalyticsCell(string TenantId, string Currency, IsoWeek Week, string Type, long Count, long TotalMinor, DateTimeOffset LastAt);
+/// <summary>One stored row: how many movements of one type a tenant had in one week of its time zone and one currency, and their sum in minor units.</summary>
+public sealed record AnalyticsCell(string TenantId, string Currency, string TimeZone, IsoWeek Week, string Type, long Count, long TotalMinor, DateTimeOffset LastAt);
 
 public static class AnalyticsClassifier
 {
@@ -100,10 +106,13 @@ public interface ITenantAnalyticsStore
     /// </summary>
     Task ApplyAsync(string projection, long position, AnalyticsSource? opened, AnalyticsMovement? movement, CancellationToken ct);
 
-    /// <summary>Rows of one tenant in one currency whose week starts between the two dates, summed over every projection that writes them.</summary>
-    Task<IReadOnlyList<AnalyticsCell>> ReadAsync(string tenantId, string currency, DateOnly fromStart, DateOnly toStart, CancellationToken ct);
+    /// <summary>
+    /// Rows of one tenant in one currency, cut in one time zone, whose week starts between the two dates, summed over every projection
+    /// that writes them.
+    /// </summary>
+    Task<IReadOnlyList<AnalyticsCell>> ReadAsync(string tenantId, string currency, string timeZone, DateOnly fromStart, DateOnly toStart, CancellationToken ct);
 
-    Task<DateTimeOffset?> LastMovementAtAsync(string tenantId, string currency, CancellationToken ct);
+    Task<DateTimeOffset?> LastMovementAtAsync(string tenantId, string currency, string timeZone, CancellationToken ct);
 
     Task<long?> GetCheckpointAsync(string projection, CancellationToken ct);
 
@@ -115,7 +124,7 @@ public sealed class InMemoryTenantAnalyticsStore : ITenantAnalyticsStore
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<(string Projection, string Key), AnalyticsSource> _streams = [];
-    private readonly Dictionary<(string Projection, string Tenant, string Currency, IsoWeek Week, string Type), AnalyticsCell> _cells = [];
+    private readonly Dictionary<(string Projection, string Tenant, string Currency, string Zone, IsoWeek Week, string Type), AnalyticsCell> _cells = [];
     private readonly Dictionary<string, long> _checkpoints = [];
 
     public IReadOnlyList<AnalyticsCell> Cells()
@@ -124,7 +133,7 @@ public sealed class InMemoryTenantAnalyticsStore : ITenantAnalyticsStore
         {
             return [.. Merge(_cells.Values)
                 .OrderBy(c => c.TenantId, StringComparer.Ordinal).ThenBy(c => c.Currency, StringComparer.Ordinal)
-                .ThenBy(c => c.Week).ThenBy(c => c.Type, StringComparer.Ordinal)];
+                .ThenBy(c => c.TimeZone, StringComparer.Ordinal).ThenBy(c => c.Week).ThenBy(c => c.Type, StringComparer.Ordinal)];
         }
     }
 
@@ -152,7 +161,7 @@ public sealed class InMemoryTenantAnalyticsStore : ITenantAnalyticsStore
 
             if (movement is not null)
             {
-                var key = (projection, movement.TenantId, movement.Currency, movement.Week, movement.Type);
+                var key = (projection, movement.TenantId, movement.Currency, movement.TimeZone, movement.Week, movement.Type);
                 _cells[key] = _cells.TryGetValue(key, out var cell)
                     ? cell with
                     {
@@ -160,7 +169,7 @@ public sealed class InMemoryTenantAnalyticsStore : ITenantAnalyticsStore
                         TotalMinor = checked(cell.TotalMinor + movement.AmountMinor),
                         LastAt = movement.At > cell.LastAt ? movement.At : cell.LastAt,
                     }
-                    : new AnalyticsCell(movement.TenantId, movement.Currency, movement.Week, movement.Type, 1, movement.AmountMinor, movement.At);
+                    : new AnalyticsCell(movement.TenantId, movement.Currency, movement.TimeZone, movement.Week, movement.Type, 1, movement.AmountMinor, movement.At);
             }
 
             _checkpoints[projection] = position;
@@ -169,20 +178,20 @@ public sealed class InMemoryTenantAnalyticsStore : ITenantAnalyticsStore
         return Task.CompletedTask;
     }
 
-    public Task<IReadOnlyList<AnalyticsCell>> ReadAsync(string tenantId, string currency, DateOnly fromStart, DateOnly toStart, CancellationToken ct)
+    public Task<IReadOnlyList<AnalyticsCell>> ReadAsync(string tenantId, string currency, string timeZone, DateOnly fromStart, DateOnly toStart, CancellationToken ct)
     {
         lock (_gate)
         {
             return Task.FromResult<IReadOnlyList<AnalyticsCell>>([.. Merge(_cells.Values.Where(c =>
-                c.TenantId == tenantId && c.Currency == currency && c.Week.Start >= fromStart && c.Week.Start <= toStart))]);
+                c.TenantId == tenantId && c.Currency == currency && c.TimeZone == timeZone && c.Week.Start >= fromStart && c.Week.Start <= toStart))]);
         }
     }
 
-    public Task<DateTimeOffset?> LastMovementAtAsync(string tenantId, string currency, CancellationToken ct)
+    public Task<DateTimeOffset?> LastMovementAtAsync(string tenantId, string currency, string timeZone, CancellationToken ct)
     {
         lock (_gate)
         {
-            var mine = _cells.Values.Where(c => c.TenantId == tenantId && c.Currency == currency).Select(c => (DateTimeOffset?)c.LastAt);
+            var mine = _cells.Values.Where(c => c.TenantId == tenantId && c.Currency == currency && c.TimeZone == timeZone).Select(c => (DateTimeOffset?)c.LastAt);
             return Task.FromResult(mine.Max());
         }
     }
@@ -216,7 +225,7 @@ public sealed class InMemoryTenantAnalyticsStore : ITenantAnalyticsStore
     }
 
     private static IEnumerable<AnalyticsCell> Merge(IEnumerable<AnalyticsCell> cells) =>
-        cells.GroupBy(c => (c.TenantId, c.Currency, c.Week, c.Type)).Select(g => g.Aggregate((a, b) => a with
+        cells.GroupBy(c => (c.TenantId, c.Currency, c.TimeZone, c.Week, c.Type)).Select(g => g.Aggregate((a, b) => a with
         {
             Count = checked(a.Count + b.Count),
             TotalMinor = checked(a.TotalMinor + b.TotalMinor),
@@ -226,9 +235,10 @@ public sealed class InMemoryTenantAnalyticsStore : ITenantAnalyticsStore
 
 /// <summary>
 /// Shared by the two analytics projections: the account streams carry deposits, withdrawals, card purchases and transfers, and the hot
-/// account shard streams carry the deposits a hot account takes. Each keeps its own checkpoint and its own rows in the same tables.
+/// account shard streams carry the deposits a hot account takes. Each keeps its own checkpoint and its own rows in the same tables. The
+/// week is cut in the tenant's time zone from the catalog, read when the event is applied, so changing a tenant's zone needs a rebuild.
 /// </summary>
-public abstract class TenantAnalyticsProjection(ITenantAnalyticsStore store) : IProjection
+public abstract class TenantAnalyticsProjection(ITenantAnalyticsStore store, TenantCatalog catalog) : IProjection
 {
     public abstract string Name { get; }
 
@@ -250,18 +260,21 @@ public abstract class TenantAnalyticsProjection(ITenantAnalyticsStore store) : I
         var stream = opened ?? await store.StreamAsync(Name, key, ct)
             ?? throw new InvalidOperationException($"Event {e.Data.GetType().Name} arrived before its stream was opened on {e.Stream}.");
         var movement = classified is { } c && AnalyticsClassifier.ToMinor(c.Amount, stream.Currency) is { } exact
-            ? new AnalyticsMovement(stream.TenantId, stream.Currency, IsoWeek.Of(e.Data.OccurredAt), c.Type, exact, e.Data.OccurredAt)
+            ? Movement(stream, catalog.TimeZoneOf(stream.TenantId), c.Type, exact, e.Data.OccurredAt)
             : null;
         await store.ApplyAsync(Name, e.Position, opened, movement, ct);
     }
 
     public Task ResetAsync(CancellationToken ct) => store.ResetAsync(Name, ct);
 
+    private static AnalyticsMovement Movement(AnalyticsSource stream, TimeZoneInfo zone, string type, long amountMinor, DateTimeOffset at) =>
+        new(stream.TenantId, stream.Currency, zone.Id, IsoWeek.Of(at, zone), type, amountMinor, at);
+
     protected static AnalyticsSource Stream(SubscribedEvent e, string tenantId, string currency) =>
         new(e.Stream.Value, TenantEventFeed.Normalize(tenantId), currency.ToUpperInvariant());
 }
 
-public sealed class AccountAnalyticsProjection(ITenantAnalyticsStore store) : TenantAnalyticsProjection(store)
+public sealed class AccountAnalyticsProjection(ITenantAnalyticsStore store, TenantCatalog catalog) : TenantAnalyticsProjection(store, catalog)
 {
     public const string ProjectionName = "accounts-tenant-analytics";
 
@@ -270,7 +283,7 @@ public sealed class AccountAnalyticsProjection(ITenantAnalyticsStore store) : Te
     protected override AnalyticsSource? Opened(SubscribedEvent e) => e.Data is AccountOpened o ? Stream(e, o.TenantId, o.Currency) : null;
 }
 
-public sealed class ShardAnalyticsProjection(ITenantAnalyticsStore store) : TenantAnalyticsProjection(store)
+public sealed class ShardAnalyticsProjection(ITenantAnalyticsStore store, TenantCatalog catalog) : TenantAnalyticsProjection(store, catalog)
 {
     public const string ProjectionName = "accounts-tenant-analytics-shards";
 
@@ -291,7 +304,8 @@ public sealed record AnalyticsPoint(string Type, long Count, long TotalMinor, lo
 
     /// <summary>
     /// The change against the prior year in basis points, truncated toward zero. Null when there is no prior year or it was zero, since a
-    /// percentage of nothing is not a number, and null too when the ratio does not fit a long, instead of a wrapped value.
+    /// percentage of nothing is not a number, and null too when the ratio falls outside <see cref="JsonSafe.MaxInteger"/>, instead of a
+    /// value a JavaScript reader would round.
     /// </summary>
     public long? TotalChangeBasisPoints
     {
@@ -303,18 +317,27 @@ public sealed record AnalyticsPoint(string Type, long Count, long TotalMinor, lo
             }
 
             var change = ((Int128)TotalMinor - p) * 10_000 / p;
-            return change >= long.MinValue && change <= long.MaxValue ? (long)change : null;
+            return change >= -JsonSafe.MaxInteger && change <= JsonSafe.MaxInteger ? (long)change : null;
         }
     }
+}
+
+/// <summary>
+/// The largest integer a JSON reader that parses numbers as IEEE 754 doubles, JavaScript among them, reads back exactly: 2^53 - 1.
+/// Minor unit totals have no such bound, so they travel as strings; a number field must stay inside it.
+/// </summary>
+public static class JsonSafe
+{
+    public const long MaxInteger = 9_007_199_254_740_991;
 }
 
 public sealed record AnalyticsWeek(IsoWeek Week, IsoWeek? PriorWeek, IReadOnlyList<AnalyticsPoint> Movements);
 
 public sealed record AnalyticsSeries(
-    string TenantId, string Currency, int Exponent, IsoWeek From, IsoWeek To, DateTimeOffset? LastMovementAt,
+    string TenantId, string Currency, string TimeZone, int Exponent, IsoWeek From, IsoWeek To, DateTimeOffset? LastMovementAt,
     IReadOnlyList<AnalyticsWeek> Weeks, IReadOnlyList<AnalyticsPoint> Totals);
 
-public sealed class TenantAnalytics(ITenantAnalyticsStore store, TimeProvider time)
+public sealed class TenantAnalytics(ITenantAnalyticsStore store, TimeProvider time, TenantCatalog catalog)
 {
     public const int DefaultWeeks = 12;
     public const int MaxWeeks = 53;
@@ -325,7 +348,10 @@ public sealed class TenantAnalytics(ITenantAnalyticsStore store, TimeProvider ti
 
     public static readonly Error RangeTooLong = Error.Validation("analytics.range_too_long", $"The range can cover at most {MaxWeeks} weeks.");
 
-    /// <summary>Defaults to the last <see cref="DefaultWeeks"/> weeks up to today. Both ends are dates and widen to the ISO week they fall in.</summary>
+    /// <summary>
+    /// Defaults to the last <see cref="DefaultWeeks"/> weeks up to today, where today is the date on the tenant's wall clock. Both ends are
+    /// dates and widen to the ISO week they fall in.
+    /// </summary>
     public static Result<(Currency Currency, IsoWeek From, IsoWeek To)> Validate(string? currency, DateOnly? from, DateOnly? to, DateOnly today)
     {
         if (!Currency.TryFrom(currency?.Trim().ToUpperInvariant(), out var iso))
@@ -345,16 +371,17 @@ public sealed class TenantAnalytics(ITenantAnalyticsStore store, TimeProvider ti
 
     public async Task<Result<AnalyticsSeries>> SeriesAsync(string tenantId, string? currency, DateOnly? from, DateOnly? to, CancellationToken ct)
     {
-        var valid = Validate(currency, from, to, DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime));
+        var tenant = TenantEventFeed.Normalize(tenantId);
+        var zone = catalog.TimeZoneOf(tenant);
+        var valid = Validate(currency, from, to, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), zone).DateTime));
         if (valid.IsFailure)
         {
             return valid.Error;
         }
 
         var (iso, first, last) = valid.Value;
-        var tenant = TenantEventFeed.Normalize(tenantId);
         var earliest = first.YearEarlier() ?? new IsoWeek(first.Year - 1, ISOWeek.GetWeeksInYear(first.Year - 1));
-        var cells = await store.ReadAsync(tenant, iso.Code, earliest.Start, last.Start, ct);
+        var cells = await store.ReadAsync(tenant, iso.Code, zone.Id, earliest.Start, last.Start, ct);
         var byKey = cells.ToDictionary(c => (c.Week, c.Type));
 
         var weeks = new List<AnalyticsWeek>();
@@ -374,8 +401,8 @@ public sealed class TenantAnalytics(ITenantAnalyticsStore store, TimeProvider ti
                 comparable.Count == 0 ? null : comparable.Aggregate(0L, (sum, p) => checked(sum + p.PriorTotalMinor!.Value)));
         }).ToList();
 
-        var lastAt = await store.LastMovementAtAsync(tenant, iso.Code, ct);
-        return new AnalyticsSeries(tenant, iso.Code, iso.Exponent, first, last, lastAt, weeks, totals);
+        var lastAt = await store.LastMovementAtAsync(tenant, iso.Code, zone.Id, ct);
+        return new AnalyticsSeries(tenant, iso.Code, zone.Id, iso.Exponent, first, last, lastAt, weeks, totals);
     }
 
     private static AnalyticsPoint Point(Dictionary<(IsoWeek, string), AnalyticsCell> cells, string type, IsoWeek week, IsoWeek? prior)
