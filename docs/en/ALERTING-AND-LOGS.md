@@ -97,9 +97,9 @@ The tests live in `tests/Integration/Lab.Observability.IntegrationTests` and in 
 
 The container tests skip themselves when ports 9094 and 5093, or 3110 and 5088, do not answer. To run them, start `make up-tracing` and Identity (`make up-services`), or point `OBSERVABILITY_PROBE_URL` at another lab HTTP service.
 
-I also ran mutations. Removing the `ServiceSilent` inhibition rule and sending critical alerts to `sink-ticket` failed the two matching tests, and stopping Alloy failed both log tests.
+I also ran mutations. Removing the `ServiceSilent` inhibition rule and sending critical alerts to `sink-ticket` failed the two matching tests, grouping by `instance` as well failed the grouping test, and stopping Alloy failed both log tests.
 
-The tests surfaced two details that also matter when you fire alerts by hand. A synthetic alert with a `startsAt` in the past skips `group_wait` and is delivered at once, so the source of an inhibition has to reach the receiver before the target fires, which is the same order as a real outage. On top of that, Alertmanager only sends `resolved` for an alert it already recorded as notified, and it records that right after the webhook call returns, so the test waits a moment before ending the alert.
+The tests surfaced three details that also matter when you fire alerts by hand. A synthetic alert whose `startsAt` is older than `group_wait` is delivered at once without waiting for the rest of its group, and in one run that split the two instances into separate deliveries, so the tests send `startsAt` as the current time. The inhibitor learns about the source alert asynchronously, so the source has to reach the receiver before the target fires, which is the same order as a real outage. Finally, Alertmanager only sends `resolved` for an alert it already recorded as notified, and it records that right after the webhook call returns, so the test waits a moment before ending the alert.
 
 ## What is not proven yet
 

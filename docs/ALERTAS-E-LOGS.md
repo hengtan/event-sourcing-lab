@@ -97,9 +97,9 @@ Os testes ficam em `tests/Integration/Lab.Observability.IntegrationTests` e nos 
 
 Os testes de container se pulam quando as portas 9094 e 5093, ou 3110 e 5088, não respondem. Para rodá-los, suba `make up-tracing` e o Identity (`make up-services`), ou aponte `OBSERVABILITY_PROBE_URL` para outro serviço HTTP do lab.
 
-Testei também as mutações. Tirar a regra de inibição do `ServiceSilent` e mandar o crítico para `sink-ticket` derrubou os dois testes correspondentes, e parar o Alloy derrubou os dois testes de log.
+Testei também as mutações. Tirar a regra de inibição do `ServiceSilent` e mandar o crítico para `sink-ticket` derrubou os dois testes correspondentes, agrupar também por `instance` derrubou o teste de agrupamento, e parar o Alloy derrubou os dois testes de log.
 
-Dois cuidados apareceram nos testes e valem para quem dispara alertas à mão. Um alerta sintético com `startsAt` no passado pula o `group_wait` e é entregue na hora, então a fonte de uma inibição precisa chegar ao receptor antes de o alvo disparar, que é a mesma ordem de uma queda real. Além disso, o Alertmanager só manda o `resolved` de um alerta que ele já registrou como notificado, e esse registro acontece logo depois da chamada do webhook, por isso o teste espera um instante antes de encerrar o alerta.
+Três cuidados apareceram nos testes e valem para quem dispara alertas à mão. Um alerta sintético com `startsAt` mais antigo que o `group_wait` é entregue na hora, sem esperar os outros do grupo, e numa das execuções isso separou as duas instâncias em entregas diferentes; por isso os testes mandam `startsAt` no instante atual. O inibidor fica sabendo do alerta de origem de forma assíncrona, então a origem precisa chegar ao receptor antes de o alvo disparar, que é a mesma ordem de uma queda real. Por fim, o Alertmanager só manda o `resolved` de um alerta que ele já registrou como notificado, e esse registro acontece logo depois da chamada do webhook, por isso o teste espera um instante antes de encerrar o alerta.
 
 ## O que ainda não foi provado
 

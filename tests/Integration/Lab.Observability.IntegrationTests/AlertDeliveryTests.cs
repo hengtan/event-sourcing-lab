@@ -39,7 +39,7 @@ public sealed class AlertDeliveryTests : IDisposable
             {
                 ["labels"] = labels,
                 ["annotations"] = new Dictionary<string, string> { ["summary"] = $"{a.Name} on {a.Instance}" },
-                ["startsAt"] = DateTimeOffset.UtcNow.AddMinutes(-1),
+                ["startsAt"] = (a.EndsAt ?? DateTimeOffset.UtcNow).AddSeconds(-1),
                 ["endsAt"] = a.EndsAt ?? DateTimeOffset.UtcNow.AddMinutes(10),
             };
         });
@@ -84,8 +84,8 @@ public sealed class AlertDeliveryTests : IDisposable
     }
 
     /// <summary>
-    /// The inhibitor learns about a source alert asynchronously, and a synthetic alert that started a minute ago skips the group wait.
-    /// So the source fires first and is seen at the receiver, the same order as a real outage, before the target fires.
+    /// The inhibitor learns about a source alert asynchronously, so the source fires first and is seen at the receiver before the
+    /// target fires, the same order as a real outage.
     /// </summary>
     [RequiresInfraFact(AlertmanagerPort, AlertSinkPort)]
     public async Task A_silent_service_inhibits_its_own_error_rate_alert_but_not_another_jobs()
