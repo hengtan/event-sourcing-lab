@@ -126,6 +126,7 @@ EN means the document exists in English. PT means the original is in Portuguese,
 | [Event replay against approved files](docs/en/EVENT-REPLAY.md) ([PT](docs/REPLAY-DE-EVENTOS.md)) | A recorded, anonymized corpus of 88 events and 29 journals replayed through every projector, aggregate fold and upcaster in CI, compared with golden files |
 | [Fail closed](docs/en/FAIL-CLOSED.md) ([PT](docs/FALHA-FECHADA.md)) | Every place where a bank, provider or network answer is mapped, what an uncertain answer does now, and how ledger sums refuse a 64-bit overflow |
 | [Cache stampede](docs/en/CACHE-STAMPEDE.md) ([PT](docs/CACHE-STAMPEDE.md)) | Every cache-aside read, how concurrent misses for one key share a single load per process, and how jittered TTLs keep keys written together from expiring together |
+| [Isolation levels](docs/en/ISOLATION-LEVELS.md) ([PT](docs/NIVEIS-DE-ISOLAMENTO.md)) | Lost update, write skew, non-repeatable reads and the last ticket sold twice reproduced on Postgres, the fix for each, and how the ledger and fund holds keep their guarantees under concurrent transactions |
 | [Code organization findings](docs/ORGANIZACAO-DO-CODIGO.md) (PT) | A read-only audit of how the repository is laid out |
 
 ### Money and ledger

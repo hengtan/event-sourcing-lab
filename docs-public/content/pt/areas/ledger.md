@@ -17,7 +17,7 @@ Um job de conciliação compara os livros com os extratos do banco, e o balancet
 
 ## Guia de implementação
 
-Toda partida precisa de uma `reference`, que funciona como chave de idempotência do movimento de dinheiro. Um saque passa por `Requested`, `Submitted` e termina em `Settled` ou `Failed`. Quando você pede um saque, o razão primeiro segura o dinheiro e só depois fala com o banco.
+Toda partida precisa de uma `reference`, que funciona como chave de idempotência do movimento de dinheiro. O store trava as linhas de saldo que vai alterar com `SELECT ... FOR UPDATE`, sempre na mesma ordem de conta, por isso lançamentos concorrentes não perdem atualização e duas transferências em sentidos opostos não entram em deadlock, e uma rajada de retries com a mesma referência grava uma vez só, sem segurar duas conexões do pool por retry. Um saque passa por `Requested`, `Submitted` e termina em `Settled` ou `Failed`. Quando você pede um saque, o razão primeiro segura o dinheiro e só depois fala com o banco.
 
 O razão só atende um tenant que o catálogo de tenants conhece e mantém ligado. Toda rota confere o tenant do token antes de rodar, e as rotas de financiar carteira, abrir depósito, autorizar cartão e pedir saque conferem também se o tenant pode lançar naquela moeda. Um tenant nunca lê carteira, extrato, depósito, pagamento de cartão, saque nem balancete de outro.
 

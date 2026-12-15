@@ -96,6 +96,7 @@ public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource) : 
         if (inserted == 0)
         {
             await transaction.RollbackAsync(ct);
+            await connection.CloseAsync();
             var existing = await ByReferenceAsync(journal.TenantId, journal.Reference, ct);
             return existing is not null && JournalRules.SameLines(existing, journal) ? PostOutcome.Duplicate : LedgerErrors.ReferenceReused;
         }

@@ -37,6 +37,7 @@ This section shows how `Lab.Ledger` holds money, which guarantees it makes and h
 | Balance never negative | Check at posting time and a `CHECK` on the balances table | 20 concurrent spends of 30 against 100 let exactly 3 through, on real Postgres |
 | Balance = sum of the entries | `BalancesFromPostingsAsync` | a test compares the stored balance with the recomputed one |
 | Retry does not duplicate | Deterministic reference per step | repeating `open`, `authorize`, `fund` and the transitions never moves money twice |
+| No concurrent write is lost | `SELECT ... FOR UPDATE` on the balance rows, in a fixed account order, under Read Committed | 60 simultaneous fundings of one wallet add up to exactly 60, and 60 transfers in opposite directions finish without a deadlock ([ISOLATION-LEVELS.md](ISOLATION-LEVELS.md)) |
 
 ### Term deposit (the product)
 
@@ -168,6 +169,7 @@ outcome: moved
 - 4 architecture rules: a pure domain, an application layer without infrastructure, contracts without our own dependencies, and no reference to another service.
 - All 46 API operations go through the TypeScript client, and 15 of them belong to the Ledger.
 - Cells are covered by `LedgerCellTests` (integration, 13 tests against real Postgres, one database per cell) and `CellPlacementTests` (unit, 16 cases). [MULTITENANCY.md](MULTITENANCY.md) explains what each one proves.
+- `PostgresJournalStore` and the fund hold schedule also run under races in `LabPathsUnderConcurrencyTests` (integration, 8 tests, each in its own schema). That is where a real defect showed up: when the same reference arrived many times at once, every repeat held one connection and asked the pool for another to read the journal that already existed, so 30 repeats against a pool of 20 exhausted it and failed after 15 seconds. The store now gives the connection back before that read, and the test checks that exactly one of the 30 posts and the other 29 come back as duplicates. [ISOLATION-LEVELS.md](ISOLATION-LEVELS.md) explains why each lock is there.
 
 ### What is not proven
 

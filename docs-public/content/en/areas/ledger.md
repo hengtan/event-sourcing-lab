@@ -17,7 +17,7 @@ A reconciliation job compares the books with the bank's statements, and the tria
 
 ## Implementation guide
 
-Every posting needs a `reference`, which doubles as the idempotency key of the money movement. A payout goes through `Requested` and `Submitted` and ends as `Settled` or `Failed`. When you ask for a payout, the ledger holds the money first and only then talks to the bank.
+Every posting needs a `reference`, which doubles as the idempotency key of the money movement. The store locks the balance rows it changes with `SELECT ... FOR UPDATE`, always in the same account order, so concurrent postings don't lose updates and two transfers in opposite directions don't deadlock each other, and a burst of retries with the same reference books it once without holding two pool connections per retry. A payout goes through `Requested` and `Submitted` and ends as `Settled` or `Failed`. When you ask for a payout, the ledger holds the money first and only then talks to the bank.
 
 The ledger only serves a tenant that the tenant catalog knows and keeps enabled. Every route checks the tenant in the token before it runs, and funding a wallet, opening a deposit, authorizing a card and requesting a payout also check that the tenant may book in that currency. No tenant can ever read another tenant's wallets, statements, deposits, card payments, payouts or trial balance.
 
