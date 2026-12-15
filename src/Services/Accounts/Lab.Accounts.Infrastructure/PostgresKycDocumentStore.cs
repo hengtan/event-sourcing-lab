@@ -170,6 +170,11 @@ public sealed class PostgresKycDocumentStore(NpgsqlDataSource dataSource) : IKyc
         return new KycCreateResult(KycCreateOutcome.Created, document, new KycUsage(usage.Documents + 1, usage.Bytes + document.SizeBytes));
     }
 
+    public Task<bool> AttachUploadAsync(Guid id, string uploadId, CancellationToken ct) =>
+        ExecuteAsync(
+            "UPDATE kyc_documents SET upload_id = @upload_id WHERE id = @id AND status = 'uploading' AND upload_id = ''",
+            ct, ("id", id), ("upload_id", uploadId));
+
     public Task<bool> MarkUploadedAsync(Guid id, DateTimeOffset at, CancellationToken ct) =>
         ExecuteAsync(
             "UPDATE kyc_documents SET status = 'pending', uploaded_at = @at, lease_until = NULL WHERE id = @id AND status = 'uploading'",

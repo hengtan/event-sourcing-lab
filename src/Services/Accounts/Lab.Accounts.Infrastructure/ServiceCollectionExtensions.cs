@@ -147,7 +147,6 @@ public static class ServiceCollectionExtensions
             PartUrlTtl = TimeSpan.FromSeconds(configuration.GetValue("Kyc:PartUrlTtlSeconds", d.PartUrlTtl.TotalSeconds)),
             DownloadUrlTtl = TimeSpan.FromSeconds(configuration.GetValue("Kyc:DownloadUrlTtlSeconds", d.DownloadUrlTtl.TotalSeconds)),
             UploadWindow = TimeSpan.FromSeconds(configuration.GetValue("Kyc:UploadWindowSeconds", d.UploadWindow.TotalSeconds)),
-            AbortIncompleteAfterDays = configuration.GetValue("Kyc:AbortIncompleteAfterDays", d.AbortIncompleteAfterDays),
             ScanLease = TimeSpan.FromSeconds(configuration.GetValue("Kyc:ScanLeaseSeconds", d.ScanLease.TotalSeconds)),
             MaxScanAttempts = configuration.GetValue("Kyc:MaxScanAttempts", d.MaxScanAttempts),
             PollInterval = TimeSpan.FromMilliseconds(configuration.GetValue("Kyc:PollMilliseconds", d.PollInterval.TotalMilliseconds)),

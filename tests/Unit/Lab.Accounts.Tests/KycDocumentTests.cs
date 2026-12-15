@@ -27,7 +27,10 @@ internal sealed class FakeKycObjectStore : IKycObjectStore
 
     public bool Available => true;
 
-    public Task PrepareAsync(int abortIncompleteAfterDays, CancellationToken ct) => Task.CompletedTask;
+    public Task PrepareAsync(CancellationToken ct) => Task.CompletedTask;
+
+    public Task<IReadOnlyList<KycOpenUpload>> ListOpenUploadsAsync(string key, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<KycOpenUpload>>(_uploads.Where(u => u.Value.Key == key).Select(u => new KycOpenUpload(u.Value.Key, u.Key)).ToList());
 
     public Task<string> StartMultipartAsync(string key, string contentType, CancellationToken ct)
     {
@@ -270,7 +273,7 @@ public class KycDocumentTests
     }
 
     [Fact]
-    public async Task The_quota_counts_live_documents_and_a_refused_start_aborts_the_upload_it_opened()
+    public async Task The_quota_counts_live_documents_and_a_refused_start_never_touches_the_bucket()
     {
         var rig = new Rig { Options = KycDocumentOptions.Default with { MaxDocumentsPerCustomer = 2, MaxBytesPerCustomer = 1000 } };
         var holder = Guid.NewGuid();
@@ -282,7 +285,8 @@ public class KycDocumentTests
         var sameHolderOtherTenant = await rig.Service.StartAsync(Pdf(holder, 400, tenant: "t2"), CancellationToken.None);
 
         third.Error.Code.ShouldBe("kyc.quota_exceeded");
-        rig.Objects.Aborted.ShouldBe(1);
+        rig.Objects.Started.ShouldBe(4);
+        rig.Objects.Aborted.ShouldBe(0);
         otherCustomer.IsSuccess.ShouldBeTrue();
         sameHolderOtherTenant.IsSuccess.ShouldBeTrue();
     }
@@ -404,6 +408,43 @@ public class KycDocumentTests
         (await rig.Processor.ExpireStaleUploadsAsync(CancellationToken.None)).ShouldBe(0);
 
         (await rig.Store.GetAsync(session.Document.Id, CancellationToken.None))!.Status.ShouldBe(KycDocumentStatus.Pending);
+    }
+
+    [Fact]
+    public async Task A_row_left_without_an_upload_by_a_crash_gets_one_on_the_retry_and_completing_it_early_reports_every_part()
+    {
+        var rig = new Rig();
+        var holder = Guid.NewGuid();
+        var request = Pdf(holder, 11 * MiB, "crash-key");
+        var crashed = new KycDocument(Guid.NewGuid(), "t1", holder, "crash-key", "identity-front|application/pdf|11534336|rg frente.pdf", "identity-front",
+            "rg frente.pdf", "application/pdf", 11 * MiB, 5 * MiB, 3, $"{KycDocuments.KeyPrefix}t1/{holder}/x", string.Empty, T0, T0.AddHours(24));
+        await rig.Store.CreateAsync(crashed, 10, long.MaxValue, CancellationToken.None);
+
+        (await rig.Service.CompleteAsync(crashed, CancellationToken.None)).Error.Message.ShouldContain(": 1,2,3.");
+        var retried = (await rig.Service.StartAsync(request, CancellationToken.None)).Value;
+
+        retried.Document.Id.ShouldBe(crashed.Id);
+        retried.Document.UploadId.ShouldNotBeEmpty();
+        retried.PendingParts.Count.ShouldBe(3);
+        (await rig.Store.GetAsync(crashed.Id, CancellationToken.None))!.UploadId.ShouldBe(retried.Document.UploadId);
+        (await rig.Store.AttachUploadAsync(crashed.Id, "another", CancellationToken.None)).ShouldBeFalse();
+        rig.Objects.Started.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Expiring_an_upload_aborts_every_multipart_still_open_for_its_key_even_one_never_recorded()
+    {
+        var rig = new Rig { Options = KycDocumentOptions.Default with { UploadWindow = TimeSpan.FromMinutes(10) } };
+        var session = (await rig.Service.StartAsync(Pdf(Guid.NewGuid(), 300), CancellationToken.None)).Value;
+        var unrecorded = await rig.Objects.StartMultipartAsync(session.Document.ObjectKey, "application/pdf", CancellationToken.None);
+        var elsewhere = await rig.Objects.StartMultipartAsync($"{KycDocuments.KeyPrefix}t1/{Guid.NewGuid()}/y", "application/pdf", CancellationToken.None);
+
+        rig.Clock.Now = T0.AddMinutes(10);
+        (await rig.Processor.ExpireStaleUploadsAsync(CancellationToken.None)).ShouldBe(1);
+
+        rig.Objects.HasUpload(session.Document.UploadId).ShouldBeFalse();
+        rig.Objects.HasUpload(unrecorded).ShouldBeFalse();
+        rig.Objects.HasUpload(elsewhere).ShouldBeTrue();
     }
 
     [Theory]

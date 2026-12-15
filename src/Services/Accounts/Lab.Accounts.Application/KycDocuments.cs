@@ -38,8 +38,8 @@ public static class KycDocumentStateMachine
 }
 
 /// <summary>
-/// The metadata row of one KYC document. <see cref="UploadId"/> is the multipart upload the object store opened for it; it never leaves
-/// the service. <see cref="LeaseUntil"/> is the lease of the worker scanning it, or the earliest time a released document may be taken again.
+/// The metadata row of one KYC document. <see cref="UploadId"/> is the multipart upload the object store opened for it, empty while the
+/// row exists but the upload was not opened yet; it never leaves the service. <see cref="LeaseUntil"/> is the lease of the worker scanning it, or the earliest time a released document may be taken again.
 /// </summary>
 public sealed record KycDocument(
     Guid Id,
@@ -89,6 +89,9 @@ public interface IKycDocumentStore
     /// </summary>
     Task<KycCreateResult> CreateAsync(KycDocument document, int maxDocuments, long maxBytes, CancellationToken ct);
 
+    /// <summary>Records the multipart upload opened for a row that had none yet. False when another request attached one first.</summary>
+    Task<bool> AttachUploadAsync(Guid id, string uploadId, CancellationToken ct);
+
     /// <summary>uploading to pending. False when the document had already left uploading.</summary>
     Task<bool> MarkUploadedAsync(Guid id, DateTimeOffset at, CancellationToken ct);
 
@@ -115,13 +118,18 @@ public interface IKycDocumentStore
 
 public sealed record KycUploadedPart(int PartNumber, string ETag, long Size);
 
+public sealed record KycOpenUpload(string Key, string UploadId);
+
 /// <summary>An S3-compatible bucket that takes multipart uploads straight from the client through pre-signed part URLs.</summary>
 public interface IKycObjectStore
 {
     bool Available { get; }
 
-    /// <summary>Creates the bucket when missing and sets a lifecycle rule that aborts multipart uploads left incomplete.</summary>
-    Task PrepareAsync(int abortIncompleteAfterDays, CancellationToken ct);
+    /// <summary>Creates the bucket when missing.</summary>
+    Task PrepareAsync(CancellationToken ct);
+
+    /// <summary>Every multipart upload still open for exactly this key, including one opened by a request that died before recording it.</summary>
+    Task<IReadOnlyList<KycOpenUpload>> ListOpenUploadsAsync(string key, CancellationToken ct);
 
     Task<string> StartMultipartAsync(string key, string contentType, CancellationToken ct);
 
@@ -147,7 +155,9 @@ public sealed class UnavailableKycObjectStore : IKycObjectStore
 {
     public bool Available => false;
 
-    public Task PrepareAsync(int abortIncompleteAfterDays, CancellationToken ct) => Task.CompletedTask;
+    public Task PrepareAsync(CancellationToken ct) => Task.CompletedTask;
+
+    public Task<IReadOnlyList<KycOpenUpload>> ListOpenUploadsAsync(string key, CancellationToken ct) => throw Missing();
 
     public Task<string> StartMultipartAsync(string key, string contentType, CancellationToken ct) => throw Missing();
 
@@ -178,7 +188,6 @@ public sealed record KycDocumentOptions(
     TimeSpan PartUrlTtl,
     TimeSpan DownloadUrlTtl,
     TimeSpan UploadWindow,
-    int AbortIncompleteAfterDays,
     TimeSpan ScanLease,
     int MaxScanAttempts,
     TimeSpan PollInterval,
@@ -199,7 +208,6 @@ public sealed record KycDocumentOptions(
         PartUrlTtl: TimeSpan.FromMinutes(15),
         DownloadUrlTtl: TimeSpan.FromSeconds(60),
         UploadWindow: TimeSpan.FromHours(24),
-        AbortIncompleteAfterDays: 2,
         ScanLease: TimeSpan.FromMinutes(1),
         MaxScanAttempts: 5,
         PollInterval: TimeSpan.FromSeconds(1),
@@ -297,16 +305,10 @@ public sealed class KycDocuments(IKycDocumentStore store, IKycObjectStore object
         var now = Millis(clock.GetUtcNow());
         var id = Guid.NewGuid();
         var key = $"{KeyPrefix}{r.TenantId}/{r.HolderId}/{id}";
-        var uploadId = await objects.StartMultipartAsync(key, contentType, ct);
         var created = await store.CreateAsync(
             new KycDocument(id, r.TenantId, r.HolderId, r.IdempotencyKey, fingerprint, kind, fileName, contentType, r.SizeBytes, plan.PartSize,
-                plan.PartCount, key, uploadId, now, now + options.UploadWindow),
+                plan.PartCount, key, string.Empty, now, now + options.UploadWindow),
             options.MaxDocumentsPerCustomer, options.MaxBytesPerCustomer, ct);
-
-        if (created.Outcome != KycCreateOutcome.Created)
-        {
-            await objects.AbortMultipartAsync(key, uploadId, ct);
-        }
 
         return created.Outcome switch
         {
@@ -346,6 +348,11 @@ public sealed class KycDocuments(IKycDocumentStore store, IKycObjectStore object
         if (now >= document.UploadExpiresAt)
         {
             return KycDocumentErrors.UploadExpired;
+        }
+
+        if (document.UploadId.Length == 0)
+        {
+            return KycDocumentErrors.Incomplete(Enumerable.Range(1, document.PartCount));
         }
 
         var parts = await objects.ListPartsAsync(document.ObjectKey, document.UploadId, ct);
@@ -397,6 +404,7 @@ public sealed class KycDocuments(IKycDocumentStore store, IKycObjectStore object
             return new KycUploadSession(document, [], []);
         }
 
+        document = await OpenedAsync(document, ct);
         var plan = new KycPartPlan(document.SizeBytes, document.PartSize);
         var parts = await objects.ListPartsAsync(document.ObjectKey, document.UploadId, ct) ?? [];
         var missing = plan.Missing(parts);
@@ -412,6 +420,28 @@ public sealed class KycDocuments(IKycDocumentStore store, IKycObjectStore object
             .Select(n => new KycPendingPart(n, plan.SizeOf(n), objects.PresignPart(document.ObjectKey, document.UploadId, n, ttl), now + ttl))
             .ToList();
         return new KycUploadSession(document, held, pending);
+    }
+
+    /// <summary>
+    /// The row is written before the multipart upload is opened, so the quota and the Idempotency-Key are settled before the bucket is
+    /// touched, and the object key of any upload already exists in a row. A row without an upload (the request died in between) gets one
+    /// here, on the retry or the resume; if two requests race, the one that loses aborts its own upload and takes the winner's.
+    /// </summary>
+    private async Task<KycDocument> OpenedAsync(KycDocument document, CancellationToken ct)
+    {
+        if (document.UploadId.Length > 0)
+        {
+            return document;
+        }
+
+        var uploadId = await objects.StartMultipartAsync(document.ObjectKey, document.ContentType, ct);
+        if (await store.AttachUploadAsync(document.Id, uploadId, ct))
+        {
+            return document with { UploadId = uploadId };
+        }
+
+        await objects.AbortMultipartAsync(document.ObjectKey, uploadId, ct);
+        return (await store.GetAsync(document.Id, ct))!;
     }
 
     public static bool ValidFileName(string name) =>

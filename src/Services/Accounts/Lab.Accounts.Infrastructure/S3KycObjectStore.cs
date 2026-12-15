@@ -8,17 +8,17 @@ namespace Lab.Accounts.Infrastructure;
 
 /// <summary>
 /// KYC documents in their own bucket of the same S3-compatible store that holds statement exports. The bucket is separate because its
-/// lifecycle is different: an export expires after days, while a KYC document stays, and only the multipart uploads left incomplete are
-/// aborted. Like the export store, the writer talks to ObjectStore:Endpoint and the signer signs for ObjectStore:PublicEndpoint.
+/// lifecycle is different: an export expires after days, while a KYC document stays. No lifecycle rule aborts the multipart uploads left
+/// incomplete, because MinIO refuses AbortIncompleteMultipartUpload; the KYC worker aborts them when it expires their row. Like the export
+/// store, the writer talks to ObjectStore:Endpoint and the signer signs for ObjectStore:PublicEndpoint.
 /// </summary>
 public sealed class S3KycObjectStore : IKycObjectStore, IDisposable
 {
-    public const string LifecycleRuleId = "abort-incomplete-kyc-uploads";
-
     private readonly ObjectStoreOptions _options;
     private readonly AmazonS3Client _writer;
     private readonly AmazonS3Client _signer;
     private readonly Protocol _publicProtocol;
+    private Task? _bucket;
 
     public S3KycObjectStore(ObjectStoreOptions options)
     {
@@ -31,7 +31,24 @@ public sealed class S3KycObjectStore : IKycObjectStore, IDisposable
 
     public bool Available => true;
 
-    public async Task PrepareAsync(int abortIncompleteAfterDays, CancellationToken ct)
+    public Task PrepareAsync(CancellationToken ct) => CreateBucketAsync(ct);
+
+    /// <summary>
+    /// The bucket is created on the first upload as well, because an API replica that runs no worker never calls
+    /// <see cref="PrepareAsync"/>. A failed attempt is retried on the next upload.
+    /// </summary>
+    private Task BucketReadyAsync()
+    {
+        var bucket = _bucket;
+        if (bucket is null || bucket.IsFaulted || bucket.IsCanceled)
+        {
+            _bucket = bucket = CreateBucketAsync(CancellationToken.None);
+        }
+
+        return bucket;
+    }
+
+    private async Task CreateBucketAsync(CancellationToken ct)
     {
         try
         {
@@ -40,28 +57,11 @@ public sealed class S3KycObjectStore : IKycObjectStore, IDisposable
         catch (AmazonS3Exception e) when (e.ErrorCode is "BucketAlreadyOwnedByYou" or "BucketAlreadyExists")
         {
         }
-
-        await _writer.PutLifecycleConfigurationAsync(new PutLifecycleConfigurationRequest
-        {
-            BucketName = _options.Bucket,
-            Configuration = new LifecycleConfiguration
-            {
-                Rules =
-                [
-                    new LifecycleRule
-                    {
-                        Id = LifecycleRuleId,
-                        Status = LifecycleRuleStatus.Enabled,
-                        Filter = new LifecycleFilter { LifecycleFilterPredicate = new LifecyclePrefixPredicate { Prefix = KycDocuments.KeyPrefix } },
-                        AbortIncompleteMultipartUpload = new LifecycleRuleAbortIncompleteMultipartUpload { DaysAfterInitiation = abortIncompleteAfterDays },
-                    },
-                ],
-            },
-        }, ct);
     }
 
     public async Task<string> StartMultipartAsync(string key, string contentType, CancellationToken ct)
     {
+        await BucketReadyAsync();
         var response = await _writer.InitiateMultipartUploadAsync(new InitiateMultipartUploadRequest
         {
             BucketName = _options.Bucket,
@@ -82,6 +82,37 @@ public sealed class S3KycObjectStore : IKycObjectStore, IDisposable
             Expires = DateTime.UtcNow.Add(ttl),
             Protocol = _publicProtocol,
         }));
+
+    /// <summary>
+    /// Asks with the key as the prefix and keeps only exact matches. MinIO answers a listing only for an exact object key: a prefix that is
+    /// not a whole key came back empty while uploads were still open.
+    /// </summary>
+    public async Task<IReadOnlyList<KycOpenUpload>> ListOpenUploadsAsync(string key, CancellationToken ct)
+    {
+        var uploads = new List<KycOpenUpload>();
+        string? keyMarker = null;
+        string? uploadMarker = null;
+        while (true)
+        {
+            var page = await _writer.ListMultipartUploadsAsync(new ListMultipartUploadsRequest
+            {
+                BucketName = _options.Bucket,
+                Prefix = key,
+                KeyMarker = keyMarker,
+                UploadIdMarker = uploadMarker,
+            }, ct);
+            uploads.AddRange((page.MultipartUploads ?? []).Where(u => u.Key == key).Select(u => new KycOpenUpload(u.Key, u.UploadId)));
+            if (page.IsTruncated != true)
+            {
+                break;
+            }
+
+            keyMarker = page.NextKeyMarker;
+            uploadMarker = page.NextUploadIdMarker;
+        }
+
+        return uploads;
+    }
 
     public async Task<IReadOnlyList<KycUploadedPart>?> ListPartsAsync(string key, string uploadId, CancellationToken ct)
     {

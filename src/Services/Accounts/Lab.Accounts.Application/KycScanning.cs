@@ -63,7 +63,8 @@ public enum KycScanOutcome
 }
 
 /// <summary>
-/// One pass of the KYC worker: it closes uploads whose window ran out, then scans one pending document. Every step can run twice. Closing
+/// One pass of the KYC worker: it closes uploads whose window ran out, aborting every multipart upload still open for their key, then
+/// scans one pending document. Every step can run twice. Closing
 /// an upload is conditional on the row still being uploading, and a decision is conditional on the worker still holding its attempt, so a
 /// worker that stalled past its lease loses the race instead of overwriting the decision of the one that took over. A document that fails
 /// every scan attempt is rejected, never verified: the scan fails closed.
@@ -84,7 +85,16 @@ public sealed class KycScanProcessor(
                 continue;
             }
 
-            await objects.AbortMultipartAsync(stale.ObjectKey, stale.UploadId, ct);
+            foreach (var open in await objects.ListOpenUploadsAsync(stale.ObjectKey, ct))
+            {
+                await objects.AbortMultipartAsync(open.Key, open.UploadId, ct);
+            }
+
+            if (stale.UploadId.Length > 0)
+            {
+                await objects.AbortMultipartAsync(stale.ObjectKey, stale.UploadId, ct);
+            }
+
             if (await store.ExpireAsync(stale.Id, clock.GetUtcNow(), ct))
             {
                 expired++;
@@ -148,7 +158,7 @@ public sealed class KycScanWorker(KycScanProcessor processor, IKycObjectStore ob
         {
             try
             {
-                await objects.PrepareAsync(options.AbortIncompleteAfterDays, stoppingToken);
+                await objects.PrepareAsync(stoppingToken);
                 break;
             }
             catch (Exception e) when (!stoppingToken.IsCancellationRequested)
@@ -224,6 +234,20 @@ public sealed class InMemoryKycDocumentStore : IKycDocumentStore
             {
                 Documents = usage.Documents + 1, Bytes = usage.Bytes + document.SizeBytes,
             }));
+        }
+    }
+
+    public Task<bool> AttachUploadAsync(Guid id, string uploadId, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            if (!_documents.TryGetValue(id, out var document) || document.Status != KycDocumentStatus.Uploading || document.UploadId.Length > 0)
+            {
+                return Task.FromResult(false);
+            }
+
+            _documents[id] = document with { UploadId = uploadId };
+            return Task.FromResult(true);
         }
     }
 
