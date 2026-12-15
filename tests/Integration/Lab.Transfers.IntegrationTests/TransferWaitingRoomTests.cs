@@ -22,7 +22,10 @@ public class TransferWaitingRoomTests
         }
     }
 
-    private static async Task<HttpResponseMessage> PostAsync(TransferHarness harness, Guid from, Guid to, Guid? key, string? token)
+    private static Task<HttpResponseMessage> PostAsync(TransferHarness harness, Guid from, Guid to, Guid? key, string? token) =>
+        PostAsync(harness.Transfers, from, to, key, token);
+
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, Guid from, Guid to, Guid? key, string? token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/transfers") { Content = JsonContent.Create(new StartTransferRequest(from, to, 10m)) };
         if (key is { } id)
@@ -35,14 +38,16 @@ public class TransferWaitingRoomTests
             request.Headers.Add("Queue-Token", token);
         }
 
-        return await harness.Transfers.SendAsync(request);
+        return await client.SendAsync(request);
     }
 
-    private static async Task<WaitingRoomTicketResponse?> TicketAsync(TransferHarness harness, string token)
+    private static Task<WaitingRoomTicketResponse?> TicketAsync(TransferHarness harness, string token) => TicketAsync(harness.Transfers, token);
+
+    private static async Task<WaitingRoomTicketResponse?> TicketAsync(HttpClient client, string token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/transfers/waiting-room");
         request.Headers.Add("Queue-Token", token);
-        var response = await harness.Transfers.SendAsync(request);
+        var response = await client.SendAsync(request);
         return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<WaitingRoomTicketResponse>() : null;
     }
 
@@ -90,6 +95,57 @@ public class TransferWaitingRoomTests
         (await repeated.Content.ReadFromJsonAsync<TransferResponse>())!.TransferId.ShouldBe(transferId);
         (await harness.CountAsync("sagas")).ShouldBe(2);
         await Eventually.AsyncValue(async () => await harness.TransferAsync(transferId) is { Status: "Completed" } t ? t : null, TimeSpan.FromSeconds(30));
+        (await harness.LedgerAsync(from)).Balance.ShouldBe(980m);
+        (await harness.LedgerAsync(to)).Balance.ShouldBe(20m);
+    }
+
+    [RequiresInfraFact(5432, 6379)]
+    public async Task Two_replicas_on_one_redis_share_the_line_so_a_token_from_one_is_polled_and_used_on_the_other()
+    {
+        var open = new TaskCompletionSource();
+        var shared = new Dictionary<string, string?>
+        {
+            ["Transfers:Admission:MaxInFlight"] = "1",
+            ["Transfers:Admission:MaxInFlightPerTenant"] = "0",
+            ["Transfers:WaitingRoom:Enabled"] = "true",
+            ["Transfers:WaitingRoom:ReleaseIntervalMs"] = "100",
+            ["Transfers:WaitingRoom:Redis"] = RequiresInfraFactAttribute.RedisConnection,
+            ["Transfers:WaitingRoom:RedisPrefix"] = $"lab:test:waiting-room:{Guid.NewGuid():N}",
+            ["Transfers:WaitingRoom:SigningKey"] = new string('q', 48),
+        };
+        await using var harness = new TransferHarness();
+        await harness.StartTransfersAsync(real => new HeldCreditGateway(real, open.Task), shared);
+        var peer = await harness.StartPeerAsync(real => new HeldCreditGateway(real, open.Task), shared);
+        var from = await harness.OpenAccountAsync(1_000m);
+        var to = await harness.OpenAccountAsync(0m);
+        (await PostAsync(harness.Transfers, from, to, Guid.NewGuid(), null)).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var firstKey = Guid.NewGuid();
+        var secondKey = Guid.NewGuid();
+
+        var first = await (await PostAsync(peer, from, to, firstKey, null)).Content.ReadFromJsonAsync<JsonElement>();
+        var second = await (await PostAsync(harness.Transfers, from, to, secondKey, null)).Content.ReadFromJsonAsync<JsonElement>();
+
+        first.GetProperty("title").GetString().ShouldBe("transfer_queued");
+        first.GetProperty("position").GetInt32().ShouldBe(1);
+        second.GetProperty("position").GetInt32().ShouldBe(2);
+        var token = first.GetProperty("queueToken").GetString()!;
+        (await TicketAsync(harness.Transfers, token))!.ShouldSatisfyAllConditions(t => t.State.ShouldBe("waiting"), t => t.Queued.ShouldBe(2));
+        (await PostAsync(harness.Transfers, from, to, firstKey, token)).StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        (await harness.CountAsync("sagas")).ShouldBe(1);
+
+        open.SetResult();
+        await Eventually.AsyncValue(async () => await TicketAsync(peer, token) is { State: "released" } t ? t : null, TimeSpan.FromSeconds(30));
+        (await PostAsync(peer, from, to, Guid.NewGuid(), token)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        var started = await PostAsync(harness.Transfers, from, to, firstKey, token);
+        var repeated = await PostAsync(peer, from, to, firstKey, token);
+
+        started.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        repeated.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var transferId = (await started.Content.ReadFromJsonAsync<TransferResponse>())!.TransferId;
+        (await repeated.Content.ReadFromJsonAsync<TransferResponse>())!.TransferId.ShouldBe(transferId);
+        await Eventually.AsyncValue(async () => await harness.TransferAsync(transferId) is { Status: "Completed" } t ? t : null, TimeSpan.FromSeconds(30));
+        (await harness.CountAsync("sagas")).ShouldBe(2);
         (await harness.LedgerAsync(from)).Balance.ShouldBe(980m);
         (await harness.LedgerAsync(to)).Balance.ShouldBe(20m);
     }
