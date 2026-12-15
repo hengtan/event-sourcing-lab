@@ -159,6 +159,60 @@ public sealed class MerchantAutocompleteTests
     }
 
     /// <summary>
+    /// A database indexed before the suggestions table existed has lines and a checkpoint past them. Dropping the table stands in for that
+    /// older schema: creating it again fills it from the lines, with the same rows the projection had written one event at a time.
+    /// </summary>
+    [RequiresInfraFact(5432)]
+    public async Task A_database_indexed_before_the_table_existed_gets_its_merchants_backfilled()
+    {
+        var database = await NewDatabaseAsync();
+        await using (var host = NewHost(database))
+        {
+            using var client = host.CreateClient();
+            var (_, account, token) = await OpenAsync(client, "pt");
+            var (_, neighbour, neighbourToken) = await OpenAsync(client, "pt");
+            foreach (var merchant in new[] { "Padaria Estrela", "Café Padre Cícero", " padaria  ESTRELA ", "Posto Ipiranga" })
+            {
+                await CardAsync(client, account, token, merchant);
+            }
+
+            await CardAsync(client, neighbour, neighbourToken, "Padaria Estrela");
+            await CaughtUpAsync(client, account, token);
+            await CaughtUpAsync(client, neighbour, neighbourToken);
+        }
+
+        await using var dataSource = NpgsqlDataSource.Create(database);
+        var projected = await MerchantRowsAsync(dataSource);
+        projected.Count.ShouldBe(4);
+        projected.ShouldContain(r => r.Contains("padaria estrela|padaria  ESTRELA|2|", StringComparison.Ordinal));
+
+        await using (var drop = dataSource.CreateCommand("DROP TABLE statement_search_merchants"))
+        {
+            await drop.ExecuteNonQueryAsync();
+        }
+
+        await PostgresStatementSearchStore.EnsureAsync(dataSource, default);
+        (await MerchantRowsAsync(dataSource)).ShouldBe(projected);
+
+        await PostgresStatementSearchStore.EnsureAsync(dataSource, default);
+        (await MerchantRowsAsync(dataSource)).ShouldBe(projected);
+    }
+
+    private static async Task<List<string>> MerchantRowsAsync(NpgsqlDataSource dataSource)
+    {
+        await using var command = dataSource.CreateCommand(
+            "SELECT tenant_id, account_id, merchant_key, merchant, uses, last_at FROM statement_search_merchants ORDER BY account_id, merchant_key");
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            rows.Add($"{reader.GetString(0)}|{reader.GetGuid(1)}|{reader.GetString(2)}|{reader.GetString(3)}|{reader.GetInt64(4)}|{reader.GetDateTime(5):O}");
+        }
+
+        return rows;
+    }
+
+    /// <summary>
     /// An exclusive lock on the suggestions table makes the query wait, which is the stand-in for a slow database. The statement timeout
     /// cancels it at the budget, the store reports a time out, and the endpoint answers 503 instead of an empty list.
     /// </summary>

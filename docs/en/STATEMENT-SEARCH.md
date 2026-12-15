@@ -92,7 +92,7 @@ Each query runs in a transaction whose `statement_timeout` is the budget set in 
 
 The cost follows how many merchants the account has, not the size of the platform. With 50 thousand merchants in the database and 5 thousand of them in one account, the local Postgres 16 planner goes through the primary key, which starts with `(tenant_id, account_id)`, and only filters that account's merchants, both for the prefix query and for the trigram one. A trigram GIN on `merchant_key` was tried and the planner did not pick it at that volume, so it does not exist: it would be write cost with no reads. A hand-run `EXPLAIN ANALYZE` of that scenario took about 5 ms for the trigram query and about 1 ms for the prefix query, but no test locks those numbers in.
 
-The new table starts empty on a database that already existed, and the counter only grows with new lines. To fill in history, rebuild the projection (`POST /admin/projections/accounts-statement-search/rebuild`), which now also empties `statement_search_merchants`.
+A database indexed before the table existed already holds the lines and a checkpoint past them, so the projection would never count those merchants again. To cover that case, `EnsureAsync` fills `statement_search_merchants` once, at the moment it creates the table: it walks the lines of each account in revision order and applies the same rule as the projection, which gives the same rows a replay from scratch would give. After that the table follows the projection alone, and a rebuild (`POST /admin/projections/accounts-statement-search/rebuild`) empties it as well before starting over.
 
 ## When search would leave Postgres
 
@@ -135,6 +135,7 @@ Until one of those signals is measured, Postgres stays the cheapest answer for a
   - another tenant and another customer get 404, and a store query with the wrong tenant comes back empty;
   - an empty prefix, a prefix that is too long and a `limit` out of range give 400;
   - applying the same line twice and rebuilding the projection by replay keep the same counts;
+  - on a database indexed before the suggestions table existed, creating the table fills it from the lines with exactly the rows the projection had written, and running the schema again changes nothing;
   - with the table locked by another transaction, the query is cancelled at the budget, the store reports the time out in under 2 s, the route answers 503 `search.suggest_timeout`, and it goes back to 200 once the lock is released;
   - the `EXPLAIN` of both queries, over 50 thousand merchants with fresh statistics, uses the primary key with `tenant_id` and `account_id` in the `Index Cond` and has no `Seq Scan`.
 - `scripts/smoke-public.sh`: on the public demo, which runs search on the same Postgres as transfers, search finds text from a demo account statement and an empty search answers 400.
@@ -145,6 +146,7 @@ Until one of those signals is measured, Postgres stays the cheapest answer for a
 ## What is still unproven
 
 - Latency and volume: only the plans were checked, with 40 thousand rows on one node for search and 50 thousand merchants for autocomplete. No test locks in a response time or the write cost of the indexes; the 5 ms and 1 ms for autocomplete come from a hand-run `EXPLAIN ANALYZE`.
+- The one-time fill of the suggestions table runs in a single transaction, holds the schema lock and groups the merchants in memory. It was tested with a few accounts, and the time and memory it takes on a database with millions of lines have not been measured.
 - The autocomplete budget bounds the query's time inside Postgres, not the wait for a pooled connection or the network, so the latency the client sees can go past it.
 - Suggestion quality was checked on a handful of names. The 0.4 threshold may suggest merchants that are too loosely related in accounts with many short names, and that has not been measured.
 - The signals for leaving Postgres are criteria, not measurements: the lab has no load, volume or SLO that shows where a dedicated engine pays for itself, and the CDC path into a search engine has not been built.

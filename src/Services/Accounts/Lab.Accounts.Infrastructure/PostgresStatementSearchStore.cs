@@ -141,12 +141,69 @@ public sealed class PostgresStatementSearchStore(NpgsqlDataSource dataSource) : 
             await gate.ExecuteNonQueryAsync(ct);
         }
 
+        bool backfill;
+        await using (var probe = new NpgsqlCommand(
+            "SELECT to_regclass('statement_search_merchants') IS NULL AND to_regclass('statement_search_lines') IS NOT NULL", connection, tx))
+        {
+            backfill = (bool)(await probe.ExecuteScalarAsync(ct))!;
+        }
+
         await using (var ddl = new NpgsqlCommand(Schema, connection, tx))
         {
             await ddl.ExecuteNonQueryAsync(ct);
         }
 
+        if (backfill)
+        {
+            await BackfillMerchantsAsync(connection, tx, ct);
+        }
+
         await tx.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// A database indexed before the suggestions table existed already has lines and a checkpoint past them, so the projection would
+    /// never count those merchants. The table is filled once, when it is created, by walking the lines of each account in revision order
+    /// and applying the same rule as <see cref="ApplyAsync"/>, which gives the rows a replay from event zero would give.
+    /// </summary>
+    private static async Task BackfillMerchantsAsync(NpgsqlConnection connection, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        var rows = new Dictionary<(string Tenant, Guid Account, string Key), (string Merchant, long Uses, DateTime LastAt)>();
+        await using (var read = new NpgsqlCommand(
+            "SELECT tenant_id, account_id, merchant, at FROM statement_search_lines WHERE merchant IS NOT NULL ORDER BY tenant_id, account_id, revision",
+            connection, tx))
+        await using (var reader = await read.ExecuteReaderAsync(ct))
+        {
+            while (await reader.ReadAsync(ct))
+            {
+                var merchant = reader.GetString(2);
+                if (MerchantKey(merchant) is not { } key)
+                {
+                    continue;
+                }
+
+                var at = reader.GetDateTime(3);
+                var id = (reader.GetString(0), reader.GetGuid(1), key);
+                rows[id] = rows.TryGetValue(id, out var row)
+                    ? (at >= row.LastAt ? merchant.Trim() : row.Merchant, row.Uses + 1, at > row.LastAt ? at : row.LastAt)
+                    : (merchant.Trim(), 1, at);
+            }
+        }
+
+        foreach (var ((tenant, account, key), (merchant, uses, lastAt)) in rows)
+        {
+            await using var insert = new NpgsqlCommand("""
+                INSERT INTO statement_search_merchants (tenant_id, account_id, merchant_key, merchant, uses, last_at)
+                VALUES (@tenant, @account, @key, @merchant, @uses, @at)
+                """, connection, tx);
+            insert.Parameters.AddWithValue("tenant", tenant);
+            insert.Parameters.AddWithValue("account", account);
+            insert.Parameters.AddWithValue("key", key);
+            insert.Parameters.AddWithValue("merchant", merchant);
+            insert.Parameters.AddWithValue("uses", uses);
+            insert.Parameters.AddWithValue("at", lastAt);
+            await insert.ExecuteNonQueryAsync(ct);
+        }
     }
 
     public async Task<SearchAccount?> AccountAsync(Guid accountId, CancellationToken ct)

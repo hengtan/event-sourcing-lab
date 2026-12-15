@@ -92,7 +92,7 @@ Cada consulta roda numa transação com `statement_timeout` igual ao orçamento 
 
 O custo acompanha o número de estabelecimentos da conta, não o tamanho da plataforma. Com 50 mil estabelecimentos no banco, 5 mil deles numa conta só, o planejador do Postgres 16 local vai pela chave primária, que começa por `(tenant_id, account_id)`, e só filtra os estabelecimentos dessa conta, tanto na consulta por prefixo quanto na que usa trigramas. Um GIN de trigramas sobre `merchant_key` foi testado e o planejador não o escolheu nesse volume, por isso ele não existe: seria custo de escrita sem uso. Num `EXPLAIN ANALYZE` feito à mão nesse cenário, a consulta com trigramas levou cerca de 5 ms e a de prefixo cerca de 1 ms, mas esses números não estão travados em teste.
 
-As tabelas novas nascem vazias num banco que já existia, e o contador só cresce com lançamentos novos. Para preencher o histórico é preciso reconstruir a projeção (`POST /admin/projections/accounts-statement-search/rebuild`), que agora também esvazia `statement_search_merchants`.
+Num banco indexado antes de a tabela existir, as linhas e o checkpoint já estão lá, e por isso a projeção nunca voltaria a contar aqueles estabelecimentos. Para cobrir esse caso, o `EnsureAsync` preenche `statement_search_merchants` uma única vez, no momento em que cria a tabela: percorre as linhas de cada conta em ordem de revisão e aplica a mesma regra da projeção, o que dá as mesmas linhas que um replay do zero daria. Depois disso a tabela segue só a projeção, e um rebuild (`POST /admin/projections/accounts-statement-search/rebuild`) também a esvazia antes de refazer.
 
 ## Quando a busca sairia do Postgres
 
@@ -135,6 +135,7 @@ Enquanto nenhum desses sinais for medido, o Postgres continua sendo a resposta m
   - outro tenant e outro cliente recebem 404, e a consulta no store com o tenant errado volta vazia;
   - prefixo vazio, longo demais e `limit` fora da faixa dão 400;
   - aplicar a mesma linha duas vezes e reconstruir a projeção pelo replay mantêm as mesmas contagens;
+  - num banco indexado antes de a tabela de sugestões existir, criar a tabela a preenche a partir das linhas, com exatamente as linhas que a projeção tinha gravado, e rodar o schema de novo não muda nada;
   - com a tabela travada por outra transação, a consulta é cancelada no orçamento, o store informa o estouro em menos de 2 s e a rota responde 503 `search.suggest_timeout`, voltando a 200 quando o lock sai;
   - o `EXPLAIN` das duas consultas, com 50 mil estabelecimentos e estatísticas atualizadas, usa a chave primária com `tenant_id` e `account_id` no `Index Cond` e não tem `Seq Scan`.
 - `scripts/smoke-public.sh`: na demo pública, que liga a busca no mesmo Postgres das transferências, a busca acha um texto do extrato de uma conta demo e a busca vazia responde 400.
@@ -145,6 +146,7 @@ Enquanto nenhum desses sinais for medido, o Postgres continua sendo a resposta m
 ## O que ainda não foi provado
 
 - Latência e volume: só o plano foi conferido, com 40 mil linhas num nó para a busca e 50 mil estabelecimentos para o autocomplete. Não há medida de tempo de resposta travada em teste nem de custo de escrita dos índices; os 5 ms e 1 ms do autocomplete vieram de um `EXPLAIN ANALYZE` feito à mão.
+- O preenchimento inicial da tabela de sugestões roda numa transação só, segurando o lock do schema, e junta os estabelecimentos em memória. Ele foi testado com poucas contas, e o tempo e a memória que gasta num banco com milhões de linhas não foram medidos.
 - O orçamento do autocomplete limita o tempo da consulta no Postgres, mas não a espera por uma conexão do pool nem a rede, então a latência vista pelo cliente pode passar dele.
 - A qualidade das sugestões foi checada em poucos nomes. O limiar de 0,4 pode sugerir estabelecimentos parecidos demais em contas com muitos nomes curtos, e isso não foi medido.
 - Os sinais para sair do Postgres são critérios, não medições: o lab não tem carga, volume nem SLO que mostre em que ponto o motor dedicado se paga, e o caminho por CDC até um motor de busca não foi construído.
