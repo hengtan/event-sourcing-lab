@@ -3,15 +3,20 @@ using MongoDB.Driver;
 
 namespace Lab.Identity.Host;
 
-public sealed class MongoConfirmationTokenStore : IConfirmationTokenStore
+public class MongoConfirmationTokenStore : IConfirmationTokenStore
 {
     public const string CollectionName = "email_confirmations";
 
     private readonly IMongoCollection<BsonDocument> _tokens;
 
     public MongoConfirmationTokenStore(IMongoClient client, string database)
+        : this(client, database, CollectionName)
     {
-        _tokens = client.GetDatabase(database).GetCollection<BsonDocument>(CollectionName);
+    }
+
+    protected MongoConfirmationTokenStore(IMongoClient client, string database, string collection)
+    {
+        _tokens = client.GetDatabase(database).GetCollection<BsonDocument>(collection);
         _tokens.Indexes.CreateMany(
         [
             new CreateIndexModel<BsonDocument>(Builders<BsonDocument>.IndexKeys.Ascending("hash"), new CreateIndexOptions { Unique = true }),
@@ -52,4 +57,10 @@ public sealed class MongoConfirmationTokenStore : IConfirmationTokenStore
         new DateTimeOffset(doc["issuedAt"].ToUniversalTime(), TimeSpan.Zero),
         new DateTimeOffset(doc["expiresAt"].ToUniversalTime(), TimeSpan.Zero),
         doc["usedAt"].IsBsonNull ? null : new DateTimeOffset(doc["usedAt"].ToUniversalTime(), TimeSpan.Zero));
+}
+
+public sealed class MongoPasswordResetTokenStore(IMongoClient client, string database)
+    : MongoConfirmationTokenStore(client, database, ResetCollectionName), IPasswordResetTokenStore
+{
+    public const string ResetCollectionName = "password_resets";
 }

@@ -17,6 +17,7 @@ public sealed class MongoRefreshTokenStore : IRefreshTokenStore
             new CreateIndexModel<BsonDocument>(Builders<BsonDocument>.IndexKeys.Ascending("hash"), new CreateIndexOptions { Unique = true }),
             new CreateIndexModel<BsonDocument>(Builders<BsonDocument>.IndexKeys.Ascending("expiresAt"), new CreateIndexOptions { ExpireAfter = TimeSpan.Zero }),
             new CreateIndexModel<BsonDocument>(Builders<BsonDocument>.IndexKeys.Ascending("family")),
+            new CreateIndexModel<BsonDocument>(Builders<BsonDocument>.IndexKeys.Ascending("customer")),
         ]);
     }
 
@@ -59,6 +60,9 @@ public sealed class MongoRefreshTokenStore : IRefreshTokenStore
 
     public Task RevokeFamilyAsync(Guid familyId, CancellationToken ct) =>
         _tokens.DeleteManyAsync(Builders<BsonDocument>.Filter.Eq("family", familyId.ToString("N")), ct);
+
+    public Task RevokeForCustomerAsync(Guid customerId, CancellationToken ct) =>
+        _tokens.DeleteManyAsync(Builders<BsonDocument>.Filter.Eq("customer", customerId.ToString("N")), ct);
 
     private static RefreshToken From(BsonDocument doc) => new(
         doc["hash"].AsString,

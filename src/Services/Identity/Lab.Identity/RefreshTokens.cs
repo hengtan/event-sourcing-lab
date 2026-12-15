@@ -27,6 +27,9 @@ public interface IRefreshTokenStore
     Task<RefreshToken?> FindAsync(string hash, CancellationToken ct);
 
     Task RevokeFamilyAsync(Guid familyId, CancellationToken ct);
+
+    /// <summary>Deletes every refresh token of the customer, in every family, used or not.</summary>
+    Task RevokeForCustomerAsync(Guid customerId, CancellationToken ct);
 }
 
 public static class RefreshTokens
@@ -89,6 +92,19 @@ public sealed class InMemoryRefreshTokenStore(TimeProvider time) : IRefreshToken
         foreach (var (hash, token) in _tokens)
         {
             if (token.FamilyId == familyId)
+            {
+                _tokens.TryRemove(hash, out _);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task RevokeForCustomerAsync(Guid customerId, CancellationToken ct)
+    {
+        foreach (var (hash, token) in _tokens)
+        {
+            if (token.CustomerId == customerId)
             {
                 _tokens.TryRemove(hash, out _);
             }

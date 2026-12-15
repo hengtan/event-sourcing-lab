@@ -8,6 +8,8 @@ public enum EmailKind
 {
     Confirmation,
     AlreadyRegistered,
+    PasswordReset,
+    PasswordChanged,
 }
 
 public sealed record OutgoingEmail(string To, EmailKind Kind, string Subject, string Body);
@@ -44,6 +46,7 @@ public sealed record EmailFlowSettings(string ConsoleUrl, TimeSpan ConfirmationL
 {
     public const string DefaultConsoleUrl = "http://localhost:5173/";
     public const string ConfirmationRoute = "#/confirm-email?token=";
+    public const string ResetRoute = "#/reset-password?token=";
     public static readonly TimeSpan DefaultConfirmationLifetime = TimeSpan.FromHours(24);
 
     public static EmailFlowSettings Default { get; } = new(DefaultConsoleUrl, DefaultConfirmationLifetime, 5, TimeSpan.FromHours(1));
@@ -51,6 +54,8 @@ public sealed record EmailFlowSettings(string ConsoleUrl, TimeSpan ConfirmationL
     public string SignInUrl => ConsoleUrl;
 
     public string ConfirmationLink(string token) => $"{ConsoleUrl}{ConfirmationRoute}{token}";
+
+    public string ResetLink(string token) => $"{ConsoleUrl}{ResetRoute}{token}";
 }
 
 public static class EmailTemplates
@@ -67,6 +72,19 @@ public static class EmailTemplates
         IsPortuguese(locale)
             ? new OutgoingEmail(to, EmailKind.AlreadyRegistered, "Você já tem uma conta", $"Alguém tentou cadastrar este e-mail, mas ele já tem uma conta. Se foi você, entre aqui:\n\n{signInUrl}\n\nSe não foi você, não precisa fazer nada: a conta continua como estava.\n")
             : new OutgoingEmail(to, EmailKind.AlreadyRegistered, "You already have an account", $"Someone tried to sign up with this e-mail, but it already has an account. If it was you, sign in here:\n\n{signInUrl}\n\nIf it was not you, you do not need to do anything: the account is unchanged.\n");
+
+    public static OutgoingEmail PasswordReset(string to, string? locale, string link, TimeSpan lifetime)
+    {
+        var minutes = (int)Math.Ceiling(lifetime.TotalMinutes);
+        return IsPortuguese(locale)
+            ? new OutgoingEmail(to, EmailKind.PasswordReset, "Redefina sua senha", $"Recebemos um pedido para redefinir a senha desta conta. Para escolher uma senha nova, abra o link abaixo em até {minutes} minutos:\n\n{link}\n\nO link vale uma vez só. Se você não pediu a troca, ignore esta mensagem e a senha atual continua valendo.\n")
+            : new OutgoingEmail(to, EmailKind.PasswordReset, "Reset your password", $"We got a request to reset the password of this account. To choose a new one, open the link below within {minutes} minutes:\n\n{link}\n\nThe link works once. If you did not ask for this, ignore this message and your current password keeps working.\n");
+    }
+
+    public static OutgoingEmail PasswordChanged(string to, string? locale, string signInUrl) =>
+        IsPortuguese(locale)
+            ? new OutgoingEmail(to, EmailKind.PasswordChanged, "Sua senha foi alterada", $"A senha desta conta acabou de ser redefinida, e todas as sessões abertas foram encerradas. Para entrar com a senha nova, use o link abaixo:\n\n{signInUrl}\n\nSe não foi você, peça uma nova redefinição agora mesmo e fale com o suporte.\n")
+            : new OutgoingEmail(to, EmailKind.PasswordChanged, "Your password was changed", $"The password of this account was just reset, and every open session was signed out. To sign in with the new password, use the link below:\n\n{signInUrl}\n\nIf this was not you, ask for a new reset right away and contact support.\n");
 
     private static bool IsPortuguese(string? locale) => locale?.StartsWith("pt", StringComparison.OrdinalIgnoreCase) == true;
 }

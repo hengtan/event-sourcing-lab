@@ -295,6 +295,10 @@ public sealed class RefreshTokenTests
         public Task<Customer?> GetAsync(Guid id, CancellationToken ct) => _removed.Contains(id) ? Task.FromResult<Customer?>(null) : inner.GetAsync(id, ct);
 
         public Task SaveAsync(Customer customer, CancellationToken ct) => inner.SaveAsync(customer, ct);
+
+        public Task<bool> ChangePasswordAsync(Customer customer, DateTimeOffset? expectedPasswordChangedAt, CancellationToken ct) => inner.ChangePasswordAsync(customer, expectedPasswordChangedAt, ct);
+
+        public Task<int> DeletePendingOlderThanAsync(DateTimeOffset cutoff, DateTimeOffset now, CancellationToken ct) => inner.DeletePendingOlderThanAsync(cutoff, now, ct);
     }
 
     private sealed class CapturingLogger : ILogger<IdentityService>
