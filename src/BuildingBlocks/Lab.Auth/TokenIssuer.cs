@@ -13,8 +13,11 @@ public sealed record AuthSettings(string SigningKey, string Issuer = "lab-identi
 
 public sealed record IssuedToken(string Value, DateTimeOffset ExpiresAt);
 
-/// <summary>Signs the short-lived access tokens every service validates. The same code mints the service-to-service token.</summary>
-public sealed class TokenIssuer(AuthSettings settings, TimeProvider time)
+/// <summary>
+/// Signs the short-lived access tokens every service validates. The same code mints the service-to-service token.
+/// With an ES256 key ring (only Identity holds one) it signs with the active key and names it in the kid header; without one it falls back to the shared HS256 key.
+/// </summary>
+public sealed class TokenIssuer(AuthSettings settings, TimeProvider time, Es256KeyRing? ring = null)
 {
     public IssuedToken Issue(string subject, string role, TimeSpan lifetime, string? tenant = null)
     {
@@ -39,7 +42,9 @@ public sealed class TokenIssuer(AuthSettings settings, TimeProvider time)
             NotBefore = now.UtcDateTime,
             Expires = expires.UtcDateTime,
             Claims = claims,
-            SigningCredentials = new SigningCredentials(settings.Key, SecurityAlgorithms.HmacSha256),
+            SigningCredentials = ring is null
+                ? new SigningCredentials(settings.Key, SecurityAlgorithms.HmacSha256)
+                : new SigningCredentials(ring.Active.PrivateKey, SecurityAlgorithms.EcdsaSha256),
         };
         return new IssuedToken(new JsonWebTokenHandler().CreateToken(descriptor), expires);
     }

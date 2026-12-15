@@ -12,6 +12,8 @@ sources:
 
 As senhas têm no mínimo 12 caracteres. Cada uma passa por HMAC-SHA256 com um pepper secreto e depois por Argon2id (64 MiB, 3 passes e 4 lanes por padrão), com um sal próprio, e o hash guarda a versão, os parâmetros e o id da chave do pepper. É isso que deixa uma conta com hash antigo, inclusive o PBKDF2-SHA256 de 600 mil iterações usado antes, que já atendia a recomendação do OWASP, passar para o formato atual no próximo login, e é assim que o pepper troca sem resetar ninguém. Quem quiser pode ativar um segundo fator (TOTP). Os tokens de acesso duram 5 minutos. Já os tokens de renovação são opacos e trocam a cada uso, e o serviço guarda só o SHA-256 deles.
 
+Por padrão o token de acesso é assinado com HS256 e uma chave compartilhada. Com um anel de chaves ES256 configurado, o Identity assina com uma chave privada que só ele tem, publica as chaves públicas em `/.well-known/jwks.json`, e os outros serviços validam por esse JWKS, buscando de novo quando aparece um `kid` desconhecido. Assim, dá para publicar a próxima chave, trocar a que assina e aposentar a antiga sem derrubar sessão nenhuma.
+
 Os serviços aceitam dois emissores ao mesmo tempo, o Keycloak e o do próprio lab, e a claim de tenant é a mesma nos dois. A equipe só lê as configurações do próprio tenant: pedir as de outro devolve 404, como se o tenant não existisse.
 
 ## Guia de implementação
@@ -30,6 +32,8 @@ E-mail ou senha errados devolvem 401. O login aceita até 10 tentativas por minu
 
 ## Escopo e limites
 
-Os testes do Keycloak precisam de um realm em execução e são ignorados quando ele não está de pé. O realm e os usuários são só de demonstração, e não há rotação de chaves, MFA no Keycloak nem federação.
+Os testes do Keycloak precisam de um realm em execução e são ignorados quando ele não está de pé. O realm e os usuários são só de demonstração, e não há rotação de chaves no Keycloak, MFA no Keycloak nem federação.
+
+O ES256 vem desligado, e a rotação é feita à mão em três etapas, com as chaves privadas em variável de ambiente. Mesmo com ele ligado, o token de serviço continua HS256 com a chave compartilhada, o Ledger ainda aceita dela o token de operador com que as ferramentas de agente leem, e um validador que não alcança o JWKS segue aceitando as chaves que já tinha em cache, inclusive uma já aposentada.
 
 Fora de Development, o Identity não sobe sem a chave atual do pepper nem com parâmetros de Argon2id abaixo do mínimo do OWASP. Enquanto uma conta com hash PBKDF2 não entra de novo, uma senha errada nela responde mais rápido que um e-mail desconhecido, ou seja, a proteção de tempo só cobre as contas já migradas, e quem nunca entra fica no PBKDF2. O pepper fica numa variável de ambiente, não num cofre, e tirar uma chave antiga da lista tranca quem ainda não migrou, sem recuperação de senha para destrancar.

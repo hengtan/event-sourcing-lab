@@ -25,6 +25,7 @@ x-checkout: &checkout
     Privacy__MasterKey: ${PRIVACY_MASTER_KEY:?set PRIVACY_MASTER_KEY in .env (openssl rand -base64 32)}
     Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
     Auth__Authority: ${AUTH_AUTHORITY:-}
+    Auth__JwksUrl: ${AUTH_JWKS_URL:-}
     Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
     Auth__Audience: ${AUTH_AUDIENCE:-lab}
     Auth__RequireHttpsMetadata: "false"
@@ -72,6 +73,7 @@ services:
       Admin__ApiKey: ${ADMIN_API_KEY:-dev-admin-key}
       Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
       Auth__Authority: ${AUTH_AUTHORITY:-}
+      Auth__JwksUrl: ${AUTH_JWKS_URL:-}
       Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
       Auth__Audience: ${AUTH_AUDIENCE:-lab}
       Auth__RequireHttpsMetadata: "false"
@@ -154,6 +156,8 @@ services:
       Mongo__Database: identity
       Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
       Auth__Authority: ${AUTH_AUTHORITY:-}
+      Auth__Es256__Keys: ${AUTH_ES256_KEYS:-}
+      Auth__Es256__ActiveKid: ${AUTH_ES256_ACTIVE_KID:-}
       Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
       Auth__Audience: ${AUTH_AUDIENCE:-lab}
       Auth__RequireHttpsMetadata: "false"
@@ -441,6 +445,8 @@ services:
       Bank__WebhookSecret: ${BANK_WEBHOOK_SECRET:-dev-webhook-secret}
       Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
       Auth__Authority: ${AUTH_AUTHORITY:-}
+      Auth__JwksUrl: ${AUTH_JWKS_URL:-}
+      Auth__Es256__SharedKeyRoles: service,operator
       Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
       Auth__Audience: ${AUTH_AUDIENCE:-lab}
       Auth__RequireHttpsMetadata: "false"
@@ -474,6 +480,7 @@ services:
     environment:
       Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
       Auth__Authority: ${AUTH_AUTHORITY:-}
+      Auth__JwksUrl: ${AUTH_JWKS_URL:-}
       Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
       Auth__Audience: ${AUTH_AUDIENCE:-lab}
       Auth__RequireHttpsMetadata: "false"
@@ -518,6 +525,7 @@ services:
       Accounts__BaseUrl: http://accounts-api:8080
       Auth__SigningKey: ${AUTH_SIGNING_KEY:?set AUTH_SIGNING_KEY in .env (openssl rand -base64 48)}
       Auth__Authority: ${AUTH_AUTHORITY:-}
+      Auth__JwksUrl: ${AUTH_JWKS_URL:-}
       Auth__OidcIssuer: ${AUTH_OIDC_ISSUER:-}
       Auth__Audience: ${AUTH_AUDIENCE:-lab}
       Auth__RequireHttpsMetadata: "false"

@@ -15,10 +15,10 @@ public sealed class RealIdentityTests
 {
     private const string Password = "a long enough password";
 
-    private static async Task<(WebApplication App, string Url)> StartIdentityAsync(int loginPermit)
+    private static async Task<(WebApplication App, string Url)> StartIdentityAsync(int loginPermit, Dictionary<string, string?>? extra = null)
     {
         var app = IdentityHost.Build([], new HostOverrides(
-            Config: new Dictionary<string, string?>
+            Config: new Dictionary<string, string?>(extra ?? [])
             {
                 ["Auth:SigningKey"] = "real-identity-integration-signing-key-0123456789",
                 ["ASPNETCORE_ENVIRONMENT"] = "Development",
@@ -80,6 +80,33 @@ public sealed class RealIdentityTests
         withToken.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", held.AccessToken);
         (await direct.SendAsync(withToken)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await direct.PostAsJsonAsync("/sessions/refresh", new { refreshToken = held.RefreshToken })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await browser.SendAsync("GET", "/api/identity/me")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task With_es256_on_the_bff_flow_is_unchanged_and_the_held_token_names_its_kid()
+    {
+        var key = Lab.Auth.Es256KeyRing.Generate("bff-k1");
+        var (identity, url) = await StartIdentityAsync(100, new()
+        {
+            [Lab.Auth.Es256KeyRing.KeysSetting] = $"bff-k1:{Lab.Auth.Es256KeyRing.ExportPkcs8(key)}",
+        });
+        await using var _ = identity;
+        await using var bff = await StartBffAsync(url);
+        using var browser = bff.Browser();
+        (await browser.SendAsync("POST", "/api/identity/customers", new { email = "es256@example.com", password = Password })).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        await ConfirmAsync(url, "es256@example.com");
+
+        (await browser.LoginAsync("es256@example.com")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var me = await browser.SendAsync("GET", "/api/identity/me");
+        me.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await me.TextAsync()).ShouldContain("es256@example.com");
+        var held = (await bff.Services.GetRequiredService<ISessionStore>().GetAsync(browser.SessionId!, CancellationToken.None))!;
+        var jwt = new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(held.AccessToken);
+        jwt.Alg.ShouldBe("ES256");
+        jwt.Kid.ShouldBe("bff-k1");
+
+        (await browser.SendAsync("DELETE", "/bff/session")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await browser.SendAsync("GET", "/api/identity/me")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
