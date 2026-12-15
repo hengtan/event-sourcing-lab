@@ -330,6 +330,90 @@ public sealed class PasswordResetTests
         (await identity.RequestPasswordResetAsync("nobody@example.com", CancellationToken.None)).IsSuccess.ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task A_login_with_the_old_password_that_races_the_reset_is_undone_and_answers_like_a_wrong_password()
+    {
+        var racing = new ResetDuringCall(_customers, _clock);
+        var identity = Build(racing);
+        await identity.RegisterConfirmedAsync(_outbox, Email, Password);
+        racing.ArmOnSave();
+
+        var login = await identity.LoginAsync(Email, Password, null, CancellationToken.None);
+
+        racing.Fired.ShouldBeTrue();
+        login.Error.Code.ShouldBe("identity.invalid_credentials");
+        _refreshes.Snapshot().ShouldBeEmpty();
+        _issued.Count.ShouldBe(1);
+        var live = (await _issued.LiveForAsync(racing.CustomerId, _clock.GetUtcNow(), CancellationToken.None)).ShouldHaveSingleItem();
+        (await _revocations.IsRevokedAsync(live.TokenId, CancellationToken.None)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_refresh_that_races_the_reset_is_undone_even_though_it_had_already_rotated()
+    {
+        var racing = new ResetDuringCall(_customers, _clock);
+        var identity = Build(racing);
+        await identity.RegisterConfirmedAsync(_outbox, Email, Password);
+        var session = (await identity.LoginAsync(Email, Password, null, CancellationToken.None)).Value;
+        racing.ArmOnGet();
+
+        var refreshed = await identity.RefreshAsync(session.RefreshToken, CancellationToken.None);
+
+        racing.Fired.ShouldBeTrue();
+        refreshed.Error.Code.ShouldBe("identity.invalid_refresh_token");
+        _refreshes.Snapshot().ShouldBeEmpty();
+        var newest = (await _issued.LiveForAsync(racing.CustomerId, _clock.GetUtcNow(), CancellationToken.None)).Where(t => t.TokenId != TokenIdOf(session.AccessToken)).ShouldHaveSingleItem();
+        (await _revocations.IsRevokedAsync(newest.TokenId, CancellationToken.None)).ShouldBeTrue();
+    }
+
+    private sealed class ResetDuringCall(InMemoryCustomerStore inner, TimeProvider clock) : ICustomerStore
+    {
+        private int _armedSave;
+        private int _armedGet;
+
+        public bool Fired { get; private set; }
+
+        public Guid CustomerId { get; private set; }
+
+        public void ArmOnSave() => _armedSave = 1;
+
+        public void ArmOnGet() => _armedGet = 1;
+
+        public Task<bool> TryInsertAsync(Customer customer, CancellationToken ct) => inner.TryInsertAsync(customer, ct);
+
+        public Task<Customer?> FindByEmailAsync(string email, CancellationToken ct) => inner.FindByEmailAsync(email, ct);
+
+        public async Task<Customer?> GetAsync(Guid id, CancellationToken ct)
+        {
+            if (Interlocked.Exchange(ref _armedGet, 0) == 1)
+            {
+                await ChangeAsync(id, ct);
+            }
+
+            return await inner.GetAsync(id, ct);
+        }
+
+        public async Task SaveAsync(Customer customer, CancellationToken ct)
+        {
+            await inner.SaveAsync(customer, ct);
+            if (Interlocked.Exchange(ref _armedSave, 0) == 1)
+            {
+                await ChangeAsync(customer.Id, ct);
+            }
+        }
+
+        public Task<bool> ChangePasswordAsync(Customer customer, DateTimeOffset? expectedPasswordChangedAt, CancellationToken ct) => inner.ChangePasswordAsync(customer, expectedPasswordChangedAt, ct);
+
+        public Task<int> DeletePendingOlderThanAsync(DateTimeOffset cutoff, DateTimeOffset now, CancellationToken ct) => inner.DeletePendingOlderThanAsync(cutoff, now, ct);
+
+        private async Task ChangeAsync(Guid id, CancellationToken ct)
+        {
+            var current = (await inner.GetAsync(id, ct))!;
+            CustomerId = id;
+            Fired = await inner.ChangePasswordAsync(current with { PasswordHash = "changed elsewhere", PasswordChangedAt = clock.GetUtcNow() }, current.PasswordChangedAt, ct);
+        }
+    }
+
     private sealed class ThrowingSender : IEmailSender
     {
         public Task SendAsync(OutgoingEmail email, CancellationToken ct) => throw new InvalidOperationException("smtp down");
