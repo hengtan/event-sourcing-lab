@@ -5,6 +5,8 @@ using Lab.Mongo;
 using Lab.Postgres;
 using Lab.Projections;
 using Lab.TestSupport;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using MongoDB.Driver;
 using Npgsql;
@@ -216,6 +218,110 @@ public sealed class LeaderElectionInfraTests
         {
             await client.DropDatabaseAsync(database);
         }
+    }
+
+    [RequiresInfraFact(5432)]
+    public async Task A_new_leader_that_only_read_the_postgres_checkpoints_already_fences_off_the_old_leader()
+    {
+        await using var db = await NewDatabaseAsync();
+        var analytics = new PostgresTenantAnalyticsStore(db);
+        var search = new PostgresStatementSearchStore(db);
+        var at = new DateTimeOffset(2026, 3, 2, 12, 0, 0, TimeSpan.Zero);
+        var account = new SearchAccount(Guid.NewGuid(), "tenant-a", Guid.NewGuid(), "simple");
+        SearchLine Line(long revision, string merchant) =>
+            new("tenant-a", account.AccountId, revision, "card-purchase", "card-purchase", 10m, at, null, merchant, null, null, "simple", merchant);
+
+        using (ProjectionFence.Enter(1))
+        {
+            await analytics.ApplyAsync("analytics", 1, null, new AnalyticsMovement("tenant-a", "BRL", IsoWeek.Of(at), "deposit", 1_000, at), default);
+            await search.ApplyAsync("search", 1, account, Line(1, "padaria"), default);
+        }
+
+        using (ProjectionFence.Enter(2))
+        {
+            (await analytics.GetCheckpointAsync("analytics", default)).ShouldBe(1);
+            (await search.GetCheckpointAsync("search", default)).ShouldBe(1);
+        }
+
+        using (ProjectionFence.Enter(1))
+        {
+            await Should.ThrowAsync<FencedWriteRejectedException>(() =>
+                analytics.ApplyAsync("analytics", 2, null, new AnalyticsMovement("tenant-a", "BRL", IsoWeek.Of(at), "deposit", 50_000, at), default));
+            await Should.ThrowAsync<FencedWriteRejectedException>(() => search.ApplyAsync("search", 2, null, Line(2, "mercado"), default));
+            await Should.ThrowAsync<FencedWriteRejectedException>(() => search.GetCheckpointAsync("search", default));
+            await Should.ThrowAsync<FencedWriteRejectedException>(() => search.ResetAsync("search", default));
+        }
+
+        (await analytics.ReadAsync("tenant-a", "BRL", IsoWeek.Of(at).Start, IsoWeek.Of(at).Start, default)).Sum(c => c.TotalMinor).ShouldBe(1_000);
+        (await search.GetCheckpointAsync("search", default)).ShouldBe(1);
+        await using var lines = db.CreateCommand("SELECT count(*) FROM statement_search_lines");
+        (await lines.ExecuteScalarAsync()).ShouldBe(1L);
+    }
+
+    [RequiresInfraFact(5432, 27017)]
+    public async Task A_new_leader_that_only_read_the_mongo_checkpoint_already_fences_off_the_old_leader()
+    {
+        var client = new MongoClient(RequiresInfraFactAttribute.MongoConnection);
+        var database = "lab_leader_" + Guid.NewGuid().ToString("N")[..10];
+        var store = new MongoReadModelStore<Counter>(client, database, "counters");
+        const string projection = "counting";
+        try
+        {
+            using (ProjectionFence.Enter(1))
+            {
+                await store.ApplyAsync(projection, 10, "total", c => new Counter("total", (c?.Total ?? 0) + 1), default);
+            }
+
+            using (ProjectionFence.Enter(2))
+            {
+                (await store.GetCheckpointAsync(projection, default)).ShouldBe(10);
+            }
+
+            using (ProjectionFence.Enter(1))
+            {
+                await Should.ThrowAsync<FencedWriteRejectedException>(() =>
+                    store.ApplyAsync(projection, 11, "total", c => new Counter("total", c!.Total + 100), default));
+                await Should.ThrowAsync<FencedWriteRejectedException>(() => store.ResetAsync(projection, default));
+            }
+
+            (await store.GetAsync("total", default))!.Total.ShouldBe(1);
+            (await store.GetCheckpointAsync(projection, default)).ShouldBe(10);
+        }
+        finally
+        {
+            await client.DropDatabaseAsync(database);
+        }
+    }
+
+    [Fact]
+    public void Leadership_connection_string_turns_election_on_for_every_accounts_role_and_rejects_a_renewal_that_outlives_the_lease()
+    {
+        static IServiceProvider Build(Dictionary<string, string?> settings)
+        {
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+            var services = new ServiceCollection();
+            services.AddAccountsLeaderElection(configuration);
+            services.AddProjectionHost(run: false);
+            return services.BuildServiceProvider();
+        }
+
+        Build([]).GetRequiredService<LeaderElection>().Enabled.ShouldBeFalse();
+
+        var on = Build(new() { ["Leadership:ConnectionString"] = "Host=localhost;Username=lab;Password=lab;Database=lab", ["Leadership:TtlSeconds"] = "6" });
+        var election = on.GetRequiredService<LeaderElection>();
+        election.Enabled.ShouldBeTrue();
+        election.Options.Scope.ShouldBe("accounts");
+        election.Options.Ttl.ShouldBe(TimeSpan.FromSeconds(6));
+        election.For(ProjectionHost.Role)!.Resource.ShouldBe("accounts/projections");
+        election.For(HotAccountSweeper.Role)!.Resource.ShouldBe("accounts/hot-account-sweeper");
+        election.For(StatementExportWorker.Role)!.Resource.ShouldBe("accounts/statement-exports");
+
+        Should.Throw<InvalidOperationException>(() => Build(new()
+        {
+            ["Leadership:ConnectionString"] = "Host=localhost;Username=lab;Password=lab;Database=lab",
+            ["Leadership:TtlSeconds"] = "5",
+            ["Leadership:RenewSeconds"] = "4",
+        }));
     }
 
     public sealed record Counter(string Id, long Total);

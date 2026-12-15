@@ -121,6 +121,56 @@ public sealed class LeaderElectionTests
     }
 
     [Fact]
+    public async Task A_new_leader_that_only_read_the_checkpoint_already_fences_off_the_old_leader()
+    {
+        var store = new InMemoryReadModelStore<Counter>();
+        var checkpoints = new InMemoryCheckpointStore();
+        using (ProjectionFence.Enter(1))
+        {
+            await store.ApplyAsync("p", 10, "x", c => new Counter((c?.Total ?? 0) + 1), default);
+            await checkpoints.SaveAsync("q", 10, default);
+        }
+
+        using (ProjectionFence.Enter(2))
+        {
+            (await store.GetCheckpointAsync("p", default)).ShouldBe(10);
+            (await checkpoints.GetAsync("q", default)).ShouldBe(10);
+        }
+
+        using (ProjectionFence.Enter(1))
+        {
+            await Should.ThrowAsync<FencedWriteRejectedException>(() => store.ApplyAsync("p", 11, "x", c => new Counter(c!.Total + 1), default));
+            await Should.ThrowAsync<FencedWriteRejectedException>(() => checkpoints.SaveAsync("q", 11, default));
+        }
+
+        (await store.GetAsync("x", default))!.Total.ShouldBe(1);
+        (await store.GetCheckpointAsync("p", default)).ShouldBe(10);
+        (await checkpoints.GetAsync("q", default)).ShouldBe(10);
+    }
+
+    [Fact]
+    public async Task A_leader_whose_projection_a_newer_token_claimed_refuses_the_rebuild_and_keeps_the_read_model()
+    {
+        var events = new InMemoryEventStore();
+        var store = new InMemoryReadModelStore<Counter>();
+        var host = Host(events, new CountingProjection(store), Election(new InMemoryLeaseStore(TimeProvider.System), "a"));
+        using var stop = new CancellationTokenSource();
+        await host.StartAsync(stop.Token);
+        await Until(() => host.IsActive, TimeSpan.FromSeconds(5), "a projects");
+        await AppendAsync(events, 2);
+        await Until(() => store.GetAsync("total", default).Result?.Total == 2, TimeSpan.FromSeconds(5), "two events projected");
+
+        using (ProjectionFence.Enter(host.FencingToken!.Value + 1))
+        {
+            await store.GetCheckpointAsync(CountingProjection.ProjectionName, default);
+        }
+
+        await Should.ThrowAsync<NotLeaderException>(() => host.RebuildAsync(CountingProjection.ProjectionName, default));
+        (await store.GetAsync("total", default))!.Total.ShouldBe(2);
+        await host.StopAsync(default);
+    }
+
+    [Fact]
     public async Task Projection_host_runs_on_the_leader_only_and_the_follower_resumes_after_the_leader_dies()
     {
         var events = new InMemoryEventStore();

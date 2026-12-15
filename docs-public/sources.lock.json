@@ -231,14 +231,14 @@
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
         "docs/en/CACHE-STAMPEDE.md": "01d0c0d1f4304aa161027538e9db882455a8d7414398898d02e219fa5ef02e19",
         "docs/en/HOT-ACCOUNT.md": "f605ed14ea83856466896768904250cf0cdbafe1bd58a51d5dec71673121c703",
-        "docs/en/LEADER-ELECTION.md": "3555a9e4a7634c27e4ee30de41a1f1f2f820583ff024c49bb8b5794761583e3d",
+        "docs/en/LEADER-ELECTION.md": "f66a0948db337911d9eb00fb3bb83e987cf28bd9180087e96150ce5d426b7d9d",
         "docs/en/MULTITENANCY.md": "e825f188c7e8eac040e407f54a69918edd7ec1800c2637d7a03be50d1de9e435",
         "docs/en/STATEMENT-EXPORT.md": "2893156e2eae511dc255bd27904e71e11a49f1fcbff38576149f9036dbfa3f1b",
         "docs/en/STATEMENT-SEARCH.md": "06916fbd4d45754f74bca0f03bfe0a0ff49d2ba5eb8b24722dde57ab16f4abbf",
         "docs/en/TENANT-ANALYTICS.md": "d97a1b26f2addeb33e774f9c4d7280b416c2dede728cfa3ed16346cb0dc7c376",
         "docs/GATEWAY.md": "2d00198e09c779652fb5a38af2bf84f178ca21a8fdecd09698e79c8b97bbfa89",
         "docs/LIMITES-E-DEGRADACAO.md": "ac41f4c9659b8f82f6be1e90b4d98fe78ecc6828a72c7b54c6f3297370c06db5",
-        "src/Services/Accounts": "86d8a0c21473856f156de6001680d3e8c5c76a3b60578a2f59d4f36031597477"
+        "src/Services/Accounts": "371b6c894bde3cd17081db4d858c264e70590babec331df8f87bedd8a04a13e5"
       }
     },
     "areas/transfers": {
