@@ -237,7 +237,7 @@ scenario "deploy-vps.sh verifies the release right after resolving it, before th
 line_of() { { grep -nE "$1" "$deploy" || true; } | head -1 | cut -d: -f1; }
 resolved=$(line_of '^  resolve_release ')
 verified=$(line_of '^  verify_release_signatures "\$images_file"$')
-checked_out=$(line_of '^  release_checkout "\$\(cat ')
+checked_out=$(line_of '^ +release_checkout "\$(\(cat |commit")')
 locked=$(line_of '^acquire_lock ')
 if [ -z "$resolved" ] || [ -z "$verified" ] || [ -z "$checked_out" ] || [ -z "$locked" ]; then
   fail "a step is missing: resolve [$resolved] verify [$verified] checkout [$checked_out] lock [$locked]"
