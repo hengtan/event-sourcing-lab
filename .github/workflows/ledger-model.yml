@@ -66,7 +66,7 @@ jobs:
           if [ -n "$REPLAY_SEED" ]; then export CsCheck_Seed="$REPLAY_SEED"; fi
           dotnet test tests/Unit/Lab.Ledger.Tests --no-build --nologo --filter "FullyQualifiedName~LedgerModelPropertyTests.The_ledger_" \
             --logger "console;verbosity=normal" | tee "$RUNNER_TEMP/ledger-model.log"
-      - name: Publish how many sequences and steps ran, and the seed of any failure
+      - name: Publish how many sequences and steps ran, and the seed of any failure, to the job summary and the log
         if: always()
         env:
           REPORT: ${{ runner.temp }}/ledger-model.md
@@ -84,7 +84,7 @@ jobs:
               grep -o 'Set seed: .*' "$LOG" | sort -u
               echo '```'
             fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
