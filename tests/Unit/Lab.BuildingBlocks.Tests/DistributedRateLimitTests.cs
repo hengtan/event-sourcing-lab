@@ -201,6 +201,7 @@ public sealed class DistributedRateLimitTests
         app.MapPost("/export", () => "ok").RequiresIdempotencyKey().WhenLimitStoreUnavailable(LimitStoreFailMode.Closed);
         app.MapGet("/health", () => "ok");
         app.MapPost("/login", () => "ok").RequireAddressRateLimit("login", LoginRule);
+        app.MapPost("/sign-up", () => "ok").RequireAddressRateLimit("sign-up", LoginRule).WhenLimitStoreUnavailable(LimitStoreFailMode.Open);
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         return (app, new HttpClient { BaseAddress = new Uri(address) });
@@ -458,6 +459,35 @@ public sealed class DistributedRateLimitTests
 
         refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         refused.Headers.RetryAfter!.Delta!.Value.TotalSeconds.ShouldBeGreaterThanOrEqualTo(1);
+    }
+
+    [Fact]
+    public async Task With_the_store_down_an_open_mode_never_switches_an_address_limit_off_and_it_counts_on_the_replica_instead()
+    {
+        using var metrics = new MetricRecorder();
+        var (app, client) = await StartAsync(new ScriptedStore { Answer = _ => null }, defaultMode: "open", extra: new()
+        {
+            ["RateLimit:Global:Permit"] = "100",
+            ["RateLimit:Write:Permit"] = "100",
+        });
+        await using var _ = app;
+
+        foreach (var path in new[] { "/login", "/sign-up" })
+        {
+            for (var i = 0; i < LoginRule.Permit; i++)
+            {
+                (await client.PostAsync(At(path), null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+            }
+
+            var refused = await client.PostAsync(At(path), null);
+
+            refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+            (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString().ShouldBe(LabRateLimiting.RateLimitedCode);
+        }
+
+        metrics.Sum("lab.rate_limit.store_unavailable", "mode", "local").ShouldBe(10);
+        metrics.Sum("lab.rate_limit.store_unavailable", "mode", "open").ShouldBe(8);
+        metrics.Sum("lab.rate_limit.rejections", "store", "local").ShouldBe(2);
     }
 
     [Fact]

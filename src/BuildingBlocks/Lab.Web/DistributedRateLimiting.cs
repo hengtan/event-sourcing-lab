@@ -84,7 +84,7 @@ public readonly record struct LimitDecision(bool Allowed, TimeSpan RetryAfter, I
 /// The generic cell rate algorithm in integer microseconds. The only state is the theoretical arrival time (TAT) of the next call.
 /// Every call moves it forward by one emission interval (window / permit); a call is allowed while the TAT stays within one full
 /// window of now, so a caller idle for a window may burst the whole permit at once and then holds the average rate.
-/// The same arithmetic runs inside Redis as a Lua script.
+/// The same arithmetic runs inside Redis as a Lua script; Take and Quota are its reference model in C#, which the unit tests check.
 /// </summary>
 public static class Gcra
 {
@@ -107,7 +107,8 @@ public static class Gcra
 
     /// <summary>
     /// The calls a caller can still make at once and the time until the whole permit is back, read from the TAT the last call left.
-    /// The Lua script answers the same two numbers, which become the RateLimit header.
+    /// Like Take, it is the reference model the unit tests check, and nothing in production calls it: the Lua script computes the
+    /// RateLimit numbers on its own, and only the Redis integration test covers that script.
     /// </summary>
     public static (long Remaining, long ResetMicros) Quota(long? storedTat, long nowMicros, RateLimitRule rule)
     {
@@ -259,6 +260,13 @@ public static class DistributedRateLimiting
     public static LimitStoreFailMode ModeFor(HttpContext context, DistributedRateLimitSettings settings) =>
         context.GetEndpoint()?.Metadata.GetMetadata<LimitStoreFailModeMetadata>()?.Mode ?? settings.WhenStoreUnavailable;
 
+    /// <summary>
+    /// The fail mode of an address limit. It follows the route like the per caller limit, except that open becomes local: an
+    /// address limit guards against password guessing and mass sign ups, so a store outage never switches it off.
+    /// </summary>
+    public static LimitStoreFailMode AddressModeFor(HttpContext context, DistributedRateLimitSettings settings) =>
+        ModeFor(context, settings) is LimitStoreFailMode.Open ? LimitStoreFailMode.Local : ModeFor(context, settings);
+
     public static void UseDistributedRateLimiting(WebApplication app)
     {
         var store = app.Services.GetRequiredService<IRateLimitStore>();
@@ -270,13 +278,13 @@ public static class DistributedRateLimiting
         {
             var quotas = new List<QuotaState>();
             if (AddressRateLimiting.LimitOf(context) is { } limit
-                && !await AdmitAsync(context, store, settings, AddressRateLimiting.CallerKey(context), [new ScopedRule(limit.Scope, limit.Rule)], address, quotas))
+                && !await AdmitAsync(context, store, settings, AddressRateLimiting.CallerKey(context), [new ScopedRule(limit.Scope, limit.Rule)], AddressModeFor(context, settings), address, quotas))
             {
                 return;
             }
 
             if (!LabRateLimiting.IsExempt(context)
-                && !await AdmitAsync(context, store, settings, LabRateLimiting.CallerKey(context), RulesFor(context, rules), local, quotas))
+                && !await AdmitAsync(context, store, settings, LabRateLimiting.CallerKey(context), RulesFor(context, rules), ModeFor(context, settings), local, quotas))
             {
                 return;
             }
@@ -288,7 +296,7 @@ public static class DistributedRateLimiting
     /// <summary>Asks the shared store for one caller's rules. True lets the call go on; false means the response was already written.</summary>
     private static async Task<bool> AdmitAsync(
         HttpContext context, IRateLimitStore store, DistributedRateLimitSettings settings, string caller, IReadOnlyList<ScopedRule> rules,
-        PartitionedRateLimiter<HttpContext> fallback, List<QuotaState> quotas)
+        LimitStoreFailMode mode, PartitionedRateLimiter<HttpContext> fallback, List<QuotaState> quotas)
     {
         var decision = await store.TryAcquireAsync(caller, rules, context.RequestAborted);
         if (decision is { } shared)
@@ -305,7 +313,6 @@ public static class DistributedRateLimiting
             return false;
         }
 
-        var mode = ModeFor(context, settings);
         LabMetrics.RateLimitUnavailable(mode.ToString().ToLowerInvariant());
         switch (mode)
         {
