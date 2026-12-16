@@ -5,6 +5,7 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 real_rsync="$(command -v rsync)"
 real_python="$(command -v python3)"
 real_sed="$(command -v sed)"
+real_git="$(command -v git)"
 root="$(mktemp -d)"
 trap 'rm -rf "$root"; git -C "$repo" worktree prune' EXIT
 failures=0
@@ -104,6 +105,10 @@ case "$1" in
     case "$sub" in
       up) echo "transfers=${LAB_IMAGE_TRANSFERS:-none} override=$override" > "$state/running" ;;
       pull) [ -z "${FAKE_PULL_FAIL:-}" ] || { echo "pull failed" >&2; exit 1; } ;;
+      build)
+        echo "build started" >> "$state/build.log"
+        if [ -n "${FAKE_BUILD_SLOW:-}" ]; then /bin/sleep 30; fi
+        [ -z "${FAKE_BUILD_FAIL:-}" ] || { echo "fake build failed after the first image" >&2; exit 1; } ;;
     esac ;;
   exec)
     if [ "$2" = lab-edge ]; then if broken; then exit 1; fi; fi
@@ -144,6 +149,11 @@ SH
   cat > "$bin/pgrep" <<'SH'
 #!/usr/bin/env bash
 exit 1
+SH
+  cat > "$bin/git" <<SH
+#!/usr/bin/env bash
+if [ -n "\${FAKE_PRUNE_FAIL:-}" ] && [ "\${1:-} \${2:-}" = "worktree prune" ]; then echo "fake git: prune failed" >&2; exit 1; fi
+exec "$real_git" "\$@"
 SH
   cat > "$bin/sed" <<SH
 #!/usr/bin/env bash
@@ -805,6 +815,78 @@ expect_eq "$rc" 143 "exit code"
 expect_grep "^# compose of A$" "$dir/srv/app/deploy/vps/docker-compose.yml" "the compose file of A is back"
 expect_grep "result=docs-rolled-back" "$dir/srv/releases.log" "docs-rolled-back line"
 expect_eq "$(test -e "$dir/srv/.deploy.lock" && echo yes || echo no)" no "the lock is released"
+finish "$before"
+
+scenario "a build on the server that fails partway leaves the stack it replaced unproven, and a later failed deploy by digest refuses to roll back to it"
+before=$failures
+rc=$(deploy "$dir" A LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1)
+expect_eq "$rc" 0 "first build on the server exit code"
+expect_eq "$(proven_marker "$dir")" yes "the stack built on the server is proven"
+expect_eq "$(test -e "$dir/srv/local-images.rebuilt" && echo yes || echo no)" no "a proven build clears the rebuilt mark"
+echo "# compose of A built on the server" >> "$dir/srv/app/deploy/vps/docker-compose.yml"
+rc=$(deploy "$dir" B LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1 FAKE_BUILD_FAIL=1)
+expect_eq "$rc" 1 "failed build exit code"
+expect_grep "^# compose of A built on the server$" "$dir/srv/app/deploy/vps/docker-compose.yml" "the compose file of A is back"
+expect_grep "the build on the server stopped partway" "$dir/out.log" "build message"
+expect_no_grep "stopped before the stack was touched" "$dir/out.log" "a started build never counts as untouched"
+expect_eq "$(proven_marker "$dir")" no "A is not proven again over images the build may have retagged"
+expect_eq "$(test -e "$dir/srv/local-images.rebuilt" && echo yes || echo no)" yes "the server records that lab/*:local was rebuilt"
+expect_eq "$(test -e "$dir/srv/running" && echo yes || echo no)" no "no snapshot is kept for a stack that cannot come back"
+rc=$(deploy "$dir" C FAKE_BROKEN_HEALTH="$c")
+expect_eq "$rc" 3 "failed deploy by digest exit code"
+expect_grep "an earlier LAB_BUILD_ON_VPS=1 build that did not finish has rebuilt lab/\*:local" "$dir/out.log" "refusal message"
+expect_no_grep "ROLLED BACK" "$dir/out.log" "no rollback is claimed"
+expect_no_grep "result=rolled-back" "$dir/srv/releases.log" "no rolled-back line"
+expect_eq "$(proven_marker "$dir")" no "nothing is marked as proven"
+rc=$(deploy "$dir" A LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1)
+expect_eq "$rc" 0 "a build on the server that passes exit code"
+expect_eq "$(test -e "$dir/srv/local-images.rebuilt" && echo yes || echo no)" no "a proven build clears the rebuilt mark again"
+rc=$(deploy "$dir" C FAKE_BROKEN_HEALTH="$c")
+expect_eq "$rc" 2 "once a build is proven, a failed deploy by digest rolls back to it again"
+expect_grep "result=rolled-back	smoke=pass	images=none, built on the server" "$dir/srv/releases.log" "rolled-back line"
+finish "$before"
+
+scenario "a build on the server stopped by Ctrl-C leaves the stack unproven and marked as rebuilt"
+before=$failures
+deploy "$dir" A LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1 >/dev/null
+rc=$(signal_run "$dir" deploy-vps.sh B "build the images on the server" INT LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1 FAKE_BUILD_SLOW=1)
+expect_eq "$rc" 130 "exit code"
+expect_grep "build started" "$dir/state/build.log" "the build had started"
+expect_grep "the build on the server stopped partway" "$dir/out.log" "build message"
+expect_eq "$(proven_marker "$dir")" no "the stack is not proven again"
+expect_eq "$(test -e "$dir/srv/local-images.rebuilt" && echo yes || echo no)" yes "the rebuilt mark stays"
+expect_eq "$(test -e "$dir/srv/.deploy.lock" && echo yes || echo no)" no "the lock is released"
+finish "$before"
+
+scenario "LAB_RESTORE_KEPT=1 refuses a kept stack built on the server once lab/*:local was rebuilt"
+before=$failures
+deploy "$dir" A LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1 >/dev/null
+mkdir -p "$dir/srv/running/deploy-vps"
+cp -R "$dir/srv/app/deploy/vps/." "$dir/srv/running/deploy-vps/"
+echo "unfinished build" > "$dir/srv/local-images.rebuilt"
+: > "$dir/state/docker.log"
+rc=$(deploy "$dir" A LAB_RESTORE_KEPT=1)
+expect_eq "$rc" 1 "exit code"
+expect_grep "has rebuilt the lab/\*:local images since it was proven" "$dir/out.log" "message"
+expect_eq "$(test -d "$dir/srv/running" && echo yes || echo no)" yes "the kept stack stays for a person"
+expect_no_grep "compose up" "$dir/state/docker.log" "nothing was started"
+finish "$before"
+
+scenario "a failed prune of the release checkout does not hide the exit code of a rollback"
+before=$failures
+deploy "$dir" A >/dev/null
+rc=$(deploy "$dir" B FAKE_BROKEN_HEALTH="$b" FAKE_PRUNE_FAIL=1)
+expect_eq "$rc" 2 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live again"
+finish "$before"
+
+scenario "a promotion that cannot reach the server says not to restore the older release it kept"
+before=$failures
+deploy "$dir" A >/dev/null
+rc=$(deploy "$dir" B FAKE_SSH_FAIL_STDIN="mv running prev" FAKE_SSH_FAIL_MATCH="rm -rf $dir/srv/running")
+expect_eq "$rc" 0 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "B is live"
+expect_grep "do not run LAB_RESTORE_KEPT=1, which would put that older release back over this good one" "$dir/out.log" "message"
 finish "$before"
 
 echo

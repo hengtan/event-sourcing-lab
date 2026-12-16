@@ -26,6 +26,14 @@ on_exit() {
           echo "PUT-BACK FAILED: the deploy stopped before the stack was touched, but the compose file, Caddyfile, console and smoke of the running release could not be put back, so the server holds files of $commit next to the containers of the release before it. That release is no longer marked as proven, so it cannot become the rollback target. The lab needs a person now." >&2
           rc=3
         fi ;;
+      building)
+        if release_restore running files-unproven >&2; then
+          echo "the build on the server stopped partway, so the compose file, Caddyfile, console and smoke of the running release are back and its containers still run the images they started with. The build may have retagged some lab/*:local images already, and one stopped by Ctrl-C can keep running on the server, so that release stays unproven and $LAB_DIR/local-images.rebuilt makes any rollback to the stack built on the server refuse until a LAB_BUILD_ON_VPS=1 deploy is proven. The rollback target did not move." >&2
+          LAB_SNAPSHOT_DONE=1
+        else
+          echo "PUT-BACK FAILED: the build on the server stopped partway and the compose file, Caddyfile, console and smoke of the running release could not be put back. That release is not proven and $LAB_DIR/local-images.rebuilt makes any rollback to a stack built on the server refuse. The lab needs a person now." >&2
+          rc=3
+        fi ;;
       started)
         rc=0
         rollback_release "$gate" "$commit" "$(previous_smoke running "$work/prev-smoke" "$PWD/scripts/smoke-public.sh")" "$swapped_at" "${LAB_BUILD_ON_VPS:-}" || rc=$?
@@ -65,7 +73,7 @@ on_exit() {
   release_lock
   if [ -n "$src" ] && [ "$src" != "$PWD" ]; then
     git worktree remove --force "$src" >/dev/null 2>&1 || true
-    git worktree prune
+    git worktree prune || true
   fi
   rm -rf "$work"
   exit "$rc"
@@ -86,6 +94,9 @@ if [ -n "${LAB_RESTORE_KEPT:-}" ]; then
   kind=$(release_slot_kind running) || kind=""
   case "$kind" in
     digests|built) ;;
+    built-rebuilt)
+      echo "LAB_RESTORE_KEPT=1: $LAB_DIR/running holds a stack built on the server, but a LAB_BUILD_ON_VPS=1 build has rebuilt the lab/*:local images since it was proven ($LAB_DIR/local-images.rebuilt), so starting it again would run other images. Nothing was changed; LAB_BUILD_ON_VPS=1 from a good commit, or a deploy by digest, brings the lab back." >&2
+      exit 1 ;;
     missing)
       echo "LAB_RESTORE_KEPT=1: there is no $LAB_DIR/running on the server, so there is nothing to put back" >&2
       exit 1 ;;
@@ -249,6 +260,8 @@ if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   remote "rm -f $LAB_DIR/release.proven && mv -f $LAB_DIR/images.env.new $LAB_DIR/images.env && printf '%s\\n' $commit > $LAB_DIR/release.sha"
 else
   say "Emergency path: build the images on the server (one at a time, lowest priority, so the other apps are not starved)"
+  release_mark_rebuilding "$commit"
+  phase=building
   remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab build"
   phase=started
   gate=start
@@ -314,7 +327,7 @@ phase=done
 LAB_SNAPSHOT_DONE=1
 say "Mark the release as proven and make the release it replaced the rollback target ($LAB_DIR/prev)"
 if ! release_promote; then
-  echo "release $commit is live and its smoke passed, but $LAB_DIR/release.proven and the rollback target could not be updated, so LAB_ROLLBACK=1 still goes to the target it had before this deploy" >&2
+  echo "release $commit is live and its smoke passed, but $LAB_DIR/release.proven and the rollback target could not be updated, so LAB_ROLLBACK=1 still goes to the target it had before this deploy. If $LAB_DIR/running is still on the server after this run, it holds the release $commit replaced: remove it by hand (ssh $LAB_SSH rm -rf $LAB_DIR/running) and do not run LAB_RESTORE_KEPT=1, which would put that older release back over this good one" >&2
 fi
 say "Record the release on the server ($LAB_DIR/releases.log, append only)"
 if ! release_log ok pass "$commit"; then
