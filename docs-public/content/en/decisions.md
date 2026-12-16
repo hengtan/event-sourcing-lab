@@ -292,3 +292,24 @@ A digest proves the server runs what CI tested, but nothing proved who pushed th
 So a job of its own, the only one that gets an OIDC token, generates an SPDX SBOM for every pushed digest, signs it with cosign through a short-lived Sigstore certificate that records the workflow, the ref and the commit, and attaches the SBOM as a signed attestation. The promote step checks both against `ci.yml` on `main` and the pushed commit before it writes the release record, and the deploy runs the same check when the workstation has cosign.
 
 The price is about eight minutes of runner time on every run, in parallel with the stack jobs, and a dependency on the public Sigstore services: if they're down, nothing is promoted. The images still carry no build provenance, and no CVE scan reads the SBOMs yet. The details are on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).
+
+## A person ships each release from a workstation {#deploy-by-hand}
+
+@superseded-by deploy-on-green
+
+Even after images were promoted by digest, a release only reached the public demo when its owner ran the deploy script from a workstation, once `main` was green.
+
+The workstation found the promoted release, and the server deployed it through a hook that runs the deploy from the exact commit. The connection used the owner's own key, which opens a shell on a server shared with other applications, and nothing in GitHub recorded which commit went live or when.
+
+The price was a demo that fell behind `main` whenever nobody remembered to ship, a deploy that left no trace in the run history and a full shell key as the only way in.
+
+## A green main deploys itself, through a key that can only deploy {#deploy-on-green}
+
+@supersedes deploy-by-hand
+@ruled-out A plain SSH key in Actions, which on a server where the deploy user runs Docker is effectively root on a machine shared with other applications; a pull agent on the server polling for green commits, which keeps every credential off GitHub but hides each deploy from the run history and adds a polling delay; and sending the release record over the connection, which the server would have to trust instead of fetching it from the commit.
+
+A merge should reach production without anyone remembering to ship it, and every deploy should show up as a run with a commit, a log and a URL.
+
+So the `deploy` workflow runs after `ci` succeeds on a push to `main`, in a `production` environment that only `main` can use, and sends the server nothing but `deploy <sha>` and then `status`. On the server, its key is installed with a forced command that reaches only the hook, which rejects any other request, a commit off `main`, one CI never promoted and one older than the live release, and fetches the promoted release by itself. A guard in CI holds the workflow to its gate, its environment, read-only permissions, a concurrency group that never cancels a deploy and no expression inside its script.
+
+The price is that anyone who can merge to `main` can change what runs on the server, so the protection of `main` is the real boundary, and a leaked key can still redeploy any promoted commit newer than the live one. The workflow stays inert until the owner finishes the one-time setup and sets `LAB_CD`, so until its first real run the automatic deploy is ready, not enabled, and the hook itself hasn't run on the server yet. The path is on [the delivery page](delivery).
