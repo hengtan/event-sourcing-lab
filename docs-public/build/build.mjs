@@ -73,7 +73,7 @@ function makeResolver(loc, c) {
       }
       return { href: repoLink(val), external: true };
     }
-    const pages = { requirements: "requirements/", failures: "failures/", architecture: "architecture/", decisions: "decisions/", updates: "updates/", reference: "reference/", policy: "change-policy/", tour: "tour/" };
+    const pages = { requirements: "requirements/", failures: "failures/", walkthrough: "walkthrough/", architecture: "architecture/", decisions: "decisions/", updates: "updates/", reference: "reference/", policy: "change-policy/", tour: "tour/" };
     if (pages[target]) return { href: href(loc, pages[target]) };
     if (target === "demo") return { href: demoUrl, external: true };
     return { href: target, external: /^https?:/.test(target) };
@@ -208,6 +208,16 @@ ${gallery(loc, t, { fails: href(loc, "tour/4-a-transfer-that-fails/") })}
         addSearch(plainText(failure), `${loc}/failures/${id ? `#${id}` : ""}`, "failures", `${response} ${test}`);
       }
     }
+  }
+
+  // WALKTHROUGH
+  {
+    const w = c.walkthrough;
+    const body = renderBlocks(w.body, ctx);
+    const deeper = linksOf(w.fm, loc, c);
+    const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [w.fm.title, null]])}<h1>${esc(w.fm.title)}</h1><p class="lead">${esc(w.fm.lead)}</p><div class="prose">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${helpful(loc)}</article></main>`;
+    emit({ id: "walkthrough", kind: "doc", section: "overview", path: "walkthrough/", title: w.fm.title, lead: w.fm.lead }, main, tocAside(loc, body.toc), { md: w.body });
+    addSearch(w.fm.title, `${loc}/walkthrough/`, "guides", `${w.fm.lead} ${w.body}`);
   }
 
   // TOUR OVERVIEW
