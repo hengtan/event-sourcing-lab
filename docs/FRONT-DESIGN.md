@@ -157,3 +157,29 @@ O teste contra o serviço real pegou um erro: o serviço simulado usava nomes de
 ## Extrato
 
 O extrato segue extratos reais de banco (BB, Itaú, app móvel) e copia deles o saldo depois de cada lançamento, o agrupamento por dia com o saldo do dia, os totais de entradas e saídas e o filtro Tudo/Entradas/Saídas. Entrada aparece em verde com `+` e saída em vermelho com `−`, e o sinal e a seta existem para que a cor nunca seja o único sinal (WCAG 1.4.1). Na compra no cartão, o estabelecimento é o título da linha.
+
+## Caminho de volta, conferência com nome e escolhas que mostram a consequência
+
+Seis ajustes pequenos fecham lacunas que só aparecem para quem chega ao console sem conhecer o projeto: de onde a pessoa veio e como sai, o que cada painel técnico está mostrando e o que uma escolha vai causar antes de ser confirmada.
+
+- **Caminho de volta**: a marca na barra lateral é um link para o início do console, e o rodapé da barra tem um botão "Sair" sempre visível, cujo nome acessível diz de quem é a sessão que termina (o item do menu do usuário continua lá). Quando o build recebe `VITE_LAB_DOCS_URL`, a barra lateral ganha o link "Documentação" e, na tela de entrada, a marca e o link "Voltar para a documentação" levam ao mesmo endereço. Sem a variável nenhum desses links existe, porque numa máquina local não há um site de documentação para onde voltar.
+- **Entrada explicada no lugar**: o seletor de banco mostra a moeda de cada opção e uma frase que diz o que a escolha significa, já que cada banco é um tenant isolado com a própria moeda. Quando o build recebe `VITE_LAB_DEMO_GUIDE_URL`, a tela mostra um aviso de que o cadastro está fechado na demonstração e um link para a lista de usuários de demonstração. O aviso não traz a senha nem a lista, que continuam fora do bundle.
+- **Registro da saga num diálogo**: com os detalhes técnicos ligados, o cartão de etapas da transferência tem um link que abre o registro que a saga gravou, na ordem, com o horário de cada linha quando a API informa, o id de correlação com botão de copiar e o link do trace. O nome é "registro da saga" de propósito, porque são as entradas do `history` da saga e não eventos do event store. Uma entrada que o console não conhece aparece crua, com o rótulo "Registro sem descrição", em vez de sumir, e ao fechar o diálogo o foco volta para o link que o abriu.
+- **Conferência com problema nomeado**: a prova de um lançamento não diz mais só se fecha ou não. Ela passa por quatro regras, nesta ordem, e para na primeira que falha: o lançamento tem pelo menos duas partidas; cada partida tem exatamente um lado com valor positivo; débitos e créditos somam o mesmo; e as partidas desta conta somam o valor da linha do extrato (regra pulada quando nenhuma partida cita a conta). Cada lançamento recebe o selo "Fecha" ou "Não confere", com um ícone além da cor, e a frase do problema aparece junto. Na aba de detalhes, a linha "Conferência do razão" conta quantos lançamentos fecham e aponta a versão do fluxo do primeiro que não confere.
+- **Uma frase de abertura em cada painel técnico**: o cartão de etapas, a prova do lançamento, a reconciliação do cartão de entradas e saídas e o registro da saga começam com uma frase que diz o que o painel mostra e de onde o dado vem.
+- **Escolhas que mostram a consequência**: no formulário de transferência, o campo de valor mostra o saldo que sobra depois da transferência, quanto falta quando o valor passa do disponível e a hora em que o saldo foi lido quando a leitura tem mais de um minuto. O número é o mesmo da folha de revisão, e o espaço dessas linhas fica reservado, por isso o botão de revisar não muda de lugar enquanto a pessoa digita.
+
+A comparação da conferência usa passos de 0,0001, que é a menor unidade de qualquer moeda aceita pela plataforma (a CLF tem quatro casas), e não centavos. Assim uma moeda de três casas, como BHD ou KWD, não dispara um alarme falso, e um resto menor que um centavo não passa escondido.
+
+As três variáveis são lidas no build e passam por `safeLinkUrl`, que só aceita `http(s)` absoluto ou um caminho da mesma origem. Um valor inválido remove o link em vez de virar um endereço `javascript:` ou de outra origem disfarçada.
+
+| Variável | O que liga | Valor na demo pública |
+|---|---|---|
+| `VITE_LAB_DOCS_URL` | link "Documentação" na barra lateral, marca e link de volta na tela de entrada | `/docs/` |
+| `VITE_LAB_DEMO_GUIDE_URL` | aviso da demonstração na tela de entrada, com o link para a lista de usuários | a seção de cadastro em [docs/en/DEMO.md](en/DEMO.md) |
+| `VITE_LAB_DEMO_GUIDE_URL_PT` | o mesmo link quando o console está em português (sem ela, vale o endereço geral) | a seção de cadastro em [docs/DEPLOY.md](DEPLOY.md) |
+
+Quem define os três valores da demo é o `scripts/vps/build-console.sh`, que também falha se o endereço da lista não chegar ao bundle.
+
+- **Provado**: 79 testes de unidade novos (as regras da conferência, o resumo por conta, as linhas do registro da saga, a prévia do saldo, os links e o validador de endereço) e 22 mutações que quebram o código de propósito, 21 pegas por esses testes e uma pelo teste de navegador (sem a altura reservada o botão de revisar desce 20 px). O `e2e/way-back-and-proof.spec.ts` roda 18 cenários em Chrome com a API simulada no navegador, no desktop e num celular de 390 px, com o axe nos temas claro e escuro (WCAG 2 e 2.1, A e AA) sem violação. Um dos grupos sobe o próprio Vite com as três variáveis, para provar a tela de entrada e a barra lateral do build publicado.
+- **Não provado**: esses cenários contra os serviços de verdade, a demo pública depois de um deploy com as variáveis, o destino do link do trace e a leitura com leitor de tela.

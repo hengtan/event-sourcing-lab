@@ -18,6 +18,12 @@ ensure_deps() {
 
 ensure_deps clients/typescript
 ensure_deps clients/web
-( cd clients/web && VITE_LAB_COMMERCE=off npm run build --silent )
+guide="https://github.com/hengtan/event-sourcing-lab/blob/main/docs"
+( cd clients/web && VITE_LAB_COMMERCE=off \
+    VITE_LAB_DOCS_URL=/docs/ \
+    VITE_LAB_DEMO_GUIDE_URL="$guide/en/DEMO.md#e-mail-and-sign-up-in-the-demo" \
+    VITE_LAB_DEMO_GUIDE_URL_PT="$guide/DEPLOY.md#e-mail-e-cadastro-na-demo" \
+    npm run build --silent )
 test -f clients/web/dist/index.html
+grep -rqF 'e-mail-and-sign-up-in-the-demo' clients/web/dist/assets
 echo "console built in clients/web/dist"
