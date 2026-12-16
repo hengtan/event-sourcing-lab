@@ -276,6 +276,8 @@ jobs:
         run: make fetch-release-test
       - name: The signature check refuses an unsigned image, one signed for another commit or branch, and a tag, and never skips silently (fake cosign)
         run: make verify-signatures-test
+      - name: The deploy picks the latest green main even when it went green on a re-run, and refuses a commit whose run failed (fake gh)
+        run: make resolve-release-test
       - name: Azure Bicep compiles and passes the linter (no subscription, so no deploy and no what-if)
         env:
           BICEP_VERSION: v0.49.2
