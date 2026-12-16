@@ -459,6 +459,21 @@ class WorkflowHygiene(unittest.TestCase):
         self.assertIn("    permissions:\n      pages: write\n      id-token: write\n", DOCS)
         self.assertEqual(self.workflow(DOCS, ".github/workflows/docs.yml"), [])
 
+    def test_a_job_that_takes_every_scope_at_once_is_refused(self):
+        """A job-level write-all would hand the job every write scope, the ones it never uses included."""
+        job = "    name: Build and unit tests\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n"
+        broken = swap(CI, job, job + "    permissions: write-all\n")
+
+        self.assertOneProblem(self.workflow(broken), "job build-and-unit has `permissions: write-all`; name each scope it writes instead")
+        self.assertEqual(self.workflow(swap(CI, job, job + "    permissions: read-all\n")), [])
+
+    def test_a_job_scope_is_still_checked_when_the_workflow_grants_read_all(self):
+        top = swap(DOCS, "permissions:\n  contents: read\n", "permissions: read-all\n")
+        broken = swap(top, "    permissions:\n      pages: write\n      id-token: write\n", "    permissions: write-all\n")
+
+        self.assertEqual(self.workflow(top, ".github/workflows/docs.yml"), [])
+        self.assertOneProblem(self.workflow(broken, ".github/workflows/docs.yml"), "has `permissions: write-all`")
+
 
 class CiInvariants(unittest.TestCase):
     def test_a_balanced_book_in_every_tenant_passes(self):

@@ -11,7 +11,9 @@ extension (.yml or .yaml, which GitHub runs alike), so they need no YAML library
   npm install scripts and test code included. No job here pushes with git.
 - Every job sets `timeout-minutes`, so a hung container fails in minutes instead of holding a runner for the six hour default.
 - The workflow-level `permissions:` block grants nothing beyond read. A job that has to write (packages, pages, an OIDC token) asks for
-  it in its own `permissions:` block, so the jobs that run npm ci, Playwright and the test suites never hold it.
+  it in its own `permissions:` block, naming each scope, so a write scope reaches only the job that lists it and never every job at
+  once. A job-level `write-all` is refused for the same reason. The guard does not decide which job deserves which scope: that is
+  read in review, and for package write the pipeline guard also requires the job to wait for the guardrails.
 """
 import pathlib
 import re
@@ -109,14 +111,17 @@ def permission_problems(path, lines):
     problems = []
     number = top[0]
     value = lines[number].split(":", 1)[1].strip()
-    if value:
-        if value not in ("read-all", "{}"):
-            problems.append(f"{path}:{number + 1}: workflow-level `permissions: {value}` grants more than read; raise it only in the job that needs it")
-        return problems
-    for offset, line in enumerate(block(lines, number, 0), number + 2):
+    if value and value not in ("read-all", "{}"):
+        problems.append(f"{path}:{number + 1}: workflow-level `permissions: {value}` grants more than read; raise it only in the job that needs it")
+    for offset, line in enumerate([] if value else block(lines, number, 0), number + 2):
         match = re.fullmatch(r"\s+([a-z-]+):\s*(\S+)\s*", line)
         if match and match.group(2) not in READ_ONLY:
             problems.append(f"{path}:{offset}: workflow-level `{match.group(1)}: {match.group(2)}` reaches every job; move it to the job that needs it")
+    for job_line, name, body in jobs(lines):
+        for offset, line in enumerate(body, job_line + 1):
+            match = re.fullmatch(r"    permissions:\s*(\S.*?)\s*", line)
+            if match and match.group(1) not in ("read-all", "{}"):
+                problems.append(f"{path}:{offset}: job {name} has `permissions: {match.group(1)}`; name each scope it writes instead")
     return problems
 
 

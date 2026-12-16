@@ -48,7 +48,7 @@ jobs:
         run: python3 scripts/ci-test-coverage.py
       - name: Workflows pass actionlint, and every script in them and in the composite actions passes shellcheck
         run: scripts/actionlint.sh
-      - name: Actions are pinned to a commit, no checkout keeps the token, every job has a timeout and only the jobs that write hold a write scope
+      - name: Actions are pinned to a commit, no checkout keeps the token, every job has a timeout and write scopes are named per job, never for the whole workflow
         run: python3 scripts/workflow-hygiene.py
       - name: The lab compose file and the one the VPS runs both resolve
         run: scripts/compose-check.sh
