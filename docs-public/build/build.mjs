@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { PUBLIC, REPO, esc, sha, repoUrl, demoUrl, repoLink } from "./lib/util.mjs";
 import { AREAS, AREA_SECTIONS, LOCALES, PHASES, ui } from "./lib/ui.mjs";
 import { loadContent } from "./lib/model.mjs";
-import { renderBlocks, inline, splitSections, plainText, codeBlock } from "./lib/md.mjs";
+import { renderBlocks, inline, splitSections, plainText, codeBlock, cellsOf } from "./lib/md.mjs";
 import { loadFigure, figureCss, sharedFigureStyle, standaloneSvg } from "./lib/figures.mjs";
 import { icon, spriteFor } from "./lib/icons.mjs";
 import { SERVICES, specFor, rowsFor, exampleFor, titleOf, versionOf } from "./lib/api.mjs";
@@ -47,7 +47,7 @@ function makeResolver(loc, c) {
       }
       return { href: repoLink(val), external: true };
     }
-    const pages = { requirements: "requirements/", architecture: "architecture/", decisions: "decisions/", updates: "updates/", reference: "reference/", policy: "change-policy/", tour: "tour/" };
+    const pages = { requirements: "requirements/", failures: "failures/", architecture: "architecture/", decisions: "decisions/", updates: "updates/", reference: "reference/", policy: "change-policy/", tour: "tour/" };
     if (pages[target]) return { href: href(loc, pages[target]) };
     if (target === "demo") return { href: demoUrl, external: true };
     return { href: target, external: /^https?:/.test(target) };
@@ -153,6 +153,23 @@ function build(loc) {
     const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [t.tabs.requirements, null]])}<h1>${esc(c.requirements.fm.title)}</h1><p class="lead">${esc(c.requirements.fm.lead)}</p><div class="prose">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${prevNext(loc, null, { href: href(loc, "tour/"), title: c.overview.fm.title })}${helpful(loc)}</article></main>`;
     emit({ id: "requirements", kind: "doc", section: "requirements", path: "requirements/", title: c.requirements.fm.title, lead: c.requirements.fm.lead }, main, tocAside(loc, body.toc));
     addSearch(c.requirements.fm.title, `${loc}/requirements/`, "guides", `${c.requirements.fm.lead} ${c.requirements.body}`);
+  }
+
+  // FAILURES
+  {
+    const f = c.failures;
+    const body = renderBlocks(f.body, ctx);
+    const deeper = linksOf(f.fm, loc, c);
+    const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [f.fm.title, null]])}<h1>${esc(f.fm.title)}</h1><p class="lead">${esc(f.fm.lead)}</p><div class="prose">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${helpful(loc)}</article></main>`;
+    emit({ id: "failures", kind: "doc", section: "requirements", path: "failures/", title: f.fm.title, lead: f.fm.lead }, main, tocAside(loc, body.toc));
+    addSearch(f.fm.title, `${loc}/failures/`, "guides", f.fm.lead);
+    for (const s of splitSections(f.body, 2).sections) {
+      const id = /\{#([\w-]+)\}$/.exec(s.heading)?.[1];
+      for (const line of s.body.split("\n").filter((l) => /^\|/.test(l)).slice(2)) {
+        const [failure, response, test] = cellsOf(line);
+        addSearch(plainText(failure), `${loc}/failures/${id ? `#${id}` : ""}`, "failures", `${response} ${test}`);
+      }
+    }
   }
 
   // TOUR OVERVIEW

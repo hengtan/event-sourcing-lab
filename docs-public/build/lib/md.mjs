@@ -35,6 +35,8 @@ export function inline(text, ctx = {}) {
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => parts[Number(i)]);
 }
 
+export const cellsOf = (row) => row.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+
 export function renderBlocks(src, ctx) {
   const lines = src.replace(/\r\n/g, "\n").split("\n");
   const out = [];
@@ -83,6 +85,15 @@ export function renderBlocks(src, ctx) {
       const block = [];
       while (i < lines.length && lines[i].trim()) block.push(lines[i++]);
       out.push(block.join("\n"));
+      continue;
+    }
+    if (/^\|.*\|$/.test(line) && /^\|(\s*:?-+:?\s*\|)+$/.test(lines[i + 1] ?? "")) {
+      flushPara(para);
+      const head = cellsOf(line);
+      const rows = [];
+      i += 2;
+      while (i < lines.length && /^\|.*\|$/.test(lines[i])) rows.push(cellsOf(lines[i++]));
+      out.push(`<div class="table" role="region" aria-label="${esc(head.join(", "))}" tabindex="0"><table><thead><tr>${head.map((c) => `<th scope="col">${inline(c, ctx)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c, ctx)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
       continue;
     }
     const h = /^(#{2,4})\s+(.*?)(?:\s+\{#([\w-]+)\})?$/.exec(line);

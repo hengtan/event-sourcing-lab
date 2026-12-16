@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Lab.Accounts.Application;
 using Lab.Accounts.Contracts;
 using Lab.Application;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -13,7 +14,7 @@ namespace Lab.Accounts.IntegrationTests;
 
 /// <summary>
 /// A key whose first attempt still holds the reservation answers 409 idempotency.in_progress. The client needs to know when to try again,
-/// so the answer carries Retry-After and the contract says so.
+/// so the answer carries Retry-After and the contract says so. The second attempt never runs: no account is opened behind the 409.
 /// </summary>
 public sealed class IdempotencyInProgressTests
 {
@@ -33,10 +34,13 @@ public sealed class IdempotencyInProgressTests
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.ConfigureTestServices(services =>
             services.Replace(ServiceDescriptor.Singleton<IIdempotencyStore>(new AlwaysInProgress()))));
         using var client = factory.CreateClient();
-        var request = new HttpRequestMessage(HttpMethod.Post, "/accounts") { Content = JsonContent.Create(new OpenAccountRequest(Guid.NewGuid(), "BRL")) };
-        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var holder = Guid.NewGuid();
+        var key = Guid.NewGuid().ToString();
+        var request = new HttpRequestMessage(HttpMethod.Post, "/accounts") { Content = JsonContent.Create(new OpenAccountRequest(holder, "BRL")) };
+        request.Headers.Add("Idempotency-Key", key);
 
         var response = await client.SendAsync(request);
+        var opened = await client.GetAsync($"/accounts/{OpenAccountHandler.IdFor("default", holder, key)}/ledger");
 
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -44,6 +48,7 @@ public sealed class IdempotencyInProgressTests
         var seconds = response.Headers.RetryAfter!.Delta!.Value.TotalSeconds;
         seconds.ShouldBeInRange(1, 30);
         problem.GetProperty("retryAfterSeconds").GetInt32().ShouldBe((int)seconds);
+        opened.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]
