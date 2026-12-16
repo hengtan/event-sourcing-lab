@@ -19,7 +19,8 @@ const settled = <T>(value: T): Promise<T> => ({ then: (resolve: (v: T) => unknow
  * for a frame. A fetch that fails is forgotten, so a preload that failed while the connection was down, from a pointer passing over
  * the menu, does not break the screen: the next preload or the first render asks again. A failure during a render stays, because
  * React keeps the outcome of a lazy component, and surfaces as a {@link ScreenLoadError}: the way back is a page reload, which the
- * screen frame offers, and which also covers a deploy that removed the old chunk.
+ * screen frame offers. That also covers a deploy that removed the old chunk, because the edge answers a missing file under
+ * `/assets/` with a 404 no cache keeps instead of the page, so the same chunk name works again once a rollback brings it back.
  */
 export function lazyScreen<P extends object>(load: () => Promise<ComponentType<P>>): LazyScreen<P> {
   let loaded: ComponentType<P> | undefined;

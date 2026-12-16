@@ -82,9 +82,10 @@ export function configureSession(next: SessionHooks | undefined): void {
 }
 
 /**
- * Work to finish, for at most {@link WARM_MAX_MS}, between the BFF confirming a session at page load and the page learning it is
+ * Work to finish, for at most {@link WARM_MAX_MS} (a timer, so a background tab may stretch it a little), between the BFF confirming a session at page load and the page learning it is
  * signed in. The console uses it to fetch the code of the screen it is about to show, so that screen renders at once instead of
  * flashing a loading state. A visitor without a session never triggers it, and a failure or a slow answer never keeps anyone out.
+ * It is read only after the BFF answers, so registering it after {@link bootstrapSession} has started still counts.
  */
 export function warmBeforeSignedIn(next: ((session: Session) => Promise<void>) | undefined): void {
   warm = next;

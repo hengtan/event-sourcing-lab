@@ -73,7 +73,8 @@ export function measure(dist) {
 
 /**
  * Every way the build breaks the budget, as sentences; an empty list means it fits. Each screen listed under `screens` must keep a
- * chunk of its own outside the initial JS, and what it adds on top of the initial JS must fit its own limits.
+ * chunk of its own outside the initial JS, and what it adds on top of the initial JS must fit its own limits. A module the build
+ * loads on demand that `screens` does not list fails too, so a new screen cannot ship without a cap of its own.
  */
 export function check(report, budget) {
   const problems = [];
@@ -89,6 +90,9 @@ export function check(report, budget) {
       if (screen.bytes > limit.maxBytes) problems.push(`${source} adds ${screen.bytes} bytes to the initial JS, over its budget of ${limit.maxBytes}`);
       if (screen.gzipBytes > limit.maxGzipBytes) problems.push(`${source} adds ${screen.gzipBytes} bytes gzipped to the initial JS, over its budget of ${limit.maxGzipBytes}`);
     }
+  }
+  for (const screen of report.screens) {
+    if (!(budget.screens && Object.hasOwn(budget.screens, screen.source))) problems.push(`${screen.source} loads on demand but has no budget of its own in bundle-budget.json`);
   }
   return problems;
 }

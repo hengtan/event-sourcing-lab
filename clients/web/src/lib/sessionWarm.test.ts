@@ -31,6 +31,21 @@ describe("warming the first screen at page load", () => {
     expect(s.getSession()?.customerId).toBe("c-1");
   });
 
+  it("still runs when it is registered after the boot started, as main.tsx does once lab.ts has already called bootstrapSession", async () => {
+    const s = await import("./session");
+    let answer!: (probe: Probe) => void;
+    s.configureSession({ probe: vi.fn(() => new Promise<Probe>((resolve) => (answer = resolve))), revoke: vi.fn() });
+
+    const booting = s.bootstrapSession();
+    const warm = vi.fn(async (_session: Session) => undefined);
+    s.warmBeforeSignedIn(warm);
+    answer({ kind: "session", session: live() });
+    await booting;
+
+    expect(warm).toHaveBeenCalledTimes(1);
+    expect(s.getSession()?.customerId).toBe("c-1");
+  });
+
   it("never runs for a visitor without a session, nor when the BFF cannot be reached", async () => {
     for (const answer of [{ kind: "none" }, { kind: "unavailable" }] as const) {
       vi.resetModules();

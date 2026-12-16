@@ -72,8 +72,8 @@
     },
     "updates": {
       "pages": {
-        "en": "41d01dd149c8a733",
-        "pt": "0b88995dd2617f51"
+        "en": "a029528dccc7d3ae",
+        "pt": "a2647201bd16a279"
       },
       "sources": {
         "docs/ROADMAP-PRODUTO.md": "89a7f7f0af8cb90512d21fbf26c5bd380a07fa2191e77a40565e7b14afc32b8d",
@@ -116,7 +116,7 @@
       "sources": {
         "docs-site/content/manifest.json": "c9834ad1b2700def147c6da2cfcc379027331d8bdba8059d17583ce5837046f5",
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
-        "docs/DEPLOY.md": "f772211102338919db6b862cc2bd313c25b857ac2e99856889f56046e384306b",
+        "docs/DEPLOY.md": "03a00048240b94d0817343f50432d898e71dca7db1a922971621bdf0f79d57a0",
         "docs/imagens/live-console-light.png": "49e99e126902937559d7379a9fa7977811478038725ab0b2f3e31eda814010b0",
         "README.md": "b84999c446f0666825bf9821a0bde4c7c1d98434e0f1aecc88dab70e54e53fc3"
       }

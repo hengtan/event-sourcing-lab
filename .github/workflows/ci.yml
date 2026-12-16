@@ -182,6 +182,9 @@ jobs:
       - name: The budget check's own tests
         working-directory: clients/web
         run: npm run test:budget
+      - name: Caddy (VPS edge and console) and nginx answer a chunk a deploy removed with a 404 no cache keeps, and the VPS deploy keeps the previous release's chunks
+        working-directory: clients/web
+        run: npm run test:edge
       - name: Build with the manifest and fail when the initial JS, or what a screen adds to it, grows past bundle-budget.json, or a screen stops loading on demand
         working-directory: clients/web
         run: npm run budget

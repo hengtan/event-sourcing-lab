@@ -57,7 +57,14 @@ fi
 
 say "Sync the sources and the console"
 rsync -az --delete --exclude .git --exclude node_modules --exclude bin --exclude obj --exclude dist --exclude .env --exclude infra/data --exclude test-results --exclude docs-site/build --exclude .docusaurus --exclude .idea --exclude .k8s "$src/" "$LAB_SSH:$LAB_DIR/app/"
-if [ -z "${LAB_SKIP_WEB:-}" ]; then rsync -az --delete "$src/clients/web/dist/" "$LAB_SSH:$LAB_DIR/web/"; fi
+if [ -z "${LAB_SKIP_WEB:-}" ]; then
+  say "Console: new chunks first, then the pages that point at them; the previous release's chunks stay for tabs opened before this deploy"
+  (cd "$src/clients/web/dist/assets" && find . -type f | sed 's|^\./||' | sort) > "$work/console-assets"
+  rsync -az "$src/clients/web/dist/assets/" "$LAB_SSH:$LAB_DIR/web/assets/"
+  rsync -az --delete --exclude /assets/ "$src/clients/web/dist/" "$LAB_SSH:$LAB_DIR/web/"
+  rsync -az "$work/console-assets" "$LAB_SSH:$LAB_DIR/console-assets.new"
+  remote "bash -s -- $LAB_DIR/web/assets $LAB_DIR/console-assets" < "$src/scripts/vps/prune-console-assets.sh"
+fi
 
 say "Secrets and settings (generated once on the server, never in git)"
 remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'

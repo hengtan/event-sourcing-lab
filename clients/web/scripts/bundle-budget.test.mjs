@@ -104,7 +104,7 @@ describe("check", () => {
 
   it("fails when a screen that should load on demand has no chunk of its own, because something imports it statically", () => {
     const r = report();
-    assert.deepEqual(check(r, budget({ maxBytes: 10_000, maxGzipBytes: 10_000 }, ["src/Screen.tsx", "src/Eager.tsx"])), [
+    assert.deepEqual(check(r, budget({ maxBytes: 10_000, maxGzipBytes: 10_000 }, ["src/Screen.tsx", "src/Other.tsx", "src/Eager.tsx"])), [
       "src/Eager.tsx should load on demand, but the build has no chunk of its own for it",
     ]);
   });
@@ -112,9 +112,9 @@ describe("check", () => {
   it("passes a screen that adds exactly its budget, and fails it one byte past, in bytes and gzipped", () => {
     const r = report();
     const screen = r.screens.find((s) => s.source === "src/Screen.tsx");
-    const at = { initialJs: roomy, screens: { "src/Screen.tsx": { maxBytes: 500, maxGzipBytes: screen.gzipBytes } } };
+    const at = { initialJs: roomy, screens: { "src/Screen.tsx": { maxBytes: 500, maxGzipBytes: screen.gzipBytes }, "src/Other.tsx": roomy } };
     assert.deepEqual(check(r, at), []);
-    assert.deepEqual(check(r, { initialJs: roomy, screens: { "src/Screen.tsx": { maxBytes: 499, maxGzipBytes: screen.gzipBytes - 1 } } }), [
+    assert.deepEqual(check(r, { initialJs: roomy, screens: { "src/Screen.tsx": { maxBytes: 499, maxGzipBytes: screen.gzipBytes - 1 }, "src/Other.tsx": roomy } }), [
       "src/Screen.tsx adds 500 bytes to the initial JS, over its budget of 499",
       `src/Screen.tsx adds ${screen.gzipBytes} bytes gzipped to the initial JS, over its budget of ${screen.gzipBytes - 1}`,
     ]);
@@ -125,6 +125,17 @@ describe("check", () => {
     assert.deepEqual(check(r, { initialJs: roomy, screens: { "src/Screen.tsx": { maxBytes: 450, maxGzipBytes: 10_000 }, "src/Other.tsx": { maxBytes: 250, maxGzipBytes: 10_000 } } }), [
       "src/Screen.tsx adds 500 bytes to the initial JS, over its budget of 450",
       "src/Other.tsx adds 300 bytes to the initial JS, over its budget of 250",
+    ]);
+  });
+
+  it("fails when the build loads a screen on demand that the budget does not list, so a new screen cannot ship uncapped", () => {
+    const r = report();
+    assert.deepEqual(check(r, budget({ maxBytes: 10_000, maxGzipBytes: 10_000 }, ["src/Screen.tsx"])), [
+      "src/Other.tsx loads on demand but has no budget of its own in bundle-budget.json",
+    ]);
+    assert.deepEqual(check(r, { initialJs: roomy }), [
+      "src/Other.tsx loads on demand but has no budget of its own in bundle-budget.json",
+      "src/Screen.tsx loads on demand but has no budget of its own in bundle-budget.json",
     ]);
   });
 
@@ -153,7 +164,7 @@ describe("run", () => {
 
     const { problems, text: md } = run({ dist, budgetFile, out });
 
-    assert.deepEqual(problems, ["initial JS is 1400 bytes, over the budget of 1000"]);
+    assert.deepEqual(problems, ["initial JS is 1400 bytes, over the budget of 1000", "src/Other.tsx loads on demand but has no budget of its own in bundle-budget.json"]);
     const json = JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
     assert.equal(json.initialJs.bytes, 1400);
     assert.deepEqual(json.problems, problems);
