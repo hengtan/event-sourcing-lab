@@ -34,6 +34,7 @@ export function makeShell({ base, tryit, demoHint, v = {} }) {
     const docsMenu = [
       ["requirements/", t.tabs.requirements],
       ["failures/", t.failures],
+      ["walkthrough/", t.walkthrough],
       ["tour/", t.tabs.overview],
       ["architecture/", t.tabs.architecture],
       ["decisions/", t.tabs.decisions],
@@ -76,7 +77,7 @@ export function makeShell({ base, tryit, demoHint, v = {} }) {
     const t = ui[loc];
     let body = "";
     if (["requirements", "overview", "limits", "tour"].includes(page.section)) {
-      body += `<div class="sb-group"><p class="sb-label">${esc(t.gettingStarted)}</p>${sbLink(href(loc, "requirements/"), t.tabs.requirements, page.id === "requirements")}${sbLink(href(loc, "failures/"), t.failures, page.id === "failures")}${sbLink(href(loc, "tour/"), t.overview, page.id === "overview")}</div>`;
+      body += `<div class="sb-group"><p class="sb-label">${esc(t.gettingStarted)}</p>${sbLink(href(loc, "requirements/"), t.tabs.requirements, page.id === "requirements")}${sbLink(href(loc, "failures/"), t.failures, page.id === "failures")}${sbLink(href(loc, "walkthrough/"), t.walkthrough, page.id === "walkthrough")}${sbLink(href(loc, "tour/"), t.overview, page.id === "overview")}</div>`;
       for (const ph of PHASES) {
         const items = ph.steps.map((n) => {
           const s = c.steps.find((x) => x.n === n);
