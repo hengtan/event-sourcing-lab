@@ -1,0 +1,94 @@
+name: ledger-model
+
+# The Ledger against its reference model, for a long run. Every push already runs the short profile, a fixed number of sequences: the unit
+# job runs it in memory and the accounts integration job on Postgres. Here the long profile runs each book for a fixed time instead, every
+# sequence with a random seed of its own, so each night explores sequences no push has tried. The job summary says how many sequences and
+# steps ran on each book; a failure prints the seed that replays it (make ledger-model SEED=..., or the seed input below) and the same
+# failure cut down to the steps it needs. A pull request that changes the model or this workflow runs it for a minute per book.
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds each book runs
+        default: "600"
+      seed:
+        description: A seed from a failed run, replayed before the random ones (leave empty for random seeds only)
+        default: ""
+  pull_request:
+    paths:
+      - tests/Unit/Lab.Ledger.Tests/LedgerModelPropertyTests.cs
+      - tests/Unit/Lab.Ledger.Tests/Model/**
+      - .github/workflows/ledger-model.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ledger-model-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  long:
+    name: Ledger against the model, long profile, in memory and on Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/lab-env
+      - name: Start Postgres, so it boots while the tests build
+        run: docker compose -f infra/docker-compose.yml --env-file .env --profile saga up -d postgres
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - run: dotnet build tests/Unit/Lab.Ledger.Tests --nologo -warnaserror
+      - name: Wait for Postgres
+        run: timeout 120 bash -c 'until docker compose -f infra/docker-compose.yml --env-file .env --profile saga exec -T postgres pg_isready -U lab -d ledger; do sleep 2; done'
+      - name: Both books, each for the whole time
+        env:
+          LAB_MODEL_PROFILE: long
+          LAB_MODEL_SECONDS: ${{ github.event_name == 'pull_request' && '60' || inputs.seconds || '600' }}
+          LAB_MODEL_REPORT: ${{ runner.temp }}/ledger-model.md
+          REPLAY_SEED: ${{ inputs.seed }}
+        run: |
+          set -o pipefail
+          if [ -n "$REPLAY_SEED" ]; then export CsCheck_Seed="$REPLAY_SEED"; fi
+          dotnet test tests/Unit/Lab.Ledger.Tests --no-build --nologo --filter "FullyQualifiedName~LedgerModelPropertyTests.The_ledger_" \
+            --logger "console;verbosity=normal" | tee "$RUNNER_TEMP/ledger-model.log"
+      - name: Publish how many sequences and steps ran, and the seed of any failure
+        if: always()
+        env:
+          REPORT: ${{ runner.temp }}/ledger-model.md
+          LOG: ${{ runner.temp }}/ledger-model.log
+        run: |
+          {
+            echo "## Ledger against its reference model"
+            echo
+            if [ -f "$REPORT" ]; then cat "$REPORT"; else echo "No report: the run stopped before either property finished."; fi
+            if grep -q "CsCheck_Seed=" "$LOG" 2>/dev/null; then
+              echo
+              echo "Replay with \`make ledger-model SEED=<seed>\`, or run this workflow with the seed input:"
+              echo
+              echo '```'
+              grep -o 'Set seed: .*' "$LOG" | sort -u
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ledger-model-log
+          path: ${{ runner.temp }}/ledger-model.log
+      - if: failure()
+        run: docker compose -f infra/docker-compose.yml --env-file .env --profile saga logs --tail 80 postgres
