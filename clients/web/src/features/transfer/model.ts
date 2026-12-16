@@ -47,6 +47,36 @@ export function stepsFrom(history: readonly string[], steps: TransferView["steps
 
 export const stateLabel = (state: StepState): string => t(`transfer.state.${state}`);
 
+export interface LogRow {
+  entry: string;
+  label: string;
+  at?: string;
+}
+
+const logOutcomes = ["done", "failed", "compensated", "compensation_exhausted"] as const;
+
+const logEnds = ["completed", "compensated"] as const;
+
+function entryLabel(entry: string): string {
+  const end = logEnds.find((e) => e === entry);
+  if (end) return t(`transfer.log.end.${end}`);
+  const cut = entry.lastIndexOf(":");
+  const step = cut < 0 ? undefined : stepOrder.find((s) => s.name === entry.slice(0, cut));
+  const outcome = logOutcomes.find((o) => o === entry.slice(cut + 1));
+  return step && outcome ? t("transfer.log.step", { step: step.label(), outcome: t(`transfer.log.${outcome}`) }) : t("transfer.log.unknown");
+}
+
+/**
+ * One row for each entry of the saga's own log, in the order it was written. The time comes from the stamp at the
+ * same position, and only when that stamp is for the same entry, so a row never borrows the time of another one.
+ */
+export function logRows(history: readonly string[], steps: TransferView["steps"] = null): LogRow[] {
+  return history.map((entry, index) => {
+    const stamp = steps?.[index];
+    return { entry, label: entryLabel(entry), at: stamp && stamp.entry === entry && stamp.at ? stamp.at : undefined };
+  });
+}
+
 const known = ["Completed", "Compensated", "NeedsAttention", "Compensating"];
 
 export const headline = (status: string): string => t(`transfer.head.${known.includes(status) ? status : "default"}` as Key);

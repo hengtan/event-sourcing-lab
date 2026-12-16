@@ -223,6 +223,7 @@ export function CashflowCard({ lines, currency, balance, ownAccountIds, ownFaile
           {t("cash.recTitle")}
         </summary>
         <div className="cf-rec-body">
+          <p className="cf-rec-lead" data-testid="cashflow-rec-lead">{t("cash.recLead")}</p>
           <p>{t("cash.recIntro")}</p>
           {rec.firstMs !== undefined && rec.lastMs !== undefined && <p data-testid="cashflow-rec-window">{t("cash.recWindow", { from: dayText(rec.firstMs, locale), to: dayText(rec.lastMs, locale) })}</p>}
           <dl className="cf-rec-list">
