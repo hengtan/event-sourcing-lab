@@ -35,7 +35,7 @@ On the way to the service, the proxy:
 
 - Builds `Authorization: Bearer` from the session, and never forwards the client's `Cookie` or `Authorization`.
 - Forwards only an allowlist of request headers (`Accept`, `Content-Type`, `Idempotency-Key`, `traceparent`, `Last-Event-ID`, `X-Correlation-Id`, `If-Match` and a few more) and an allowlist of response headers, dropping hop-by-hop headers.
-- Returns the service's status and `application/problem+json` untouched. The one change is that a relative `Location` gets the `/api/{service}` prefix.
+- Returns the service's status and `application/problem+json` untouched, including a status that came back without a body, which the BFF never turns into a problem of its own (`RelayAsIs`). The one change is that a relative `Location` gets the `/api/{service}` prefix.
 - Forwards the client IP in `X-Forwarded-For`, so the per-IP limit in Identity keeps working (Identity trusts this header only when it comes from the compose network, `Proxy:TrustedNetworks`).
 - Passes SSE through without buffering: it uses `ResponseHeadersRead`, flushes every chunk, propagates cancellation and leaves `Last-Event-ID` and the service's 15 s heartbeat intact.
 - Continues the trace, because `traceparent` is forwarded to the service. That way Jaeger shows the BFF and the service in the same tree.
