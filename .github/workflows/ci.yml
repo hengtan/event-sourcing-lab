@@ -176,6 +176,8 @@ jobs:
             key: messaging
           - group: accounts, ledger, identity and event store
             key: accounts
+          - group: broker chaos on the money path
+            key: chaos
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/lab-env
@@ -209,6 +211,10 @@ jobs:
           dotnet test tests/Integration/Lab.Messaging.IntegrationTests --no-build --nologo
           dotnet test tests/Integration/Lab.Transfers.IntegrationTests --no-build --nologo
           dotnet test tests/Integration/Lab.Bff.IntegrationTests --no-build --nologo
+      - name: Broker chaos on the money path (kills the Kafka container for a minute under continuous orders, then freezes a Payments instance mid-charge with SIGSTOP)
+        if: matrix.key == 'chaos'
+        run: |
+          LAB_BROKER_CHAOS=1 dotnet test tests/Integration/Lab.Checkout.IntegrationTests --no-build --nologo --filter "Category=BrokerChaos" --logger "console;verbosity=detailed"
       - name: Start Keycloak
         if: matrix.key == 'accounts'
         run: |
