@@ -46,6 +46,17 @@ async function accessible(page: Page, label: string) {
 }
 
 const fitsTheWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const clipped = (page: Page) =>
+  page.evaluate(() => {
+    const bad: string[] = [];
+    for (const el of document.querySelectorAll("main *")) {
+      const style = getComputedStyle(el);
+      if (!(el as HTMLElement).innerText?.trim() || el.closest(".sr")) continue;
+      const hidden = ["hidden", "clip"].includes(style.overflowX);
+      if (hidden && style.textOverflow !== "ellipsis" && el.scrollWidth > el.clientWidth + 1) bad.push(`${el.tagName.toLowerCase()}.${el.className} "${(el as HTMLElement).innerText.slice(0, 40)}"`);
+    }
+    return bad;
+  });
 const labelOf = (cell: Locator) => cell.evaluate((el) => getComputedStyle(el, "::before").content);
 const silentLabel = (label: string) => `"${label}" / ""`;
 const shown = (cell: Locator) => cell.evaluate((el) => {
@@ -84,6 +95,7 @@ for (const [width, viewport] of phones) {
         expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
       expect(await fitsTheWidth(page)).toBe(true);
+      expect(await clipped(page)).toEqual([]);
       await accessible(page, `accounts ${width}`);
       expect(stubbed.unexpected).toEqual([]);
     });
@@ -97,6 +109,7 @@ for (const [width, viewport] of phones) {
         expect(await shown(meta)).toBe(true);
       }
       expect(await fitsTheWidth(page)).toBe(true);
+      expect(await clipped(page)).toEqual([]);
 
       await page.locator("button.tx").first().click();
       const drawer = page.getByTestId("line-drawer");
@@ -120,6 +133,7 @@ for (const [width, viewport] of phones) {
       expect(await labelOf(first.getByRole("cell").nth(2))).toBe(silentLabel("Variação"));
       for (const cell of await table.getByRole("cell").all()) expect(await shown(cell)).toBe(true);
       expect(await fitsTheWidth(page)).toBe(true);
+      expect(await clipped(page)).toEqual([]);
       await accessible(page, `analytics ${width}`);
       expect(stubbed.unexpected).toEqual([]);
     });
@@ -130,6 +144,7 @@ for (const [width, viewport] of phones) {
       await withinReach(page, page.getByRole("group", { name: "Mostrar" }));
       for (const badge of await page.locator(".ops-head .badge").all()) expect(await shown(badge)).toBe(true);
       expect(await fitsTheWidth(page)).toBe(true);
+      expect(await clipped(page)).toEqual([]);
       await accessible(page, `operations ${width}`);
       expect(stubbed.unexpected).toEqual([]);
     });
