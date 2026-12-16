@@ -44,7 +44,7 @@ export function StockScreen({ api }: { api: Pick<OrdersApi, "inventory"> }) {
     try {
       const result = await api.inventory.PUT("/stock/{sku}", { params: { path: { sku: name }, header: {} }, body: { available } });
       if (result.data) setLevel(result.data);
-      else setError(messageFor(result.error));
+      else setError(result.response.status === 403 ? t("order.restockStaffOnly") : messageFor(result.error));
     } catch (e) {
       setError(explain(e));
     } finally {

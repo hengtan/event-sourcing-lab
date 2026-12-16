@@ -11,7 +11,25 @@ PSQL="docker exec event-sourcing-lab-postgres-1 psql -U lab -tA"
 JSON="content-type: application/json"
 . "$(dirname "$0")/lib/mailbox.sh"
 
+if [ -z "${AUTH_SIGNING_KEY:-}" ] && [ -f .env ]; then
+  AUTH_SIGNING_KEY="$(grep -E '^AUTH_SIGNING_KEY=' .env | head -1 | cut -d= -f2-)"
+fi
+: "${AUTH_SIGNING_KEY:?AUTH_SIGNING_KEY is not set (copy .env.example to .env and run make key)}"
+export AUTH_SIGNING_KEY
+
 uuid() { python3 -c 'import uuid; print(uuid.uuid4())'; }
+staff_token() {
+  python3 - <<'PY'
+import base64, hashlib, hmac, json, os, time, uuid
+b = lambda x: base64.urlsafe_b64encode(x).rstrip(b"=")
+now = int(time.time())
+head = b(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+claims = {"sub": "demo-stock-keeper", "role": "operator", "tenant": "default", "jti": uuid.uuid4().hex, "iss": "lab-identity", "aud": "lab", "iat": now, "nbf": now, "exp": now + 300}
+body = b(json.dumps(claims, separators=(",", ":")).encode())
+sig = b(hmac.new(os.environ["AUTH_SIGNING_KEY"].encode(), head + b"." + body, hashlib.sha256).digest())
+print((head + b"." + body + b"." + sig).decode())
+PY
+}
 field() { python3 -c "import sys,json; d=json.load(sys.stdin); print(d$1)"; }
 step() { printf '\n\033[1m%s\033[0m\n' "$1"; }
 show() { printf '  %-34s %s\n' "$1" "$2"; }
@@ -67,7 +85,8 @@ show "historico da saga:" "$(curl -fsS -H "$AUTH" $TRANSFERS/transfers/$T2 | fie
 show "correlation id gravado na saga:" "$($PSQL -d transfers -c "select correlation_id from sagas where id='$T1'")"
 
 step "3. Coreografia: checkout entre 6 servicos, so por eventos"
-curl -fsS -o /dev/null -X PUT $INVENTORY/stock/demo-sku -H "$JSON" -d '{"available":1}'
+show "estoque com token de cliente:" "HTTP $(curl -s -o /dev/null -w '%{http_code}' -H "$AUTH" -X PUT $INVENTORY/stock/demo-sku -H "$JSON" -d '{"available":1}') (so a equipe repoe estoque)"
+curl -fsS -o /dev/null -H "authorization: Bearer $(staff_token)" -X PUT $INVENTORY/stock/demo-sku -H "$JSON" -d '{"available":1}'
 place() {
   local id; id=$(uuid)
   curl -fsS -H "$AUTH" -o /dev/null -X POST $ORDERS/orders -H "$JSON" -H "Idempotency-Key: $id" -H "X-Correlation-Id: ${2:-}" \
@@ -86,10 +105,10 @@ done
 
 step "4. Crypto-shredding: apagar o cliente apaga o e-mail em todo lugar"
 sleep 2
-show "e-mail na API:" "$(curl -fsS $NOTIFICATIONS/notifications/$O1 | field "[0]['recipient']")"
+show "e-mail na API:" "$(curl -fsS -H "$AUTH" $NOTIFICATIONS/notifications/$O1 | field "[0]['recipient']")"
 show "e-mail na tabela de pedidos:" "$($PSQL -d orders -c "select substr(customer_email,1,20) || '...' from orders where id='$O1'")"
 curl -fsS -H "$AUTH" -o /dev/null -X DELETE $ORDERS/customers/$CUSTOMER/personal-data
-show "depois de DELETE personal-data:" "$(curl -fsS $NOTIFICATIONS/notifications/$O1 | field "[0]['recipient']")"
+show "depois de DELETE personal-data:" "$(curl -fsS -H "$AUTH" $NOTIFICATIONS/notifications/$O1 | field "[0]['recipient']")"
 show "o pedido continua:" "$(curl -fsS -H "$AUTH" $ORDERS/orders/$O1 | field "['status']")"
 
 printf '\nFim do demo.\n'

@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "API de Estoque",
-    "description": "Níveis de estoque por SKU. O estoque é reservado e liberado por eventos do checkout (tudo ou nada por pedido); os endpoints HTTP apenas consultam um nível ou o definem diretamente. O contrato não declara exigência de token Bearer."
+    "description": "Níveis de estoque por SKU. O estoque é reservado e liberado por eventos do checkout (tudo ou nada por pedido); os endpoints HTTP apenas consultam um nível ou o definem diretamente. Os dois exigem token Bearer do serviço de identidade: qualquer chamador autenticado consulta um nível, mas só a equipe (`operator` ou `admin`) pode defini-lo."
   },
   "tags": {
     "Lab.Inventory.Host": "Consultar e definir a quantidade disponível de um SKU."
@@ -9,11 +9,11 @@
   "operations": {
     "getStock": {
       "summary": "Consulta o estoque disponível de um SKU",
-      "description": "Devolve o SKU e a quantidade disponível no momento, já descontadas as reservas. `404` `stock.not_found` quando o SKU nunca foi definido. Este endpoint não declara token Bearer."
+      "description": "Devolve o SKU e a quantidade disponível no momento, já descontadas as reservas. `404` `stock.not_found` quando o SKU nunca foi definido. Exige token Bearer de qualquer papel (`customer`, `service`, `operator` ou `admin`); token ausente, expirado ou inválido recebe `401`."
     },
     "setStock": {
       "summary": "Define o estoque disponível de um SKU",
-      "description": "Cria o SKU ou sobrescreve a quantidade disponível com o valor absoluto informado (não é um incremento), então repetir a mesma chamada deixa o mesmo resultado. `400` `stock.negative` quando `available` é menor que zero. Não usa `Idempotency-Key` e não declara exigência de token Bearer."
+      "description": "Cria o SKU ou sobrescreve a quantidade disponível com o valor absoluto informado (não é um incremento), então repetir a mesma chamada deixa o mesmo resultado. Só a equipe pode chamar: o token Bearer precisa do papel `operator` ou `admin`, por isso um token de cliente ou de serviço recebe `403` e o estoque fica como estava. `400` `stock.negative` quando `available` é menor que zero, e `401` para token ausente, expirado ou inválido. Não usa `Idempotency-Key`."
     }
   }
 }

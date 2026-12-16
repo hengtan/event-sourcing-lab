@@ -54,7 +54,7 @@ The lookup goes through the same limiter as every other route, the per-caller sl
 
 ## The key
 
-The key comes from `Transfers:Receipts:CodeKey`, at least 32 bytes long. Without it, the key is derived from `Auth:SigningKey` with a fixed label, so replicas that share the auth key produce the same codes without a new secret. Without either, as in a `dotnet run` with auth off, the key is random and lives as long as the process. Codes already issued stay valid because they are stored, and a new code that happens to match an old one is replaced thanks to the unique index.
+The key comes from `Transfers:Receipts:CodeKey`, at least 32 bytes long. Without it, the key is derived from `Auth:SigningKey` with a fixed label, so replicas that share the auth key produce the same codes without a new secret. Without either, as in a `dotnet run` with no key at all, the key is random and lives as long as the process. Codes already issued stay valid because they are stored, and a new code that happens to match an old one is replaced thanks to the unique index.
 
 ## In the console
 

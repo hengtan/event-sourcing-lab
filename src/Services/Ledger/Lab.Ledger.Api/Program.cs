@@ -20,7 +20,7 @@ if (args is ["cells", ..] or ["migrate"] or ["verify"] or ["repair-balances", ..
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddLabWeb(builder.Configuration);
+builder.Services.AddLabWeb(builder.Configuration, builder.Environment);
 builder.Services.AddLedgerApplication();
 builder.Services.AddLedgerInfrastructure(builder.Configuration);
 

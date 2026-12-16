@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <PackageReference Include="NetArchTest.Rules" />
-    <ProjectReference Include="..\..\..\src\Services\Accounts\Lab.Accounts.Api\Lab.Accounts.Api.csproj" />
-    <ProjectReference Include="..\..\..\src\Services\Ledger\Lab.Ledger.Api\Lab.Ledger.Api.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <ProjectReference Include="..\..\..\src\Services\Accounts\Lab.Accounts.Api\Lab.Accounts.Api.csproj" Aliases="global,accounts" />
+    <ProjectReference Include="..\..\..\src\Services\Ledger\Lab.Ledger.Api\Lab.Ledger.Api.csproj" Aliases="global,ledger" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Banking\Lab.Banking.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Broker\Lab.Broker.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Choreography\Lab.Choreography.csproj" />
@@ -31,7 +32,9 @@
     <ProjectReference Include="..\..\..\src\Services\LegacyMonolith\Lab.LegacyMonolith\Lab.LegacyMonolith.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Movements\Lab.Movements\Lab.Movements.csproj" />
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.AgentTools\Lab.AgentTools.csproj" />
-    <ProjectReference Include="..\..\..\src\Services\AgentTools\Lab.AgentTools.Api\Lab.AgentTools.Api.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\AgentTools\Lab.AgentTools.Api\Lab.AgentTools.Api.csproj" Aliases="global,agenttools" />
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Checkout.Contracts\Lab.Checkout.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Identity\Lab.Identity.Host\Lab.Identity.Host.csproj" />
+    <ProjectReference Include="..\..\..\src\Services\Transfers\Lab.Transfers.Host\Lab.Transfers.Host.csproj" />
   </ItemGroup>
 </Project>
