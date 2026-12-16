@@ -32,7 +32,8 @@ public sealed partial class LedgerFaultPointTests
         string? Resource = null,
         string? Key = null,
         TimeSpan VictimAt = default,
-        TimeSpan RestartAt = default)
+        TimeSpan RestartAt = default,
+        Func<LedgerFaultPoint, int>? Skip = null)
     {
         public static Race Between(Call victim, Call rival, Func<LedgerFaultPoint, Expect> expect) =>
             new(Http(victim), Http(rival), expect, victim.Resource, victim.Key);
@@ -51,10 +52,18 @@ public sealed partial class LedgerFaultPointTests
     private static bool EventLanded(LedgerFaultPoint point) => point == LedgerFaultPoint.AfterEventAppend;
 
     /// <summary>
+    /// An advance of a funded deposit appends nothing in its first step, and an opening appends its first event before it posts anything,
+    /// so the stop around an event skips that first visit and lands on the step that moves money: the activation, or the lock.
+    /// </summary>
+    private static int AtTheSecondStep(LedgerFaultPoint point) => point == LedgerFaultPoint.AfterJournalPost ? 0 : 1;
+
+    /// <summary>
     /// Every command, the setup it needs, the rival that competes with it for the same money and the exact answers both get at each point.
     /// Capture and reverse also leave a second authorization on the same hold account, so a close that wrongly moves money twice is not
     /// stopped by the hold running dry. One redemption, of a deposit with a one day term, starts before maturity and is retried two days later, with an advance that moves nothing
-    /// as its rival, so the retry must record the early release already in the book instead of deciding again from the clock. A refusal is not kept by the key: its repeat is judged against the state it finds, which is why some
+    /// as its rival, so the retry must record the early release already in the book instead of deciding again from the clock. An
+    /// advance and a cancellation of a funded deposit race in both directions for the one outcome reference, and an opening races a
+    /// cancellation of the deposit it is still funding. A refusal is not kept by the key: its repeat is judged against the state it finds, which is why some
     /// refusals name a different reason the second time and none of them ever turns the first answer of a winner around.
     /// </summary>
     private static readonly Dictionary<string, (LedgerFaultPoint[] Points, Func<Process, Book, Task<Race>> Arrange)> Commands = new()
@@ -175,6 +184,26 @@ public sealed partial class LedgerFaultPointTests
                 ? new(["200 Cancelled"], ["409 deposit.wrong_state"])
                 : new(["200 Cancelled"], ["200 Cancelled"]));
         }),
+        ["advanceVersusCancel"] = (WritePath, async (p, b) =>
+        {
+            await b.FundAsync(p, 1_500_00);
+            var deposit = await b.StuckDepositAsync(events: 2);
+            return Race.Between(b.Step(deposit, "advance"), b.Step(deposit, "cancel"), _ => new(["200 Active"], ["409 deposit.wrong_state"]))
+                with { Skip = AtTheSecondStep };
+        }),
+        ["cancelVersusAdvance"] = (WritePath, async (p, b) =>
+        {
+            await b.FundAsync(p, 1_500_00);
+            var deposit = await b.StuckDepositAsync(events: 2);
+            return Race.Between(b.Step(deposit, "cancel"), b.Step(deposit, "advance"), _ => new(["200 Cancelled"], ["200 Cancelled"]));
+        }),
+        ["openVersusCancel"] = (WritePath, async (p, b) =>
+        {
+            await b.FundAsync(p, 1_500_00);
+            var opening = b.Opening(1_000_00);
+            return Race.Between(opening, b.Step(opening.Resource, "cancel"), _ => new(["422 deposit.cancelled"], ["200 Cancelled"]))
+                with { Skip = AtTheSecondStep };
+        }),
         ["cancelUnfundedDeposit"] = ([LedgerFaultPoint.BeforeEventAppend, LedgerFaultPoint.AfterEventAppend], async (p, b) =>
         {
             await b.FundAsync(p, 1_500_00);
@@ -234,7 +263,7 @@ public sealed partial class LedgerFaultPointTests
         var victim = new List<Answer>();
         var rival = new List<Answer>();
 
-        using var fault = new ScriptedFault(point, mode);
+        using var fault = new ScriptedFault(point, mode, race.Skip?.Invoke(point) ?? 0);
         var stopped = Start(book, race.VictimAt, fault);
         await using var restarted = Start(book, race.RestartAt + PastLease);
         try

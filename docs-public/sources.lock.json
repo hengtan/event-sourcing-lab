@@ -17,14 +17,14 @@
         "pt": "b3ee959476ba9165"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "16ad05ca82585cf8d4ad65e5516f81fdda146f4e557852830c6c0cecacc010b9",
+        "docs-site/translations/en/requisitos.md": "faabf6430d8643db67c366b30b7a07364fd47b1318ab2b9e491e0950ac15049e",
         "docs/CARGA.md": "dc45c6a67d7ce66efa2065a1b130b56f21bf886cbbcf664dac862c09c83c6527",
         "docs/diagramas/fontes/requirements-consistency.json": "59492cf57cf1bab138c80df2f342dc60d3c365b2b9a41aec0aa040cd20e82480",
         "docs/diagramas/fontes/requirements-high-level.json": "6baa89fc11e577af37659c4e408c00eb935c2a3187892750564a72870d064708",
         "docs/diagramas/fontes/requirements-roadmap.json": "7af79e52523cd7e0056f149e3ddbd8c1215e84e36f21e07d72175b8a370542cb",
         "docs/diagramas/fontes/requirements-tenancy.json": "eb57b0b02d6df7c647062904a428b413aa61b02a4aee8c9ad9f3c28b0e53661e",
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
-        "docs/REQUISITOS.md": "dfed7510e7ac9fd2d854aac145fc8549c10da11c6dc79aef68087a0365f879aa",
+        "docs/REQUISITOS.md": "0df9e6d66579e3a9e3e7a7b420263d5a87299ea293a830a9611dd00d2ca614f9",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
         "README.md": "98ee4129232c4af015804f89ababdd3c51fb831c44d4581f047efe086a52edcd"
       }
@@ -96,7 +96,7 @@
         "docs/en/CONSISTENCY-PER-OPERATION.md": "1810931944dc82544c55eaaabf1c14078944d9b454cdf3c4c7de61841774bf74",
         "docs/en/EVENT-REPLAY.md": "e8d8ea169196d298c09868dc85024bdc9f404b208a3ef013c50042e656d3e6ac",
         "docs/en/HOT-ACCOUNT.md": "f9a94de9c191209b74868e70720b8ccc73450f0c761d3e3945e444fc28c9586d",
-        "docs/en/LEDGER.md": "75adc45d2a8a05d375f146d3bff28f1ea0591e29de99fbd7fca918d1938b38fd",
+        "docs/en/LEDGER.md": "7b7e415d04defc846730f2da2b514cfc8022e36ce312be4e03b5a4fc8afef169",
         "docs/en/MODULAR-MONOLITH.md": "1124e4f3277d1da357ab3a12bf223bdabb9270af99742eb51d2c8a578f03d4e3",
         "docs/en/MONEY.md": "9ace55e1ea2a2843e18f307e654f444666a475ff2026801fc64d64cee50178f7",
         "docs/en/MULTI-REGION-AND-DR.md": "0ebf1946324d019469f76bff408f52675d80c0cc6c5093dcc97a43831b63115d",
@@ -164,7 +164,7 @@
       "sources": {
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/diagramas/fontes/tenant-and-bank-port.json": "fb4e6f80d6c7498ecb69f87c23fa924440b200be318cd774348f7ce06dde3259",
-        "docs/en/LEDGER.md": "75adc45d2a8a05d375f146d3bff28f1ea0591e29de99fbd7fca918d1938b38fd",
+        "docs/en/LEDGER.md": "7b7e415d04defc846730f2da2b514cfc8022e36ce312be4e03b5a4fc8afef169",
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
         "docs/PROVEDORES.md": "e636b2fc25a36b10c1a4c584161b56cd9ec6b9e71b800a127409e23384a5b04d"
       }
@@ -286,17 +286,17 @@
     },
     "areas/ledger": {
       "pages": {
-        "en": "669ceafcc9565915",
-        "pt": "234150f400253905"
+        "en": "0f24d9eec85e7acf",
+        "pt": "4605de64831771d6"
       },
       "sources": {
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/en/CACHE-STAMPEDE.md": "01d0c0d1f4304aa161027538e9db882455a8d7414398898d02e219fa5ef02e19",
         "docs/en/FAIL-CLOSED.md": "ae5ea690051401468a099eb43b6dd263619cfd12d429e8cb4972aea49981b79f",
-        "docs/en/LEDGER.md": "75adc45d2a8a05d375f146d3bff28f1ea0591e29de99fbd7fca918d1938b38fd",
+        "docs/en/LEDGER.md": "7b7e415d04defc846730f2da2b514cfc8022e36ce312be4e03b5a4fc8afef169",
         "docs/en/READ-REPLICA.md": "37e5fd8191c1c22d78054fcd42ab05229bac518c01755ea88ecb9c6261e6c5a1",
         "docs/RAZAO.md": "3d4b7d3346033cf91ccc07f0a678e6e06760e0fb452440278e3208d56a032c3b",
-        "src/Services/Ledger": "4afbd9f9d7337259a3dd3895a76652249b8f11aeddd24147aa6c95230ebf988e"
+        "src/Services/Ledger": "b3b9a0cfa078891213340b04b5d65c491a76d10baf791b518ad414e291242a85"
       }
     },
     "areas/fakebank": {

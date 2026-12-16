@@ -349,7 +349,11 @@ public sealed partial class LedgerFaultPointTests
         return (long)(await command.ExecuteScalarAsync())!;
     }
 
-    /// <summary>The journal each event in a stream stands for, rebuilt with the same <see cref="Books"/> the handlers use.</summary>
+    /// <summary>
+    /// The journal each event in a stream stands for, rebuilt with the same <see cref="Books"/> the handlers use. A deposit cancelled while
+    /// still Opened may still have had its principal locked by a request that decided earlier; then its cancellation stands for that lock
+    /// and for the refund that returns it, and for nothing otherwise.
+    /// </summary>
     private static async Task<List<Journal>> ExpectedJournalsAsync(IServiceProvider services, Book book)
     {
         var at = book.Start;
@@ -414,7 +418,10 @@ public sealed partial class LedgerFaultPointTests
                 continue;
             }
 
-            if (events.OfType<TermDepositFunded>().Any())
+            var cancelled = events.OfType<TermDepositCancelled>().SingleOrDefault();
+            var lockedBehindTheCancellation = cancelled is { WasFunded: false }
+                && await services.GetRequiredService<IJournalStore>().ByReferenceAsync(Tenant, Books.DepositFundReference(id), default) is not null;
+            if (events.OfType<TermDepositFunded>().Any() || lockedBehindTheCancellation)
             {
                 Add(Books.LockPrincipal(d, at));
             }
@@ -429,7 +436,7 @@ public sealed partial class LedgerFaultPointTests
                 Add(Books.ReleasePrincipal(d, redeemed.Early, at));
             }
 
-            if (events.OfType<TermDepositCancelled>().SingleOrDefault() is { WasFunded: true })
+            if (cancelled is { WasFunded: true } || lockedBehindTheCancellation)
             {
                 Add(Books.RefundPrincipal(d, at));
             }

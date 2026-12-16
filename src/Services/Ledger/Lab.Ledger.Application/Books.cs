@@ -24,14 +24,26 @@ public static class Books
             return (Journal?)null;
         }
 
-        var journal = Journal.Create($"deposit:{d.Id}:reward", d.TenantId, d.Currency, $"Upfront reward paid by {d.Merchant}", now,
+        var journal = Journal.Create(DepositOutcomeReference(d.Id), d.TenantId, d.Currency, $"Upfront reward paid by {d.Merchant}", now,
             [new(AccountCode.RewardFunding(d.TenantId, d.Merchant, d.Currency), -reward), new(AccountCode.Wallet(d.TenantId, d.CustomerId, d.Currency), reward)]);
         return journal.IsFailure ? journal.Error : journal.Value;
     }
 
     public static string DepositReleaseReference(Guid depositId) => $"deposit:{depositId}:release";
 
-    public static string DepositRefundReference(Guid depositId) => $"deposit:{depositId}:refund";
+    /// <summary>
+    /// A funded deposit ends its funding in one of two ways: activated, with the reward paid, or cancelled, with the principal refunded.
+    /// Both book under this one reference, so when they race the book takes the first and refuses the other, the way capture and reverse
+    /// share the close of a card payment. A cancelled deposit returns a principal locked behind its back under it too.
+    /// </summary>
+    public static string DepositOutcomeReference(Guid depositId) => $"deposit:{depositId}:outcome";
+
+    /// <summary>The references the reward and the refund used before they shared one. An outcome booked under one of them before the change still counts.</summary>
+    public static IReadOnlyList<string> LegacyDepositOutcomeReferences(Guid depositId) => [$"deposit:{depositId}:reward", $"deposit:{depositId}:refund"];
+
+    /// <summary>Whether an outcome in the book paid the reward, which is what tells an activation from a refund.</summary>
+    public static bool PaidReward(Journal outcome, TermDeposit d) =>
+        outcome.Postings.Any(p => p.Account == AccountCode.RewardFunding(d.TenantId, d.Merchant, d.Currency) && p.Amount < 0);
 
     public static Result<Journal> ReleasePrincipal(TermDeposit d, bool early, DateTimeOffset now)
     {
@@ -59,7 +71,7 @@ public static class Books
             : !d.IsMature(release.At);
 
     public static Result<Journal> RefundPrincipal(TermDeposit d, DateTimeOffset now) =>
-        Journal.Create(DepositRefundReference(d.Id), d.TenantId, d.Currency, "Funded deposit cancelled", now,
+        Journal.Create(DepositOutcomeReference(d.Id), d.TenantId, d.Currency, "Funded deposit cancelled", now,
             [new(AccountCode.TermDeposit(d.TenantId, d.CustomerId, d.Currency), -d.Principal), new(AccountCode.Wallet(d.TenantId, d.CustomerId, d.Currency), d.Principal)]);
 
     /// <summary>Capture and reverse of a card payment both book under this one reference, so the book takes the first and refuses the other: only one of them can ever release the authorization.</summary>

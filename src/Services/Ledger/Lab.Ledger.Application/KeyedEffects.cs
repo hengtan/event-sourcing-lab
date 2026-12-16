@@ -28,15 +28,16 @@ public sealed class NoKeyJournals : IKeyJournals
 
 /// <summary>
 /// One keyed write to an aggregate, described by what it leaves behind: the events that record it and, when it moves money under a single
-/// reference, that reference. A write that takes several events, like an opening, lists them all, and its answer is the aggregate after the
+/// reference, that reference. A write that may move money under one of several references lists them all. A write that takes several events, like an opening, lists them all, and its answer is the aggregate after the
 /// last of them.
 /// </summary>
-public sealed record KeyedStep(string Category, Func<StoredEvent, bool> Records, Func<Guid, string>? Journal = null);
+public sealed record KeyedStep(string Category, Func<StoredEvent, bool> Records, params Func<Guid, string>[] Journals);
 
 /// <summary>
 /// Every keyed write of the ledger's aggregates. A capture is its event with its amount, so the same key asking for another amount never
 /// finds it. A release also counts the expiry the worker may have recorded over the release's own journal, since both return the same lines.
-/// Opening or advancing a term deposit is the whole drive to Active, and it names the journal that locks the principal. A payout is driven
+/// Opening or advancing a term deposit is the whole drive to Active, and it names the journal that locks the principal and the outcome that
+/// pays the reward. A cancellation names the outcome, which is where it refunds the principal. A payout is driven
 /// by requests only as far as the bank's answer to the call that submitted it: a settlement or a failure counts when a request recorded
 /// it, and never when a bank event did, because those keep moving the payout long after the request answered.
 /// </summary>
@@ -62,14 +63,14 @@ public static class KeyedSteps
         new(ServiceCollectionExtensions.FundHoldCategory, e => e.Data is FundHoldReleased or FundHoldExpired, Books.CloseReference);
 
     public static readonly KeyedStep OpenDeposit = new(
-        ServiceCollectionExtensions.DepositCategory, e => e.Data is TermDepositOpened or TermDepositFunded or TermDepositActivated, Books.DepositFundReference);
+        ServiceCollectionExtensions.DepositCategory, e => e.Data is TermDepositOpened or TermDepositFunded or TermDepositActivated, Books.DepositFundReference, Books.DepositOutcomeReference);
 
     public static readonly KeyedStep AdvanceDeposit =
-        new(ServiceCollectionExtensions.DepositCategory, e => e.Data is TermDepositFunded or TermDepositActivated, Books.DepositFundReference);
+        new(ServiceCollectionExtensions.DepositCategory, e => e.Data is TermDepositFunded or TermDepositActivated, Books.DepositFundReference, Books.DepositOutcomeReference);
 
     public static readonly KeyedStep RedeemDeposit = new(ServiceCollectionExtensions.DepositCategory, e => e.Data is TermDepositRedeemed, Books.DepositReleaseReference);
 
-    public static readonly KeyedStep CancelDeposit = new(ServiceCollectionExtensions.DepositCategory, e => e.Data is TermDepositCancelled, Books.DepositRefundReference);
+    public static readonly KeyedStep CancelDeposit = new(ServiceCollectionExtensions.DepositCategory, e => e.Data is TermDepositCancelled, Books.DepositOutcomeReference);
 
     public static readonly KeyedStep RequestPayout = new(ServiceCollectionExtensions.PayoutCategory, e => e.Data is PayoutRequested or PayoutSubmitted || ClosedByARequest(e));
 
@@ -103,7 +104,7 @@ public sealed class KeyedEffects(IEventStore events, IKeyJournals journals)
         }
 
         var own = stream.Any(e => step.Records(e) && e.Metadata.CausationId == key)
-            || (step.Journal is { } reference && (posted || await journals.PostedAsync(reference(id), ct)));
+            || (step.Journals.Length > 0 && (posted || await AnyPostedAsync(step, id, ct)));
         return own ? [.. stream.Take(last + 1).Select(e => e.Data)] : null;
     }
 
@@ -113,6 +114,19 @@ public sealed class KeyedEffects(IEventStore events, IKeyJournals journals)
     /// <summary>A refusal stays a refusal unless the stream already holds what this key's write asked for; then it was applied, once, and the answer is success.</summary>
     public async Task<Result> OrAppliedAsync(Result result, KeyedStep step, Guid id, string key, CancellationToken ct) =>
         result.IsFailure && await AppliedAsync(step, id, key, ct) ? Result.Success() : result;
+
+    private async Task<bool> AnyPostedAsync(KeyedStep step, Guid id, CancellationToken ct)
+    {
+        foreach (var reference in step.Journals)
+        {
+            if (await journals.PostedAsync(reference(id), ct))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static int LastIndex(IReadOnlyList<StoredEvent> stream, Func<StoredEvent, bool> wanted)
     {
