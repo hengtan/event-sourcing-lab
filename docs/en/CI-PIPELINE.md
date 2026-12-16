@@ -30,7 +30,8 @@ When each of these runs for the first time, this table changes along with the nu
 guardrails ─> images ─┬─> contracts-and-front ─┐
                       ├─> e2e (3 shards) ──────┤
                       ├─> docs-live ───────────┤
-                      └─> docs-image ──────────┤
+                      ├─> docs-image ──────────┤
+                      └─> vps-boot ────────────┤
 checks ────────────────────────────────────────┤
 build-and-unit ────────────────────────────────┼─> ci-ok (always runs) ─> promote (push to main only)
 integration (3 groups) ────────────────────────┘
@@ -38,7 +39,7 @@ integration (3 groups) ───────────────────
 
 | Job | Why it exists | Waits for |
 |---|---|---|
-| `guardrails` | The checks that take seconds and start nothing: the secret scan, the pipeline guard, the workflow lint, both compose files and the fingerprints of the public docs | nothing |
+| `guardrails` | The checks that take seconds and start nothing: the secret scan, the pipeline guard, the workflow lint, both compose files, the VPS compose hardening policy and the fingerprints of the public docs | nothing |
 | `images` | Builds the 16 service images, the public docs site (`docs`), the study edition (`study`) and the console (`console`) in a single `docker buildx bake` run, pushes them to GHCR tagged `sha-<commit>` and publishes the name to digest map. Once the map exists, it builds the `release` image, which carries `release.json` and the commit's deploy files | `guardrails` |
 | `checks` | The demo seed, visual docs, alert and SLO rules, Kubernetes and KEDA manifests, Bicep, the docs portal build, the tests of the script that fetches a release and the tests of the guardrails themselves | nothing |
 | `build-and-unit` | Builds the solution with warnings as errors, replays the corpus against the approved files, runs the unit tests and then the timing parity tests alone on the runner | nothing |
@@ -47,6 +48,7 @@ integration (3 groups) ───────────────────
 | `e2e` | The browser end to end suite with accessibility checks, dealt out to three stacks | `images` |
 | `docs-live` | The docs portal against the services (Schemathesis, examples, snippets, Try it) | `images` |
 | `docs-image` | Serves the `study` image the VPS runs at `/estudo` and runs the navigation, language switch, security policy and axe tests on it; it also serves the `docs` image and checks the routes the VPS health check uses; finally it fetches the `release` image and the console without credentials, compares them with the commit and serves the console behind the Caddyfile of the same release | `images` |
+| `vps-boot` | Boots `deploy/vps/docker-compose.yml` on the runner with the deploy library, checks every container's hardening with `docker inspect` and `docker top`, seeds and runs the public smoke behind a Caddy with a local CA ([DEMO.md](DEMO.md), section Hardened containers) | `images` |
 | `ci-ok` | Always runs, even after a failure or a cancellation, and is green only when every job above succeeded. It is the check the rule on `main` should require | all of them except `promote` |
 | `promote` | Only on a push to `main`, after every other job passed: checks the `release` image, tags each tested digest as `main`, tags the `release` image `promoted-<commit>` and keeps `release.json` | all of them, `ci-ok` included |
 
