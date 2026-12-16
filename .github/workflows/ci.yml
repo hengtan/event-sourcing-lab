@@ -530,6 +530,11 @@ jobs:
           grep -q 'label: "nav.orders"' clients/web/src/layout/nav.ts
           grep -Eq 'label:.nav\.workshop.' "$BUNDLE"/web/assets/*.js
           if grep -Eq 'label:.nav\.orders.' "$BUNDLE"/web/assets/*.js; then echo "the console was built with the commerce screens on, but the VPS does not run the checkout services" >&2; exit 1; fi
+          links=$(grep -Eo '\.md#[a-z0-9-]+' scripts/vps/build-console.sh | sort -u)
+          if [ -z "$links" ]; then echo "scripts/vps/build-console.sh names no demo guide link any more, so this check no longer tells the public build apart" >&2; exit 1; fi
+          while IFS= read -r link; do
+            grep -rqF "$link" "$BUNDLE/web/assets" || { echo "the console of the release lacks $link, which the workstation build (scripts/vps/build-console.sh) puts in" >&2; exit 1; }
+          done <<<"$links"
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

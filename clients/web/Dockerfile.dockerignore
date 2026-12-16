@@ -1,6 +1,7 @@
 *
 !clients/typescript
 !clients/web
+!scripts/vps/build-console.sh
 **/node_modules
 clients/typescript/dist
 clients/web/dist
