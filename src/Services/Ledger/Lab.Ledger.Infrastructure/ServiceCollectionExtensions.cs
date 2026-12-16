@@ -93,6 +93,7 @@ public static class ServiceCollectionExtensions
         }
 
         services.AddHostedService<FundHoldExpiryWorker>();
+        services.AddInternalReconciliation(configuration);
 
         services.AddDeadLetterWatcher(configuration);
         return services.AddBank(configuration);

@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Lab.Auth;
+using Lab.Ledger.Application;
 using Lab.Ledger.Contracts;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Lab.Ledger.IntegrationTests;
 
@@ -35,6 +37,17 @@ public sealed class LedgerApiTests : IClassFixture<WebApplicationFactory<Program
     {
         var response = await client.SendAsync(Req(HttpMethod.Post, "/wallets/fund", Token("bank", LabRoles.Service, tenant), new FundWalletRequest(customer, currency, amount), idempotent: true));
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    /// <summary>
+    /// The architecture rules build the Ledger's own registrations; this one asks the real host, Program.cs included, so a fault point
+    /// added anywhere in its composition is caught too.
+    /// </summary>
+    [Fact]
+    public void The_real_ledger_host_answers_every_fault_point_with_the_no_op()
+    {
+        _factory.Services.GetServices<IFaultPoint>().ShouldHaveSingleItem().ShouldBeSameAs(NoFaultPoint.Instance);
+        _factory.Services.GetRequiredService<IFaultPoint>().ShouldBeSameAs(NoFaultPoint.Instance);
     }
 
     [Fact]

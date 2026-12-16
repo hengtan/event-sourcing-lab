@@ -1,5 +1,7 @@
+using Lab.Ledger.Application;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -67,6 +69,9 @@ public interface ILedgerIdempotencyStore
 
     /// <summary>Deletes completed keys whose retention ended before <paramref name="now"/>, at most <paramref name="max"/>. Never a key in progress.</summary>
     Task<int> SweepAsync(DateTimeOffset now, int max, CancellationToken ct);
+
+    /// <summary>The journals posted under a key, across every attempt that held it: what the key already moved. Null when the key has no record.</summary>
+    Task<IReadOnlyList<string>?> JournalsOfAsync(IdempotencyOwner owner, CancellationToken ct);
 }
 
 /// <summary>
@@ -90,6 +95,17 @@ public static class LedgerIdempotencyContext
     {
         public void Dispose() => Active.Value = previous;
     }
+}
+
+/// <summary>
+/// What the key of the request now running already posted, read from the key's own record. The record takes a reference only when the
+/// journal was inserted under this key, in the journal's transaction, and keeps it when another request takes the key over, so a reference
+/// found here is money this key moved, in this attempt or in one that died before it answered. Outside a keyed request nothing is listed.
+/// </summary>
+public sealed class ReservationJournals(ILedgerIdempotencyStore store) : IKeyJournals
+{
+    public async Task<bool> PostedAsync(string reference, CancellationToken ct) =>
+        LedgerIdempotencyContext.Current is { } held && await store.JournalsOfAsync(held.Owner, ct) is { } posted && posted.Contains(reference);
 }
 
 /// <summary>
@@ -187,6 +203,14 @@ public sealed class InMemoryLedgerIdempotencyStore(TimeProvider time, LedgerIdem
 
     private bool Holds(IdempotencyOwner owner, Guid token, out Row row) =>
         _rows.TryGetValue(owner, out row!) && row.Token == token && row.Response is null;
+
+    public Task<IReadOnlyList<string>?> JournalsOfAsync(IdempotencyOwner owner, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult<IReadOnlyList<string>?>(_rows.ContainsKey(owner) ? [] : null);
+        }
+    }
 
     public Task<int> SweepAsync(DateTimeOffset now, int max, CancellationToken ct)
     {
@@ -334,6 +358,7 @@ public static class LedgerIdempotencyRegistration
         {
             services.AddSingleton<ILedgerIdempotencyStore>(sp => new PostgresLedgerIdempotencyStore(
                 sp.GetRequiredService<Npgsql.NpgsqlDataSource>(), sp.GetService<TimeProvider>() ?? TimeProvider.System, sp.GetRequiredService<LedgerIdempotencyOptions>()));
+            services.Replace(ServiceDescriptor.Singleton<IKeyJournals>(sp => new ReservationJournals(sp.GetRequiredService<ILedgerIdempotencyStore>())));
         }
         else
         {
