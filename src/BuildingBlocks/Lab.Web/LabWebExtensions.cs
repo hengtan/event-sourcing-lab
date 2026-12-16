@@ -25,6 +25,7 @@ public static class LabWebExtensions
         services.AddLabLogging(configuration);
         services.AddProblemDetails();
         services.AddExceptionHandler<StoreOutcomeUnknownHandler>();
+        services.AddExceptionHandler<BadRequestExceptionHandler>();
         services.AddLabOpenApi();
         if (configuration.IsEnabled())
         {
@@ -32,6 +33,7 @@ public static class LabWebExtensions
         }
 
         services.AddLabAuth(configuration);
+        services.AddLabProblemResponses();
         services.AddLabStreams(configuration);
         services.AddLabRateLimiting(configuration);
         WriteCapacity.AddLabWriteCapacity(services, configuration);
@@ -58,6 +60,7 @@ public static class LabWebExtensions
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Lab.Web");
         var requests = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(LabLogging.RequestCategory);
         app.UseExceptionHandler();
+        app.UseFrameworkProblems();
         app.UseLabForwardedHeaders();
         if (!CorsDisabled(app.Configuration))
         {
