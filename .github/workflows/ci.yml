@@ -377,7 +377,9 @@ jobs:
           grep -q "^outcome: clean" /tmp/ledger-verify.log
       - name: Walk the five stops of the 12-minute tour in the console against the running services and record them as a video
         working-directory: clients/web
-        run: E2E_TOUR=1 npx playwright test e2e/tour.spec.ts --output=/tmp/pw-tour
+        run: |
+          npx playwright install ffmpeg
+          E2E_TOUR=1 npx playwright test e2e/tour.spec.ts --output=/tmp/pw-tour
       - name: Keep the recording of the tour as an artifact of the run
         uses: actions/upload-artifact@v4
         with:
