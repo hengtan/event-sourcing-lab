@@ -149,8 +149,12 @@ public sealed class AccountsApiTests : IClassFixture<WebApplicationFactory<Progr
         (await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(10m), key))).EnsureSuccessStatusCode();
         var reuse = await client.SendAsync(Post($"/accounts/{account.AccountId}/deposits", new MoneyRequest(99m), key));
 
+        var ledger = await client.GetFromJsonAsync<AccountResponse>($"/accounts/{account.AccountId}/ledger");
+
         reuse.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await reuse.Content.ReadAsStringAsync()).ShouldContain("idempotency.key_reuse");
+        ledger!.Balance.ShouldBe(10m);
+        ledger.Version.ShouldBe(1);
     }
 
     [Fact]
