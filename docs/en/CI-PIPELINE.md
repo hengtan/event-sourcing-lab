@@ -23,9 +23,9 @@ Part of the pipeline only fires on a push to `main`, a `v*` tag, a pull request 
 | The VPS deploy by digest (`scripts/deploy-vps.sh`) | written, not yet run against the server |
 | Actions pinned by SHA, `persist-credentials: false`, `timeout-minutes` on every job and write scopes named per job | has run on the pull request that introduced the rule, with `scripts/workflow-hygiene.py` green in `guardrails`. The Pages `deploy`, the `retag` job in `images.yml` and the nightly `ledger-model` haven't run with the pins yet, because they only fire on `main`, on a `v*` tag or on the schedule |
 | Invariants after the traffic (`scripts/ci-invariants.py`) and full logs as an artifact | the invariants ran green in `contracts-and-front` and in all three `e2e` parts of run 49818224620, each job reading the trial balance of `br`, `default`, `uk` and `us`, six outbox tables (`antifraud`, `inventory`, `invoices`, `notifications`, `orders`, `payments`) and six dead-letter topics. In the same run a timing test in `integration` failed for a reason unrelated to this change, and the failure path wrote the `compose-logs-integration-accounts` artifact, 186 KB and kept for seven days |
-| Test results and coverage in the summary of `build-and-unit` and of each `integration` leg, with the raw files kept as an artifact | written, first runs on the pull request that brought it |
-| `dependency-review` | written, first runs on the pull request that brought it |
-| CodeQL (`codeql.yml`) | written, first runs on the pull request that brought it; the weekly schedule only fires after the merge |
+| Test results and coverage in the summary of `build-and-unit` and of each `integration` leg, with the raw files kept as an artifact | ran in run 49853967165, on a pull request: the `build-and-unit` summary listed the solution's 25 test assemblies plus the replay and the timing parity runs, and each `integration` leg named every skipped test, the three Debezium tests and the six observability tests the guard already notes. The unit test step went from 77 s to 113 s with the coverage collector, timing parity stayed at 11 s, and the four integration legs moved by less than 10% (154 to 165 s, 165 to 172 s, 226 to 231 s and 269 to 229 s) |
+| `dependency-review` | ran red in run 49853967165: the compare API answered 403 because the repository's dependency graph is turned off (the repository SBOM answers 404 too). The job fails closed, as it should, and stays red until the owner turns on the dependency graph in the repository's security settings |
+| CodeQL (`codeql.yml`) | ran: in run 49853967321, on a pull request, all four languages finished without alerts, because on a pull request the analysis only reports the lines the change touched; in run 49857009161, started by hand on the branch, the full analysis opened 365 alerts (see "The first CodeQL run"). The weekly schedule only fires after the merge |
 
 When each of these runs for the first time, this table changes along with the number of the run that proves it.
 
@@ -203,7 +203,7 @@ A skipped test isn't a passing test, so the `integration` legs name every test t
 
 Three choices keep the report honest:
 
-- The timing parity step still runs alone and without the collector, because instrumentation slows the code down and those tests compare millisecond medians. The broker chaos tests also run without coverage, with the TRX they already wrote to `/tmp/broker-chaos`.
+- The timing parity step still runs alone and without the collector, because instrumentation slows the code down and those tests compare millisecond medians. The broker chaos tests also run without coverage, with the TRX they already wrote to `/tmp/broker-chaos`, which the summary step copies into `TestResults`.
 - A suite's coverage is the union of its reports: a line counts as covered when any report saw it run, and each branch point keeps the highest number of covered branches. The collector writes every report twice, and the union makes that harmless. The numbers are per job and don't add up the four legs, so read them as a report, not a threshold.
 - The script only reports. It exits 0 whenever its arguments make sense, because `dotnet test` decides whether the job is red, and a report that failed the job would hide the real failure behind its own.
 
@@ -216,6 +216,22 @@ The repository is public, so GitHub's code analysis and dependency review cost n
 `.github/workflows/codeql.yml` analyses the four languages the repository holds: C# (the services), JavaScript and TypeScript (the console, the typed client and both docs portals), Python (the CI and VPS scripts) and Actions (the workflows and composite actions themselves). Every language runs with `build-mode: none`, which reads the code without compiling it, so the analysis needs no stack and no restore, and with the `security-and-quality` suite. `.github/codeql/codeql-config.yml` leaves out the client generated from the contracts (`clients/typescript/src/generated`) and the build output, so every alert points at a file someone wrote. The workflow runs on every pull request, on every push to `main` to refresh the baseline, and every Monday to pick up the queries GitHub adds to the suite even when nobody pushes. Alerts land in the repository's code scanning tab, which reports its own check. That's why CodeQL stays out of `ci-ok`: a rule on `main` asks for it separately once the first alerts are triaged.
 
 The `dependency-review` job in `ci.yml` runs `actions/dependency-review-action` with `fail-on-severity: high`, so a pull request that adds or updates a dependency with a known high or critical vulnerability goes red. The job runs on every event and only the review step depends on the event being a pull request, which lets `ci-ok` keep treating a skipped job as a failure, with no list of exceptions. The pipeline guard checks both: that the job exists, has no `if:` of its own, runs the review under exactly `if: github.event_name == 'pull_request'` and fails at `high` or below; and that `codeql.yml` covers the four languages, has a schedule, uses the `security-and-quality` suite and reads the config file that leaves the generated client out.
+
+### The first CodeQL run
+
+The full analysis in run 49857009161 opened 365 alerts: 301 in C#, 54 in JavaScript and TypeScript, 10 in Python and none in the workflows. Of those, 24 are security alerts, and here's how each one was triaged:
+
+| Rule | Where | Verdict |
+|---|---|---|
+| `js/redos` | `tools/docs-visual/lib/i18n.mjs` | real: the pattern nested quantifiers and took 455 ms on a 29-character input. It was replaced by an equivalent pattern without nesting, checked to agree on 300,000 random strings |
+| `cs/cleartext-storage-of-sensitive-information` (5) | `HotAccounts.cs`, `EmailDelivery.cs`, `IdentityService.cs` | false positive: the log carries the account id and the e-mail kind, never the address, a token or a balance |
+| `cs/log-forging` | `LabWebExtensions.cs` | false positive: the correlation id only reaches the log after `CorrelationContext.Accept`, which takes up to 64 characters from a closed set and replaces anything else with a new id |
+| `js/xss-through-dom` (2) | `docs-public/src/app.js`, `root.js` | false positive: search text goes through `esc`, the link comes from the index the build itself writes, and the root redirect only appends `search` and `hash` to a fixed path |
+| `js/polynomial-redos` (2) | `clients/typescript/src/index.ts`, `stream.ts` | low risk, not fixed here: the `/\/+$/` runs on the origin the integrator configures, not on user input |
+| `js/incomplete-multi-character-sanitization`, `js/bad-tag-filter`, `js/double-escaping` | Markdown copy, docs post-build and diagram lint | false positive: all three work on HTML the build itself produced and never serve the result as HTML |
+| `js/file-system-race` (3), `js/file-access-to-http`, `js/regex/missing-regexp-anchor` (2), `py/overly-permissive-file` (2) | build scripts and tests | false positive: they run on the builder's machine or the runner, over the repository's own files; the `0o755` belongs to a stub that has to be executable |
+
+Two of the quality alerts pointed at a real defect and were fixed: `searchOperations` appeared twice in each language of `docs-public/build/lib/ui.mjs`, so the first definition, which the second overwrote, is gone. The rest stay open in code scanning, and none was dismissed: 131 `cs/local-not-disposed`, almost all in tests, 41 `cs/empty-catch-block`, 32 `cs/path-combine`, 28 `js/unused-local-variable`, 20 `cs/catch-of-all-exceptions` and a tail of style rules. The `cs/loss-of-precision` in `HotAccountTests.cs` is the integer division that puts two credits on the same reference, on purpose.
 
 ## The pipeline guard
 

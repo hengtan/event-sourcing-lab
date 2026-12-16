@@ -678,8 +678,8 @@ class TestReports(unittest.TestCase):
         for job, piece, fragment in (
             ("build-and-unit", '        run: python3 scripts/ci-test-summary.py --skips count "Build and unit tests"', "job build-and-unit does not write its test results"),
             ("integration", '          python3 scripts/ci-test-summary.py "$TITLE"', "job integration does not write its test results"),
-            ("build-and-unit", "          path: TestResults\n", "job build-and-unit does not keep TestResults"),
-            ("integration", "            TestResults\n            /tmp/broker-chaos\n", "job integration does not keep TestResults"),
+            ("build-and-unit", "          name: test-results-unit\n          path: TestResults\n", "job build-and-unit does not keep TestResults"),
+            ("integration", "          name: test-results-integration-${{ matrix.key }}\n          path: TestResults\n", "job integration does not keep TestResults"),
         ):
             with self.subTest(job=job, piece=piece):
                 broken = swap(CI, piece, piece.replace("ci-test-summary", "ci-other").replace("TestResults\n", "Elsewhere\n", 1))

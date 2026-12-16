@@ -23,9 +23,9 @@ Parte do pipeline só dispara num push no `main`, numa tag `v*`, num pull reques
 | Deploy da VPS pelo digest (`scripts/deploy-vps.sh`) | escrito, ainda não rodou contra o servidor |
 | Actions presas pelo SHA, `persist-credentials: false`, `timeout-minutes` em todo job e escopos de escrita nomeados por job | rodou no pull request que trouxe a regra, com o `scripts/workflow-hygiene.py` verde no `guardrails`. O `deploy` do Pages, o `retag` do `images.yml` e o `ledger-model` noturno ainda não rodaram com os pins, porque só disparam no `main`, numa tag `v*` ou no agendamento |
 | Invariantes depois do tráfego (`scripts/ci-invariants.py`) e logs completos em artefato | as invariantes rodaram verdes no `contracts-and-front` e nas três partes do `e2e` do run 49818224620, cada job lendo o trial balance de `br`, `default`, `uk` e `us`, seis tabelas de outbox (`antifraud`, `inventory`, `invoices`, `notifications`, `orders`, `payments`) e seis tópicos de dead letter. No mesmo run um teste de tempo do `integration` falhou por motivo alheio a esta mudança, e o caminho de falha gravou o artefato `compose-logs-integration-accounts`, com 186 KB e validade de sete dias |
-| Resultado dos testes e cobertura no resumo do `build-and-unit` e de cada perna do `integration`, com os arquivos brutos em artefato | escrito, roda pela primeira vez no pull request que o trouxe |
-| `dependency-review` | escrito, roda pela primeira vez no pull request que o trouxe |
-| CodeQL (`codeql.yml`) | escrito, roda pela primeira vez no pull request que o trouxe; a agenda semanal só dispara depois do merge |
+| Resultado dos testes e cobertura no resumo do `build-and-unit` e de cada perna do `integration`, com os arquivos brutos em artefato | rodou no run 49853967165, de pull request: o resumo do `build-and-unit` listou as 25 assemblies de teste da solução, mais o replay e a paridade de tempo, e o de cada perna do `integration` deu o nome de cada teste pulado, os três do Debezium e os seis de observabilidade que o guarda já anotava. O passo dos testes unitários foi de 77 s para 113 s com o coletor de cobertura, a paridade de tempo ficou em 11 s, e as quatro pernas de integração variaram menos de 10% (de 154 a 165 s, de 165 a 172 s, de 226 a 231 s e de 269 a 229 s) |
+| `dependency-review` | rodou vermelho no run 49853967165: a API de comparação respondeu 403, porque o grafo de dependências do repositório está desligado (o SBOM do repositório também responde 404). O job falha fechado, como deve, e fica vermelho até o dono ligar o grafo de dependências nas configurações de segurança do repositório |
+| CodeQL (`codeql.yml`) | rodou: no run 49853967321, de pull request, as quatro linguagens terminaram sem alerta, porque num pull request a análise só relata as linhas que a mudança tocou; no run 49857009161, disparado à mão no branch, a análise completa abriu 365 alertas (veja "A primeira rodada do CodeQL"). A agenda semanal só dispara depois do merge |
 
 Quando cada um rodar pela primeira vez, esta tabela muda junto com o número do run que o prova.
 
@@ -203,7 +203,7 @@ Um teste pulado não é um teste aprovado, então as pernas do `integration` dã
 
 Três escolhas mantêm o relatório honesto:
 
-- O passo de paridade de tempo continua sozinho e sem o coletor, porque a instrumentação deixa o código mais lento e esses testes comparam medianas de milissegundos. Os testes de caos no broker também rodam sem cobertura e com o TRX que já tinham em `/tmp/broker-chaos`.
+- O passo de paridade de tempo continua sozinho e sem o coletor, porque a instrumentação deixa o código mais lento e esses testes comparam medianas de milissegundos. Os testes de caos no broker também rodam sem cobertura e com o TRX que já tinham em `/tmp/broker-chaos`, que o passo do resumo copia para `TestResults`.
 - A cobertura de uma suíte é a união dos relatórios dela: uma linha conta como coberta quando algum relatório a viu rodar, e cada ponto de branch fica com o maior número de branches cobertos. O coletor escreve cada relatório duas vezes, e a união torna isso inofensivo. Os números valem por job e não somam as quatro pernas, então são um relatório, não um limiar.
 - O script só relata. Ele sai com 0 sempre que os argumentos fazem sentido, porque quem decide se o job fica vermelho é o `dotnet test`, e um relatório que reprovasse o job esconderia a falha real atrás da própria.
 
@@ -216,6 +216,22 @@ O repositório é público, então a análise de código do GitHub e a revisão 
 O `.github/workflows/codeql.yml` analisa as quatro linguagens que o repositório tem: C# (os serviços), JavaScript e TypeScript (o console, o client tipado e os dois portais de docs), Python (os scripts do CI e da VPS) e Actions (os próprios workflows e as actions compostas). Todas rodam com `build-mode: none`, que lê o código sem compilar, de modo que a análise não precisa de pilha nem de restore, e com a suíte `security-and-quality`. O `.github/codeql/codeql-config.yml` deixa de fora o client gerado a partir dos contratos (`clients/typescript/src/generated`) e as saídas de build, para que todo alerta aponte para um arquivo que alguém escreveu. O workflow roda em todo pull request, em todo push no `main`, para renovar a linha de base, e toda segunda-feira, para pegar as consultas que o GitHub acrescenta à suíte mesmo sem push. Os alertas vão para a aba de code scanning do repositório, que informa o próprio check. Por isso o CodeQL fica fora do `ci-ok`: uma regra do `main` o exige à parte, depois que os primeiros alertas estiverem triados.
 
 O job `dependency-review` do `ci.yml` usa a `actions/dependency-review-action` com `fail-on-severity: high`, ou seja, um pull request que traz ou atualiza uma dependência com vulnerabilidade conhecida alta ou crítica fica vermelho. O job roda em todo evento e só o passo de revisão depende de ser pull request: assim o `ci-ok` continua tratando job pulado como falha, sem lista de exceções. O guarda do pipeline confere as duas coisas: que o job existe, não tem `if:` próprio, roda a revisão sob exatamente `if: github.event_name == 'pull_request'` e falha em `high` ou abaixo; e que o `codeql.yml` cobre as quatro linguagens, tem agenda, usa a suíte `security-and-quality` e lê o arquivo de configuração que tira o client gerado.
+
+### A primeira rodada do CodeQL
+
+A análise completa do run 49857009161 abriu 365 alertas: 301 em C#, 54 em JavaScript e TypeScript, 10 em Python e nenhum nos workflows. Destes, 24 são de segurança, e a triagem de cada um ficou assim:
+
+| Regra | Onde | Veredito |
+|---|---|---|
+| `js/redos` | `tools/docs-visual/lib/i18n.mjs` | real: a expressão aninhava quantificadores e levava 455 ms numa entrada de 29 caracteres. Foi trocada por uma equivalente sem aninhamento, conferida igual em 300 mil textos aleatórios |
+| `cs/cleartext-storage-of-sensitive-information` (5) | `HotAccounts.cs`, `EmailDelivery.cs`, `IdentityService.cs` | falso positivo: o log leva o id da conta e o tipo do e-mail, nunca o endereço, o token ou o saldo |
+| `cs/log-forging` | `LabWebExtensions.cs` | falso positivo: o correlation id só entra no log depois de `CorrelationContext.Accept`, que aceita até 64 caracteres de uma lista fechada e troca o resto por um id novo |
+| `js/xss-through-dom` (2) | `docs-public/src/app.js`, `root.js` | falso positivo: o texto da busca passa por `esc`, o link vem do índice que o próprio build gera, e o redirecionamento da raiz só acrescenta `search` e `hash` a um caminho fixo |
+| `js/polynomial-redos` (2) | `clients/typescript/src/index.ts`, `stream.ts` | risco baixo, sem correção aqui: o `/\/+$/` roda sobre a origem que o próprio integrador configura, não sobre entrada de usuário |
+| `js/incomplete-multi-character-sanitization`, `js/bad-tag-filter`, `js/double-escaping` | cópia em Markdown, pós-build do portal e lint dos diagramas | falso positivo: as três trabalham sobre HTML que o próprio build gerou e nunca servem o resultado como HTML |
+| `js/file-system-race` (3), `js/file-access-to-http`, `js/regex/missing-regexp-anchor` (2), `py/overly-permissive-file` (2) | scripts de build e testes | falso positivo: rodam na máquina de quem constrói ou no runner, sobre arquivos do próprio repositório; o `0o755` é o de um stub que precisa ser executável |
+
+Dos alertas de qualidade, dois apontavam defeito e foram corrigidos: `searchOperations` aparecia duas vezes em cada idioma de `docs-public/build/lib/ui.mjs`, e a primeira definição, que a segunda sobrescrevia, saiu. Os demais continuam abertos no code scanning, sem nenhum dispensado: 131 `cs/local-not-disposed`, quase todos em testes, 41 `cs/empty-catch-block`, 32 `cs/path-combine`, 28 `js/unused-local-variable`, 20 `cs/catch-of-all-exceptions` e uma cauda de regras de estilo. O `cs/loss-of-precision` de `HotAccountTests.cs` é a divisão inteira que agrupa dois créditos na mesma referência, feita de propósito.
 
 ## O guarda do pipeline
 

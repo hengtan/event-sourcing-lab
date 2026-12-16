@@ -339,9 +339,9 @@ jobs:
         env:
           TITLE: Integration, ${{ matrix.group }}
         run: |
+          if [ -d /tmp/broker-chaos ]; then mkdir -p TestResults && cp -R /tmp/broker-chaos TestResults/; fi
           shopt -s nullglob
           suites=(TestResults/*)
-          if [ -d /tmp/broker-chaos ]; then suites+=(/tmp/broker-chaos); fi
           if [ ${#suites[@]} -eq 0 ]; then suites=(TestResults); fi
           python3 scripts/ci-test-summary.py "$TITLE" "${suites[@]}" >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the raw test results and coverage reports for seven days
@@ -349,9 +349,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: test-results-integration-${{ matrix.key }}
-          path: |
-            TestResults
-            /tmp/broker-chaos
+          path: TestResults
           retention-days: 7
           if-no-files-found: ignore
       - if: failure()
