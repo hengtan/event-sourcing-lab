@@ -107,6 +107,22 @@ public class SecretScanTests : IDisposable
         error.ShouldContain("deploy/settings.env:2");
     }
 
+    /// <summary>
+    /// The commit takes what is in the index, so a file staged and then removed from disk still lands in it and has to be read from there.
+    /// </summary>
+    [Fact]
+    public void A_file_staged_and_then_deleted_from_disk_is_read_from_the_index()
+    {
+        File.WriteAllText(Path.Combine(_repo, "gone.txt"), $"KEY={AccessKey()}\n");
+        Run("git", "add", "gone.txt");
+        File.Delete(Path.Combine(_repo, "gone.txt"));
+
+        var (code, error) = Run("bash", "scripts/secret-scan.sh", "--staged");
+
+        code.ShouldBe(1);
+        error.ShouldContain("gone.txt:1");
+    }
+
     [Theory]
     [InlineData("--staged")]
     [InlineData("--all")]

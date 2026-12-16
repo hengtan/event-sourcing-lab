@@ -40,10 +40,10 @@ locales=("${LC_ALL:-}" C)
 found=0
 while IFS= read -r file; do
   [ -z "$file" ] && continue
-  [ -f "$file" ] || continue
   if [ "$mode" = "--staged" ]; then
     content="$(git show ":$file" 2>/dev/null || true)"
   else
+    [ -f "$file" ] || continue
     content="$(cat "$file")"
   fi
   matched=""
