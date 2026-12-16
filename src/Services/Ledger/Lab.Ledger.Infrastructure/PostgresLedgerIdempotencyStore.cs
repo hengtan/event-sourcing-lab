@@ -4,8 +4,10 @@ using NpgsqlTypes;
 namespace Lab.Ledger.Infrastructure;
 
 /// <summary>
-/// The idempotency record in the same database as the book. A key is reserved with INSERT ... ON CONFLICT, so two requests with the same key
-/// never both run. Every journal posted under the reservation is added to the row inside the journal's own transaction (see
+/// The idempotency record in the same database as the book. A key is reserved with INSERT ... ON CONFLICT and its lease is renewed while the
+/// route runs (see <see cref="LeaseHeartbeat"/>), so a retry gets 409 while the holder is alive. A holder that stops renewing for a whole lease,
+/// because it died or lost the database, can be overtaken while it still runs; from then on it can neither record a journal nor complete the
+/// key, and the deterministic journal references and aggregate ids keep the money from moving twice. Every journal posted under the reservation is added to the row inside the journal's own transaction (see
 /// <see cref="PostgresJournalStore"/>), so the key and the money it moved are committed together or not at all. The full response is stored
 /// when the route succeeds and answers every retry until the retention ends; only the sweeper deletes it, and never a key in progress.
 /// </summary>
@@ -162,7 +164,7 @@ public sealed class PostgresLedgerIdempotencyStore(NpgsqlDataSource dataSource, 
         return await command.ExecuteNonQueryAsync(ct) == 1;
     }
 
-    public async Task CompleteAsync(IdempotencyOwner owner, Guid token, StoredResponse response, CancellationToken ct)
+    public async Task<bool> CompleteAsync(IdempotencyOwner owner, Guid token, StoredResponse response, CancellationToken ct)
     {
         var now = time.GetUtcNow();
         await using var command = dataSource.CreateCommand(
@@ -180,10 +182,25 @@ public sealed class PostgresLedgerIdempotencyStore(NpgsqlDataSource dataSource, 
         command.Parameters.Add(new NpgsqlParameter("body", NpgsqlDbType.Bytea) { Value = response.Body });
         command.Parameters.AddWithValue("now", now);
         command.Parameters.AddWithValue("expires", now + options.Retention);
-        await command.ExecuteNonQueryAsync(ct);
+        return await command.ExecuteNonQueryAsync(ct) == 1;
     }
 
-    public async Task ReleaseAsync(IdempotencyOwner owner, Guid token, CancellationToken ct)
+    public async Task<bool> RenewAsync(IdempotencyOwner owner, Guid token, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand(
+            $"UPDATE ledger_idempotency SET locked_until = @until WHERE {Key} AND token = @token AND status = 'in_progress'");
+        Bind(command, owner);
+        command.Parameters.AddWithValue("token", token);
+        command.Parameters.AddWithValue("until", time.GetUtcNow() + options.Lease);
+        return await command.ExecuteNonQueryAsync(ct) == 1;
+    }
+
+    public async Task<Reservation> InspectAsync(IdempotencyOwner owner, string requestHash, CancellationToken ct) =>
+        await ReadAsync(owner, ct) is { } row
+            ? LedgerIdempotencyAnswers.Inspect(row.Hash, row.Token, row.Response, row.LockedUntil, requestHash, time.GetUtcNow())
+            : LedgerIdempotencyAnswers.Unknown;
+
+    public async Task<bool> ReleaseAsync(IdempotencyOwner owner, Guid token, CancellationToken ct)
     {
         await using (var keep = dataSource.CreateCommand(
             $"""
@@ -196,7 +213,7 @@ public sealed class PostgresLedgerIdempotencyStore(NpgsqlDataSource dataSource, 
             keep.Parameters.AddWithValue("now", time.GetUtcNow());
             if (await keep.ExecuteNonQueryAsync(ct) == 1)
             {
-                return;
+                return true;
             }
         }
 
@@ -204,7 +221,7 @@ public sealed class PostgresLedgerIdempotencyStore(NpgsqlDataSource dataSource, 
             $"DELETE FROM ledger_idempotency WHERE {Key} AND token = @token AND status = 'in_progress' AND cardinality(journal_references) = 0");
         Bind(forget, owner);
         forget.Parameters.AddWithValue("token", token);
-        await forget.ExecuteNonQueryAsync(ct);
+        return await forget.ExecuteNonQueryAsync(ct) == 1;
     }
 
     public async Task<int> SweepAsync(DateTimeOffset now, int max, CancellationToken ct)

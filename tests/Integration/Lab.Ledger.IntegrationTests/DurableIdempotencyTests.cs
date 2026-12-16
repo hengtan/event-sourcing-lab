@@ -77,6 +77,28 @@ public sealed class DurableIdempotencyTests
         public Task<Journal?> ByReferenceAsync(string tenantId, string reference, CancellationToken ct) => inner.ByReferenceAsync(tenantId, reference, ct);
     }
 
+    /// <summary>A book whose next post waits for <paramref name="go"/>: the request is slow but alive, and carries on normally once let go.</summary>
+    private sealed class SlowBook(IJournalStore inner, TaskCompletionSource reached, Task go) : IJournalStore
+    {
+        public async Task<Lab.SharedKernel.Result<PostOutcome>> PostAsync(Journal journal, CancellationToken ct)
+        {
+            reached.TrySetResult();
+            await go.WaitAsync(ct);
+            return await inner.PostAsync(journal, ct);
+        }
+
+        public Task<long> BalanceAsync(string account, CancellationToken ct) => inner.BalanceAsync(account, ct);
+
+        public Task<IReadOnlyList<Journal>> JournalsAsync(string account, CancellationToken ct) => inner.JournalsAsync(account, ct);
+
+        public Task<IReadOnlyDictionary<string, long>> BalancesAsync(string tenantId, CancellationToken ct) => inner.BalancesAsync(tenantId, ct);
+
+        public Task<Journal?> ByReferenceAsync(string tenantId, string reference, CancellationToken ct) => inner.ByReferenceAsync(tenantId, reference, ct);
+    }
+
+    private static Action<IServiceCollection> Slow(TaskCompletionSource reached, Task go) => s => s.Replace(ServiceDescriptor.Singleton<IJournalStore>(sp =>
+        new SlowBook(new PostgresJournalStore(sp.GetRequiredService<NpgsqlDataSource>(), recordsIdempotency: true), reached, go)));
+
     private sealed class Process(WebApplicationFactory<Program> factory) : IAsyncDisposable
     {
         public HttpClient Client { get; } = factory.CreateClient();
@@ -88,9 +110,14 @@ public sealed class DurableIdempotencyTests
         }
     }
 
-    private static Process Start(StubBank bank, Clock? clock = null, Action<IServiceCollection>? services = null) =>
+    private static Process Start(StubBank bank, Clock? clock = null, Action<IServiceCollection>? services = null, TimeSpan? lease = null) =>
         new(new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
+            if (lease is { } seconds)
+            {
+                b.UseSetting("Ledger:Idempotency:LeaseSeconds", seconds.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
             b.UseSetting("Auth:SigningKey", Settings.SigningKey)
                 .UseSetting("EventStore:Provider", "EventStoreDb")
                 .UseSetting("EventStore:ConnectionString", RequiresInfraFactAttribute.EventStoreConnection)
@@ -440,6 +467,135 @@ public sealed class DurableIdempotencyTests
         await dying.DisposeAsync();
         (await KeyOf(data, key))!.Body.ShouldBe(completed.Body);
         (await JournalsOf(data, customer)).ShouldBe(journals);
+    }
+
+    private static string FundReference(string key) => $"fund:{Tenant}:{key}";
+
+    private static Func<HttpRequestMessage> FundRequest(Guid customer, long amount, string key) =>
+        Post("/wallets/fund", Bank, new FundWalletRequest(customer, Ccy, amount), key);
+
+    private static async Task<long> BalanceOf(HttpClient client, Guid customer) =>
+        (await Ok<WalletResponse>(client, () =>
+        {
+            var get = new HttpRequestMessage(HttpMethod.Get, $"/wallets/{customer}/{Ccy}");
+            get.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Bank);
+            return get;
+        })).BalanceMinor;
+
+    private static WalletResponse WalletIn(Answer answer) =>
+        System.Text.Json.JsonSerializer.Deserialize<WalletResponse>(answer.Body, System.Text.Json.JsonSerializerOptions.Web)!;
+
+    [RequiresInfraFact(2113, 5432)]
+    public async Task A_slow_request_that_is_still_alive_keeps_renewing_its_lease_so_a_retry_past_the_lease_gets_409_and_not_a_second_run()
+    {
+        await using var data = await Database();
+        var customer = Guid.NewGuid();
+        var bank = new StubBank();
+        var lease = TimeSpan.FromSeconds(3);
+        var key = Key();
+        var fund = FundRequest(customer, 100_00, key);
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var slow = Start(bank, services: Slow(reached, go.Task), lease: lease);
+        await using var other = Start(bank, lease: lease);
+
+        var first = Send(slow.Client, fund);
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await Task.Delay(lease * 2);
+        var retry = await other.Client.SendAsync(fund());
+        go.SetResult();
+        var answered = await first;
+
+        retry.StatusCode.ShouldBe(HttpStatusCode.Conflict, await retry.Content.ReadAsStringAsync());
+        (await retry.Content.ReadAsStringAsync()).ShouldContain("idempotency.in_progress");
+        answered.Status.ShouldBe(HttpStatusCode.Created);
+        answered.Replayed.ShouldBeFalse();
+        var replayed = await Send(other.Client, fund);
+        replayed.Body.ShouldBe(answered.Body);
+        replayed.Replayed.ShouldBeTrue();
+        (await CountOf(data, FundReference(key))).ShouldBe(1);
+        (await BalanceOf(other.Client, customer)).ShouldBe(100_00);
+    }
+
+    [RequiresInfraFact(2113, 5432)]
+    public async Task A_request_overtaken_after_its_lease_that_resumes_normally_answers_with_the_stored_response_and_never_its_own()
+    {
+        await using var data = await Database();
+        var customer = Guid.NewGuid();
+        var bank = new StubBank();
+        var key = Key();
+        var fund = FundRequest(customer, 100_00, key);
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var stalled = Start(bank, services: Slow(reached, go.Task));
+        var ahead = new Clock();
+        ahead.Advance(LedgerIdempotencyOptions.Default.Lease + TimeSpan.FromSeconds(5));
+        await using var other = Start(bank, ahead);
+
+        var zombie = Send(stalled.Client, fund);
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var tookOver = await Send(other.Client, fund);
+        tookOver.Status.ShouldBe(HttpStatusCode.Created, System.Text.Encoding.UTF8.GetString(tookOver.Body));
+        WalletIn(tookOver).BalanceMinor.ShouldBe(100_00);
+        await Ok<WalletResponse>(other.Client, FundRequest(customer, 50_00, Key()));
+        go.SetResult();
+        var resumed = await zombie;
+
+        resumed.Status.ShouldBe(tookOver.Status);
+        resumed.Location.ShouldBe(tookOver.Location);
+        resumed.Body.ShouldBe(tookOver.Body);
+        resumed.Replayed.ShouldBeTrue();
+        (await KeyOf(data, key))!.Body.ShouldBe(tookOver.Body);
+        (await CountOf(data, FundReference(key))).ShouldBe(1);
+        (await BalanceOf(other.Client, customer)).ShouldBe(150_00);
+    }
+
+    public enum PastRetention { ExpiredBeforeTheSweep, Swept }
+
+    [RequiresInfraTheory(2113, 5432)]
+    [InlineData(PastRetention.ExpiredBeforeTheSweep, 100_00)]
+    [InlineData(PastRetention.Swept, 100_00)]
+    [InlineData(PastRetention.ExpiredBeforeTheSweep, 70_00)]
+    [InlineData(PastRetention.Swept, 70_00)]
+    public async Task A_key_past_its_retention_is_still_recognised_by_the_book_so_funding_again_never_credits_twice(PastRetention state, long amountOnRepeat)
+    {
+        await using var data = await Database();
+        var customer = Guid.NewGuid();
+        var bank = new StubBank();
+        var key = Key();
+        await using (var then = Start(bank))
+        {
+            (await Send(then.Client, FundRequest(customer, 100_00, key))).Status.ShouldBe(HttpStatusCode.Created);
+        }
+
+        if (state == PastRetention.Swept)
+        {
+            await using var sweep = data.CreateCommand("DELETE FROM ledger_idempotency WHERE tenant_id = @t AND idem_key = @k AND status = 'completed'");
+            sweep.Parameters.AddWithValue("t", Tenant);
+            sweep.Parameters.AddWithValue("k", key);
+            (await sweep.ExecuteNonQueryAsync()).ShouldBe(1);
+        }
+
+        var later = new Clock();
+        later.Advance(LedgerIdempotencyOptions.Default.Retention + TimeSpan.FromDays(1));
+        await using var now = Start(bank, later);
+        var repeated = await Send(now.Client, FundRequest(customer, amountOnRepeat, key));
+
+        if (amountOnRepeat == 100_00)
+        {
+            repeated.Status.ShouldBe(HttpStatusCode.Created, System.Text.Encoding.UTF8.GetString(repeated.Body));
+            WalletIn(repeated).BalanceMinor.ShouldBe(100_00);
+        }
+        else
+        {
+            repeated.Status.ShouldBe(HttpStatusCode.Conflict);
+            System.Text.Encoding.UTF8.GetString(repeated.Body).ShouldContain("ledger.reference_reused");
+        }
+
+        repeated.Replayed.ShouldBeFalse();
+        (await CountOf(data, FundReference(key))).ShouldBe(1);
+        (await BalanceOf(now.Client, customer)).ShouldBe(100_00);
+        (await JournalsOf(data, customer)).ShouldBe([FundReference(key)]);
     }
 
     [RequiresInfraFact(5432)]
