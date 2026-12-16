@@ -1,0 +1,38 @@
+name: api-contracts
+
+# Fails a pull request that breaks a published OpenAPI contract, unless it carries the api-breaking-change label and adds an entry to
+# docs/en/API-CHANGELOG.md that names each contract it breaks. It lives apart from ci.yml so adding or removing the label reruns only
+# this check. On a pull request the checkout is the merge commit, so its first parent is the base branch it merges into and the diff
+# between them is exactly what the pull request changes. It compares the committed contracts; the contracts-and-front job in ci.yml
+# keeps them equal to what the services generate.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+concurrency:
+  group: api-contracts-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  breaking-changes:
+    name: OpenAPI breaking change gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The gate's own tests (a removed field and a narrowed enum fail, an added optional field passes, the override needs both parts)
+        run: python3 -m unittest discover -s tests/scripts -v
+      - name: Every contract against the base branch the pull request merges into
+        if: github.event_name == 'pull_request'
+        env:
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          git rev-parse --verify HEAD^2 > /dev/null
+          python3 scripts/openapi-breaking.py --base "$(git rev-parse HEAD^1)"
