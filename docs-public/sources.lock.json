@@ -3,17 +3,17 @@
   "units": {
     "home": {
       "pages": {
-        "en": "754838d6a6a56569",
+        "en": "de1c7824878ccc10",
         "pt": "f17a30864c6414bb"
       },
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
-        "README.md": "16c82f3d6dfdd517c0bb7cbe7f045bbff0f368cee8ebd8b7f87b7086c7e75016"
+        "README.md": "ea48db0f4cfd89db5bd32ad339a9515f543d3dc1ff40f460f593dbd7d2c84e3e"
       }
     },
     "requirements": {
       "pages": {
-        "en": "9b437866f6ce0aa7",
+        "en": "301e6198e5a2dc66",
         "pt": "6cc1ccfc1adba1df"
       },
       "sources": {
@@ -26,7 +26,7 @@
         "docs/LIMITES-E-DEGRADACAO.md": "3ae272c057e0887ef1db177a2119753848e2441a305c9f835bea9228ff4bd164",
         "docs/REQUISITOS.md": "52fa44bd1839245a3d624159c959166b9dbc4ed359d52e3682d696f3ba43e0ab",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
-        "README.md": "16c82f3d6dfdd517c0bb7cbe7f045bbff0f368cee8ebd8b7f87b7086c7e75016"
+        "README.md": "ea48db0f4cfd89db5bd32ad339a9515f543d3dc1ff40f460f593dbd7d2c84e3e"
       }
     },
     "overview": {
@@ -36,7 +36,7 @@
       },
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
-        "README.md": "16c82f3d6dfdd517c0bb7cbe7f045bbff0f368cee8ebd8b7f87b7086c7e75016"
+        "README.md": "ea48db0f4cfd89db5bd32ad339a9515f543d3dc1ff40f460f593dbd7d2c84e3e"
       }
     },
     "architecture": {
@@ -46,12 +46,12 @@
       },
       "sources": {
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
-        "README.md": "16c82f3d6dfdd517c0bb7cbe7f045bbff0f368cee8ebd8b7f87b7086c7e75016"
+        "README.md": "ea48db0f4cfd89db5bd32ad339a9515f543d3dc1ff40f460f593dbd7d2c84e3e"
       }
     },
     "reference": {
       "pages": {
-        "en": "e6832e7efb4c03d8",
+        "en": "5a30e347d538beef",
         "pt": "0f580b357ef73711"
       },
       "sources": {
@@ -62,28 +62,28 @@
     },
     "change-policy": {
       "pages": {
-        "en": "c848d431518169e3",
+        "en": "7ea8c73e75d444c5",
         "pt": "68d4524757cfd305"
       },
       "sources": {
-        "AGENTS.md": "18f4d9785b76e02c5fad685743cda28004f5520e0fa6126a1ff6f50d62dd8d76",
-        "docs/DOCUMENTACAO-VISUAL.md": "d2ed67c3ab304e76b4b42a1a78d1487487be6057536b4f6eb1d35414c78f423c"
+        "AGENTS.md": "1c9aece8cc4baf9a4082146e936fe316be5e37bc011dfe6d5e6cf79bf38367e9",
+        "docs/DOCUMENTACAO-VISUAL.md": "893ddfdae79ad3d39d5133b80be8a43bd7369d849551b88783586a5054374df0"
       }
     },
     "updates": {
       "pages": {
-        "en": "3944061437b0ca97",
+        "en": "83cc29e422b7b658",
         "pt": "7f1291b2458019ce"
       },
       "sources": {
         "docs/ROADMAP-PRODUTO.md": "89a7f7f0af8cb90512d21fbf26c5bd380a07fa2191e77a40565e7b14afc32b8d",
         "docs/ROADMAP.md": "b51bd7bd82cdbfaf5d08719a401da95f2e0d1a987aae8f67a87e15bbd84a2b50",
-        "README.md": "16c82f3d6dfdd517c0bb7cbe7f045bbff0f368cee8ebd8b7f87b7086c7e75016"
+        "README.md": "ea48db0f4cfd89db5bd32ad339a9515f543d3dc1ff40f460f593dbd7d2c84e3e"
       }
     },
     "decisions": {
       "pages": {
-        "en": "0c6ac2b26d9d3f34",
+        "en": "733cfda987eb146e",
         "pt": "5344793cf4aab06f"
       },
       "sources": {
@@ -112,7 +112,7 @@
     },
     "failures": {
       "pages": {
-        "en": "81da6fb61df55083",
+        "en": "5c838c057d9a3627",
         "pt": "371a075e54403f92"
       },
       "sources": {
@@ -126,11 +126,11 @@
         "pt": "36da67aa4399c921"
       },
       "sources": {
-        "clients/web/e2e/tour.spec.ts": "aa46f28f39bb38138bd27b6e12ccf65dae84ad874fbf8b6efcab097e287cde60",
+        "clients/web/e2e/tour.spec.ts": "2707740acd8c3f716dfeb5aca3437a7142ca512a87afbfddb3e5dae8b4f1f71e",
         "docs/FALHAS.md": "ebf08b7f78ef4f7a1721cdf1703da2f9fd6486e1bd7fba2ae9327d1af3b8e975",
         "docs/REQUISITOS.md": "52fa44bd1839245a3d624159c959166b9dbc4ed359d52e3682d696f3ba43e0ab",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
-        "README.md": "16c82f3d6dfdd517c0bb7cbe7f045bbff0f368cee8ebd8b7f87b7086c7e75016"
+        "README.md": "ea48db0f4cfd89db5bd32ad339a9515f543d3dc1ff40f460f593dbd7d2c84e3e"
       }
     },
     "tour/1-what-this-is": {
@@ -143,7 +143,7 @@
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
         "docs/DEPLOY.md": "e328df4d303aca8c41bf08ff98249aa746b841c76c575ceaf8b9a37bdfca820c",
         "docs/imagens/live-console-light.png": "49e99e126902937559d7379a9fa7977811478038725ab0b2f3e31eda814010b0",
-        "README.md": "16c82f3d6dfdd517c0bb7cbe7f045bbff0f368cee8ebd8b7f87b7086c7e75016"
+        "README.md": "ea48db0f4cfd89db5bd32ad339a9515f543d3dc1ff40f460f593dbd7d2c84e3e"
       }
     },
     "tour/2-system-at-a-glance": {
@@ -154,7 +154,7 @@
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
         "docs/diagramas/fontes/system-overview.json": "a3c267b224aa8d2fca85ecda3826590cb88cff9209625ebae19be4b1acddf4e6",
-        "README.md": "16c82f3d6dfdd517c0bb7cbe7f045bbff0f368cee8ebd8b7f87b7086c7e75016"
+        "README.md": "ea48db0f4cfd89db5bd32ad339a9515f543d3dc1ff40f460f593dbd7d2c84e3e"
       }
     },
     "tour/3-the-money-path": {
@@ -172,7 +172,7 @@
     },
     "tour/4-a-transfer-that-fails": {
       "pages": {
-        "en": "15ddbdf654304a9b",
+        "en": "277625acdb63fa1c",
         "pt": "418a16e1fb35336b"
       },
       "sources": {
@@ -183,7 +183,7 @@
     },
     "tour/5-tenants-and-the-bank-port": {
       "pages": {
-        "en": "4f1f63d34f316707",
+        "en": "1f4535e1b86c3c77",
         "pt": "17283a0469d863ca"
       },
       "sources": {
@@ -196,7 +196,7 @@
     },
     "tour/6-reliability": {
       "pages": {
-        "en": "653354d358828709",
+        "en": "e6f224790cea8c6d",
         "pt": "8f66483f6c29c08d"
       },
       "sources": {
@@ -209,7 +209,7 @@
     },
     "tour/7-security": {
       "pages": {
-        "en": "b13e3e53e0422d09",
+        "en": "ef4b428f03d9cc6c",
         "pt": "ed4ca71c29d9e76d"
       },
       "sources": {
@@ -220,14 +220,14 @@
     },
     "tour/8-ai-assisted-engineering": {
       "pages": {
-        "en": "6a8ae2da83881061",
+        "en": "b636f6b5e0d92f44",
         "pt": "518a50a0404d4b45"
       },
       "sources": {
-        "AGENTS.md": "18f4d9785b76e02c5fad685743cda28004f5520e0fa6126a1ff6f50d62dd8d76",
+        "AGENTS.md": "1c9aece8cc4baf9a4082146e936fe316be5e37bc011dfe6d5e6cf79bf38367e9",
         "docs/AGENTES.md": "b2ec755261fb5e3ad03e214cca76fd3b64c0538d842059f6f6656d721f75fa56",
         "docs/diagramas/fontes/agent-guardrails.json": "c80d109f6f1d0e0acc2f1361e2d328831e705c15f69bd2339be1294586e85f76",
-        "docs/REVIEW-RULES.md": "6795af23ad51ada0bdff12e7dd137be1ce5a5e82fea71ff14e14382df718f6b6"
+        "docs/REVIEW-RULES.md": "c78b780e915d53082f0047f172d08648a78b9e7c881b54c9c36f6528e1e3b8e7"
       }
     },
     "tour/9-scope-and-limits": {
@@ -241,12 +241,12 @@
         "docs/en/KEDA-SCALING.md": "235fbde075c649ae8340c16d8c94027f04e5663b15dd5f200ca05f881e1fb034",
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
         "docs/ROADMAP-PRODUTO.md": "89a7f7f0af8cb90512d21fbf26c5bd380a07fa2191e77a40565e7b14afc32b8d",
-        "README.md": "16c82f3d6dfdd517c0bb7cbe7f045bbff0f368cee8ebd8b7f87b7086c7e75016"
+        "README.md": "ea48db0f4cfd89db5bd32ad339a9515f543d3dc1ff40f460f593dbd7d2c84e3e"
       }
     },
     "areas/accounts": {
       "pages": {
-        "en": "c0555e380ab371b3",
+        "en": "c8e628f9034d5ea5",
         "pt": "5f250320349c3d91"
       },
       "sources": {
@@ -269,7 +269,7 @@
     },
     "areas/transfers": {
       "pages": {
-        "en": "54323893d2715296",
+        "en": "39a1e8f90f4ef46a",
         "pt": "446664fcc2638c51"
       },
       "sources": {
@@ -283,7 +283,7 @@
     },
     "areas/checkout": {
       "pages": {
-        "en": "710b3605df319766",
+        "en": "082ef99e20a3fff3",
         "pt": "168d67246aeba6f9"
       },
       "sources": {
@@ -297,7 +297,7 @@
     },
     "areas/identity": {
       "pages": {
-        "en": "2110df54c692c39c",
+        "en": "235aefea3ee092e2",
         "pt": "bf66c510b4e8ed38"
       },
       "sources": {
@@ -311,7 +311,7 @@
     },
     "areas/ledger": {
       "pages": {
-        "en": "daac3a028ab4001d",
+        "en": "6780abe4464a7d9a",
         "pt": "194549565189dc50"
       },
       "sources": {
@@ -326,7 +326,7 @@
     },
     "areas/fakebank": {
       "pages": {
-        "en": "87e51614fabf523d",
+        "en": "a678f4912517772f",
         "pt": "b76bf63d636bd45a"
       },
       "sources": {
@@ -337,11 +337,11 @@
     },
     "areas/agent-tools": {
       "pages": {
-        "en": "d59c2f1aa656bdc7",
+        "en": "f05ee4bf84f258c8",
         "pt": "08a2a867d5e79804"
       },
       "sources": {
-        "AGENTS.md": "18f4d9785b76e02c5fad685743cda28004f5520e0fa6126a1ff6f50d62dd8d76",
+        "AGENTS.md": "1c9aece8cc4baf9a4082146e936fe316be5e37bc011dfe6d5e6cf79bf38367e9",
         "docs/AGENTES.md": "b2ec755261fb5e3ad03e214cca76fd3b64c0538d842059f6f6656d721f75fa56",
         "docs/EXPLICAR-DIVERGENCIA.md": "2e26f09ddd79fe1de87b4ac365255e44f64e3eeee9545e5c2dc9c69b351ab5e1",
         "src/BuildingBlocks/Lab.AgentTools": "632b261cde234479c5ec361f2ab443e232210a4053a687df6191d8be3deb1321",
@@ -350,7 +350,7 @@
     },
     "areas/bff": {
       "pages": {
-        "en": "391d3a1221d68227",
+        "en": "a947f06a5dd32cab",
         "pt": "426fd271da70aa43"
       },
       "sources": {
