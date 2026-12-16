@@ -8,9 +8,11 @@ Versão em inglês: [en/ERROR-CODES.md](en/ERROR-CODES.md).
 
 Todo erro sai como `application/problem+json` (RFC 9457), e o campo `title` carrega o código estável. É nele que o cliente deve se basear; o `detail` é texto para gente ler e pode mudar a qualquer momento. Isso vale também para os erros que o próprio framework responde, como token ausente, rota desconhecida ou corpo que não desserializa, que ganham os códigos `request.*`, `auth.*` e `route.not_found` do `FrameworkProblems` (`src/BuildingBlocks/Lab.Web/FrameworkProblems.cs`).
 
+Uma exceção que nenhum handler previa (uma referência nula, um erro de driver que nenhum serviço mapeia) também ganha código. O `UnhandledExceptionHandler`, último handler de exceção que o `AddLabWeb` registra, responde com 500 e o título `server.error`, por isso o título padrão do framework ("An error occurred while processing your request.") nunca chega ao cliente de um serviço construído sobre o `Lab.Web`. A exceção continua indo para o log, e nada dela vai para o corpo da resposta. O `FrameworkProblemsTests` lança uma exceção num endpoint, em Production e em Development, e confere que o título é `server.error`.
+
 Um código tem a forma `dominio.motivo`: palavras minúsculas unidas por `_`, segmentos unidos por `.`, como `account.insufficient_funds`. Oito códigos são mais antigos que essa convenção e não têm domínio (`rate_limited`, `service_saturated`, `tenant_quota_exceeded`, `tenant_quota_unavailable`, `rate_limit_unavailable`, `transfer_queued`, `queue_token_invalid` e `queue_token_expired`). Eles continuam iguais porque o console e outros clientes já dependem deles, e o script os mantém numa lista congelada, de modo que um código novo sem domínio faz o CI falhar.
 
-O código `http.{status}` é um modelo, não um valor fixo: é o que o framework responde para um status sem código próprio, por exemplo `http.418`.
+O código `http.{status}` é um modelo, não um valor fixo: é o que o framework responde para um status sem código próprio, por exemplo `http.408` quando o Kestrel interrompe um corpo de requisição que demorou demais, ou `http.410`. O catálogo o marca com `"template": true`, e o cliente TypeScript nunca o trata como literal: o `ErrorCode` o inclui como `` `http.${number}` `` e o `isErrorCode` o reconhece pela expressão `/^http\.\d{3}$/`, ou seja, `isErrorCode("http.408")` é verdadeiro e `isErrorCode("http.{status}")` é falso.
 
 ## Como o catálogo é gerado
 
@@ -21,12 +23,12 @@ O `scripts/error-catalog.py` percorre todos os `.cs` de `src/` e encontra cada p
 - a entrada `code` nas extensões de um problem;
 - toda constante chamada `Code` ou `*Code` cujo valor tem a forma de código e que o restante do código usa.
 
-Quando o argumento é uma constante, o script resolve o valor dela, e quando é uma chamada de método do mesmo arquivo, como `FrameworkProblems.CodeFor`, junta todos os códigos que o método devolve. Já um argumento que não é literal, constante nem método local precisa constar da lista `RELAYS`, com o motivo, porque só repassa um código definido em outro lugar (o `error.Code` dentro do `ToProblem`, por exemplo). Assim, um código montado em tempo de execução não entra sem que alguém o veja. Pelo mesmo raciocínio, os quatro títulos que ainda são frases em vez de códigos ficam na lista `LEGACY_TITLES`, e um título novo em forma de frase faz o CI falhar.
+Quando o argumento é uma constante, o script resolve o valor dela, e quando é uma chamada de método do mesmo arquivo, como `FrameworkProblems.CodeFor`, junta todos os códigos que o método devolve. Já um argumento que não é literal, constante nem método local precisa constar da lista `RELAYS`, com o motivo e o número de pontos do arquivo em que aparece, porque só repassa um código definido em outro lugar (o `error.Code` dentro do `ToProblem`, por exemplo). Assim, um código montado em tempo de execução não entra sem que alguém o veja, nem mesmo num arquivo que já repassa outro: um uso novo muda a contagem e faz o CI falhar até alguém revisá-lo. O leitor também pula strings e literais de caractere antes de tirar os comentários, então um `'"'` no código não transforma um comentário mais adiante em código vivo. Pelo mesmo raciocínio, os quatro títulos que ainda são frases em vez de códigos ficam na lista `LEGACY_TITLES`, e um título novo em forma de frase faz o CI falhar.
 
 O script grava três saídas, todas geradas:
 
-- `contracts/errors/catalog.json`, o catálogo em si, com código, status, serviços e arquivos de origem;
-- `clients/typescript/src/error-codes.ts`, com a união de literais `ErrorCode`, a lista `errorCodes` e o guard `isErrorCode`, exportados pelo cliente tipado;
+- `contracts/errors/catalog.json`, o catálogo em si, com código, status, serviços e arquivos de origem, além de `"legacy": true` nos códigos sem domínio congelados e `"template": true` no `http.{status}`;
+- `clients/typescript/src/error-codes.ts`, com o tipo `ErrorCode`, as listas `errorCodes` e `errorCodeTemplates` e o guard `isErrorCode`, exportados pelo cliente tipado;
 - a tabela desta página e a da versão em inglês, entre os marcadores `error-catalog`.
 
 Rode `make error-catalog` depois de criar, renomear ou apagar um código, e faça commit do resultado.
@@ -38,10 +40,10 @@ O job de guardrails roda `python3 scripts/error-catalog.py --check`, que falha n
 - um código que o código-fonte responde e que não está no catálogo;
 - um código que está no catálogo e que nenhum código responde mais (código morto);
 - o catálogo, o tipo TypeScript ou uma das tabelas diferentes do que o código-fonte produz;
-- um código fora do formato, um código novo sem domínio, um título em forma de frase fora da lista ou um repasse dinâmico não declarado;
+- um código fora do formato, um código novo sem domínio, um título em forma de frase fora da lista, ou um repasse dinâmico não declarado ou usado em mais pontos do que o `RELAYS` permite;
 - uma entrada de `RELAYS`, `LEGACY_TITLES` ou `LEGACY_FLAT` que não existe mais no código, para a lista de exceções não apodrecer.
 
-Os testes do script (`tests/Scripts/test_error_catalog.py`) rodam no mesmo job e montam um `src/` de mentira para provar cada um desses casos. No console, um teste do Vitest (`clients/web/src/lib/errors.test.ts`) confere que toda chave `error.*` das traduções em português e em inglês aponta para um código do catálogo, então uma tradução de um código que deixou de existir quebra o teste.
+Os testes do script (`tests/Scripts/test_error_catalog.py`) rodam no mesmo job e montam um `src/` de mentira para provar cada um desses casos. No console, um teste do Vitest (`clients/web/src/lib/errors.test.ts`) confere que toda chave `error.*` das traduções em português e em inglês aponta para um código do catálogo, então uma tradução de um código que deixou de existir quebra o teste. O mesmo arquivo confere que o `isErrorCode` aceita `http.408` e recusa o próprio modelo. Do lado do .NET, o `ErrorCatalogTests` lê as marcas `legacy` e `template` do catálogo, de modo que a lista congelada de códigos sem domínio mora só no script.
 
 ## Como o contrato aponta para o catálogo
 
@@ -49,12 +51,13 @@ O schema de problem que os contratos publicam (`ProblemSchema` em `src/BuildingB
 
 ## A coluna HTTP
 
-O status vem do ponto em que o código nasce: a fábrica de `Error` define o status padrão (`Validation` é 400, `NotFound` é 404, `Conflict` é 409, `BusinessRule` é 422, `Unauthorized` é 401, `Forbidden` é 403, `TooManyRequests` é 429, `Unavailable` é 503 e `Failure` é 500), e um `.ToProblem(StatusCodes.StatusNNN)` logo em seguida, um `statusCode:` explícito ou o `switch` do `FrameworkProblems` substituem esse padrão. A coluna fica vazia quando o código só chega à resposta por um repasse, como `store.unavailable`, que o `StoreOutcomeUnknownHandler` responde com 503.
+O status vem do ponto em que o código nasce: a fábrica de `Error` define o status padrão (`Validation` é 400, `NotFound` é 404, `Conflict` é 409, `BusinessRule` é 422, `Unauthorized` é 401, `Forbidden` é 403, `TooManyRequests` é 429, `Unavailable` é 503 e `Failure` é 500), e um `.ToProblem(StatusCodes.StatusNNN)` logo em seguida, um `statusCode:` explícito ou o `switch` do `FrameworkProblems` substituem esse padrão. A coluna fica vazia quando o código só chega à resposta por um repasse, como `store.unavailable`, que o `StoreOutcomeUnknownHandler` responde com 503. Ela também fica vazia em `accounts.refused`, e com razão: o gateway de Transfers usa esse código como reserva quando o Accounts responde sem um problem legível, e a saga guarda só a mensagem desse erro, então o código nunca sai do Transfers como título de uma resposta.
 
 ## O que ainda não está provado
 
 - O contrato não lista, operação por operação, quais códigos cada endpoint pode devolver. Ele descreve o `title` e aponta para o catálogo, mas não traz um `enum` por resposta.
 - Quando um endpoint repassa um `Error` vindo de outra camada com um status próprio (`result.Error.ToProblem(503)`, por exemplo), a coluna HTTP mostra o status de onde o código nasceu, não o desse repasse.
+- A resposta `server.error` para uma exceção inesperada vale para os hosts construídos sobre o `Lab.Web` (`AddLabWeb` e `UseLabWeb`), que são os onze serviços de `contracts/openapi/`. Os hosts auxiliares que não o usam (o gateway, o monólito legado, Movements, AgentTools, AlertSink e os simuladores de banco e de service bus) ainda respondem a uma exceção inesperada com o título padrão do framework. Uma requisição que o Kestrel recusa antes do pipeline, como uma linha de requisição malformada, sai com corpo vazio e sem código, e uma exceção lançada depois que a resposta começou não consegue mudá-la.
 - A extração é feita por análise de texto do C#, não pelo compilador. As listas de exceção e os testes do script cobrem as formas que o código usa hoje, mas uma forma nova de montar um erro precisa ser ensinada ao script.
 
 ## Catálogo

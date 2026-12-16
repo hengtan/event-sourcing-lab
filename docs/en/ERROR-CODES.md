@@ -8,9 +8,11 @@ Portuguese version: [../CODIGOS-DE-ERRO.md](../CODIGOS-DE-ERRO.md).
 
 Every error leaves as `application/problem+json` (RFC 9457), and its `title` field carries the stable code. That's the field to branch on, because `detail` is text for people and can change at any time. The same goes for the errors the framework answers by itself, such as a missing token, an unknown route or a body that doesn't bind: they get the `request.*`, `auth.*` and `route.not_found` codes from `FrameworkProblems` (`src/BuildingBlocks/Lab.Web/FrameworkProblems.cs`).
 
+An exception that no handler expected (a null reference, a driver error no service maps) gets a code too. `UnhandledExceptionHandler`, the last exception handler that `AddLabWeb` registers, answers it as a 500 with the title `server.error`, so the framework's default title ("An error occurred while processing your request.") never reaches a client of a service built on `Lab.Web`. The exception still goes to the log, and nothing about it goes into the body. `FrameworkProblemsTests` throws from an endpoint in both Production and Development and checks that the title is `server.error`.
+
 A code takes the form `domain.reason`: lowercase words joined by `_`, segments joined by `.`, as in `account.insufficient_funds`. Eight codes are older than this convention and have no domain (`rate_limited`, `service_saturated`, `tenant_quota_exceeded`, `tenant_quota_unavailable`, `rate_limit_unavailable`, `transfer_queued`, `queue_token_invalid` and `queue_token_expired`). They stay as they are because the console and other clients already depend on them, and the script keeps them on a frozen list, so a new code without a domain fails CI.
 
-The code `http.{status}` is a template rather than a fixed value. It's what the framework answers for a status that has no code of its own, for example `http.418`.
+The code `http.{status}` is a template rather than a fixed value. It's what the framework answers for a status that has no code of its own, for example `http.408` when Kestrel stops a request body that took too long, or `http.410`. The catalog marks it with `"template": true`, and the TypeScript client never treats it as a literal: `ErrorCode` includes it as `` `http.${number}` `` and `isErrorCode` matches it with `/^http\.\d{3}$/`, so `isErrorCode("http.408")` is true and `isErrorCode("http.{status}")` is false.
 
 ## How the catalog is generated
 
@@ -21,12 +23,12 @@ The code `http.{status}` is a template rather than a fixed value. It's what the 
 - the `code` entry in the extensions of a problem;
 - every constant named `Code` or `*Code` whose value has the shape of a code and that the rest of the code base uses.
 
-When the argument is a constant, the script resolves its value, and when it's a call to a method in the same file, such as `FrameworkProblems.CodeFor`, it collects every code that method returns. Any other argument must appear in the `RELAYS` list along with the reason, because all it does is pass on a code set somewhere else (the `error.Code` inside `ToProblem`, for example). That way a code built at run time can't sneak in unseen. For the same reason, the four titles that are still sentences instead of codes sit on the `LEGACY_TITLES` list, and a new sentence title fails CI.
+When the argument is a constant, the script resolves its value, and when it's a call to a method in the same file, such as `FrameworkProblems.CodeFor`, it collects every code that method returns. Any other argument must appear in the `RELAYS` list along with the reason and the number of places in that file where it's used, because all it does is pass on a code set somewhere else (the `error.Code` inside `ToProblem`, for example). That way a code built at run time can't sneak in unseen, not even in a file that already relays one: a new use changes the count and fails CI until someone reviews it. The scanner also skips string and char literals before it strips comments, so a `'"'` in the code doesn't flip a later comment into live code. For the same reason, the four titles that are still sentences instead of codes sit on the `LEGACY_TITLES` list, and a new sentence title fails CI.
 
 The script writes three outputs, all generated:
 
-- `contracts/errors/catalog.json`, the catalog itself, with the code, status, services and source files;
-- `clients/typescript/src/error-codes.ts`, with the `ErrorCode` literal union, the `errorCodes` list and the `isErrorCode` guard, exported by the typed client;
+- `contracts/errors/catalog.json`, the catalog itself, with the code, status, services and source files, plus `"legacy": true` on the frozen flat codes and `"template": true` on `http.{status}`;
+- `clients/typescript/src/error-codes.ts`, with the `ErrorCode` type, the `errorCodes` and `errorCodeTemplates` lists and the `isErrorCode` guard, exported by the typed client;
 - the table on this page and on the Portuguese one, between the `error-catalog` markers.
 
 Run `make error-catalog` after you add, rename or remove a code, and commit the result.
@@ -38,10 +40,10 @@ The guardrails job runs `python3 scripts/error-catalog.py --check`, which fails 
 - the source answers a code that isn't in the catalog;
 - the catalog lists a code that nothing answers any more (a dead code);
 - the catalog, the TypeScript type or either table differs from what the source produces;
-- a code breaks the format, a new code has no domain, a sentence title isn't on the list, or a dynamic relay isn't declared;
+- a code breaks the format, a new code has no domain, a sentence title isn't on the list, or a dynamic relay isn't declared or is used in more places than `RELAYS` allows;
 - an entry in `RELAYS`, `LEGACY_TITLES` or `LEGACY_FLAT` no longer exists in the code, so the exception lists can't rot.
 
-The script's tests (`tests/Scripts/test_error_catalog.py`) run in the same job and build a fake `src/` to prove each of these cases. In the console, a Vitest test (`clients/web/src/lib/errors.test.ts`) checks that every `error.*` key in the Portuguese and English translations names a code from the catalog, so a translation for a code that no longer exists breaks the test.
+The script's tests (`tests/Scripts/test_error_catalog.py`) run in the same job and build a fake `src/` to prove each of these cases. In the console, a Vitest test (`clients/web/src/lib/errors.test.ts`) checks that every `error.*` key in the Portuguese and English translations names a code from the catalog, so a translation for a code that no longer exists breaks the test. The same file checks that `isErrorCode` accepts `http.408` and refuses the template itself. On the .NET side, `ErrorCatalogTests` reads the `legacy` and `template` flags from the catalog, so the frozen list of flat codes lives only in the script.
 
 ## How the contract points at the catalog
 
@@ -49,12 +51,13 @@ The problem schema the contracts publish (`ProblemSchema` in `src/BuildingBlocks
 
 ## The HTTP column
 
-The status comes from the place where the code is set. The `Error` factory gives the default (`Validation` is 400, `NotFound` 404, `Conflict` 409, `BusinessRule` 422, `Unauthorized` 401, `Forbidden` 403, `TooManyRequests` 429, `Unavailable` 503 and `Failure` 500), and a `.ToProblem(StatusCodes.StatusNNN)` right after it, an explicit `statusCode:` or the `FrameworkProblems` switch overrides it. The column is empty when the code only reaches the response through a relay, as with `store.unavailable`, which `StoreOutcomeUnknownHandler` answers with a 503.
+The status comes from the place where the code is set. The `Error` factory gives the default (`Validation` is 400, `NotFound` 404, `Conflict` 409, `BusinessRule` 422, `Unauthorized` 401, `Forbidden` 403, `TooManyRequests` 429, `Unavailable` 503 and `Failure` 500), and a `.ToProblem(StatusCodes.StatusNNN)` right after it, an explicit `statusCode:` or the `FrameworkProblems` switch overrides it. The column is empty when the code only reaches the response through a relay, as with `store.unavailable`, which `StoreOutcomeUnknownHandler` answers with a 503. It's also empty for `accounts.refused`, and that's correct: the Transfers gateway uses it as a fallback when Accounts answers without a readable problem, and the saga records only the message of that error, so the code never leaves Transfers as the title of a response.
 
 ## What isn't proven yet
 
 - The contract doesn't list, operation by operation, which codes each endpoint can return. It describes `title` and points at the catalog, but there's no `enum` per response.
 - When an endpoint relays an `Error` from another layer with a status of its own (`result.Error.ToProblem(503)`, for example), the HTTP column shows the status where the code was set, not the relayed one.
+- The `server.error` answer for an unexpected exception holds for the hosts built on `Lab.Web` (`AddLabWeb` and `UseLabWeb`), which are the eleven services under `contracts/openapi/`. The auxiliary hosts that don't use it (the gateway, the legacy monolith, Movements, AgentTools, AlertSink and the fake bank and service bus) still answer an unexpected exception with the framework's default title. A request that Kestrel rejects before the pipeline runs, such as a malformed request line, leaves with an empty body and no code, and an exception thrown after the response has started can't change it.
 - The extraction reads the C# as text rather than through the compiler. The exception lists and the script's tests cover the shapes the code uses today, but a new way of building an error has to be taught to the script.
 
 ## Catalog
