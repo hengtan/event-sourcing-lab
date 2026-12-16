@@ -1,7 +1,4 @@
-using System.Threading.RateLimiting;
 using Lab.Web;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -19,6 +16,10 @@ public sealed record IdentityRateLimitSettings(RateLimitRule Login, RateLimitRul
         RateLimitSettings.Rule(configuration, "PasswordReset", 10, 60));
 }
 
+/// <summary>
+/// Identity's limits per client address. They are address limits of the shared web base, so they count in memory by default and in
+/// Redis, shared by every replica, where RateLimit:Distributed:Enabled is true.
+/// </summary>
 public static class IdentityRateLimiting
 {
     public const string LoginPolicy = "identity-login";
@@ -29,27 +30,6 @@ public static class IdentityRateLimiting
     public const string PasswordResetRequestPolicy = "identity-password-reset-request";
     public const string PasswordResetPolicy = "identity-password-reset";
 
-    public static IServiceCollection AddIdentityRateLimiting(this IServiceCollection services, IConfiguration configuration)
-    {
-        var settings = IdentityRateLimitSettings.From(configuration);
-        services.AddRateLimiter(o =>
-        {
-            o.AddPolicy(LoginPolicy, context => Fixed(context, settings.Login));
-            o.AddPolicy(RegisterPolicy, context => Fixed(context, settings.Register));
-            o.AddPolicy(RefreshPolicy, context => Fixed(context, settings.Refresh));
-            o.AddPolicy(ConfirmPolicy, context => Fixed(context, settings.Confirm));
-            o.AddPolicy(ResendPolicy, context => Fixed(context, settings.Resend));
-            o.AddPolicy(PasswordResetRequestPolicy, context => Fixed(context, settings.PasswordResetRequest));
-            o.AddPolicy(PasswordResetPolicy, context => Fixed(context, settings.PasswordReset));
-        });
-        return services;
-    }
-
-    private static RateLimitPartition<string> Fixed(HttpContext context, RateLimitRule rule) =>
-        RateLimitPartition.GetFixedWindowLimiter(ClientAddress.Key(context), _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = rule.Permit,
-            Window = rule.Window,
-            QueueLimit = 0,
-        });
+    public static IServiceCollection AddIdentityRateLimiting(this IServiceCollection services, IConfiguration configuration) =>
+        services.AddSingleton(IdentityRateLimitSettings.From(configuration));
 }
