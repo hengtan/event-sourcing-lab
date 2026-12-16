@@ -36,6 +36,7 @@ function loadLocale(locale) {
   c.updates = unit("updates", fileInfo(locale, "updates.md"));
   c.decisions = unit("decisions", fileInfo(locale, "decisions.md"));
   c.failures = unit("failures", fileInfo(locale, "failures.md"));
+  c.walkthrough = unit("walkthrough", fileInfo(locale, "walkthrough.md"));
   c.steps = readdirSync(join(PUBLIC, "content", locale, "tour")).filter((f) => f.endsWith(".md")).sort((a, b) => parseInt(a) - parseInt(b)).map((f) => {
     const n = parseInt(f);
     const slug = f.replace(/^\d+-/, "").replace(/\.md$/, "");

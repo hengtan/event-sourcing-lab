@@ -1,5 +1,7 @@
 # Demo guide: scripts, break-it-on-purpose and the public lab
 
+> The two scripts below overlap, so there is now a single reference script: [the 12-minute tour](../../docs-public/content/en/walkthrough.md) ([PT](../../docs-public/content/pt/walkthrough.md)), five stops through the live demo where every claim names the test that proves it or a measured number. A CI check (`docs-public/tests/walkthrough.test.mjs`) fails when a quoted test disappears, a measured number no longer appears in its document or the run counts drift. Parts A and B stay here as study material.
+
 Portuguese originals: [DEMO.md](../DEMO.md) (checkout and saga script, in Portuguese) and [DEPLOY.md](../DEPLOY.md) (public demo). The existing English script [DEMO-EN.md](../DEMO-EN.md) is kept as it is, and this file merges it with the Portuguese one.
 
 > **In plain words**

@@ -209,6 +209,8 @@ jobs:
           npm run build
           npm run test:static
           npm run test:links
+      - name: The 12-minute tour cites only tests, paths and measured numbers that exist, in both languages, with the counts of the reference run
+        run: node --test docs-public/tests/walkthrough.test.mjs
       - name: The guardrails fail when they should (aggregate verdict, graph rules, workflow lint, compose files, docs fingerprints)
         run: make guards-test
 
@@ -373,6 +375,15 @@ jobs:
           make ledger-verify | tee /tmp/ledger-verify.log
           grep -q "^tenant .*, clean$" /tmp/ledger-verify.log
           grep -q "^outcome: clean" /tmp/ledger-verify.log
+      - name: Walk the five stops of the 12-minute tour in the console against the running services and record them as a video
+        working-directory: clients/web
+        run: E2E_TOUR=1 npx playwright test e2e/tour.spec.ts --output=/tmp/pw-tour
+      - name: Keep the recording of the tour as an artifact of the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: tour-video
+          path: /tmp/pw-tour/**/*.webm
+          if-no-files-found: error
       - name: Browser end to end with one minute access tokens (silent renewal, reuse, logout), last because it restarts identity
         run: make web-e2e-refresh
       - name: After all the traffic, the book balances, no outbox row is stuck and no message went to a dead-letter topic
@@ -385,6 +396,7 @@ jobs:
             clients/web/test-results
             clients/web/playwright-report
             /tmp/pw-refresh
+            /tmp/pw-tour
           if-no-files-found: ignore
       - if: failure()
         uses: ./.github/actions/lab-logs

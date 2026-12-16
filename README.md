@@ -18,6 +18,7 @@ Looking for Portuguese? See [README.pt-BR.md](README.pt-BR.md). English technica
 |---|---|
 | **First** | [Requirements](docs-site/translations/en/requisitos.md) ([PT](docs/REQUISITOS.md)): functional and non-functional requirements, scope and the evolution backlog, each with its proof or marked as a target |
 | **5 minutes** | The proof matrix below, then the overview diagram |
+| **12 minutes** | [The 12-minute tour](docs-public/content/en/walkthrough.md): five stops through the live demo, each claim linked to the test that proves it or to a measured number |
 | **30 minutes** | [Architecture](docs/en/ARCHITECTURE.md), [Ledger](docs/en/LEDGER.md), [Saga of a transfer](docs/en/SAGA-CHECKOUT.md), [Multi-tenancy](docs/en/MULTITENANCY.md), then run `make demo-product` ([Demo](docs/en/DEMO.md)) |
 | **A deep dive** | [Ten-minute demo](docs/DEMO-EN.md), then the Portuguese docs by theme in the index below, and the tests named in each doc |
 | **Beginner terms** | [Glossary PT/EN](docs/en/GLOSSARY.md) and the two beginner flowcharts: [a deposit step by step](docs/imagens/diagramas/a-deposit-step-by-step.png) and [a transfer and what happens when it fails](docs/imagens/diagramas/a-transfer-and-what-happens-when-it-fails.png) |
@@ -42,7 +43,7 @@ Looking for Portuguese? See [README.pt-BR.md](README.pt-BR.md). English technica
 | Performance and scale | A reproducible load script and one local run: reads, deposits and transfers at stepped concurrency, with and without the limiter. Numbers, saturation points and caveats in [docs/CARGA.md](docs/CARGA.md) | | Capacity. The run is one machine, one node, Docker, 10 s steps, one execution per mode. Multi-node behaviour and production load were not measured |
 | Compliance | | | The lab shows the shape of controls, not a certification |
 
-In the last full run, about 600 tests passed and 17 were skipped (Keycloak not running, provider sandboxes without keys, broker-specific cases). One Accounts integration test failed once in a parallel run, then passed on its own and on repeat. We don't know why yet, and it's listed here on purpose.
+In the reference run, [CI run 49742338893](https://github.com/hengtan/event-sourcing-lab/actions/runs/49742338893) from 16 December 2026, 4,302 test executions passed, 334 were skipped and none failed, counting every CI step that reports tests one by one; the [requirements](docs-site/translations/en/requisitos.md#the-reference-run) break that run down by step, and most skips are tests that need infrastructure and pass in an integration job of the same run. One Accounts integration test failed once in a parallel run, then passed on its own and on repeat. We don't know why yet, and it's listed here on purpose.
 
 ## At a glance
 

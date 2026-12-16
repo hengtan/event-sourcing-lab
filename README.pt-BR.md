@@ -18,6 +18,7 @@ English version: [README.md](README.md). Os documentos técnicos em inglês fica
 |---|---|
 | **Antes de tudo** | [Requisitos](docs/REQUISITOS.md) ([EN](docs-site/translations/en/requisitos.md)): requisitos funcionais e não funcionais, escopo e backlog de evolução, cada item com a sua prova ou marcado como meta |
 | **5 minutos** | A matriz de prova abaixo e o diagrama de visão geral |
+| **12 minutos** | [O roteiro de 12 minutos](docs-public/content/pt/walkthrough.md): cinco paradas pela demo ao vivo, com cada afirmação ligada ao teste que a prova ou a um número medido |
 | **30 minutos** | [Arquitetura](docs/ARQUITETURA.md), [Razão](docs/LEDGER.md), [Saga de transferência](docs/SAGA-CHECKOUT.md), [Multi-tenancy](docs/MULTITENANCY.md), e rode `make demo-product` ([Demo](docs/DEMO.md)) |
 | **Mergulho** | [Demo de 10 minutos](docs/DEMO.md), depois os documentos por tema no índice abaixo e os testes citados em cada um |
 | **Termos para iniciantes** | [Glossário PT/EN](docs/en/GLOSSARY.md) e os dois fluxogramas simples: [um depósito, passo a passo](docs/imagens/diagramas/a-deposit-step-by-step.pt.png) e [uma transferência e o que acontece quando falha](docs/imagens/diagramas/a-transfer-and-what-happens-when-it-fails.pt.png) |
@@ -42,7 +43,7 @@ English version: [README.md](README.md). Os documentos técnicos em inglês fica
 | Desempenho e escala | Script de carga reproduzível e uma execução local: leitura, depósito e transferência em degraus de concorrência, com e sem o limitador. Números, pontos de saturação e ressalvas em [docs/CARGA.md](docs/CARGA.md) | | Capacidade. É uma máquina, um nó, Docker, degraus de 10 s, uma execução por modo. Vários nós e carga de produção não foram medidos |
 | Conformidade | | | O lab mostra a forma dos controles, não uma certificação |
 
-Na última execução completa, cerca de 600 testes passaram e 17 foram pulados (Keycloak fora do ar, sandboxes sem chave, casos específicos de broker). Um teste de integração do Accounts falhou uma vez numa execução paralela e depois passou sozinho e na repetição. Ainda não sabemos a causa, e ele está listado aqui de propósito.
+Na execução de referência, a [execução 49742338893 do CI](https://github.com/hengtan/event-sourcing-lab/actions/runs/49742338893), de 16 de dezembro de 2026, 4.302 execuções de teste passaram, 334 foram puladas e nenhuma falhou, contando todas as etapas do CI que relatam testes um a um. Os [requisitos](docs/REQUISITOS.md#a-execução-de-referência) detalham essa execução por etapa, e a maioria dos pulos é de testes que precisam de infraestrutura e passam num job de integração da mesma execução. Um teste de integração do Accounts falhou uma vez numa execução paralela e depois passou sozinho e na repetição. Ainda não sabemos a causa, e ele está listado aqui de propósito.
 
 ![Visão geral: clientes, BFF, serviços, dados e sistemas simulados](docs/imagens/diagramas/system-overview.pt.png)
 
