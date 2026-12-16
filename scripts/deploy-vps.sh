@@ -20,13 +20,7 @@ if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   say "Resolve the release CI promoted (LAB_RELEASE=${LAB_RELEASE:-latest green main})"
   resolve_release "$images_file"
   say "Verify that every image of the release was signed by CI on main for that commit and carries its SBOM (skipped, and said so, without cosign here)"
-  if [ -n "${LAB_SKIP_SIGNATURE_CHECK:-}" ]; then
-    echo "SIGNATURE CHECK SKIPPED: LAB_SKIP_SIGNATURE_CHECK=1, so the signatures of these images were NOT verified on this deploy" >&2
-  else
-    signed_refs=()
-    while IFS= read -r ref; do signed_refs+=("$ref"); done < <(cut -d= -f2- "$images_file")
-    scripts/verify-signatures.sh --optional --repo "$LAB_REPO" --ref refs/heads/main --sha "$(cat "$images_file.sha")" "${signed_refs[@]}"
-  fi
+  verify_release_signatures "$images_file"
   say "Check out the release commit, so the console, the compose file, the Caddyfile and the seed come from it and not from this working tree"
   release_checkout "$(cat "$images_file.sha")" "$work/src"
   src="$work/src"

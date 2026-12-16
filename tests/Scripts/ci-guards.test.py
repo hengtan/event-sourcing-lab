@@ -580,6 +580,11 @@ class Dependabot(unittest.TestCase):
             with self.subTest(manifest=manifest):
                 self.assertOneProblem(self.problems(extra=(manifest,)), fragment)
 
+    def test_a_manifest_inside_a_hidden_folder_other_than_github_is_not_a_repository_manifest(self):
+        hidden = (".cache/tool/package.json", ".worktrees/copy/clients/other/Dockerfile", ".local/action.yml")
+
+        self.assertEqual(self.problems(extra=hidden), [])
+
     def test_every_ecosystem_has_to_be_watched(self):
         for ecosystem in ("nuget", "npm", "docker", "github-actions"):
             with self.subTest(ecosystem=ecosystem):

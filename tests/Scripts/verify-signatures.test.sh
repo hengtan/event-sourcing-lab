@@ -54,7 +54,7 @@ SH
 chmod +x "$bin/cosign"
 nocosign="$root/nocosign"
 mkdir -p "$nocosign"
-for tool in bash env grep cat; do ln -s "$(command -v "$tool")" "$nocosign/$tool"; done
+for tool in bash env grep cat cut dirname; do ln -s "$(command -v "$tool")" "$nocosign/$tool"; done
 
 scenario() {
   current="$1"
@@ -77,6 +77,19 @@ check() {
   echo "$rc"
 }
 EXTRA=(FAKE_STATE="$root")
+lib="$repo/scripts/vps/lib.sh"
+deploy="$repo/scripts/deploy-vps.sh"
+release_file() {
+  printf 'LAB_IMAGE_ACCOUNTS=%s\nLAB_IMAGE_RELEASE=%s\n' "$accounts" "$release" > "$dir/images.env"
+  printf '%s\n' "$sha" > "$dir/images.env.sha"
+}
+deploy_check() {
+  local path="$1"; shift
+  local rc=0
+  env -u LAB_REQUIRE_SIGNATURES -u LAB_SKIP_SIGNATURE_CHECK PATH="$path" LAB_REPO=hengtan/event-sourcing-lab "${EXTRA[@]}" \
+    bash -c '. "$1"; verify_release_signatures "$2"' deploy "$lib" "$dir/images.env" > "$dir/out.log" 2>&1 || rc=$?
+  echo "$rc"
+}
 
 scenario "every image signed by ci.yml on main for the commit, with its SBOM attestation, passes"
 sign "$accounts"; attest "$accounts"; sign "$release"; attest "$release"
@@ -163,6 +176,76 @@ EXTRA=(FAKE_STATE="$dir")
 rc=$(check "$bin:$PATH" --optional --ref refs/heads/main --sha "$sha" "$accounts")
 expect_eq "$rc" 1 "exit code"
 expect_no_grep "SKIPPED" "$dir/out.log" "message"
+finish
+
+scenario "deploy: a release whose images are all signed on main for its commit goes on"
+sign "$accounts"; attest "$accounts"; sign "$release"; attest "$release"
+release_file
+EXTRA=(FAKE_STATE="$dir")
+rc=$(deploy_check "$bin:$PATH")
+expect_eq "$rc" 0 "exit code"
+expect_grep "all 2 images are signed by $identity for $sha" "$dir/out.log" "summary"
+finish
+
+scenario "deploy: one unsigned image of the release stops the deploy"
+sign "$accounts"; attest "$accounts"
+release_file
+EXTRA=(FAKE_STATE="$dir")
+rc=$(deploy_check "$bin:$PATH")
+expect_eq "$rc" 1 "exit code"
+expect_grep "NOT SIGNED by $identity for $sha: $release" "$dir/out.log" "message"
+finish
+
+scenario "deploy: a release signed for another commit stops the deploy"
+sign "$accounts" "$identity" "$other"; attest "$accounts" "$identity" "$other"; sign "$release" "$identity" "$other"; attest "$release" "$identity" "$other"
+release_file
+EXTRA=(FAKE_STATE="$dir")
+rc=$(deploy_check "$bin:$PATH")
+expect_eq "$rc" 1 "exit code"
+finish
+
+scenario "deploy: without the commit of the release nothing is verified and the deploy stops"
+release_file
+rm "$dir/images.env.sha"
+EXTRA=(FAKE_STATE="$dir")
+rc=$(deploy_check "$bin:$PATH")
+expect_eq "$rc" 1 "exit code"
+if [ -s "$dir/cosign.log" ]; then fail "cosign was called"; fi
+finish
+
+scenario "deploy: LAB_SKIP_SIGNATURE_CHECK=1 skips the check and says so"
+release_file
+EXTRA=(FAKE_STATE="$dir" LAB_SKIP_SIGNATURE_CHECK=1)
+rc=$(deploy_check "$bin:$PATH")
+expect_eq "$rc" 0 "exit code"
+expect_grep "SIGNATURE CHECK SKIPPED: LAB_SKIP_SIGNATURE_CHECK=1" "$dir/out.log" "message"
+if [ -s "$dir/cosign.log" ]; then fail "cosign was called"; fi
+finish
+
+scenario "deploy: without cosign the check is skipped out loud, and LAB_REQUIRE_SIGNATURES=1 stops the deploy"
+release_file
+EXTRA=(FAKE_STATE="$dir")
+rc=$(deploy_check "$nocosign")
+expect_eq "$rc" 0 "exit code without cosign"
+expect_grep "SIGNATURE CHECK SKIPPED" "$dir/out.log" "message"
+EXTRA=(FAKE_STATE="$dir" LAB_REQUIRE_SIGNATURES=1)
+rc=$(deploy_check "$nocosign")
+expect_eq "$rc" 69 "exit code with LAB_REQUIRE_SIGNATURES=1"
+finish
+
+scenario "deploy-vps.sh verifies the release right after resolving it, before the checkout and the lock, and lets a failure stop it"
+line_of() { { grep -nE "$1" "$deploy" || true; } | head -1 | cut -d: -f1; }
+resolved=$(line_of '^  resolve_release ')
+verified=$(line_of '^  verify_release_signatures "\$images_file"$')
+checked_out=$(line_of '^  release_checkout "\$\(cat ')
+locked=$(line_of '^acquire_lock ')
+if [ -z "$resolved" ] || [ -z "$verified" ] || [ -z "$checked_out" ] || [ -z "$locked" ]; then
+  fail "a step is missing: resolve [$resolved] verify [$verified] checkout [$checked_out] lock [$locked]"
+elif ! { [ "$resolved" -lt "$verified" ] && [ "$verified" -lt "$checked_out" ] && [ "$checked_out" -lt "$locked" ]; }; then
+  fail "wrong order: resolve $resolved, verify $verified, checkout $checked_out, lock $locked"
+fi
+expect_eq "$(grep -cE 'verify_release_signatures.*(\|\||;[[:space:]]*true|&&)' "$deploy")" 0 "the call is not masked"
+expect_eq "$(sed -n 2p "$deploy")" "set -euo pipefail" "the deploy stops on the first failure"
 finish
 
 echo

@@ -151,15 +151,18 @@ DEPENDABOT_MANIFESTS = {
     "docker": ("Dockerfile",),
     "github-actions": ("action.yml", "action.yaml"),
 }
-SKIPPED_FOLDERS = {".git", ".claude", "node_modules", "bin", "obj", "dist", "build", ".docusaurus", "test-results"}
+SKIPPED_FOLDERS = {"node_modules", "bin", "obj", "dist", "build", "test-results"}
 
 
 def manifest_folders(root):
-    """Every folder that holds a manifest, per ecosystem, as Dependabot names it (`/` for the root, `/a/b` below it)."""
+    """Every folder that holds a manifest, per ecosystem, as Dependabot names it (`/` for the root, `/a/b` below it).
+
+    Hidden folders other than .github are skipped: none of them holds a tracked manifest, and local tool or cache folders could.
+    """
     found = {ecosystem: set() for ecosystem in DEPENDABOT_MANIFESTS}
     found["github-actions"].add("/")
     for folder, subfolders, files in os.walk(root):
-        subfolders[:] = sorted(name for name in subfolders if name not in SKIPPED_FOLDERS)
+        subfolders[:] = sorted(name for name in subfolders if name not in SKIPPED_FOLDERS and (name == ".github" or not name.startswith(".")))
         relative = pathlib.Path(folder).relative_to(root).as_posix()
         name = "/" if relative == "." else f"/{relative}"
         for ecosystem, manifests in DEPENDABOT_MANIFESTS.items():
