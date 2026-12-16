@@ -8,5 +8,6 @@
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Notifications.Host\Lab.Notifications.Host.csproj" />
     <ProjectReference Include="..\..\..\src\Services\Checkout\Lab.Antifraud.Host\Lab.Antifraud.Host.csproj" />
     <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
+    <ProjectReference Include="..\..\Support\Lab.PaymentsProcess\Lab.PaymentsProcess.csproj" />
   </ItemGroup>
 </Project>
