@@ -7,7 +7,13 @@ the gates from the test sources and the commands from the workflow, so it needs 
 refuses a filter that could leave a gated test out, wants Keycloak tests in the step that starts Keycloak and Service Bus tests in the step
 that switches the broker, and refuses a step whose `if:` matches no matrix entry. It also keeps the images built once: every job that starts
 the full stack must wait for the images job and pass its digests and its fork flag to the lab-stack action, and promote must wait for every
-other job and run under exactly PROMOTE_IF, so no status function such as always() can promote images after a failed or skipped job.
+other job and run under exactly PROMOTE_IF, so no status function such as always() can promote images after a failed or skipped job, and
+the concurrency group keeps manual runs apart from the push runs that promote.
+
+Two more rules keep the gates honest. Each workflow ends in one aggregate job (ci-ok, docs-ok) that a branch rule can require: it must
+wait for every job except the one that publishes, be the only job whose `if:` carries a status function, and hand `toJSON(needs)` to
+scripts/ci-ok.py, so it can go red but never be skipped or green by construction. And no job may write packages before the guardrails
+job, which runs the secret scan, has passed.
 """
 import pathlib
 import re
@@ -15,6 +21,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+DOCS_WORKFLOW = ROOT / ".github" / "workflows" / "docs.yml"
 # Docker gated tests run in the unit job too, because every runner has a Docker socket. Env gated tests wait for sandbox keys CI does not have.
 GATE = re.compile(r"\[(RequiresInfra|RequiresCheckoutInfra|RequiresKeycloak|RequiresDebezium|RequiresPostgres)(Fact|Theory)\b")
 KEYCLOAK = re.compile(r"\[RequiresKeycloak(Fact|Theory)\b")
@@ -28,6 +35,13 @@ KNOWN_SKIPPED = {
 }
 
 PROMOTE_IF = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+GATE_IF = "always()"
+GATE_RUN = "python3 scripts/ci-ok.py"
+GATE_NEEDS = "NEEDS: ${{ toJSON(needs) }}"
+STATUS_FUNCTION = re.compile(r"\b(always|failure|cancelled|success)\s*\(")
+SECRET_SCAN = "scripts/secret-scan.sh --all"
+# Matches the scope written out and write-all, which grants every scope, packages included.
+PACKAGE_WRITE = re.compile(r"""\bpackages["']?\s*:\s*["']?write\b|\bwrite-all\b""")
 
 
 def integration_section(text):
@@ -45,16 +59,113 @@ def steps(section):
         yield (condition.group(1) if condition else None), part, commands
 
 
+def jobs_body(text):
+    """The `jobs:` block, from its key up to the next top-level key or the end of the file."""
+    start = text.index("\njobs:\n")
+    end = re.search(r"\n[^\s#]", text[start + 1:])
+    return text[start: start + 1 + end.start()] if end else text[start:]
+
+
 def jobs(text):
     """Every job of the workflow by name, with its text."""
-    body = text[text.index("\njobs:\n"):]
+    body = jobs_body(text)
     marks = list(re.finditer(r"\n  ([a-z0-9-]+):\n", body))
     return {m.group(1): body[m.start(): marks[i + 1].start() if i + 1 < len(marks) else len(body)] for i, m in enumerate(marks)}
+
+
+def shape_problems(text, workflow):
+    """The other rules read the workflow line by line, so a line they cannot read is refused instead of being taken for something else.
+
+    A job key with a capital, an underscore or a trailing comment would not start a job of its own: its lines would be read as part of
+    the job above, and no rule would see that ci-ok and promote do not wait for it. A job-level `if:` or `needs:` written over several
+    lines (a block scalar, a quoted or a folded value) would hide a status function or a dependency from the line the rules read.
+    """
+    problems = []
+    for line in jobs_body(text).split("\n")[2:]:
+        stripped = line.lstrip(" ")
+        indent = len(line) - len(stripped)
+        if not stripped or stripped.startswith("#") or indent >= 4:
+            continue
+        if indent != 2 or not re.fullmatch(r"[a-z0-9-]+:", stripped):
+            problems.append(f"{workflow} has `{line.strip()}` under jobs, which the guard cannot read as a job; write each job id in lower case letters, digits and hyphens with nothing after the colon")
+    for name, job in jobs(text).items():
+        lines = job.split("\n")
+        for index, line in enumerate(lines):
+            match = re.fullmatch(r"    (if|needs):(.*)", line)
+            if not match:
+                continue
+            value = match.group(2).strip()
+            following = next((later for later in lines[index + 1:] if later.strip()), "")
+            continued = len(following) - len(following.lstrip(" ")) > 4
+            if not value or value[0] in "|>\"'&*{" or continued:
+                problems.append(f"job {name} in {workflow} writes its `{match.group(1)}:` over more than one plain line, which the guard cannot read; keep it on one line")
+    return problems
 
 
 def needs(job_text):
     match = re.search(r"\n    needs: (\[[^\]]*\]|[a-z0-9-]+)\n", job_text)
     return set(re.findall(r"[a-z0-9-]+", match.group(1))) if match else set()
+
+
+def conditions(job_text):
+    """The job's own `if:` lines, not the ones of its steps."""
+    return re.findall(r"\n    if: (.*)(?=\n)", job_text)
+
+
+def waits_for(all_jobs, name):
+    """Every job that has to finish before this one starts, directly or through another job."""
+    found, pending = set(), list(needs(all_jobs[name]))
+    while pending:
+        job = pending.pop()
+        if job in all_jobs and job not in found:
+            found.add(job)
+            pending.extend(needs(all_jobs[job]))
+    return found
+
+
+def gate_problems(text, workflow, gate, publisher):
+    """The aggregate job is what a branch rule requires, so it has to judge every job and can never be skipped or green by construction."""
+    all_jobs = jobs(text)
+    if gate not in all_jobs or publisher not in all_jobs:
+        return [f"{workflow} needs a {gate} job and a {publisher} job"]
+    problems = shape_problems(text, workflow)
+    job = all_jobs[gate]
+    missing = sorted(set(all_jobs) - {gate, publisher} - needs(job))
+    if missing:
+        problems.append(f"{gate} does not wait for {', '.join(missing)}, so a red run there would leave the required check green")
+    if publisher in needs(job):
+        problems.append(f"{gate} waits for {publisher}, which is skipped on pull requests, so the required check could never be green there")
+    found = conditions(job)
+    if found != [GATE_IF]:
+        problems.append(f"{gate} must run under exactly `if: {GATE_IF}`, found `{found[0].strip() if found else 'no if'}`: without it a failed job leaves {gate} skipped, and a skipped required check does not block a merge")
+    if GATE_NEEDS not in job or re.findall(r"\n +(?:- )?run: (.*)", job) != [GATE_RUN]:
+        problems.append(f"{gate} must pass `{GATE_NEEDS}` to `{GATE_RUN}` and run nothing else, or it could go green without judging any job")
+    for name, other in all_jobs.items():
+        for condition in conditions(other):
+            if name != gate and STATUS_FUNCTION.search(condition):
+                problems.append(f"job {name} in {workflow} uses a status function in `if: {condition.strip()}`; only {gate} may, because any other job has to stop when a job it waits for fails")
+    waiting = sorted(set(all_jobs) - {publisher} - needs(all_jobs[publisher]))
+    if waiting:
+        problems.append(f"{publisher} does not wait for {', '.join(waiting)}")
+    if "continue-on-error" in text:
+        problems.append(f"{workflow} uses continue-on-error, which lets a failed step count as a green job in the eyes of {gate}")
+    return problems
+
+
+def guardrail_problems(text):
+    """Nothing reaches the registry before the cheap checks passed: every job that can write packages waits for the secret scan."""
+    all_jobs = jobs(text)
+    if "guardrails" not in all_jobs:
+        return ["the workflow needs a guardrails job"]
+    problems = []
+    if f"\n        run: {SECRET_SCAN}\n" not in all_jobs["guardrails"]:
+        problems.append(f"the guardrails job does not run `{SECRET_SCAN}`")
+    if PACKAGE_WRITE.search(text[: text.index("\njobs:\n")]):
+        problems.append("the workflow grants packages: write to every job; only the jobs that publish may have it")
+    for name, job in all_jobs.items():
+        if PACKAGE_WRITE.search(job) and "guardrails" not in waits_for(all_jobs, name):
+            problems.append(f"job {name} can write packages but does not wait for guardrails, so an image could be published before the secret scan passed")
+    return problems
 
 
 def image_problems(text):
@@ -71,14 +182,12 @@ def image_problems(text):
                 problems.append(f"job {name} starts the full stack without passing the image digests, so it would build them again")
             if job.count("fork: ${{ needs.images.outputs.fork }}") != job.count("stack: full"):
                 problems.append(f"job {name} starts the full stack without passing the fork flag, so an empty image map could not fail it")
-    promote = all_jobs["promote"]
-    missing = sorted(set(all_jobs) - {"promote"} - needs(promote))
-    if missing:
-        problems.append(f"promote does not wait for {', '.join(missing)}")
-    conditions = re.findall(r"\n    if: (.*)\n", promote)
-    if conditions != [PROMOTE_IF]:
-        found = conditions[0].strip() if conditions else "no if"
-        problems.append(f"promote must run under exactly `if: {PROMOTE_IF}`, found `{found}`, which could promote after a failed or skipped job")
+    group = re.search(r"\nconcurrency:\n  group: (.*)\n", text)
+    if not group or "${{ github.event_name }}" not in group.group(1):
+        problems.append("the concurrency group must carry `${{ github.event_name }}`, or a manual run on main could take the place of a pending push run and that commit would never be promoted")
+    found = conditions(all_jobs["promote"])
+    if found != [PROMOTE_IF]:
+        problems.append(f"promote must run under exactly `if: {PROMOTE_IF}`, found `{found[0].strip() if found else 'no if'}`, which could promote after a failed or skipped job")
     return problems
 
 
@@ -86,7 +195,8 @@ def main():
     text = WORKFLOW.read_text(encoding="utf-8")
     section = integration_section(text)
     keys = set(re.findall(r"\n            key: ([a-z0-9-]+)", section))
-    problems = image_problems(text)
+    problems = image_problems(text) + guardrail_problems(text) + gate_problems(text, "ci.yml", "ci-ok", "promote")
+    problems += gate_problems(DOCS_WORKFLOW.read_text(encoding="utf-8"), "docs.yml", "docs-ok", "deploy")
     runs = {}
     for key, text, commands in steps(section):
         if key is not None and key not in keys:
