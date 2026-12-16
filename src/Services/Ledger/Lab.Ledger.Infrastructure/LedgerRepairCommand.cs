@@ -1,0 +1,100 @@
+using System.Globalization;
+using Lab.Ledger.Application;
+using Lab.Tenancy;
+using Microsoft.Extensions.Configuration;
+using Npgsql;
+
+namespace Lab.Ledger.Infrastructure;
+
+/// <summary>
+/// <c>repair-balances</c> and <c>accept-journal &lt;tenant&gt; &lt;reference&gt; &lt;reason&gt;</c>, run from the Ledger binary as the migration
+/// owner (Postgres:MigrationConnectionString), the same one-shot job that runs <c>migrate</c>. Each one prints what it changed as a difference,
+/// never as a balance, and then runs the same check as <c>verify</c> on the result. Exit code 0 means the book is clean afterwards, 2 means the
+/// command ran but something is still reported, and 1 means it was refused and nothing changed.
+/// </summary>
+public static class LedgerRepairCommand
+{
+    public static async Task<int> RunAsync(IReadOnlyList<string> args, IConfiguration configuration, TextWriter output, CancellationToken ct)
+    {
+        if (Refusal(args, configuration) is { } refusal)
+        {
+            await output.WriteLineAsync($"refused: {refusal}");
+            return 1;
+        }
+
+        var ownerConnection = new NpgsqlConnectionStringBuilder(configuration["Postgres:MigrationConnectionString"]!);
+        await output.WriteLineAsync($"ledger {args[0]}: database {ownerConnection.Database}, as the owner {ownerConnection.Username}");
+        await using var owner = NpgsqlDataSource.Create(ownerConnection.ConnectionString);
+
+        if (args[0] == "repair-balances")
+        {
+            var rebuild = await LedgerBookRepair.RebuildBalancesAsync(owner, ct);
+            if (!rebuild.Succeeded)
+            {
+                foreach (var reason in rebuild.Refusals)
+                {
+                    await output.WriteLineAsync($"refused: {reason}");
+                }
+
+                await output.WriteLineAsync("outcome: refused, the transaction was rolled back and no balance changed");
+                return 1;
+            }
+
+            foreach (var row in rebuild.Rebuilt)
+            {
+                await output.WriteLineAsync(Describe(row));
+            }
+
+            await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
+                $"rebuilt {BookIntegrityCheck.Counted(rebuild.Rebuilt.Count, "balance row", "balance rows")} from the postings; no journal or line changed"));
+        }
+        else
+        {
+            var (accepted, why) = await LedgerBookRepair.AcceptJournalAsync(owner, args[1], args[2], string.Join(' ', args.Skip(3)), ct);
+            if (accepted is null)
+            {
+                await output.WriteLineAsync($"refused: {why}");
+                await output.WriteLineAsync("outcome: refused, nothing was recorded");
+                return 1;
+            }
+
+            await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
+                $"accepted journal {accepted.Reference} ({accepted.JournalId:N}) of tenant {args[1]} with {BookIntegrityCheck.Counted(accepted.Lines, "line", "lines")} adding up to {Signed(accepted.Sum)}; a change to its lines reports it again"));
+        }
+
+        return await LedgerVerifyCommand.PrintAsync(await new PostgresJournalStore(owner).VerifyAsync(ct), output);
+    }
+
+    /// <summary>Why the command cannot run, before anything connects. Null when it can.</summary>
+    public static string? Refusal(IReadOnlyList<string> args, IConfiguration configuration)
+    {
+        if (args is not ["repair-balances"] && args is not ["accept-journal", _, _, _, ..])
+        {
+            return "use repair-balances, or accept-journal <tenant> <reference> <reason>";
+        }
+
+        if (LedgerCellTopology.Read(configuration, TenantCatalog.From(configuration)) is not null)
+        {
+            return "Ledger:Cells is configured. Repairs cover the single journal store the containers run.";
+        }
+
+        var ownerConnection = configuration["Postgres:MigrationConnectionString"];
+        return string.IsNullOrWhiteSpace(ownerConnection)
+            ? "set Postgres:MigrationConnectionString to the migration owner; the service's own role may not repair the book"
+            : null;
+    }
+
+    private static string Describe(RebuiltBalance row)
+    {
+        if (row.Stored is null)
+        {
+            return $"  account {row.Account}: the missing balance row was added from its postings";
+        }
+
+        var moved = row.Moved == 0 ? string.Empty : $"moved by {Signed(row.Moved)}";
+        var tenant = string.Equals(row.StoredTenant, row.TenantId, StringComparison.Ordinal) ? string.Empty : $"moved from tenant {row.StoredTenant} to {row.TenantId}";
+        return $"  account {row.Account}: the stored balance {string.Join(" and ", new[] { moved, tenant }.Where(s => s.Length > 0))} to match its postings";
+    }
+
+    private static string Signed(Int128 value) => value > 0 ? "+" + value.ToString(CultureInfo.InvariantCulture) : value.ToString(CultureInfo.InvariantCulture);
+}

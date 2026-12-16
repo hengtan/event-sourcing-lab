@@ -123,7 +123,8 @@ public static class BankOpsKinds
 
 /// <summary>
 /// The kinds the book integrity check opens when the book no longer agrees with itself. Neither closes on its own: a book changed outside the
-/// service is an incident, and someone has to find out how it happened before a correcting journal is booked.
+/// service is an incident, and a resolved item reopens until the owner repairs the book. A drifted balance is rebuilt from its postings and an
+/// unbalanced journal is accepted after a correcting journal, because a journal booked through the service never clears either.
 /// </summary>
 public static class BookIntegrityKinds
 {

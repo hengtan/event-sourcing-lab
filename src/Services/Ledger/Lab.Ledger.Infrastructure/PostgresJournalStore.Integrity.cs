@@ -26,13 +26,23 @@ public sealed partial class PostgresJournalStore : IBookIntegrity
          ORDER BY tenant_id, account
         """;
 
-    private const string UnbalancedSql = """
+    /// <summary>
+    /// Every journal that does not add up to zero or has no lines, except one the owner accepted with exactly the lines it has now (see
+    /// <see cref="LedgerBookRepair.AcceptJournalAsync"/>). A line added to, changed in or removed from an accepted journal shows it again.
+    /// </summary>
+    private const string UnbalancedSql = $"""
         SELECT j.tenant_id, j.id, j.reference, LEAST(GREATEST(COALESCE(SUM(p.amount), 0), -9223372036854775808), 9223372036854775807)::bigint, COUNT(p.journal_id)::int
-          FROM ledger_journals j LEFT JOIN ledger_postings p ON p.journal_id = j.id
-         GROUP BY j.tenant_id, j.id, j.reference
-        HAVING COALESCE(SUM(p.amount), 0) <> 0 OR COUNT(p.journal_id) = 0
+          FROM ledger_journals j
+          LEFT JOIN ledger_postings p ON p.journal_id = j.id
+          LEFT JOIN ledger_accepted_journals a ON a.journal_id = j.id
+         GROUP BY j.tenant_id, j.id, j.reference, a.fingerprint
+        HAVING (COALESCE(SUM(p.amount), 0) <> 0 OR COUNT(p.journal_id) = 0)
+           AND a.fingerprint IS DISTINCT FROM {LinesFingerprint}
          ORDER BY j.tenant_id, j.reference
         """;
+
+    /// <summary>The lines of one journal, in order, as one hash: what an acceptance pins down.</summary>
+    internal const string LinesFingerprint = "md5(COALESCE(string_agg(p.line || ':' || p.account || ':' || p.amount, ',' ORDER BY p.line), ''))";
 
     public async Task<IReadOnlyList<TenantBookCheck>> VerifyAsync(CancellationToken ct)
     {

@@ -160,9 +160,11 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
     }
 
     /// <summary>Edits the book the way a DBA with the superuser could: with session_replication_role = replica, no ordinary trigger fires.</summary>
-    private async Task TamperAsync(string sql, params (string Name, object Value)[] parameters)
+    private Task TamperAsync(string sql, params (string Name, object Value)[] parameters) => TamperAsync(db.Owner, sql, parameters);
+
+    private static async Task TamperAsync(NpgsqlDataSource owner, string sql, params (string Name, object Value)[] parameters)
     {
-        await using var connection = await db.Owner.OpenConnectionAsync();
+        await using var connection = await owner.OpenConnectionAsync();
         await using var transaction = await connection.BeginTransactionAsync();
         await using (var replica = new NpgsqlCommand("SET LOCAL session_replication_role = replica", connection, transaction))
         {
@@ -205,6 +207,9 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
     [InlineData("DELETE FROM ledger_ops_items")]
     [InlineData("DELETE FROM ledger_fund_hold_due")]
     [InlineData("INSERT INTO ledger_tenant_fences (tenant_id, state) VALUES ('anyone', 'frozen')")]
+    [InlineData("CREATE TEMP TABLE ledger_postings (journal_id uuid, amount bigint)")]
+    [InlineData("INSERT INTO ledger_accepted_journals (journal_id, total, lines, fingerprint, reason, accepted_by, at) SELECT id, 0, 0, '', 'quiet', 'me', now() FROM ledger_journals")]
+    [InlineData("SET ROLE lab")]
     public async Task The_service_role_cannot_change_erase_or_unprotect_the_book(string sql)
     {
         await SeedAsync();
@@ -349,8 +354,10 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
         (await ScalarAsync(owner, "SELECT COUNT(*) FROM statement_search_lines")).ShouldBe(1);
         (await ScalarAsync(owner, "SELECT COUNT(*) FROM pg_trigger WHERE tgname LIKE 'ledger_%' AND NOT tgisinternal")).ShouldBe(6);
         (await ScalarAsync(owner, "SELECT COUNT(*) FROM pg_roles WHERE rolname = @r AND NOT rolcreatedb AND NOT rolsuper AND rolcanlogin", ("r", role))).ShouldBe(1);
+        (await ScalarAsync(owner, "SELECT COUNT(*) FROM pg_authid WHERE rolname = @r AND rolpassword LIKE 'SCRAM-SHA-256$4096:%'", ("r", role))).ShouldBe(1);
         (await GrantsAsync(owner, role)).ShouldBe(
         [
+            "ledger_accepted_journals SELECT",
             "ledger_balances INSERT", "ledger_balances SELECT", "ledger_balances UPDATE (balance)",
             "ledger_fund_hold_due INSERT", "ledger_fund_hold_due SELECT", "ledger_fund_hold_due UPDATE",
             "ledger_idempotency DELETE", "ledger_idempotency INSERT", "ledger_idempotency SELECT", "ledger_idempotency UPDATE",
@@ -498,8 +505,315 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
         text.ShouldNotContain("1000");
     }
 
-    private async Task<TenantBookCheck> CheckOf(string tenant) =>
-        (await new PostgresJournalStore(db.App).VerifyAsync(default)).Single(t => t.TenantId == tenant);
+    [RequiresLedgerPostgresFact]
+    public async Task A_temporary_table_named_ledger_postings_cannot_hide_a_one_sided_journal_from_the_balance_check()
+    {
+        var tenant = NewTenant();
+        var wallet = AccountCode.Wallet(tenant, Guid.NewGuid(), "GBP");
+        await ExecAsync(db.Owner, $"GRANT TEMPORARY ON DATABASE \"{db.Name}\" TO \"{db.AppRole}\"");
+        try
+        {
+            await using var connection = await db.App.OpenConnectionAsync();
+            await using (var shadow = new NpgsqlCommand("CREATE TEMP TABLE ledger_postings (journal_id uuid, amount bigint)", connection))
+            {
+                await shadow.ExecuteNonQueryAsync();
+            }
+
+            var journal = Guid.NewGuid();
+            await using var transaction = await connection.BeginTransactionAsync();
+            await using (var mint = new NpgsqlCommand("""
+                INSERT INTO public.ledger_journals (id, reference, tenant_id, currency, memo, at) VALUES (@id, 'mint', @t, 'GBP', 'mint', now());
+                INSERT INTO public.ledger_postings (journal_id, line, account, amount) VALUES (@id, 1, @a, 1000000);
+                INSERT INTO public.ledger_balances (account, tenant_id, balance) VALUES (@a, @t, 1000000);
+                """, connection, transaction))
+            {
+                mint.Parameters.AddWithValue("id", journal);
+                mint.Parameters.AddWithValue("t", tenant);
+                mint.Parameters.AddWithValue("a", wallet);
+                await mint.ExecuteNonQueryAsync();
+            }
+
+            var refused = await Should.ThrowAsync<PostgresException>(() => transaction.CommitAsync());
+
+            refused.SqlState.ShouldBe(PostgresErrorCodes.RaiseException);
+            refused.MessageText.ShouldContain("does not add up to zero");
+            (await ScalarAsync(db.Owner, "SELECT COUNT(*) FROM ledger_journals WHERE tenant_id = @t", ("t", tenant))).ShouldBe(0);
+            (await ScalarAsync(db.Owner, "SELECT COUNT(*) FROM ledger_balances WHERE account = @a", ("a", wallet))).ShouldBe(0);
+        }
+        finally
+        {
+            await ExecAsync(db.Owner, $"REVOKE TEMPORARY ON DATABASE \"{db.Name}\" FROM \"{db.AppRole}\"");
+        }
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task The_privilege_check_refuses_temporary_tables_and_the_migration_takes_them_away_from_everyone()
+    {
+        await using var book = await FreshBookAsync("temp");
+        (await ScalarAsync(book.Owner, "SELECT COUNT(*) FROM pg_database WHERE datname = current_database() AND has_database_privilege('public', datname, 'TEMPORARY')")).ShouldBe(0);
+        await ExecAsync(book.Owner, $"GRANT TEMPORARY ON DATABASE \"{book.Database}\" TO PUBLIC");
+
+        await using (var connection = await book.App.OpenConnectionAsync())
+        {
+            (await LedgerPrivileges.ViolationsAsync(connection, null, book.Role, default)).ShouldBe([$"{book.Role} can create temporary tables, which could stand in for a ledger table in a function that does not pin its search_path"]);
+        }
+
+        (await LedgerMigration.ApplyAsync(book.Owner, book.AppRole, default)).Succeeded.ShouldBeTrue();
+        (await Should.ThrowAsync<PostgresException>(() => ExecAsync(book.App, "CREATE TEMP TABLE scratch (id int)"))).SqlState.ShouldBe(InsufficientPrivilege);
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task The_migration_takes_back_a_membership_hidden_behind_noinherit_and_the_check_refuses_one_that_is_left()
+    {
+        await using var book = await FreshBookAsync("member");
+        await ExecAsync(book.Owner, $"ALTER ROLE \"{book.Role}\" NOINHERIT; GRANT lab TO \"{book.Role}\"");
+
+        await using (var connection = await book.App.OpenConnectionAsync())
+        {
+            (await LedgerPrivileges.ViolationsAsync(connection, null, book.Role, default)).ShouldBe([$"{book.Role} is a member of lab, so SET ROLE lab hands it that role's privileges"]);
+        }
+
+        var migrated = await LedgerMigration.ApplyAsync(book.Owner, book.AppRole, default);
+
+        migrated.Succeeded.ShouldBeTrue();
+        (await ScalarAsync(book.Owner, "SELECT COUNT(*) FROM pg_auth_members a JOIN pg_roles r ON r.oid = a.member WHERE r.rolname = @r", ("r", book.Role))).ShouldBe(0);
+        (await ScalarAsync(book.Owner, "SELECT COUNT(*) FROM pg_roles WHERE rolname = @r AND rolinherit", ("r", book.Role))).ShouldBe(1);
+        (await Should.ThrowAsync<PostgresException>(() => ExecAsync(book.App, "SET ROLE lab"))).SqlState.ShouldBe(InsufficientPrivilege);
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task A_grant_made_by_another_role_survives_the_revoke_so_the_migration_refuses_instead_of_ignoring_it()
+    {
+        await using var book = await FreshBookAsync("grantor");
+        var grantor = $"{book.Role}_by";
+        db.Track(grantor);
+        await ExecAsync(book.Owner, $"""
+            CREATE ROLE "{grantor}" NOLOGIN;
+            GRANT INSERT, UPDATE ON ledger_tenant_fences TO "{grantor}" WITH GRANT OPTION;
+            SET ROLE "{grantor}";
+            GRANT INSERT, UPDATE ON ledger_tenant_fences TO "{book.Role}";
+            RESET ROLE;
+            """);
+
+        var again = await LedgerMigration.ApplyAsync(book.Owner, book.AppRole, default);
+
+        again.Succeeded.ShouldBeFalse();
+        again.Violations.ShouldBe(
+        [
+            $"{book.Role} holds INSERT on ledger_tenant_fences, which the ledger never grants it",
+            $"{book.Role} holds UPDATE on ledger_tenant_fences, which the ledger never grants it",
+        ]);
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task A_correcting_journal_cannot_clear_drift_but_the_owner_rebuild_does_and_the_resolved_item_stays_resolved()
+    {
+        await using var book = await FreshBookAsync("drift");
+        var tenant = NewTenant();
+        var (a, b) = (Guid.NewGuid(), Guid.NewGuid());
+        var wallet = AccountCode.Wallet(tenant, a, "GBP");
+        var store = new PostgresJournalStore(book.App);
+        await store.PostAsync(Fund("fund-a", tenant, a, 30_00), default);
+        await store.PostAsync(Fund("fund-b", tenant, b, 5_00), default);
+        await TamperAsync(book.Owner, "UPDATE ledger_balances SET balance = balance + 1 WHERE account = @a", ("a", wallet));
+        await TamperAsync(book.Owner, "DELETE FROM ledger_balances WHERE account = @a", ("a", AccountCode.Wallet(tenant, b, "GBP")));
+        var opsStore = new PostgresOpsStore(book.App);
+        var ops = new OpsService(opsStore, TimeProvider.System);
+        var check = new BookIntegrityCheck(new PostgresJournalStore(book.App), ops, TimeProvider.System);
+        (await check.RunAsync(default)).Opened.ShouldBe(2);
+        await ResolveAsync(ops, opsStore, tenant, wallet, "Took the extra penny back with a correcting journal.");
+
+        await store.PostAsync(Journal.Create("take-back", tenant, "GBP", "incident", Now,
+            [new(wallet, -1), new(AccountCode.Clearing(tenant, "GBP"), 1)]).Value, default);
+        var afterJournal = await check.RunAsync(default);
+
+        afterJournal.Opened.ShouldBe(1);
+        (await CheckOf(book.App, tenant)).Drifts.ShouldContain(new BalanceDrift(wallet, 30_00, 29_99));
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Postgres:MigrationConnectionString"] = book.OwnerConnection }).Build();
+        var output = new StringWriter();
+        var exit = await LedgerRepairCommand.RunAsync(["repair-balances"], configuration, output, default);
+
+        exit.ShouldBe(0);
+        var text = output.ToString();
+        text.ShouldContain($"  account {wallet}: the stored balance moved by -1 to match its postings");
+        text.ShouldContain($"  account {AccountCode.Wallet(tenant, b, "GBP")}: the missing balance row was added from its postings");
+        text.ShouldContain("rebuilt 2 balance rows from the postings; no journal or line changed");
+        text.ShouldContain("outcome: clean");
+        text.ShouldNotContain("2999");
+        (await CheckOf(book.App, tenant)).Clean.ShouldBeTrue();
+        (await store.BalanceAsync(wallet, default)).ShouldBe(29_99);
+        (await store.BalanceAsync(AccountCode.Wallet(tenant, b, "GBP"), default)).ShouldBe(5_00);
+        (await ScalarAsync(book.Owner, "SELECT COUNT(*) FROM ledger_postings")).ShouldBe(6);
+
+        foreach (var item in (await opsStore.ListAsync(tenant, null, default)).Where(i => i.Status != OpsStatus.Resolved))
+        {
+            await ResolveAsync(ops, opsStore, tenant, item.Subject, "Rebuilt the balance from its postings as the owner.");
+        }
+
+        var afterRebuild = await check.RunAsync(default);
+
+        afterRebuild.Opened.ShouldBe(0);
+        (await opsStore.ListAsync(tenant, null, default)).ShouldAllBe(i => i.Status == OpsStatus.Resolved);
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task The_rebuild_waits_for_a_journal_in_flight_and_never_writes_over_the_balance_it_moved()
+    {
+        await using var book = await FreshBookAsync("inflight");
+        var tenant = NewTenant();
+        var customer = Guid.NewGuid();
+        var wallet = AccountCode.Wallet(tenant, customer, "GBP");
+        var clearing = AccountCode.Clearing(tenant, "GBP");
+        await new PostgresJournalStore(book.App).PostAsync(Fund("fund", tenant, customer, 30_00), default);
+        await TamperAsync(book.Owner, "UPDATE ledger_balances SET balance = balance + 1 WHERE account = @a", ("a", wallet));
+
+        await using var writer = await book.App.OpenConnectionAsync();
+        await using var inFlight = await writer.BeginTransactionAsync();
+        await using (var post = new NpgsqlCommand("""
+            INSERT INTO ledger_journals (id, reference, tenant_id, currency, memo, at) VALUES (@id, 'in-flight', @t, 'GBP', 'spend', now());
+            INSERT INTO ledger_postings (journal_id, line, account, amount) VALUES (@id, 1, @w, -500), (@id, 2, @c, 500);
+            UPDATE ledger_balances SET balance = balance - 500 WHERE account = @w;
+            UPDATE ledger_balances SET balance = balance + 500 WHERE account = @c;
+            """, writer, inFlight))
+        {
+            post.Parameters.AddWithValue("id", Guid.NewGuid());
+            post.Parameters.AddWithValue("t", tenant);
+            post.Parameters.AddWithValue("w", wallet);
+            post.Parameters.AddWithValue("c", clearing);
+            await post.ExecuteNonQueryAsync();
+        }
+
+        var rebuild = LedgerBookRepair.RebuildBalancesAsync(book.Owner, default);
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        var waited = !rebuild.IsCompleted;
+        await inFlight.CommitAsync();
+        var rebuilt = await rebuild;
+
+        waited.ShouldBeTrue();
+        rebuilt.Rebuilt.ShouldHaveSingleItem().ShouldSatisfyAllConditions(r => r.Account.ShouldBe(wallet), r => r.Moved.ShouldBe((Int128)(-1)));
+        (await CheckOf(book.App, tenant)).Clean.ShouldBeTrue();
+        (await new PostgresJournalStore(book.App).BalanceAsync(wallet, default)).ShouldBe(25_00);
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task The_rebuild_refuses_to_give_a_wallet_a_negative_balance_and_changes_nothing()
+    {
+        await using var book = await FreshBookAsync("negative");
+        var tenant = NewTenant();
+        var (a, b) = (Guid.NewGuid(), Guid.NewGuid());
+        var store = new PostgresJournalStore(book.App);
+        await store.PostAsync(Fund("fund-a", tenant, a, 10_00), default);
+        await store.PostAsync(Fund("fund-b", tenant, b, 10_00), default);
+        await TamperAsync(book.Owner, "DELETE FROM ledger_balances WHERE account = @a", ("a", AccountCode.Wallet(tenant, b, "GBP")));
+        await TamperAsync(book.Owner, "UPDATE ledger_postings SET amount = -500 WHERE account = @a", ("a", AccountCode.Wallet(tenant, a, "GBP")));
+        var before = await CheckOf(book.App, tenant);
+
+        var rebuild = await LedgerBookRepair.RebuildBalancesAsync(book.Owner, default);
+
+        rebuild.Succeeded.ShouldBeFalse();
+        rebuild.Refusals.ShouldBe([$"the postings of {AccountCode.Wallet(tenant, a, "GBP")} add up to a negative balance, which that account may never hold"]);
+        (await CheckOf(book.App, tenant)).ShouldBeEquivalentTo(before);
+        (await ScalarAsync(book.Owner, "SELECT COUNT(*) FROM ledger_balances WHERE account = @a", ("a", AccountCode.Wallet(tenant, b, "GBP")))).ShouldBe(0);
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task An_unbalanced_journal_stays_reported_until_the_owner_accepts_it_and_shows_again_when_its_lines_change()
+    {
+        await using var book = await FreshBookAsync("accept");
+        var tenant = NewTenant();
+        var customer = Guid.NewGuid();
+        var wallet = AccountCode.Wallet(tenant, customer, "GBP");
+        var store = new PostgresJournalStore(book.App);
+        await store.PostAsync(Fund("fund-a", tenant, customer, 100_00), default);
+        await TamperAsync(book.Owner, "UPDATE ledger_postings SET amount = amount + 700 WHERE account = @a", ("a", wallet));
+        var opsStore = new PostgresOpsStore(book.App);
+        var ops = new OpsService(opsStore, TimeProvider.System);
+        var check = new BookIntegrityCheck(new PostgresJournalStore(book.App), ops, TimeProvider.System);
+        await check.RunAsync(default);
+
+        await store.PostAsync(Journal.Create("take-back-7", tenant, "GBP", "incident", Now,
+            [new(wallet, -7_00), new(AccountCode.Clearing(tenant, "GBP"), 7_00)]).Value, default);
+        (await LedgerBookRepair.RebuildBalancesAsync(book.Owner, default)).Rebuilt.ShouldHaveSingleItem().Moved.ShouldBe((Int128)7_00);
+        await ResolveAsync(ops, opsStore, tenant, "journal:fund-a", "Took the 7.00 back with take-back-7.");
+        (await check.RunAsync(default)).Opened.ShouldBe(1);
+        (await CheckOf(book.App, tenant)).Unbalanced.ShouldHaveSingleItem().Sum.ShouldBe(7_00);
+
+        (await Should.ThrowAsync<PostgresException>(() => LedgerBookRepair.AcceptJournalAsync(book.App, tenant, "fund-a", "quietly", default)))
+            .SqlState.ShouldBe(InsufficientPrivilege);
+        (await LedgerBookRepair.AcceptJournalAsync(book.Owner, tenant, "fund-a", " ", default)).Refusal.ShouldNotBeNull().ShouldContain("give the reason");
+        (await LedgerBookRepair.AcceptJournalAsync(book.Owner, tenant, "take-back-7", "balanced", default)).Refusal.ShouldBe($"journal take-back-7 of tenant {tenant} adds up to zero, so there is nothing to accept");
+        (await LedgerBookRepair.AcceptJournalAsync(book.Owner, tenant, "nowhere", "missing", default)).Refusal.ShouldBe($"tenant {tenant} has no journal nowhere");
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Postgres:MigrationConnectionString"] = book.OwnerConnection }).Build();
+        var output = new StringWriter();
+        var exit = await LedgerRepairCommand.RunAsync(["accept-journal", tenant, "fund-a", "Incident", "42:", "line", "edited", "by", "+7.00,", "taken", "back", "by", "take-back-7"], configuration, output, default);
+
+        exit.ShouldBe(0);
+        output.ToString().ShouldContain($"accepted journal fund-a (");
+        output.ToString().ShouldContain($"of tenant {tenant} with 2 lines adding up to +700; a change to its lines reports it again");
+        (await ScalarAsync(book.Owner, "SELECT COUNT(*) FROM ledger_accepted_journals WHERE reason = 'Incident 42: line edited by +7.00, taken back by take-back-7' AND accepted_by = 'lab'")).ShouldBe(1);
+        (await CheckOf(book.App, tenant)).Clean.ShouldBeTrue();
+        await ResolveAsync(ops, opsStore, tenant, "journal:fund-a", "Accepted by the owner after take-back-7.");
+        (await check.RunAsync(default)).Opened.ShouldBe(0);
+
+        await TamperAsync(book.Owner, "UPDATE ledger_postings SET amount = amount - 1 WHERE account = @a AND journal_id = (SELECT id FROM ledger_journals WHERE reference = 'fund-a')",
+            ("a", AccountCode.Clearing(tenant, "GBP")));
+
+        (await CheckOf(book.App, tenant)).Unbalanced.ShouldHaveSingleItem().ShouldSatisfyAllConditions(j => j.Reference.ShouldBe("fund-a"), j => j.Sum.ShouldBe(6_99));
+        (await check.RunAsync(default)).Opened.ShouldBe(2);
+        (await opsStore.ListAsync(tenant, null, default)).Single(i => i.Subject == "journal:fund-a").Status.ShouldNotBe(OpsStatus.Resolved);
+    }
+
+    private Task<TenantBookCheck> CheckOf(string tenant) => CheckOf(db.App, tenant);
+
+    private static async Task<TenantBookCheck> CheckOf(NpgsqlDataSource source, string tenant) =>
+        (await new PostgresJournalStore(source).VerifyAsync(default)).Single(t => t.TenantId == tenant);
+
+    /// <summary>A database and an application role of the test's own, for a test that changes the whole book or the role itself.</summary>
+    private sealed class Book(NpgsqlDataSource owner, NpgsqlDataSource app, string database, string role, string password) : IAsyncDisposable
+    {
+        public NpgsqlDataSource Owner { get; } = owner;
+
+        public NpgsqlDataSource App { get; } = app;
+
+        public string Database { get; } = database;
+
+        public string Role { get; } = role;
+
+        public string OwnerConnection => LedgerDatabase.Connection(Database, "lab", "lab");
+
+        public LedgerAppRole AppRole => new(Role, password);
+
+        public async ValueTask DisposeAsync()
+        {
+            await Owner.DisposeAsync();
+            await App.DisposeAsync();
+        }
+    }
+
+    private async Task<Book> FreshBookAsync(string name)
+    {
+        var database = $"{db.Name}_{name}";
+        var role = $"{db.AppRole}_{name}";
+        var password = Guid.NewGuid().ToString("N");
+        await db.CreateDatabaseAsync(database);
+        db.Track(role);
+        var owner = NpgsqlDataSource.Create(LedgerDatabase.Connection(database, "lab", "lab"));
+        (await LedgerMigration.ApplyAsync(owner, new LedgerAppRole(role, password), default)).Violations.ShouldBeEmpty();
+        return new Book(owner, NpgsqlDataSource.Create(LedgerDatabase.Connection(database, role, password)), database, role, password);
+    }
+
+    private static async Task<OpsItem> ResolveAsync(OpsService ops, PostgresOpsStore store, string tenant, string subject, string resolution)
+    {
+        var item = (await store.ListAsync(tenant, null, default)).Single(i => i.Subject == subject);
+        if (item.Status != OpsStatus.InProgress)
+        {
+            (await ops.AssignAsync(item.Id, "ana", "ana", default)).IsSuccess.ShouldBeTrue();
+        }
+
+        return (await ops.ResolveAsync(item.Id, resolution, "ana", default)).Value;
+    }
 
     private static async Task<List<string>> GrantsAsync(NpgsqlDataSource source, string role)
     {

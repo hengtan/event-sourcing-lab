@@ -99,7 +99,7 @@ public class BookIntegrityCheckTests
         await check.RunAsync(default);
         var id = (await ops.ListAsync("uk", null, default)).Single().Id;
         (await service.AssignAsync(id, "ana", "ana", default)).IsSuccess.ShouldBeTrue();
-        (await service.ResolveAsync(id, "Booked a correcting journal after the incident review.", "ana", default)).IsSuccess.ShouldBeTrue();
+        (await service.ResolveAsync(id, "Closed before anyone rebuilt the balance.", "ana", default)).IsSuccess.ShouldBeTrue();
 
         time.Advance(TimeSpan.FromDays(1));
         var report = await check.RunAsync(default);
@@ -135,11 +135,20 @@ public class BookIntegrityCheckTests
     }
 
     [Theory]
-    [InlineData(2, 700, "Journal fund-a (00000000000000000000000000000000) has 2 lines that add up to 700 instead of zero. Its lines were changed outside the service.")]
-    [InlineData(1, -3, "Journal fund-a (00000000000000000000000000000000) has 1 line that adds up to -3 instead of zero. Its lines were changed outside the service.")]
-    [InlineData(0, 0, "Journal fund-a (00000000000000000000000000000000) has no lines left. Its lines were deleted outside the service.")]
+    [InlineData(2, 700, "Journal fund-a (00000000000000000000000000000000) has 2 lines that add up to 700 instead of zero. Its lines were changed outside the service. Book a correcting journal that takes the difference back, then accept this one as the owner with accept-journal, naming the incident and that journal.")]
+    [InlineData(1, -3, "Journal fund-a (00000000000000000000000000000000) has 1 line that adds up to -3 instead of zero. Its lines were changed outside the service. Book a correcting journal that takes the difference back, then accept this one as the owner with accept-journal, naming the incident and that journal.")]
+    [InlineData(0, 0, "Journal fund-a (00000000000000000000000000000000) has no lines left. Its lines were deleted outside the service. Insert them back from a backup as the owner, since the book refuses changes but not additions, or book a correcting journal and accept this one as the owner with accept-journal.")]
     public void An_unbalanced_journal_reads_right_for_one_line_and_for_none(int lines, long sum, string expected) =>
         BookIntegrityCheck.Describe(new UnbalancedJournal(Guid.Empty, "fund-a", sum, lines)).ShouldBe(expected);
+
+    [Fact]
+    public void A_drift_item_says_a_correcting_journal_cannot_clear_it_and_names_the_owner_repair()
+    {
+        const string Repair = " The book was changed outside the service. A correcting journal moves the balance and the postings together, so it cannot clear this: once you know how it happened, rebuild the balance from its postings as the owner with repair-balances.";
+
+        BookIntegrityCheck.Describe(new BalanceDrift("uk:wallet:a:GBP", 80_00, 87_00)).ShouldBe("The stored balance of uk:wallet:a:GBP is 8000, but its postings add up to 8700." + Repair);
+        BookIntegrityCheck.Describe(new BalanceDrift("uk:wallet:a:GBP", null, 5_00)).ShouldBe("uk:wallet:a:GBP has postings that add up to 500, but no stored balance." + Repair);
+    }
 }
 
 public class BookIntegrityScheduleTests
@@ -185,6 +194,7 @@ public class LedgerCommandTests
     [InlineData(Owner, "Host=postgres;Username=ledger_app;Password=x;Database=other", "the grants would land in the wrong database")]
     [InlineData(Owner, "Host=postgres;Username=ledger_app;Database=ledger", "has no password for ledger_app")]
     [InlineData(Owner, "Host=postgres;Username=ledger_app;Password=;Database=ledger", "has no password for ledger_app")]
+    [InlineData(Owner, "Host=postgres;Username=ledger_app;Password=sen\u00e9ha;Database=ledger", "must be printable ASCII")]
     public void Migrate_refuses_a_configuration_that_would_leave_the_book_writable_or_grant_in_the_wrong_place(string? owner, string? app, string reason)
     {
         var values = new List<(string, string)>();
@@ -207,6 +217,36 @@ public class LedgerCommandTests
                 ("Postgres:MigrationConnectionString", Owner), ("Postgres:ConnectionString", App),
                 ("Ledger:Cells:shared:ConnectionString", App)))
             .ShouldNotBeNull().ShouldContain("Ledger:Cells");
+
+    [Theory]
+    [InlineData(new string[0], "use repair-balances")]
+    [InlineData(new[] { "repair-balances", "now" }, "use repair-balances")]
+    [InlineData(new[] { "accept-journal", "uk", "fund-a" }, "accept-journal <tenant> <reference> <reason>")]
+    public void A_repair_with_the_wrong_arguments_is_refused_before_it_connects(string[] args, string reason) =>
+        LedgerRepairCommand.Refusal(args, BookIntegrityScheduleTests.Config(("Postgres:MigrationConnectionString", Owner))).ShouldNotBeNull().ShouldContain(reason);
+
+    [Fact]
+    public void A_repair_runs_only_as_the_owner_and_only_on_the_single_store()
+    {
+        LedgerRepairCommand.Refusal(["repair-balances"], BookIntegrityScheduleTests.Config(("Postgres:MigrationConnectionString", Owner))).ShouldBeNull();
+        LedgerRepairCommand.Refusal(["accept-journal", "uk", "fund-a", "incident", "42"], BookIntegrityScheduleTests.Config(("Postgres:MigrationConnectionString", Owner))).ShouldBeNull();
+        LedgerRepairCommand.Refusal(["repair-balances"], BookIntegrityScheduleTests.Config(("Postgres:ConnectionString", App)))
+            .ShouldNotBeNull().ShouldContain("the service's own role may not repair the book");
+        LedgerRepairCommand.Refusal(["repair-balances"], BookIntegrityScheduleTests.Config(
+                ("Postgres:MigrationConnectionString", Owner), ("Postgres:ConnectionString", App), ("Ledger:Cells:shared:ConnectionString", App)))
+            .ShouldNotBeNull().ShouldContain("Ledger:Cells");
+    }
+
+    [Fact]
+    public void The_role_password_reaches_postgres_only_as_the_scram_verifier_postgres_itself_would_store()
+    {
+        var salt = Convert.FromBase64String("bGyP0ynEdMma6NrffHHSVg==");
+
+        LedgerAppRole.ScramVerifier("pencil-Ledger-42", salt).ShouldBe(
+            "SCRAM-SHA-256$4096:bGyP0ynEdMma6NrffHHSVg==$Ui0fIEy0d4C/jplhBOlUVYRFhgM94pq2yz70Tf7W0gQ=:/f1YIk+fbKxrc0oAl7rIviovnljD8NxlT63k/h0OXSQ=");
+        Should.Throw<ArgumentException>(() => LedgerAppRole.ScramVerifier("sen\u00e9ha", salt));
+        Should.Throw<ArgumentException>(() => LedgerAppRole.ScramVerifier(string.Empty, salt));
+    }
 
     [Fact]
     public void The_application_role_comes_from_the_service_connection_string()

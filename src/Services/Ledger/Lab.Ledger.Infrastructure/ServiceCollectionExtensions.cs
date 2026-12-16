@@ -259,8 +259,9 @@ internal sealed class LedgerSchemaInitializer(NpgsqlDataSource dataSource, Ledge
 
 /// <summary>
 /// With a migrated schema the service applies no DDL. Before it serves anything it reads, from the catalog, what its own role may do, and
-/// stops when that role is a superuser, owns a ledger table, can change or delete a line of the book, can truncate or add triggers, or can
-/// create objects. It also stops when the schema is not there yet, which means the migrate job has not run.
+/// stops when that role is a superuser, owns a ledger table, is a member of another role, holds a table privilege the migration does not
+/// grant, or can create objects, temporary tables included. It also stops when the schema is not there yet, which means the migrate job has
+/// not run.
 /// </summary>
 internal sealed class LedgerPrivilegeGuard(NpgsqlDataSource dataSource) : IHostedService
 {

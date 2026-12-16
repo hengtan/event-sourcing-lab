@@ -45,6 +45,8 @@ public interface IBookIntegrity
 /// The nightly answer to "would we notice someone editing the book?". The service can only append to the book, so a balance that no longer
 /// matches its postings, or a journal that no longer adds up to zero, means the database was changed around the service. Each finding opens
 /// an ops item with a four hour deadline. Running it again opens nothing new while the item is open, and an item never closes by itself.
+/// A resolved item reopens while its finding is still there, and nothing booked through the service clears one: the owner rebuilds a drifted
+/// balance from its postings or accepts an unbalanced journal (see the repair-balances and accept-journal commands of the Ledger binary).
 /// </summary>
 public sealed class BookIntegrityCheck(IBookIntegrity book, OpsService ops, TimeProvider time)
 {
@@ -77,16 +79,19 @@ public sealed class BookIntegrityCheck(IBookIntegrity book, OpsService ops, Time
     public static string Describe(BalanceDrift drift) =>
         drift.Stored is { } stored
             ? string.Create(CultureInfo.InvariantCulture,
-                $"The stored balance of {drift.Account} is {stored}, but its postings add up to {drift.FromPostings}. The book was changed outside the service: find out how before booking a correcting journal.")
+                $"The stored balance of {drift.Account} is {stored}, but its postings add up to {drift.FromPostings}. {DriftRepair}")
             : string.Create(CultureInfo.InvariantCulture,
-                $"{drift.Account} has postings that add up to {drift.FromPostings}, but no stored balance. The book was changed outside the service: find out how before booking a correcting journal.");
+                $"{drift.Account} has postings that add up to {drift.FromPostings}, but no stored balance. {DriftRepair}");
 
     public static string Describe(UnbalancedJournal journal) =>
         journal.Lines == 0
             ? string.Create(CultureInfo.InvariantCulture,
-                $"Journal {journal.Reference} ({journal.JournalId:N}) has no lines left. Its lines were deleted outside the service.")
+                $"Journal {journal.Reference} ({journal.JournalId:N}) has no lines left. Its lines were deleted outside the service. Insert them back from a backup as the owner, since the book refuses changes but not additions, or book a correcting journal and accept this one as the owner with accept-journal.")
             : string.Create(CultureInfo.InvariantCulture,
-                $"Journal {journal.Reference} ({journal.JournalId:N}) has {Counted(journal.Lines, "line that adds", "lines that add")} up to {journal.Sum} instead of zero. Its lines were changed outside the service.");
+                $"Journal {journal.Reference} ({journal.JournalId:N}) has {Counted(journal.Lines, "line that adds", "lines that add")} up to {journal.Sum} instead of zero. Its lines were changed outside the service. Book a correcting journal that takes the difference back, then accept this one as the owner with accept-journal, naming the incident and that journal.");
+
+    private const string DriftRepair =
+        "The book was changed outside the service. A correcting journal moves the balance and the postings together, so it cannot clear this: once you know how it happened, rebuild the balance from its postings as the owner with repair-balances.";
 
     /// <summary>The count followed by the singular or the plural phrase, so a report about one account does not read "1 accounts".</summary>
     public static string Counted(long count, string one, string many) =>

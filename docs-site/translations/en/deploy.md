@@ -123,7 +123,7 @@ The VPS Postgres already holds data, because the Accounts statement search and t
 
 1. It writes `LEDGER_APP_PASSWORD` to `/srv/lab/.env` if it isn't there yet (`openssl rand -hex 24`). The password is never printed.
 2. It adds the `ledger` image to the ones read from `release.json` and to the pull by digest, which now writes `LAB_IMAGE_LEDGER` to `/srv/lab/images.env`.
-3. Once the stack is healthy, it runs `docker compose --profile migrate run --rm -T ledger-migrate` against the same `postgres-data` volume. The job connects as `lab` and, in a single transaction, creates the Ledger tables that are missing, the append-only and `TRUNCATE` triggers, the `ledger_app` role and its privileges. Tables that already exist, like the `statement_search_*` ones, don't change, and `ledger_app` gets nothing on them. If the job refuses, the deploy stops with the stack up and the database as it was.
+3. Once the stack is healthy, it runs `docker compose --profile migrate run --rm -T ledger-migrate` against the same `postgres-data` volume. The job connects as `lab` and, in a single transaction, creates the Ledger tables that are missing, the append-only and `TRUNCATE` triggers, the `ledger_app` role and its privileges. Tables that already exist, like the `statement_search_*` ones, don't change, and `ledger_app` gets nothing on them. The job also revokes any membership `ledger_app` holds in another role and takes `TEMPORARY` on the `ledger` database away from `PUBLIC`, which affects no service on the VPS, because every other one connects as `lab`, a superuser. If the job refuses, the deploy stops with the stack up and the database as it was.
 4. It runs `verify` as `ledger_app`, read only, and prints the result per tenant. A drift becomes a warning in the deploy log and doesn't take the demo down.
 
 `ledger-migrate` lives in the `migrate` profile, so the usual `up -d` neither starts it nor leaves anything of it running. The deploy only runs steps 3 and 4 when the release's compose file defines the service, so rolling back to an older release keeps working, and the tables and the role stay where they are. To repeat it by hand on the server, with the images of the release that is live:
@@ -133,7 +133,14 @@ ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && s
 ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate verify'
 ```
 
-To check the role without opening `.env`, run `ssh darktube "cd /srv/lab/app/deploy/vps && docker compose --env-file /srv/lab/.env -p lab exec -T postgres psql -U lab -d ledger -c '\du ledger_app'"`. The output has to show the role without `Superuser`, `Create role` and `Create DB`. If the role ever has to go, run this as `lab` in the `ledger` database: `DROP OWNED BY ledger_app; DROP ROLE ledger_app;`.
+When `verify` reports a drift, no journal booked through the service clears it, and the ops item reopens every night. The runbook is in [Closing an incident](en/LEDGER.md#closing-an-incident), and the owner's two commands run through the same job, once you've investigated and booked the correction:
+
+```bash
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate repair-balances'
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate accept-journal TENANT REFERENCE "incident and correcting journal"'
+```
+
+To check the role without opening `.env`, run `ssh darktube "cd /srv/lab/app/deploy/vps && docker compose --env-file /srv/lab/.env -p lab exec -T postgres psql -U lab -d ledger -c '\du ledger_app'"`. The output has to show the role without `Superuser`, `Create role` and `Create DB`, and swapping `\du ledger_app` for `\drg ledger_app` must list no membership at all. If the role ever has to go, run this as `lab` in the `ledger` database: `DROP OWNED BY ledger_app; DROP ROLE ledger_app;`.
 
 ## Reset and removal
 

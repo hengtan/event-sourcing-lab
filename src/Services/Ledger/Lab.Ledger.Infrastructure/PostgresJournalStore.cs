@@ -9,6 +9,9 @@ namespace Lab.Ledger.Infrastructure;
 /// The book in Postgres. Three guarantees live in the database itself, so a bug in the service cannot break them:
 /// journals and postings refuse UPDATE and DELETE (and none of the three book tables can be truncated), a deferred trigger refuses a journal
 /// whose lines do not add up to zero, and a check constraint refuses a negative balance on a wallet, hold, deposit or merchant account.
+/// Both trigger functions run with a fixed search_path that puts pg_temp last, so a session cannot hand the balance check a temporary table
+/// of its own named ledger_postings. ledger_accepted_journals holds the unbalanced journals the owner accepted after an incident (see
+/// <see cref="LedgerBookRepair"/>); the service only reads it.
 /// See <see cref="LedgerMigration"/> for the role split that keeps the service itself from changing those rules.
 /// A fence row per tenant (see <see cref="FreezeAsync"/>) makes the store itself refuse the tenant's writes while it moves between cells.
 /// With <paramref name="recordsIdempotency"/>, a journal posted while a request holds an Idempotency-Key reservation is added to that key in
@@ -52,6 +55,18 @@ public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource, bo
             END IF;
             RETURN NULL;
         END $$ LANGUAGE plpgsql;
+        DO $$ BEGIN
+            EXECUTE format('ALTER FUNCTION ledger_forbid_change() SET search_path = pg_catalog, %I, pg_temp', current_schema());
+            EXECUTE format('ALTER FUNCTION ledger_check_balanced() SET search_path = pg_catalog, %I, pg_temp', current_schema());
+        END $$;
+        CREATE TABLE IF NOT EXISTS ledger_accepted_journals (
+            journal_id uuid PRIMARY KEY,
+            total numeric NOT NULL,
+            lines int NOT NULL,
+            fingerprint text NOT NULL,
+            reason text NOT NULL CHECK (btrim(reason) <> ''),
+            accepted_by text NOT NULL,
+            at timestamptz NOT NULL);
         DO $$ BEGIN
             IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'ledger_journals_append_only' AND tgrelid = 'ledger_journals'::regclass) THEN
                 CREATE TRIGGER ledger_journals_append_only BEFORE UPDATE OR DELETE ON ledger_journals FOR EACH ROW EXECUTE FUNCTION ledger_forbid_change();

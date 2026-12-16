@@ -1,4 +1,4 @@
-.PHONY: test-timing up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger ledger-verify up-replica test down logs ps connector clean test-cdc
+.PHONY: test-timing up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger ledger-verify ledger-repair-balances ledger-accept-journal up-replica test down logs ps connector clean test-cdc
 C=docker compose -f infra/docker-compose.yml --env-file .env
 UP_BUILD?=--build
 
@@ -68,6 +68,11 @@ up-ledger:
 	$(C) --profile core --profile saga --profile ledger up -d $(UP_BUILD) eventstore postgres fakebank ledger
 ledger-verify:
 	$(C) --profile core --profile saga --profile ledger exec -T ledger dotnet Lab.Ledger.Api.dll verify
+ledger-repair-balances:
+	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate repair-balances
+ledger-accept-journal:
+	@test -n "$(TENANT)" -a -n "$(REF)" -a -n "$(REASON)" || { echo "usage: make ledger-accept-journal TENANT=uk REF=fund-bia REASON='incident and correcting journal'"; exit 1; }
+	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate accept-journal "$(TENANT)" "$(REF)" "$(REASON)"
 up-replica:
 	./scripts/replica-up.sh
 down-checkout:

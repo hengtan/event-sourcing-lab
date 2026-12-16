@@ -123,7 +123,7 @@ O Postgres da VPS já tem dados, porque a busca de extrato do Accounts e o estad
 
 1. Grava `LEDGER_APP_PASSWORD` em `/srv/lab/.env` se ainda não existir (`openssl rand -hex 24`). A senha nunca é impressa.
 2. Acrescenta a imagem `ledger` às que saem do `release.json` e ao pull por digest, que passa a gravar `LAB_IMAGE_LEDGER` em `/srv/lab/images.env`.
-3. Depois que a stack fica saudável, roda `docker compose --profile migrate run --rm -T ledger-migrate` contra o mesmo volume `postgres-data`. O job conecta como `lab` e, numa transação só, cria as tabelas do razão que faltarem, os gatilhos de só crescer e de `TRUNCATE`, o papel `ledger_app` e as permissões dele. As tabelas que já existem, como as `statement_search_*`, não mudam, e o `ledger_app` não recebe nada nelas. Se o job recusar, o deploy para com a stack de pé e o banco como estava.
+3. Depois que a stack fica saudável, roda `docker compose --profile migrate run --rm -T ledger-migrate` contra o mesmo volume `postgres-data`. O job conecta como `lab` e, numa transação só, cria as tabelas do razão que faltarem, os gatilhos de só crescer e de `TRUNCATE`, o papel `ledger_app` e as permissões dele. As tabelas que já existem, como as `statement_search_*`, não mudam, e o `ledger_app` não recebe nada nelas. O job também revoga qualquer filiação do `ledger_app` em outro papel e tira `TEMPORARY` do banco `ledger` de `PUBLIC`, o que não afeta nenhum serviço da VPS, porque todos os outros conectam como `lab`, que é superusuário. Se o job recusar, o deploy para com a stack de pé e o banco como estava.
 4. Roda `verify` como `ledger_app`, só leitura, e imprime o resultado por tenant. Uma divergência vira um aviso no log do deploy e não derruba a demo.
 
 O `ledger-migrate` fica no perfil `migrate`, então o `up -d` de sempre não o sobe e nada dele fica rodando. O deploy só roda os passos 3 e 4 quando o compose da release define o serviço, por isso voltar para uma release anterior continua funcionando, e as tabelas e o papel ficam onde estão. Para repetir à mão no servidor, com as imagens da release que está no ar:
@@ -133,7 +133,14 @@ ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && s
 ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate verify'
 ```
 
-Para conferir o papel sem abrir o `.env`, rode `ssh darktube "cd /srv/lab/app/deploy/vps && docker compose --env-file /srv/lab/.env -p lab exec -T postgres psql -U lab -d ledger -c '\du ledger_app'"`. A saída precisa mostrar o papel sem `Superuser`, `Create role` e `Create DB`. Se um dia for preciso remover o papel, rode como `lab` no banco `ledger`: `DROP OWNED BY ledger_app; DROP ROLE ledger_app;`.
+Quando o `verify` aponta divergência, nenhum lançamento feito pelo serviço a resolve, e o item de operação reabre toda noite. O roteiro está em [Como fechar um incidente](LEDGER.md#como-fechar-um-incidente), e os dois comandos do dono rodam pelo mesmo job, depois de investigar e de lançar a correção:
+
+```bash
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate repair-balances'
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate accept-journal TENANT REFERENCIA "incidente e lançamento de correção"'
+```
+
+Para conferir o papel sem abrir o `.env`, rode `ssh darktube "cd /srv/lab/app/deploy/vps && docker compose --env-file /srv/lab/.env -p lab exec -T postgres psql -U lab -d ledger -c '\du ledger_app'"`. A saída precisa mostrar o papel sem `Superuser`, `Create role` e `Create DB`, e trocar `\du ledger_app` por `\drg ledger_app` não pode listar nenhuma filiação. Se um dia for preciso remover o papel, rode como `lab` no banco `ledger`: `DROP OWNED BY ledger_app; DROP ROLE ledger_app;`.
 
 ## Zerar e remover
 

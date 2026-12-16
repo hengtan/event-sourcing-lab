@@ -36,14 +36,14 @@ public static class LedgerMigrateCommand
             return 1;
         }
 
-        await output.WriteLineAsync("schema applied as the owner: journals, postings, balances, fences, ops items, fund hold schedule, idempotency keys, and the append-only and no-truncate triggers");
-        await output.WriteLineAsync($"role {app.Name} {(result.RoleCreated ? "created" : "already there")}: login only, no superuser, createdb, createrole, replication or bypassrls, password set from Postgres:ConnectionString");
+        await output.WriteLineAsync("schema applied as the owner: journals, postings, balances, fences, ops items, fund hold schedule, idempotency keys, accepted journals, the append-only and no-truncate triggers, and their functions with a pinned search_path");
+        await output.WriteLineAsync($"role {app.Name} {(result.RoleCreated ? "created" : "already there")}: login only, no superuser, createdb, createrole, replication or bypassrls, member of no other role, password set from Postgres:ConnectionString as a SCRAM verifier");
         foreach (var (table, privileges) in LedgerMigration.Grants)
         {
             await output.WriteLineAsync($"grant {table}: {privileges}");
         }
 
-        await output.WriteLineAsync($"checked: {app.Name} is no superuser, owns no ledger table, cannot UPDATE or DELETE a journal or a posting, cannot TRUNCATE or add triggers to any ledger table, and cannot create objects");
+        await output.WriteLineAsync($"checked: {app.Name} is no superuser, owns no ledger table, cannot UPDATE or DELETE a journal or a posting, holds no privilege beyond the grants above whoever granted it, is a member of no role, and cannot create objects, not even temporary tables");
         await output.WriteLineAsync("outcome: migrated");
         return 0;
     }
@@ -83,6 +83,11 @@ public static class LedgerMigrateCommand
         if (string.IsNullOrEmpty(app.Password))
         {
             return $"Postgres:ConnectionString has no password for {app.Username}, so the service could not log in as the role this would create; set one (LEDGER_APP_PASSWORD in the compose files).";
+        }
+
+        if (app.Password.Any(c => c is < ' ' or > '~'))
+        {
+            return $"the password for {app.Username} must be printable ASCII, because the migration stores its SCRAM verifier and Postgres prepares any other password differently at login.";
         }
 
         return null;
