@@ -119,6 +119,7 @@
 .cf-rec summary:hover { color: var(--t1); }
 .cf-rec-body { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-fld); background: var(--sunk); font-size: var(--fs-sm); line-height: 20px; color: var(--t2); }
 .cf-rec-list { margin: 0; display: grid; gap: 4px; max-width: 420px; }
+.cf-rec-lead { color: var(--t1); }
 .cf-rec-list > div { display: flex; justify-content: space-between; gap: var(--sp-3); }
 .cf-rec-list dd { margin: 0; color: var(--t1); font-weight: 500; }
 .cf-rec-total { padding-top: 4px; box-shadow: 0 -1px 0 var(--line-2); font-weight: 600; }
