@@ -69,6 +69,17 @@ Para que a edição pública não fique desatualizada em silêncio, o repositór
 - Comandos: `make docs-public` (constrói em `docs-public/dist`), `make docs-public-check`, `make docs-public-ack` e `make docs-study` (edição de estudo local).
 - A dica de credenciais da demo vem desligada. Para ligar uma linha de dica no build, rode `DOCS_PUBLIC_DEMO_HINT="texto" make docs-public`, mas nunca coloque senha de verdade em arquivo versionado.
 
+## Capturas do console na home pública
+
+A home da edição pública tem a seção "Veja funcionando" ("See it running" em inglês), com três telas do console: uma conta, uma transferência concluída e uma transferência que se desfez, cada uma nas duas línguas e nos dois temas. As imagens ficam em `docs/imagens/console/<idioma>/` e nunca são editadas à mão.
+
+```
+make screenshots          # redesenha as 12 capturas com os dados fixos dos testes e grava o lock
+make screenshots-check    # confere se alguma tela capturada mudou depois da captura
+```
+
+O `make screenshots` não precisa da pilha: ele sobe só o servidor de desenvolvimento do console, numa porta própria (`LAB_CAPTURE_PORT`, 5179 por padrão) e com `VITE_LAB_COMMERCE=off`, como na demo pública. O `docs-public/tests/captures.test.mjs` roda com os outros testes da edição pública e falha quando uma tela capturada muda sem captura nova. Depois de capturar, rode `make docs-public-ack`, porque a pasta é fonte da home. Como a impressão digital funciona e por que as imagens não são comparadas pixel a pixel está no [pipeline de CI](PIPELINE-DE-CI.md).
+
 ## Regenerar
 
 ```

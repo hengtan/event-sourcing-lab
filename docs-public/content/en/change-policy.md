@@ -11,6 +11,8 @@ Contributors follow the same rule. A change to behavior or architecture updates 
 
 The API reference is generated from the contracts in the repository, so it always changes along with them.
 
+The console screenshots on the home page follow the same rule. One command redraws them from the demo data the browser tests use, a fingerprint records every file the captured screens are built from, and the build fails when one of those files changes after the capture.
+
 Every number on these pages comes from the repository and names its source. If a number cannot be traced to a file or a test run, it does not appear here.
 
 The Updates page lists notable changes by date and area. Anything marked as not started is a known gap, not a promise.
