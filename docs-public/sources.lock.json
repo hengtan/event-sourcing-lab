@@ -66,8 +66,8 @@
         "pt": "68d4524757cfd305"
       },
       "sources": {
-        "AGENTS.md": "18f4d9785b76e02c5fad685743cda28004f5520e0fa6126a1ff6f50d62dd8d76",
-        "docs/DOCUMENTACAO-VISUAL.md": "d2ed67c3ab304e76b4b42a1a78d1487487be6057536b4f6eb1d35414c78f423c"
+        "AGENTS.md": "6f43fec69b3e0fcc7dc320d1dc9b4514f592eb4dbc9f8b3af9d0961cc5473fd6",
+        "docs/DOCUMENTACAO-VISUAL.md": "5350647bd752783bdf2b1fbd692277f83d64ed734de03061628b9ec7c99dcb54"
       }
     },
     "updates": {
@@ -211,10 +211,10 @@
         "pt": "518a50a0404d4b45"
       },
       "sources": {
-        "AGENTS.md": "18f4d9785b76e02c5fad685743cda28004f5520e0fa6126a1ff6f50d62dd8d76",
+        "AGENTS.md": "6f43fec69b3e0fcc7dc320d1dc9b4514f592eb4dbc9f8b3af9d0961cc5473fd6",
         "docs/AGENTES.md": "b2ec755261fb5e3ad03e214cca76fd3b64c0538d842059f6f6656d721f75fa56",
         "docs/diagramas/fontes/agent-guardrails.json": "c80d109f6f1d0e0acc2f1361e2d328831e705c15f69bd2339be1294586e85f76",
-        "docs/REVIEW-RULES.md": "6795af23ad51ada0bdff12e7dd137be1ce5a5e82fea71ff14e14382df718f6b6"
+        "docs/REVIEW-RULES.md": "a3227a4bedf7c24431f9e6d3b716418a56d0305ac81fe1a2c355b10f194dd119"
       }
     },
     "tour/9-scope-and-limits": {
@@ -328,7 +328,7 @@
         "pt": "08a2a867d5e79804"
       },
       "sources": {
-        "AGENTS.md": "18f4d9785b76e02c5fad685743cda28004f5520e0fa6126a1ff6f50d62dd8d76",
+        "AGENTS.md": "6f43fec69b3e0fcc7dc320d1dc9b4514f592eb4dbc9f8b3af9d0961cc5473fd6",
         "docs/AGENTES.md": "b2ec755261fb5e3ad03e214cca76fd3b64c0538d842059f6f6656d721f75fa56",
         "docs/EXPLICAR-DIVERGENCIA.md": "2e26f09ddd79fe1de87b4ac365255e44f64e3eeee9545e5c2dc9c69b351ab5e1",
         "src/BuildingBlocks/Lab.AgentTools": "632b261cde234479c5ec361f2ab443e232210a4053a687df6191d8be3deb1321",

@@ -66,6 +66,27 @@ Antes e depois, tirados dos docs reais:
 >
 > After: "Start here to see what the platform does, how well it does it, and what it leaves out. The full document covers 21 functional and 22 non-functional requirements, and each one links to the file that proves it and the backlog item that moves it forward."
 
+### Inglês escrito como inglês
+
+O inglês do repositório não pode soar como tradução do português. Estes são os decalques que mais aparecem e a forma que um engenheiro nativo usaria:
+
+| Escreva | Evite | Por quê |
+|---|---|---|
+| a API `returns 409`, `responds with 409`; "the response is 429" | `answers 409`, "the answer is 429" | em inglês, "answer" é atender a uma pergunta; uma API devolve um status |
+| `rejects`, `declines`, "won't start"; o substantivo é `rejection` | `refuses`, `refusal`, "refuses to start" | "refuse" em inglês técnico soa como recusa de vontade, não como validação |
+| `discrepancy`, `mismatch` | `divergence` | é o termo de conciliação em inglês |
+| `append-only`, "only ever increases" | "only grows" | o termo consagrado |
+| `enabled`, `disabled`, `required` | "switched on", "switched off", "needed" | é o vocabulário de configuração e de contrato |
+| contrações (`doesn't`, `isn't`, `can't`) e "you" na prosa | "does not", "is not" em todo lugar, voz passiva sem sujeito | é como um portal de desenvolvedor fala com o leitor |
+| botão e rótulo como verbo mais substantivo: "Open account", "Copy page" | substantivo solto ou frase inteira | o botão diz a ação que faz |
+| "status" no texto da interface | "state" no texto da interface | "state" fica para máquina de estados no código e nos docs |
+
+- Não afirme como exigido o que só está recomendado. Se nenhuma regra obriga um check, escreva que ele é "the check a rule would require", não que ele "is required".
+- Uma frase longa encadeada com "and... while... and" vira duas.
+- Nomes de código, códigos de erro, campos de API e nomes de teste ficam como estão, mesmo quando contêm `refused` ou `divergence`, porque mudar o texto não muda o contrato.
+
+As quatro primeiras linhas da tabela são mecânicas e têm checagem: `node docs-public/build/english.mjs lint` procura esses decalques na prosa do `README.md` e de `docs-public/content/en`, fora de código, alvo de link, id de título e caminho, e o teste `docs-public/tests/english.test.mjs` roda a mesma checagem no CI. Depois de reescrever prosa em inglês, rode `node docs-public/build/english.mjs facts origin/main`, que compara com a base cada número, trecho de código, bloco cercado, alvo de link, id de título e fonte do frontmatter dos arquivos alterados e falha se algum sumiu ou mudou.
+
 ## Documentação: duas edições
 
 - Toda mudança de comportamento ou de arquitetura atualiza os docs de estudo (`docs/` em pt-BR e o espelho em inglês) **e** a página pública cujas fontes mudaram (`docs-public/content/en` e `pt`, um arquivo por idioma, mesmos ids e mesmas fontes).
