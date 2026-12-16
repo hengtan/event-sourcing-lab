@@ -34,11 +34,7 @@ public sealed class PostgresInbox(NpgsqlDataSource dataSource, IPostgresUnitOfWo
             await using var command = new NpgsqlCommand(Insert, transaction.Connection, transaction);
             command.Parameters.AddWithValue("id", messageId);
             command.Parameters.AddWithValue("consumer", consumer);
-            if (await command.ExecuteNonQueryAsync(token) == 0)
-            {
-                return false;
-            }
-
+            await command.ExecuteNonQueryAsync(token);
             await effect(transaction, token);
             return true;
         }, ct);
