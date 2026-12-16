@@ -27,7 +27,7 @@ O Event Sourcing Lab é um sistema rodando de verdade para estudar e demonstrar 
 
 - Cada mudança numa conta é guardada como um evento, por isso o saldo é a soma desses eventos, nunca uma coluna que alguém edita, e qualquer estado pode ser reconstruído a partir do stream.
 - O dinheiro fica num razão em partidas dobradas no Postgres: todo lançamento soma zero, as tabelas recusam `UPDATE` e `DELETE`, e a conciliação compara os nossos livros com o extrato do banco.
-- Uma nova tentativa nunca move o dinheiro duas vezes, porque o razão guarda cada `Idempotency-Key` no Postgres junto com os lançamentos que ela gerou e responde à repetição, mesmo num processo novo, com a resposta original, byte a byte.
+- Repetir uma requisição não move o dinheiro duas vezes, porque o razão guarda cada `Idempotency-Key` no Postgres junto com os lançamentos que ela gerou e responde à repetição, mesmo num processo novo, com a resposta original, byte a byte. A [matriz](docs/MATRIZ-DE-PROVA.md) aponta o único arranjo em que isso ainda não está provado, o que usa células do razão.
 - Uma transferência que falha no meio devolve o dinheiro sozinha: a saga compensa o que já tinha feito, e um reinício no meio do caminho nunca debita duas vezes.
 - Os tenants não se misturam, já que o tenant vem do token em todo comando, evento e consulta, e os testes de isolamento garantem que continue assim.
 - Os eventos chegam ao broker por um outbox e são aplicados por um inbox, com uma dead letter para os que insistem em falhar, tudo testado contra Postgres e Kafka reais.
@@ -49,7 +49,7 @@ Para ver o console no navegador, o `make up-transfers` sobe os mesmos serviços 
 
 ![Visão geral: clientes, BFF, serviços, dados e sistemas simulados](docs/imagens/diagramas/system-overview.pt.png)
 
-*Figura: quem fala com quem. Os diagramas existem em português (`.pt.png`) e em inglês (`.png`).*
+*Figura: quem fala com quem. Fonte: docs/diagramas/fontes/system-overview.json, gerada em português (`.pt.png`) e em inglês (`.png`).*
 
 ## Continue lendo
 
@@ -95,8 +95,10 @@ tests/                 Unit, Architecture, Integration, Support
 contracts/openapi/     um documento OpenAPI por serviço
 clients/typescript/    client tipado gerado dos contratos
 clients/web/           console React (Vite, TypeScript)
-infra/ deploy/         docker-compose, Debezium, regras de observabilidade, Kubernetes e o desenho Bicep
+infra/                 docker-compose, conector Debezium, regras de observabilidade
+deploy/                manifestos Kubernetes e o desenho Bicep para o Azure
 scripts/               demo, varredura de segredo, auditoria de contrato, k3s
+docs/  assets/         documentação, ícones, prompts de imagem
 ```
 
 Os testes de arquitetura travam as regras de dependência: o domínio não conhece a infraestrutura, os building blocks não conhecem os serviços e os contratos não dependem de nada.

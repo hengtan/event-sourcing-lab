@@ -1,6 +1,6 @@
 # Documentation index
 
-Use this page to find any document in the repository by theme, with a short note on what each one covers. English documents live in this folder and the Portuguese ones one level up in `docs/`, so every row links the English version first and the Portuguese one next to it, and a row marked (PT) exists only in Portuguese. If you'd rather read on a site, the public docs are at https://lab.mocktstudio.com/docs/.
+Use this page to find any document in `docs/` by theme, with a short note on what each one covers. English documents live in this folder and the Portuguese ones one level up in `docs/`, so every row links the English version first and the Portuguese one next to it, and a row marked (PT) exists only in Portuguese. If you'd rather read on a site, the public docs are at https://lab.mocktstudio.com/docs/.
 
 Portuguese version: [../README.md](../README.md).
 
@@ -66,7 +66,7 @@ Portuguese version: [../README.md](../README.md).
 | [Auth and security summary](AUTH-AND-SECURITY.md) | English map and summary of the four documents below |
 | [Authentication](../AUTENTICACAO.md), [Identity security](../SEGURANCA-IDENTIDADE.md) (includes sign-up and e-mail confirmation), [BFF](../BFF.md), [Web security](../SEGURANCA-WEB.md) (PT) | Tokens, sessions, cookie-only browser, CSRF, refresh, what is not proven |
 | [Multi-tenancy](MULTITENANCY.md) ([PT](../MULTITENANCY.md)) | Tenant from the token, roles, Keycloak, the limits |
-| [Agents](../AGENTES.md), [Review rules](../REVIEW-RULES.md), [AGENTS.md](../../AGENTS.md) | Agent tooling, MCP, audit, rules for AI-written code |
+| [Agents](../AGENTES.md) (PT), [Review rules](../REVIEW-RULES.md) (PT), [AGENTS.md](../../AGENTS.md) (PT) | Agent tooling, MCP, audit, rules for AI-written code |
 | [ES256 tokens, JWKS and key rotation](JWT-KEY-ROTATION.md) ([PT](../ROTACAO-DE-CHAVES-JWT.md)) | ES256 signing in Identity, validation against a published JWKS, and swapping the signing key without dropping a live session |
 | [Password reset and pending account cleanup](PASSWORD-RESET.md) ([PT](../RECUPERACAO-DE-SENHA.md)) | Getting back in without revealing which e-mails are registered, signing out every session on a password change, and removing accounts that were never confirmed |
 

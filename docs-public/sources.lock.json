@@ -8,7 +8,7 @@
       },
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
-        "README.md": "54155e7d5673557cabda8c8773ee9264f317c9e7e5083ab2785873acf6737351"
+        "README.md": "309ab294e21887e0683a438338ab3141131e0aaa2037865c14be85a923470223"
       }
     },
     "requirements": {
@@ -17,16 +17,16 @@
         "pt": "b3ee959476ba9165"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "e0f5ef37218ec33993f380dc5b0deccb1c726b1bc0d94df2140c4f47caa46d6c",
+        "docs-site/translations/en/requisitos.md": "3dc5e4afcb06fa15892aedf4640b63ab2f88156ff1ec2d33eb34e1f80f840aae",
         "docs/CARGA.md": "dc45c6a67d7ce66efa2065a1b130b56f21bf886cbbcf664dac862c09c83c6527",
         "docs/diagramas/fontes/requirements-consistency.json": "59492cf57cf1bab138c80df2f342dc60d3c365b2b9a41aec0aa040cd20e82480",
         "docs/diagramas/fontes/requirements-high-level.json": "6baa89fc11e577af37659c4e408c00eb935c2a3187892750564a72870d064708",
         "docs/diagramas/fontes/requirements-roadmap.json": "7af79e52523cd7e0056f149e3ddbd8c1215e84e36f21e07d72175b8a370542cb",
         "docs/diagramas/fontes/requirements-tenancy.json": "eb57b0b02d6df7c647062904a428b413aa61b02a4aee8c9ad9f3c28b0e53661e",
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
-        "docs/REQUISITOS.md": "4708dc981732279ce2a3eb0324aa5069f9e51c667ca6105696bd138383cada2f",
+        "docs/REQUISITOS.md": "08a16d6e2d0bb0ba58385f4346ebd44782d844a7d97ff72f22aa502613decb15",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
-        "README.md": "54155e7d5673557cabda8c8773ee9264f317c9e7e5083ab2785873acf6737351"
+        "README.md": "309ab294e21887e0683a438338ab3141131e0aaa2037865c14be85a923470223"
       }
     },
     "overview": {
@@ -36,7 +36,7 @@
       },
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
-        "README.md": "54155e7d5673557cabda8c8773ee9264f317c9e7e5083ab2785873acf6737351"
+        "README.md": "309ab294e21887e0683a438338ab3141131e0aaa2037865c14be85a923470223"
       }
     },
     "architecture": {
@@ -46,7 +46,7 @@
       },
       "sources": {
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
-        "README.md": "54155e7d5673557cabda8c8773ee9264f317c9e7e5083ab2785873acf6737351"
+        "README.md": "309ab294e21887e0683a438338ab3141131e0aaa2037865c14be85a923470223"
       }
     },
     "reference": {
@@ -76,9 +76,9 @@
         "pt": "7baff9883bb60941"
       },
       "sources": {
-        "docs/ROADMAP-PRODUTO.md": "89a7f7f0af8cb90512d21fbf26c5bd380a07fa2191e77a40565e7b14afc32b8d",
+        "docs/ROADMAP-PRODUTO.md": "b7411dc5244adcb0be502953ac5ad630d7527064d0e1024c0d6b9f2823370876",
         "docs/ROADMAP.md": "b51bd7bd82cdbfaf5d08719a401da95f2e0d1a987aae8f67a87e15bbd84a2b50",
-        "README.md": "54155e7d5673557cabda8c8773ee9264f317c9e7e5083ab2785873acf6737351"
+        "README.md": "309ab294e21887e0683a438338ab3141131e0aaa2037865c14be85a923470223"
       }
     },
     "decisions": {
@@ -118,7 +118,7 @@
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
         "docs/DEPLOY.md": "f772211102338919db6b862cc2bd313c25b857ac2e99856889f56046e384306b",
         "docs/imagens/live-console-light.png": "49e99e126902937559d7379a9fa7977811478038725ab0b2f3e31eda814010b0",
-        "README.md": "54155e7d5673557cabda8c8773ee9264f317c9e7e5083ab2785873acf6737351"
+        "README.md": "309ab294e21887e0683a438338ab3141131e0aaa2037865c14be85a923470223"
       }
     },
     "tour/2-system-at-a-glance": {
@@ -129,7 +129,7 @@
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
         "docs/diagramas/fontes/system-overview.json": "a3c267b224aa8d2fca85ecda3826590cb88cff9209625ebae19be4b1acddf4e6",
-        "README.md": "54155e7d5673557cabda8c8773ee9264f317c9e7e5083ab2785873acf6737351"
+        "README.md": "309ab294e21887e0683a438338ab3141131e0aaa2037865c14be85a923470223"
       }
     },
     "tour/3-the-money-path": {
@@ -217,7 +217,7 @@
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
         "docs/en/PROOF-MATRIX.md": "ddcf15bd6d76ff4f621c164bc8d0542d03b3cd9e0c7367a8b60264a6f88b2076",
         "docs/MATRIZ-DE-PROVA.md": "77903739e60e429d4606a58eb5c97de0b08d63f187f013f6eb2e51176fecb446",
-        "docs/ROADMAP-PRODUTO.md": "89a7f7f0af8cb90512d21fbf26c5bd380a07fa2191e77a40565e7b14afc32b8d"
+        "docs/ROADMAP-PRODUTO.md": "b7411dc5244adcb0be502953ac5ad630d7527064d0e1024c0d6b9f2823370876"
       }
     },
     "areas/accounts": {

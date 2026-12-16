@@ -1,6 +1,6 @@
 # Índice da documentação
 
-Use esta página para achar qualquer documento do repositório por tema, com uma nota curta sobre o que cada um cobre. Os documentos em português ficam nesta pasta e os em inglês em `docs/en/`, por isso cada linha traz primeiro a versão em português e, quando existe, a versão em inglês ao lado, marcada com EN. Se preferir ler num site, a documentação pública está em https://lab.mocktstudio.com/docs/pt/.
+Use esta página para achar qualquer documento de `docs/` por tema, com uma nota curta sobre o que cada um cobre. Os documentos em português ficam nesta pasta e os em inglês em `docs/en/`, por isso cada linha traz primeiro a versão em português e, quando existe, a versão em inglês ao lado, marcada com EN. Se preferir ler num site, a documentação pública está em https://lab.mocktstudio.com/docs/pt/.
 
 Versão em inglês: [en/README.md](en/README.md).
 

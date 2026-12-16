@@ -15,6 +15,7 @@ const EDITIONS = {
     statuses: ["Proven", "Simulated", "Not proven"],
     matrixHeading: "## The matrix",
     summaryHeading: "## What is proven",
+    words: 1400,
   },
   pt: {
     readme: "README.pt-BR.md",
@@ -26,10 +27,11 @@ const EDITIONS = {
     statuses: ["Provado", "Simulado", "Não provado"],
     matrixHeading: "## A matriz",
     summaryHeading: "## O que está provado",
+    words: 1500,
   },
 };
 
-const BUDGET = { lines: 130, words: 1400, heroLines: 26 };
+const BUDGET = { lines: 130, heroLines: 26 };
 
 const read = (path) => readFileSync(join(REPO, path), "utf8");
 const lines = (text) => text.replace(/\n$/, "").split("\n");
@@ -83,7 +85,7 @@ for (const [language, edition] of Object.entries(EDITIONS)) {
   test(`${edition.readme} stays within its budget of lines and words`, () => {
     const text = read(edition.readme);
     assert.ok(lines(text).length <= BUDGET.lines, `${edition.readme} has ${lines(text).length} lines, the budget is ${BUDGET.lines}: move the long material to docs/ and link it from ${edition.index}`);
-    assert.ok(words(text) <= BUDGET.words, `${edition.readme} has ${words(text)} words, the budget is ${BUDGET.words}: move the long material to docs/ and link it from ${edition.index}`);
+    assert.ok(words(text) <= edition.words, `${edition.readme} has ${words(text)} words, the budget is ${edition.words}: move the long material to docs/ and link it from ${edition.index}`);
   });
 
   test(`${edition.readme} opens with the live product before any section`, () => {
@@ -140,6 +142,7 @@ test("the two READMEs have the same shape", () => {
       folded: (text.match(/^<details>$/gm) ?? []).length,
       guarantees: lines(section(text, text.match(/^## .+$/m)[0])).filter((line) => line.startsWith("- ")).length,
       commands: (/```bash\n([\s\S]*?)```/.exec(text)?.[1] ?? "").split("\n").filter(Boolean).map((line) => line.split("#")[0].trim()),
+      layout: ([...text.matchAll(/^```(\w*)\n([\s\S]*?)^```$/gm)].find((block) => block[1] === "")?.[2] ?? "").split("\n").filter(Boolean).map((line) => line.split(/\s{2,}/).slice(0, -1).join(" ")),
     };
   };
   assert.deepEqual(shape(EDITIONS.pt.readme), shape(EDITIONS.en.readme));

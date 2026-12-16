@@ -49,7 +49,7 @@ A suíte de contrato da porta roda contra todos os níveis disponíveis. Se o si
 2. **Caos no simulado**: duplicata, ordem trocada, atraso, erro 5xx, tempo esgotado e queda no meio do caminho, sempre com a mesma pergunta, ou seja, o razão continua fechando?
 3. **Testes de propriedade no razão**, que garantem que, para qualquer sequência de operações, a soma dos lançamentos é zero, nenhuma conta contábil fica negativa por bug e repetir uma chave não muda nada.
 4. **Fixtures vindas da documentação oficial** de cada fornecedor, e não inventadas por nós. O lab já aprendeu essa lição: um simulado com formato inventado passou no teste e quebrou no serviço real.
-5. A **matriz Provado, Simulado e Não provado** publicada no README, porque dizer isso com clareza vale mais do que fingir.
+5. A **matriz Provado, Simulado e Não provado** publicada em [MATRIZ-DE-PROVA.md](MATRIZ-DE-PROVA.md) e resumida no README, porque dizer isso com clareza vale mais do que fingir.
 
 ## Fases
 
@@ -112,7 +112,7 @@ A seção seguinte detalha esta fase, que depende da configuração de tenant da
 
 ### Fase 22. Demonstração (P) [concluída, ver DEMO-EN.md]
 - Roteiro e demonstração de 10 minutos em inglês
-- Matriz Provado, Simulado e Não provado no README
+- Matriz Provado, Simulado e Não provado, hoje em [MATRIZ-DE-PROVA.md](MATRIZ-DE-PROVA.md), com o resumo no README
 
 ## Front: de estudo para produto
 

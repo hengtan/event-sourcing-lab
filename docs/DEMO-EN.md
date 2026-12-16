@@ -26,7 +26,7 @@ Keep the Jaeger UI open at http://localhost:16687 (`make up-tracing`) and the co
 | 4:30 | Reconciliation | Step 4, then `docs/BANCO-SIMULADO.md` | "We compare the bank statement with our books. Anything that doesn't match opens an ops item with an owner and an SLA, instead of being fixed silently." |
 | 6:00 | Failure on purpose | `docs/SLO.md`, the live proof section | "I stopped FakeBank under steady traffic. 40% of reconciliations returned 503, and the fast-burn page alert reached the alert sink about two minutes later. It resolved after I restarted the bank." |
 | 7:30 | Agents | Step 6 | "The agent gets a token with one scope, the tenant comes from the token, and every call lands in a hash-chained audit log. A statement call without the scope is refused, and it's still audited." |
-| 9:00 | Close | The proof matrix in the README | "Here's what I proved, what I simulated, and what I can't prove without the real provider." |
+| 9:00 | Close | The [proof matrix](en/PROOF-MATRIX.md) | "Here's what I proved, what I simulated, and what I can't prove without the real provider." |
 
 ## Break it on purpose
 

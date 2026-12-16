@@ -27,7 +27,7 @@ Event Sourcing Lab is one running system for studying and demonstrating event so
 
 - Every change to an account is stored as an event, so the balance is the sum of those events, never a column someone edits, and any state can be rebuilt from the stream.
 - Money lives in a double-entry ledger in Postgres: every journal sums to zero, the tables refuse `UPDATE` and `DELETE`, and reconciliation compares the books with the bank's statement.
-- A retry never moves money twice, because the ledger keeps each `Idempotency-Key` in Postgres with the journals it posted and answers a retry, even on a new process, with the original response byte for byte.
+- A retried request doesn't move money twice, because the ledger keeps each `Idempotency-Key` in Postgres with the journals it posted and answers the retry, even on a new process, with the original response byte for byte. The [matrix](docs/en/PROOF-MATRIX.md) names the one setup where that isn't proven yet, ledger cells.
 - A transfer that fails halfway refunds itself: the saga compensates what it already did, and a restart in the middle never debits twice.
 - Tenants stay apart, since the tenant comes from the token on every command, event and query, and isolation tests keep it that way.
 - Events reach the broker through an outbox and are applied through an inbox, with a dead letter queue for the ones that keep failing, all tested against real Postgres and Kafka.
@@ -49,7 +49,7 @@ To see the console in your browser, `make up-transfers` starts the same services
 
 ![System overview: clients, BFF, services, data stores and simulated systems](docs/imagens/diagramas/system-overview.png)
 
-*Figure: who talks to whom. Source: docs/diagramas/fontes/system-overview.json.*
+*Figure: who talks to whom. Source: docs/diagramas/fontes/system-overview.json, rendered in English (`.png`) and in Portuguese (`.pt.png`).*
 
 ## Read next
 
