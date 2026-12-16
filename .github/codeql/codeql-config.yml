@@ -1,0 +1,14 @@
+name: lab
+
+# Code the repository generates or the build writes is left out, so an alert always points at a file someone wrote and can change. The
+# typed client is generated from the OpenAPI contracts (make client), and its source of truth is the services. Build output is not in a
+# checkout, but a local run of the CodeQL CLI over a working tree would read it.
+paths-ignore:
+  - clients/typescript/src/generated
+  - "**/node_modules"
+  - "**/bin"
+  - "**/obj"
+  - "**/dist"
+  - docs-site/build
+  - docs-site/.docusaurus
+  - TestResults

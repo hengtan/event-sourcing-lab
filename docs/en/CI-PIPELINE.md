@@ -1,6 +1,6 @@
 # CI pipeline: build once, promote by digest
 
-Read this page to see what each job in `.github/workflows/ci.yml` does and why it exists, how long the pipeline takes, and how it is designed so that the image that passed the tests is exactly the image the VPS runs. It also covers the cheap checks that run before any image is published, the single check that sums up each workflow and that the rule on `main` should require, how a server fetches everything a release deploys on its own, what happens on a pull request from a fork, the script that stops CI from silently dropping tests, the rules every workflow follows (actions pinned to a commit, no token left in `.git/config`, a time limit on every job and write access only where it's used), the questions CI asks the running system after the traffic, and the emergency path that builds on the VPS itself.
+Read this page to see what each job in `.github/workflows/ci.yml` does and why it exists, how long the pipeline takes, and how it is designed so that the image that passed the tests is exactly the image the VPS runs. It also covers the cheap checks that run before any image is published, the single check that sums up each workflow and that the rule on `main` should require, how a server fetches everything a release deploys on its own, what happens on a pull request from a fork, the script that stops CI from silently dropping tests, the rules every workflow follows (actions pinned to a commit, no token left in `.git/config`, a time limit on every job and write access only where it's used), the test results and coverage each job publishes in its summary, the CodeQL analysis, the dependency review on every pull request, the questions CI asks the running system after the traffic, and the emergency path that builds on the VPS itself.
 
 Portuguese original: [../PIPELINE-DE-CI.md](../PIPELINE-DE-CI.md)
 
@@ -23,6 +23,9 @@ Part of the pipeline only fires on a push to `main`, a `v*` tag, a pull request 
 | The VPS deploy by digest (`scripts/deploy-vps.sh`) | written, not yet run against the server |
 | Actions pinned by SHA, `persist-credentials: false`, `timeout-minutes` on every job and write scopes named per job | has run on the pull request that introduced the rule, with `scripts/workflow-hygiene.py` green in `guardrails`. The Pages `deploy`, the `retag` job in `images.yml` and the nightly `ledger-model` haven't run with the pins yet, because they only fire on `main`, on a `v*` tag or on the schedule |
 | Invariants after the traffic (`scripts/ci-invariants.py`) and full logs as an artifact | the invariants ran green in `contracts-and-front` and in all three `e2e` parts of run 49818224620, each job reading the trial balance of `br`, `default`, `uk` and `us`, six outbox tables (`antifraud`, `inventory`, `invoices`, `notifications`, `orders`, `payments`) and six dead-letter topics. In the same run a timing test in `integration` failed for a reason unrelated to this change, and the failure path wrote the `compose-logs-integration-accounts` artifact, 186 KB and kept for seven days |
+| Test results and coverage in the summary of `build-and-unit` and of each `integration` leg, with the raw files kept as an artifact | written, first runs on the pull request that brought it |
+| `dependency-review` | written, first runs on the pull request that brought it |
+| CodeQL (`codeql.yml`) | written, first runs on the pull request that brought it; the weekly schedule only fires after the merge |
 
 When each of these runs for the first time, this table changes along with the number of the run that proves it.
 
@@ -43,8 +46,9 @@ integration (4 groups) ───────────────────
 | `guardrails` | The checks that take seconds and start nothing: the secret scan, the pipeline guard, workflow lint and hygiene, both compose files and the fingerprints of the public docs | nothing |
 | `images` | Builds the 16 service images, the public docs site (`docs`), the study edition (`study`) and the console (`console`) in a single `docker buildx bake` run, pushes them to GHCR tagged `sha-<commit>` and publishes the name to digest map. Once the map exists, it builds the `release` image, which carries `release.json` and the commit's deploy files | `guardrails` |
 | `checks` | The demo seed, visual docs, alert and SLO rules, Kubernetes and KEDA manifests, Bicep, the docs portal build, the tests of the script that fetches a release and the tests of the guardrails themselves | nothing |
-| `build-and-unit` | Builds the solution with warnings as errors, replays the corpus against the approved files, runs the unit tests and then the timing parity tests alone on the runner | nothing |
-| `integration` | Four groups of integration tests against real infrastructure (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO and, in one group, Keycloak), with no service image, except the Service Bus simulator (see the exception below). The fourth group runs only the broker chaos tests, which kill the Kafka container, so they never share a broker with another suite, and `scripts/ci-trx-ran.py` fails the step if none of them ran or any of them skipped ([MENSAGERIA.md](../MENSAGERIA.md)) | nothing |
+| `build-and-unit` | Builds the solution with warnings as errors, replays the corpus against the approved files, runs the unit tests and then the timing parity tests alone on the runner. It then writes the result of each test assembly and the line coverage to the job summary, and keeps the TRX and Cobertura files as an artifact | nothing |
+| `dependency-review` | On a pull request, compares the manifests with the base and fails on a new or updated dependency with a known high or critical vulnerability. Outside a pull request there's no base to compare against, so it says so in the summary and passes, which means `ci-ok` never sees it skipped | nothing |
+| `integration` | Four groups of integration tests against real infrastructure (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO and, in one group, Keycloak), with no service image, except the Service Bus simulator (see the exception below). The fourth group runs only the broker chaos tests, which kill the Kafka container, so they never share a broker with another suite, and `scripts/ci-trx-ran.py` fails the step if none of them ran or any of them skipped ([MENSAGERIA.md](../MENSAGERIA.md)). Each leg publishes the results and coverage of the suites it ran in its summary, naming every skipped test | nothing |
 | `contracts-and-front` | OpenAPI contracts up to date, the typed client, the front and the short session e2e against the running services | `images` |
 | `e2e` | The browser end to end suite with accessibility checks, dealt out to three stacks | `images` |
 | `docs-live` | The docs portal against the services (Schemathesis, examples, snippets, Try it) | `images` |
@@ -191,6 +195,28 @@ None of this is a deploy yet. `scripts/deploy-vps.sh` didn't change: it still re
 
 A pull request from a fork gets a token that can't write packages, so `images` would have nowhere to push. The job's first step compares `github.event.pull_request.head.repo.full_name` with `github.repository` and, when they differ, ends without building, with an empty map and its `fork` output set to `true`. Only with that flag does `lab-stack` accept the empty map and fall back to the old behavior with the parallel build on the runner, and `docs-image` builds `study`, `docs` and `console` from the same `docker-bake.hcl`. Without digests there is nothing for the `release` image to describe, so on that path the checkout stands in for it in the edge checks. The intent is that a fork's run is slower without failing on permissions, but this path hasn't run yet, because no fork has opened a pull request.
 
+## Test results and coverage in the job summary
+
+When a test job goes red, the first question is which test failed and the second is which tests didn't run at all. That answer used to live only in the console log. Now every `dotnet test` in `build-and-unit` and in the `integration` legs writes a TRX file into a folder of its own under `TestResults/`, and almost all of them also turn on the `XPlat Code Coverage` collector from the `coverlet.collector` package, which `tests/Directory.Build.props` references once for every test project. At the end of the job, `scripts/ci-test-summary.py` reads those folders and writes one row per test assembly to the run summary, with total, passed, failed, skipped and time, followed by the failures with the first line of their message, the skipped tests, and line and branch coverage per assembly. The raw files are kept for seven days as an artifact (`test-results-unit` and `test-results-integration-<group>`).
+
+A skipped test isn't a passing test, so the `integration` legs name every test that skipped. `build-and-unit` runs the whole solution on a runner without the stack, where every test that needs infrastructure skips itself on purpose, so it shows only the count and hundreds of expected names can't bury a failure.
+
+Three choices keep the report honest:
+
+- The timing parity step still runs alone and without the collector, because instrumentation slows the code down and those tests compare millisecond medians. The broker chaos tests also run without coverage, with the TRX they already wrote to `/tmp/broker-chaos`.
+- A suite's coverage is the union of its reports: a line counts as covered when any report saw it run, and each branch point keeps the highest number of covered branches. The collector writes every report twice, and the union makes that harmless. The numbers are per job and don't add up the four legs, so read them as a report, not a threshold.
+- The script only reports. It exits 0 whenever its arguments make sense, because `dotnet test` decides whether the job is red, and a report that failed the job would hide the real failure behind its own.
+
+The pipeline guard requires every integration `dotnet test` to end with `--logger "trx;LogFileName=<suite>.trx" --results-directory TestResults/<suite>`, no two runs to share a folder, and both `build-and-unit` and `integration` to publish the summary and keep `TestResults` as an artifact. The report and the collector are the only options a run may add to its command, so a filter hidden among them is still refused.
+
+## CodeQL and dependency review
+
+The repository is public, so GitHub's code analysis and dependency review cost nothing, and both run.
+
+`.github/workflows/codeql.yml` analyses the four languages the repository holds: C# (the services), JavaScript and TypeScript (the console, the typed client and both docs portals), Python (the CI and VPS scripts) and Actions (the workflows and composite actions themselves). Every language runs with `build-mode: none`, which reads the code without compiling it, so the analysis needs no stack and no restore, and with the `security-and-quality` suite. `.github/codeql/codeql-config.yml` leaves out the client generated from the contracts (`clients/typescript/src/generated`) and the build output, so every alert points at a file someone wrote. The workflow runs on every pull request, on every push to `main` to refresh the baseline, and every Monday to pick up the queries GitHub adds to the suite even when nobody pushes. Alerts land in the repository's code scanning tab, which reports its own check. That's why CodeQL stays out of `ci-ok`: a rule on `main` asks for it separately once the first alerts are triaged.
+
+The `dependency-review` job in `ci.yml` runs `actions/dependency-review-action` with `fail-on-severity: high`, so a pull request that adds or updates a dependency with a known high or critical vulnerability goes red. The job runs on every event and only the review step depends on the event being a pull request, which lets `ci-ok` keep treating a skipped job as a failure, with no list of exceptions. The pipeline guard checks both: that the job exists, has no `if:` of its own, runs the review under exactly `if: github.event_name == 'pull_request'` and fails at `high` or below; and that `codeql.yml` covers the four languages, has a schedule, uses the `security-and-quality` suite and reads the config file that leaves the generated client out.
+
 ## The pipeline guard
 
 `scripts/ci-test-coverage.py` runs in `guardrails` and fails the run when one of these gates stops holding:
@@ -204,7 +230,9 @@ A pull request from a fork gets a token that can't write packages, so `images` w
 - `promote` (or the docs `deploy`) doesn't wait for every other job, the aggregate included, the `if:` of `promote` isn't exactly `github.event_name == 'push' && github.ref == 'refs/heads/main'`, or `promote` stops tagging the `release` image `promoted-<commit>` or fetching it back from the commit;
 - a job or a step uses `continue-on-error`;
 - the `concurrency` group of `ci.yml` doesn't include `${{ github.event_name }}`;
-- a key under `jobs:` isn't one the guard can read as a job, or a job's `if:` or `needs:` takes more than one plain line.
+- a key under `jobs:` isn't one the guard can read as a job, or a job's `if:` or `needs:` takes more than one plain line;
+- an integration `dotnet test` doesn't write its TRX to `TestResults/<suite>`, two runs share a folder, or `build-and-unit` or `integration` stop publishing the test summary and keeping `TestResults` as an artifact;
+- the `dependency-review` job disappears, gets an `if:` of its own, stops reviewing under exactly `if: github.event_name == 'pull_request'` or only fails above `high`, or `codeql.yml` stops analysing one of the four languages, loses its schedule, swaps the `security-and-quality` suite or stops reading the config file that leaves the generated client out.
 
 The rule about status functions exists because an `always()`, `failure()` or `!cancelled()` in the `if:` would let `promote` run after a red job and tag an image that didn't pass as `main`. `ci-ok` is the only exception, and it publishes nothing. `continue-on-error`, in turn, would let a red job reach `ci-ok` as `success`.
 
@@ -273,6 +301,9 @@ The emergency path is still there. With `LAB_BUILD_ON_VPS=1`, the deploy uses th
 - `images.yml` doesn't add the version tag to the `release` image.
 - `fakeservicebus` is built twice per run, as explained in "Build once".
 - The rule on `main` requires neither `ci-ok` nor `docs-ok`. Until the repository owner adds both to the ruleset, the aggregates report, but they don't stop a red pull request from being merged.
+- CodeQL and dependency review aren't required checks yet, just like `ci-ok`, so a new alert or a vulnerable dependency turns the check red without blocking the merge. CodeQL's weekly schedule only fires once this workflow is on `main`.
+- In `build-and-unit` the whole solution writes its TRX files under VSTest's default name, which carries the time down to the second. Two projects that finish in the same second still get different names, because the logger looks for a free name before writing, but the lookup and the write aren't atomic, and a collision would drop a row from the summary, never from the job's result.
+- The guard requires the TRX only on the integration steps, which it already reads. In `build-and-unit` the report is checked through the summary and the artifact, not command by command.
 - `guardrails` pulls the actionlint image from Docker Hub on every run. It is pinned by digest, so its content can't change, but if Docker Hub refuses the pull the job fails and nothing is built. It fails closed, and it is still an external dependency on the path of every run.
 - shellcheck covers the shell in the workflows and in the composite actions. The files in `scripts/*.sh` don't go through it yet.
 - A required check is matched by its context name. Any workflow in the repository with a job called `ci-ok` or `docs-ok` would satisfy the rule, so a new workflow must not reuse those names; today only review stops that.

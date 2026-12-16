@@ -262,3 +262,13 @@ Several CI jobs and the server each compiled the same commit, so what reached pr
 So one job builds every image of the commit once with `docker buildx bake`, pushes it and publishes a map from each name to its digest. Every job that starts the stack pulls those digests, and it fails instead of building when the map is missing, except on a pull request from a fork, which has no registry to push to and builds on the runner. On `main`, a promote step that waits for every other job checks the release record and only then tags the tested digests, and the deploy script reads the digests from that record and pulls them, with nothing built on the server.
 
 The price is a registry the server has to reach. The deploy by digest is written but hasn't run against the server yet, an emergency path can still build there, and the checkout integration group still builds its Service Bus simulator on its own runner. The full path is on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).
+
+## Dependency review gates every pull request, and CodeQL reports on its own {#security-scanning}
+
+@ruled-out Skipping the review job outside pull requests and teaching the aggregate check that a skipped job may count as green, and making the CodeQL check part of `ci-ok` before its first alerts were triaged.
+
+A pull request could add a package with a known vulnerability, and nothing read the code for security flaws, although both checks cost nothing on a public repository.
+
+So `ci.yml` gained a dependency review job that runs on every event and only reviews on pull requests, where it fails on a new or updated dependency with a known high or critical vulnerability. Because the job always runs, `ci-ok` keeps its rule that a skipped job is a failure. CodeQL runs in a workflow of its own over C#, JavaScript and TypeScript, Python and the workflows themselves, on every pull request, on every push to `main` and once a week, and its alerts land in code scanning, which reports its own check.
+
+The price is a check that doesn't block a merge until the repository's rule asks for it, and a review that only sees what the dependency graph reads from the manifests. The detail is on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).

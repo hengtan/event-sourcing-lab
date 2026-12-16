@@ -264,3 +264,13 @@ Vários jobs do CI e o servidor compilavam o mesmo commit, então o que chegava 
 Por isso um job constrói uma vez todas as imagens do commit com `docker buildx bake`, empurra tudo e publica um mapa de cada nome para o seu digest. Todo job que sobe a pilha puxa esses digests e falha, em vez de construir, quando o mapa falta, exceto num pull request vindo de um fork, que não tem registry para onde empurrar e constrói no runner. No `main`, um passo de promoção que espera todos os outros jobs confere o registro da release e só então marca os digests testados, e o script de deploy lê os digests desse registro e os puxa, sem construir nada no servidor.
 
 O preço é um registro que o servidor precisa alcançar. O deploy pelo digest está escrito, mas ainda não rodou contra o servidor, um caminho de emergência ainda constrói lá, e o grupo de integração do checkout ainda constrói o simulador do Service Bus no próprio runner. O caminho completo está na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).
+
+## A revisão de dependências barra todo pull request, e o CodeQL informa por conta própria {#security-scanning}
+
+@ruled-out Pular o job de revisão fora de pull request e ensinar ao check agregado que um job pulado pode contar como verde, e pôr o check do CodeQL dentro do `ci-ok` antes de triar os primeiros alertas.
+
+Um pull request podia trazer um pacote com vulnerabilidade conhecida, e nada lia o código atrás de falhas de segurança, embora as duas checagens não custem nada num repositório público.
+
+Por isso o `ci.yml` ganhou um job de revisão de dependências que roda em todo evento e só revisa em pull request, onde reprova uma dependência nova ou atualizada com vulnerabilidade conhecida alta ou crítica. Como o job sempre roda, o `ci-ok` mantém a regra de que job pulado é falha. O CodeQL roda num workflow próprio sobre C#, JavaScript e TypeScript, Python e os próprios workflows, em todo pull request, em todo push no `main` e uma vez por semana, e os alertas vão para o code scanning, que informa o próprio check.
+
+O preço é um check que não impede merge enquanto a regra do repositório não o exigir, e uma revisão que só enxerga o que o grafo de dependências lê dos manifestos. O detalhe está na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).
