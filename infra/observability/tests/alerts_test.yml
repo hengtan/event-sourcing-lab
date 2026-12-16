@@ -67,7 +67,7 @@ tests:
         alertname: KafkaConsumerLagHigh
         exp_alerts: []
 
-  - name: a broker outage fires both outbox alerts and they resolve once the relay drains the backlog
+  - name: a broker outage of several minutes fires both outbox alerts and they resolve once the relay drains the backlog
     interval: 1m
     input_series:
       - series: 'lab_outbox_pending{job="orders"}'
