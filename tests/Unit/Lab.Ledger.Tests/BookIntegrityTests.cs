@@ -98,8 +98,8 @@ public class BookIntegrityCheckTests
         book.Tenants = [Tenant("uk", drifts: [new("uk:wallet:a:GBP", 1, 0)])];
         await check.RunAsync(default);
         var id = (await ops.ListAsync("uk", null, default)).Single().Id;
-        (await service.AssignAsync(id, "ana", "ana", default)).IsSuccess.ShouldBeTrue();
-        (await service.ResolveAsync(id, "Closed before anyone rebuilt the balance.", "ana", default)).IsSuccess.ShouldBeTrue();
+        (await service.AssignAsync("uk", id, "ana", "ana", default)).IsSuccess.ShouldBeTrue();
+        (await service.ResolveAsync("uk", id, "Closed before anyone rebuilt the balance.", "ana", default)).IsSuccess.ShouldBeTrue();
 
         time.Advance(TimeSpan.FromDays(1));
         var report = await check.RunAsync(default);

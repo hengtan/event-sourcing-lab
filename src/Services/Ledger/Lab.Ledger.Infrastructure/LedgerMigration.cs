@@ -54,6 +54,8 @@ public sealed record LedgerMigrationResult(string Owner, string AppRole, bool Ro
 /// memberships and password are set again from the configuration. The schema statements are the same ones the service runs on startup when it
 /// owns its tables, so an existing book keeps its rows. The owner must own the ledger tables and the database (or be a superuser) and be allowed
 /// to create roles; whatever it cannot take away shows up in <see cref="LedgerPrivileges"/> and the run is refused.
+/// After the schema it turns on the row level security of <see cref="LedgerRowSecurity"/>, so the role sees and writes only the rows of the
+/// tenant its transaction names, and fills the tenant registry the daily book check walks from the rows already there.
 /// </summary>
 public static class LedgerMigration
 {
@@ -68,6 +70,7 @@ public static class LedgerMigration
         ("ledger_fund_hold_due", "SELECT, INSERT, UPDATE"),
         ("ledger_idempotency", "SELECT, INSERT, UPDATE, DELETE"),
         ("ledger_accepted_journals", "SELECT"),
+        ("ledger_tenants", "SELECT, INSERT"),
     ];
 
     private const int SchemaLockClass = 7302;
@@ -152,7 +155,7 @@ public static class LedgerMigration
                 [$"{app.Name} is an existing superuser; the migration never demotes a role it did not create, so pick another name for the service"]);
         }
 
-        foreach (var schema in new[] { PostgresJournalStore.Schema, PostgresOpsStore.Schema, PostgresFundHoldSchedule.Schema, PostgresLedgerIdempotencyStore.Schema })
+        foreach (var schema in new[] { LedgerRowSecurity.Lift, PostgresJournalStore.Schema, PostgresOpsStore.Schema, PostgresFundHoldSchedule.Schema, PostgresLedgerIdempotencyStore.Schema, LedgerRowSecurity.Schema })
         {
             await ExecuteAsync(connection, transaction, schema, ct);
         }
@@ -245,6 +248,15 @@ public static class LedgerPrivileges
           FROM pg_roles r WHERE r.rolname = @role
         """;
 
+    /// <summary>Each table of <see cref="LedgerRowSecurity.Tables"/> with whether row level security is on, whether it is forced, and the isolation policy's expressions.</summary>
+    private const string RowSecuritySql = """
+        SELECT t.name, c.oid IS NOT NULL, COALESCE(c.relrowsecurity, false), COALESCE(c.relforcerowsecurity, false),
+               (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid)::int,
+               (SELECT pg_get_expr(p.polqual, p.polrelid) FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = @policy AND p.polcmd = '*' AND p.polpermissive AND p.polroles = '{0}'),
+               (SELECT pg_get_expr(p.polwithcheck, p.polrelid) FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = @policy AND p.polcmd = '*' AND p.polpermissive AND p.polroles = '{0}')
+          FROM unnest(@tables) AS t(name) LEFT JOIN pg_class c ON c.oid = to_regclass(t.name)
+        """;
+
     public static async Task<IReadOnlyList<string>> ViolationsAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, string role, CancellationToken ct)
     {
         var violations = new List<string>();
@@ -292,8 +304,42 @@ public static class LedgerPrivileges
             }
         }
 
+        await using (var command = new NpgsqlCommand(RowSecuritySql, connection, transaction))
+        {
+            command.Parameters.AddWithValue("tables", LedgerRowSecurity.Tables.Select(t => t.Table).ToArray());
+            command.Parameters.AddWithValue("policy", LedgerRowSecurity.Policy);
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var table = reader.GetString(0);
+                if (!reader.GetBoolean(1))
+                {
+                    continue;
+                }
+
+                AddIf(violations, !reader.GetBoolean(2), $"row level security is off on {table}, so {role} sees every tenant's rows");
+                AddIf(violations, !reader.GetBoolean(3), $"row level security is not forced on {table}, so its owner sees every tenant's rows");
+                AddIf(violations, reader.GetInt32(4) != 1, $"{table} must carry exactly one policy, {LedgerRowSecurity.Policy}, and has {reader.GetInt32(4)}");
+                var tenantOfRow = LedgerRowSecurity.Tables.Single(t => t.Table == table).Tenant;
+                AddIf(violations, !IsolatesByTenant(reader.IsDBNull(5) ? null : reader.GetString(5), tenantOfRow)
+                    || !IsolatesByTenant(reader.IsDBNull(6) ? null : reader.GetString(6), tenantOfRow),
+                    $"{table} has no {LedgerRowSecurity.Policy} policy that limits every command of every role to the tenant in lab.tenant");
+            }
+        }
+
         return violations;
     }
+
+    /// <summary>
+    /// Whether a policy expression, as Postgres prints it back, compares the row's tenant with lab.tenant. Postgres normalizes the text
+    /// (casts, parentheses), so this reads the parts it keeps: the column or account expression, the setting and the NULLIF of an empty one.
+    /// </summary>
+    private static bool IsolatesByTenant(string? expression, string tenantOfRow) =>
+        expression is not null
+        && expression.Contains(tenantOfRow.Split('(')[0], StringComparison.Ordinal)
+        && expression.Contains("current_setting('lab.tenant'", StringComparison.Ordinal)
+        && expression.Contains("NULLIF(", StringComparison.Ordinal)
+        && !expression.Contains(" OR ", StringComparison.OrdinalIgnoreCase);
 
     private static void AddIf(List<string> violations, bool condition, string violation)
     {

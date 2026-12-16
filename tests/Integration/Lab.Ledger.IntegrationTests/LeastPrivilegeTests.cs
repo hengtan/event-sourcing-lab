@@ -365,6 +365,7 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
             "ledger_ops_items INSERT", "ledger_ops_items SELECT", "ledger_ops_items UPDATE",
             "ledger_postings INSERT", "ledger_postings SELECT",
             "ledger_tenant_fences SELECT",
+            "ledger_tenants INSERT", "ledger_tenants SELECT",
         ]);
 
         await using var app = NpgsqlDataSource.Create(LedgerDatabase.Connection(legacy, role, "new-password"));
@@ -520,7 +521,7 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
             }
 
             var journal = Guid.NewGuid();
-            await using var transaction = await connection.BeginTransactionAsync();
+            await using var transaction = await LedgerTenantSession.BeginAsync(connection, tenant, default);
             await using (var mint = new NpgsqlCommand("""
                 INSERT INTO public.ledger_journals (id, reference, tenant_id, currency, memo, at) VALUES (@id, 'mint', @t, 'GBP', 'mint', now());
                 INSERT INTO public.ledger_postings (journal_id, line, account, amount) VALUES (@id, 1, @a, 1000000);
@@ -1059,10 +1060,10 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
         var item = (await store.ListAsync(tenant, null, default)).Single(i => i.Subject == subject);
         if (item.Status != OpsStatus.InProgress)
         {
-            (await ops.AssignAsync(item.Id, "ana", "ana", default)).IsSuccess.ShouldBeTrue();
+            (await ops.AssignAsync(tenant, item.Id, "ana", "ana", default)).IsSuccess.ShouldBeTrue();
         }
 
-        return (await ops.ResolveAsync(item.Id, resolution, "ana", default)).Value;
+        return (await ops.ResolveAsync(tenant, item.Id, resolution, "ana", default)).Value;
     }
 
     private static async Task<List<string>> GrantsAsync(NpgsqlDataSource source, string role)
