@@ -34,4 +34,4 @@ Estes casos não barram a mudança sozinhos, mas quem os introduz precisa explic
 2. Quebre de propósito a regra que a mudança diz proteger e veja o teste falhar, já que um teste que não falha com a regra quebrada não prova nada.
 3. Confira o que o agente não contou: arquivos tocados fora do pedido, testes removidos, `NoWarn` novo.
 4. Leia a lista "o que não está provado" do doc que a mudança atualiza. Se ela não existe, a mudança ainda não está documentada.
-5. Numa reescrita de prosa em inglês, rode `node docs-public/build/english.mjs facts origin/main`. Reescrever muda só a frase, então nenhum número, trecho de código, alvo de link, id de título ou fonte pode ter sumido ou mudado.
+5. Numa reescrita de prosa em inglês, rode `node docs-public/build/english.mjs facts origin/main`, que compara com o `git merge-base` do branch e de `origin/main`, então o que entrou no `main` depois não aparece como perda. Reescrever muda só a frase, então nenhum número, trecho de código, alvo de link, id de título ou fonte pode ter sumido ou mudado.

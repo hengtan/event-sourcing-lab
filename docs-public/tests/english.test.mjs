@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { calques, factChanges } from "../build/lib/english.mjs";
-import { ENGLISH_SCOPE, lint } from "../build/english.mjs";
+import { ENGLISH_SCOPE, checkFacts, lint } from "../build/english.mjs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const page = (body, front = "title: A page\nlead: What you get\nsources:\n  - docs/LEDGER.md\nlinks:\n  - Decision: SLO | decision:slo") => `---\n${front}\n---\n${body}`;
 
@@ -75,6 +79,49 @@ test("a rewrite that changes a number, a code span, a link, an id or a source is
     'numbers: gained 1 x "60"',
     'numbers: lost 1 x "30"',
   ]);
+});
+
+test("a change to the diagram, the icon or another non-prose key of the frontmatter is reported", () => {
+  const front = (diagram, icon) => `title: A page\nicon: ${icon}\ndiagram: ${diagram}\nsources:\n  - docs/LEDGER.md`;
+  assert.deepEqual(factChanges(page("Body.", front("tenant-and-bank-port", "bank")), page("Body.", front("tenant-bank-port", "vault"))).sort(), [
+    'frontmatter: gained 1 x "diagram: tenant-bank-port"',
+    'frontmatter: gained 1 x "icon: vault"',
+    'frontmatter: lost 1 x "diagram: tenant-and-bank-port"',
+    'frontmatter: lost 1 x "icon: bank"',
+  ]);
+});
+
+test("facts compares with the merge base, so a base that moved after the branch is not a loss", (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "english-facts-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", ["-c", "user.name=lab", "-c", "user.email=lab@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: repo, stdio: "pipe" });
+  const write = (file, text) => { mkdirSync(join(repo, file, ".."), { recursive: true }); writeFileSync(join(repo, file), text); };
+  const area = "docs-public/content/en/areas/ledger.md";
+  git("init", "-q", "-b", "main");
+  write("README.md", "The ledger answers 409.\n");
+  write(area, page("The ledger answers 409 `ledger.unbalanced`."));
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  git("checkout", "-q", "-b", "rewrite");
+  write(area, page("The ledger returns 409 `ledger.unbalanced`."));
+  git("commit", "-q", "-am", "rewrite");
+  git("checkout", "-q", "main");
+  write("README.md", "The ledger answers 409, and 42501 on a write for another tenant, see [Ledger](docs/en/LEDGER.md).\n");
+  write(area, page("The ledger answers 409 `ledger.unbalanced`.\n\nIt connects as `ledger_app`."));
+  git("commit", "-q", "-am", "main moves on");
+  git("checkout", "-q", "rewrite");
+
+  const clean = checkFacts("main", undefined, repo);
+  assert.deepEqual(clean.files, [area]);
+  assert.deepEqual(clean.changes, []);
+  assert.equal(clean.commit, execFileSync("git", ["rev-parse", "main~1"], { cwd: repo, encoding: "utf8" }).trim());
+
+  write(area, page("The ledger returns 422 `ledger.unbalanced`."));
+  assert.deepEqual(checkFacts("main", undefined, repo).changes.sort(), [
+    `${area}: numbers: gained 1 x "422"`,
+    `${area}: numbers: lost 1 x "409"`,
+  ]);
+  assert.throws(() => checkFacts("no-such-branch", undefined, repo), /no common ancestor/);
 });
 
 test("the README and every public English page are free of the calques AGENTS.md lists", () => {

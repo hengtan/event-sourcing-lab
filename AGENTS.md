@@ -85,7 +85,7 @@ O inglês do repositório não pode soar como tradução do português. Estes s�
 - Uma frase longa encadeada com "and... while... and" vira duas.
 - Nomes de código, códigos de erro, campos de API e nomes de teste ficam como estão, mesmo quando contêm `refused` ou `divergence`, porque mudar o texto não muda o contrato.
 
-As quatro primeiras linhas da tabela são mecânicas e têm checagem: `node docs-public/build/english.mjs lint` procura esses decalques na prosa do `README.md` e de `docs-public/content/en`, fora de código, alvo de link, id de título e caminho, e o teste `docs-public/tests/english.test.mjs` roda a mesma checagem no CI. Depois de reescrever prosa em inglês, rode `node docs-public/build/english.mjs facts origin/main`, que compara com a base cada número, trecho de código, bloco cercado, alvo de link, id de título e fonte do frontmatter dos arquivos alterados e falha se algum sumiu ou mudou.
+A checagem mecânica cobre as quatro primeiras linhas da tabela e, da quinta, só "switched on" e "switched off": `node docs-public/build/english.mjs lint` procura esses decalques na prosa do `README.md` e de `docs-public/content/en`, fora de código, alvo de link, id de título e caminho, e o teste `docs-public/tests/english.test.mjs` roda a mesma checagem no CI. "needed" e as demais linhas dependem de contexto e ficam com a revisão. Depois de reescrever prosa em inglês, rode `node docs-public/build/english.mjs facts origin/main`, que compara cada arquivo alterado com o ponto em que o branch saiu da base (o `git merge-base`, não a ponta dela, para que o que entrou na base depois não pareça perdido) e falha se um número, trecho de código, bloco cercado, alvo de link, id de título ou fonte do frontmatter sumiu ou mudou.
 
 ## Documentação: duas edições
 

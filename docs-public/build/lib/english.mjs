@@ -2,7 +2,7 @@ export const CALQUES = [
   [/\banswer(?:s|ed|ing)?(?: is| was)?(?: with)?(?: an?)? [1-5]\d\d\b/i, "an API returns or responds with a status, it doesn't answer one"],
   [/\brefus(?:e|es|ed|ing|al|als)\b/i, "use reject, decline or won't (rejection for the noun)"],
   [/\bdivergen(?:ce|ces|t)\b/i, "use discrepancy (or mismatch)"],
-  [/\bonly grows?\b/i, "use append-only"],
+  [/\bonly grows?\b/i, "use append-only, or only ever increases for a counter"],
   [/\bswitch(?:es|ed|ing)? (?:on|off)\b/i, "use enable or disable"],
 ];
 
