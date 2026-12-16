@@ -27,6 +27,7 @@ public sealed class FrameworkProblemsTests
                 a.MapGet("/only-get", () => Results.Ok(new { ok = true })).AllowAnonymous();
                 a.MapPost("/probe", (FrameworkProbeRequest body) => Results.Ok(body)).AllowAnonymous();
                 a.MapGet("/own-problem", () => Error.NotFound("probe.not_found", "No probe here.").ToProblem()).AllowAnonymous();
+                a.MapGet("/throws", IResult () => throw new InvalidOperationException("secret internal detail")).AllowAnonymous();
                 a.MapGet("/bare-gone", () => Results.StatusCode(StatusCodes.Status410Gone)).AllowAnonymous();
                 a.MapGet("/relayed", (HttpContext http) =>
                 {
@@ -167,5 +168,18 @@ public sealed class FrameworkProblemsTests
         status.ShouldBe(HttpStatusCode.NotFound);
         body.ShouldBeEmpty();
         type.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Development")]
+    public async Task An_exception_no_handler_claims_is_a_500_problem_with_the_stable_code(string environment)
+    {
+        var (response, problem) = await WithHostAsync(async (client, _) =>
+            await ProblemOf(await client.GetAsync(new Uri("/throws", UriKind.Relative))), environment);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        ShouldBeProblem(problem, 500, FrameworkProblems.ServerErrorCode);
+        problem.GetRawText().ShouldNotContain("secret internal detail");
     }
 }

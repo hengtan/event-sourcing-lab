@@ -10,6 +10,7 @@ COPY docs-site/openapi-examples docs-site/openapi-examples
 COPY contracts contracts
 COPY docs/diagramas docs/diagramas
 COPY docs/imagens/live-console-light.png docs/imagens/live-console-dark.png docs/imagens/
+COPY docs/imagens/console docs/imagens/console
 COPY tools/docs-visual/icones tools/docs-visual/icones
 ENV DOCS_PUBLIC_BASE=/docs/ DOCS_PUBLIC_TRYIT=same-origin
 RUN cd docs-public && node build/build.mjs
