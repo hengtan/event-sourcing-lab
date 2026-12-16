@@ -4,7 +4,7 @@ Esta página mostra como o código vira imagem, como ele roda num cluster, como 
 
 | Parte | Estado | Onde |
 |---|---|---|
-| Imagens dos serviços | workflow escrito, build conferido, publicação só por tag | `.github/workflows/images.yml` |
+| Imagens dos serviços | construídas uma vez por commit no CI e testadas pelo digest nos pull requests; a promoção no `main`, a tag de versão e o deploy pelo digest estão escritos, mas ainda não rodaram | `docker-bake.hcl`, `.github/workflows/ci.yml`, [PIPELINE-DE-CI.md](PIPELINE-DE-CI.md) |
 | Cluster local | provado num k3s em contêiner | `deploy/k8s/`, `make k8s-up` |
 | Escala pelo atraso do Kafka | KEDA visto ao vivo num nó, manifestos validados no CI | `deploy/k8s/scaling/`, `make k8s-keda`, [ESCALA-KEDA.md](ESCALA-KEDA.md) |
 | Alertmanager e SLOs | provado com testes de regra e com falha real | `infra/observability/`, [SLO.md](SLO.md) |
@@ -12,13 +12,13 @@ Esta página mostra como o código vira imagem, como ele roda num cluster, como 
 
 ## Imagens
 
-O `images.yml` constrói 8 imagens (accounts, ledger, agenttools, alertsink, fakebank, fakeservicebus, identity, transfers) e as publica em `ghcr.io/hengtan/event-sourcing-lab/<serviço>`.
+O job `images` do CI constrói, a cada commit, as 16 imagens de serviço, o site público (`docs`) e a edição de estudo (`study`) numa única execução do `docker buildx bake` e as publica em `ghcr.io/hengtan/event-sourcing-lab/<nome>:sha-<commit>`. Os jobs que sobem os serviços puxam esses digests em vez de construir, o que já rodou nos pull requests do próprio repositório. O deploy da VPS foi escrito para puxar os mesmos digests, mas ainda não rodou contra o servidor. O passo a passo, com os tempos medidos e o que ainda espera a primeira execução, está em [PIPELINE-DE-CI.md](PIPELINE-DE-CI.md).
 
-- A publicação só acontece quando você manda: o gatilho é uma tag `v*` ou um disparo manual com `push` ligado. Um disparo manual sem `push` apenas constrói, o que serve para conferir que as imagens ainda se constroem sem publicar nada.
-- Para publicar, rode `git tag v0.1.0 && git push origin v0.1.0`.
-- Todas as imagens saem de um Dockerfile só, `src/Services/Dockerfile`, que compila uma vez os 16 hosts listados em `src/Services/Services.slnf` e tem um alvo por serviço (`--target ledger`, `--target orders` e assim por diante). O compose local, o da VPS, os scripts do k8s, o CI e o `images.yml` usam esse arquivo, então um serviço novo entra no `.slnf`, no laço de publish e ganha um alvo.
-- As 6 imagens do checkout ficam fora da lista de publicação por enquanto.
-- Cada imagem leva o rótulo `org.opencontainers.image.source`, que liga o pacote ao repositório.
+- Num push no `main`, depois de todos os jobs passarem, o job `promote` foi escrito para pôr a tag `main` em cada digest testado e gravar o `release.json` (commit, run e o digest de cada imagem) como artefato do run. Ele ainda não rodou, porque só dispara num push no `main`.
+- Uma tag `v*` não constrói nada: o `images.yml`, que também ainda não rodou, lê o `release.json` do run de CI bem-sucedido daquele commit no `main` e põe a tag da versão e `latest` nos mesmos digests. Para publicar uma versão, rode `git tag v0.1.0 && git push origin v0.1.0` num commit que já passou no CI do `main`.
+- Todas as imagens de serviço saem de um Dockerfile só, `src/Services/Dockerfile`, que compila uma vez os 16 hosts listados em `src/Services/Services.slnf` e tem um alvo por serviço (`--target ledger`, `--target orders` e assim por diante). O `docker-bake.hcl`, o compose local, o da VPS e os scripts do k8s usam esse arquivo, então um serviço novo entra no `.slnf`, no laço de publish, ganha um alvo e entra na lista `SERVICES` do bake.
+- Cada imagem leva os rótulos `org.opencontainers.image.source`, que liga o pacote ao repositório, e `org.opencontainers.image.revision`, com o commit.
+- Um pull request vindo de fork não tem permissão de escrita em pacotes, então lá cada job de pilha constrói as próprias imagens, como antes. Esse caminho está escrito, mas nenhum fork o exercitou ainda.
 
 ## Cluster local
 

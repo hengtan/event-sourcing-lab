@@ -6,11 +6,134 @@ LAB_HOST="${LAB_HOST:-lab.mocktstudio.com}"
 LAB_DIR="${LAB_DIR:-/srv/lab}"
 LAB_PROXY_DIR="${LAB_PROXY_DIR:-/srv/proxy}"
 LAB_MIN_AVAILABLE_MB="${LAB_MIN_AVAILABLE_MB:-7000}"
+LAB_REPO="${LAB_REPO:-hengtan/event-sourcing-lab}"
+LAB_DEPLOY_IMAGES=(accounts identity transfers bff docs study)
 
 remote() { ssh -o ConnectTimeout=15 "$LAB_SSH" "$@"; }
 say() { printf '\n== %s\n' "$*"; }
 
-compose() { remote "cd $LAB_DIR/app/deploy/vps && docker compose --project-directory $LAB_DIR/app/deploy/vps --env-file $LAB_DIR/.env -p lab $*"; }
+images_env() {
+  local file="${1:-$LAB_DIR/images.env}"
+  printf 'if [ -f %s ]; then set -a; . %s; set +a; fi; ' "$file" "$file"
+}
+
+compose_with() {
+  local file="$1"; shift
+  remote "$(images_env "$file")cd $LAB_DIR/app/deploy/vps && docker compose --project-directory $LAB_DIR/app/deploy/vps --env-file $LAB_DIR/.env -p lab $*"
+}
+
+compose() { compose_with "$LAB_DIR/images.env" "$@"; }
+
+LAB_LOCK="$LAB_DIR/.deploy.lock"
+LAB_LOCK_HELD=""
+
+acquire_lock() {
+  local who="$1" minutes="${2:-0}" waited=0 state owner
+  owner="$who from $(hostname -s 2>/dev/null || echo unknown) pid $$ since $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  while :; do
+    state=$(remote "mkdir -p $LAB_DIR && if mkdir $LAB_LOCK 2>/dev/null; then echo acquired; else echo busy; fi") || state=""
+    case "$state" in
+      acquired)
+        printf '%s\n' "$owner" | remote "cat > $LAB_LOCK/owner"
+        LAB_LOCK_HELD=1
+        echo "deploy lock taken ($LAB_LOCK)"
+        return 0 ;;
+      busy) ;;
+      *) echo "could not reach $LAB_SSH to take the deploy lock" >&2; return 1 ;;
+    esac
+    if [ "$waited" -ge "$minutes" ]; then
+      echo "another deploy holds $LAB_LOCK: $(remote "cat $LAB_LOCK/owner 2>/dev/null || echo owner unknown")" >&2
+      echo "if no deploy is running, remove the stale lock with: ssh $LAB_SSH rm -rf $LAB_LOCK" >&2
+      return 1
+    fi
+    echo "another deploy holds the lock, waiting a minute: $(remote "cat $LAB_LOCK/owner 2>/dev/null || true")"
+    sleep 60; waited=$((waited + 1))
+  done
+}
+
+release_lock() {
+  if [ -n "$LAB_LOCK_HELD" ]; then
+    remote "rm -rf $LAB_LOCK" || echo "could not remove $LAB_LOCK on $LAB_SSH, remove it by hand" >&2
+    LAB_LOCK_HELD=""
+  fi
+}
+
+release_checkout() {
+  local sha="$1" dir="$2"
+  if ! git cat-file -e "$sha^{commit}" 2>/dev/null; then
+    git fetch --quiet origin "$sha"
+  fi
+  git cat-file -e "$sha^{commit}"
+  git worktree add --detach --quiet "$dir" "$sha"
+  echo "deploying the files of $sha from a clean checkout in $dir"
+}
+
+resolve_release() {
+  local out="$1" sha run dir prefix name ref digest
+  rm -f "$out.sha"
+  command -v gh >/dev/null || { echo "gh is required to find the release CI promoted (or set LAB_BUILD_ON_VPS=1)" >&2; return 1; }
+  if [ -n "${LAB_RELEASE:-}" ]; then
+    sha=$(gh api "repos/$LAB_REPO/commits/$LAB_RELEASE" --jq .sha)
+    run=$(gh run list -R "$LAB_REPO" --workflow ci.yml --branch main --event push --status success --commit "$sha" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+  else
+    read -r run sha < <(gh run list -R "$LAB_REPO" --workflow ci.yml --branch main --event push --status success --limit 1 --json databaseId,headSha --jq '.[0] // empty | "\(.databaseId) \(.headSha)"') || true
+  fi
+  if [ -z "${run:-}" ] || [ -z "${sha:-}" ]; then
+    echo "no successful CI run on main for ${LAB_RELEASE:-the latest commit}, so there is no promoted release to deploy" >&2
+    return 1
+  fi
+  echo "release $sha from CI run $run"
+  dir=$(mktemp -d)
+  : > "$out"
+  if gh run download "$run" -R "$LAB_REPO" -n release -D "$dir" >/dev/null 2>&1; then
+    jq -e --arg sha "$sha" '.commit == $sha' "$dir/release.json" >/dev/null || { echo "release.json of run $run is not for $sha" >&2; return 1; }
+    for name in "${LAB_DEPLOY_IMAGES[@]}"; do
+      ref=$(jq -r --arg n "$name" '.images[$n] // empty' "$dir/release.json")
+      printf 'LAB_IMAGE_%s=%s\n' "$(echo "$name" | tr '[:lower:]' '[:upper:]')" "$ref" >> "$out"
+    done
+  elif [ -z "${LAB_ALLOW_TAG_FALLBACK:-}" ]; then
+    rm -rf "$dir"
+    cat >&2 <<MSG
+could not read release.json from CI run $run (expired after the 90 days GitHub keeps artifacts, older than promote, or gh could not
+download it), so the tested digests are unknown. Not deploying. Deploy a newer release, or set LAB_ALLOW_TAG_FALLBACK=1 to read the
+digests the sha-$sha tags point at now: those tags can be moved (a re-run of that CI run rebuilds and pushes them again), so the
+images may not be the ones CI tested.
+MSG
+    return 1
+  else
+    echo "LAB_ALLOW_TAG_FALLBACK=1: run $run has no readable release.json, reading the digests the sha-$sha tags point at now (a moved tag is not caught)"
+    prefix="ghcr.io/$(echo "$LAB_REPO" | tr '[:upper:]' '[:lower:]')"
+    for name in "${LAB_DEPLOY_IMAGES[@]}"; do
+      digest=$(docker buildx imagetools inspect "$prefix/$name:sha-$sha" --format '{{json .Manifest}}' | jq -r .digest)
+      printf 'LAB_IMAGE_%s=%s\n' "$(echo "$name" | tr '[:lower:]' '[:upper:]')" "$prefix/$name@$digest" >> "$out"
+    done
+  fi
+  rm -rf "$dir"
+  if grep -Evq '^LAB_IMAGE_[A-Z]+=ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$' "$out" || [ "$(wc -l < "$out")" -ne "${#LAB_DEPLOY_IMAGES[@]}" ]; then
+    echo "could not pin every image of release $sha by digest:" >&2
+    cat "$out" >&2
+    return 1
+  fi
+  cat "$out"
+  printf '%s\n' "$sha" > "$out.sha"
+}
+
+pull_images() {
+  local file="$1" log; shift
+  if log=$(compose_with "$file" "pull --quiet ${*}" 2>&1); then return 0; fi
+  tail -5 <<<"$log" >&2
+  if grep -Eqi 'denied|unauthorized|authentication required|forbidden' <<<"$log"; then
+    cat >&2 <<MSG
+The VPS could not pull the images from GHCR anonymously, which means the packages are private. Pick one:
+  1. Make the packages public: on GitHub, open each package of the repository (Packages, then Package settings) and change the
+     visibility to public. Nothing else changes on the server.
+  2. Keep them private and log the VPS in once with a token that has only read:packages:
+     ssh $LAB_SSH 'docker login ghcr.io -u <github user> --password-stdin' and paste the token on stdin.
+Then run the deploy again. LAB_BUILD_ON_VPS=1 builds on the server instead, as an emergency path.
+MSG
+  fi
+  return 1
+}
 
 caddy_block() {
   cat <<BLOCK

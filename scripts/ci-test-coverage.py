@@ -5,7 +5,9 @@ The unit job runs the whole solution on a runner without the stack, where those 
 name each project they run, start the infrastructure, so a project left out of them would stay green while never running. The check reads
 the gates from the test sources and the commands from the workflow, so it needs no stack. It looks only at real `dotnet test` command lines,
 refuses a filter that could leave a gated test out, wants Keycloak tests in the step that starts Keycloak and Service Bus tests in the step
-that switches the broker, and refuses a step whose `if:` matches no matrix entry.
+that switches the broker, and refuses a step whose `if:` matches no matrix entry. It also keeps the images built once: every job that starts
+the full stack must wait for the images job and pass its digests and its fork flag to the lab-stack action, and promote must wait for every
+other job and run under exactly PROMOTE_IF, so no status function such as always() can promote images after a failed or skipped job.
 """
 import pathlib
 import re
@@ -25,6 +27,8 @@ KNOWN_SKIPPED = {
     "tests/Integration/Lab.Observability.IntegrationTests": "Loki, Alertmanager and the alert sink are not started in CI",
 }
 
+PROMOTE_IF = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+
 
 def integration_section(text):
     start = text.index("\n  integration:\n")
@@ -41,10 +45,48 @@ def steps(section):
         yield (condition.group(1) if condition else None), part, commands
 
 
-def main():
-    section = integration_section(WORKFLOW.read_text(encoding="utf-8"))
-    keys = set(re.findall(r"\n            key: ([a-z0-9-]+)", section))
+def jobs(text):
+    """Every job of the workflow by name, with its text."""
+    body = text[text.index("\njobs:\n"):]
+    marks = list(re.finditer(r"\n  ([a-z0-9-]+):\n", body))
+    return {m.group(1): body[m.start(): marks[i + 1].start() if i + 1 < len(marks) else len(body)] for i, m in enumerate(marks)}
+
+
+def needs(job_text):
+    match = re.search(r"\n    needs: (\[[^\]]*\]|[a-z0-9-]+)\n", job_text)
+    return set(re.findall(r"[a-z0-9-]+", match.group(1))) if match else set()
+
+
+def image_problems(text):
+    """A job that starts the services without the images job would build them again; promote must not run before every job passed."""
     problems = []
+    all_jobs = jobs(text)
+    if "images" not in all_jobs or "promote" not in all_jobs:
+        return ["the workflow needs an images job and a promote job"]
+    for name, job in all_jobs.items():
+        if "stack: full" in job:
+            if "images" not in needs(job):
+                problems.append(f"job {name} starts the full stack but does not wait for the images job")
+            if job.count("images: ${{ needs.images.outputs.images }}") != job.count("stack: full"):
+                problems.append(f"job {name} starts the full stack without passing the image digests, so it would build them again")
+            if job.count("fork: ${{ needs.images.outputs.fork }}") != job.count("stack: full"):
+                problems.append(f"job {name} starts the full stack without passing the fork flag, so an empty image map could not fail it")
+    promote = all_jobs["promote"]
+    missing = sorted(set(all_jobs) - {"promote"} - needs(promote))
+    if missing:
+        problems.append(f"promote does not wait for {', '.join(missing)}")
+    conditions = re.findall(r"\n    if: (.*)\n", promote)
+    if conditions != [PROMOTE_IF]:
+        found = conditions[0].strip() if conditions else "no if"
+        problems.append(f"promote must run under exactly `if: {PROMOTE_IF}`, found `{found}`, which could promote after a failed or skipped job")
+    return problems
+
+
+def main():
+    text = WORKFLOW.read_text(encoding="utf-8")
+    section = integration_section(text)
+    keys = set(re.findall(r"\n            key: ([a-z0-9-]+)", section))
+    problems = image_problems(text)
     runs = {}
     for key, text, commands in steps(section):
         if key is not None and key not in keys:
