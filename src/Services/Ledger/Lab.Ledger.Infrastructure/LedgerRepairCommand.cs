@@ -26,6 +26,12 @@ public static class LedgerRepairCommand
         var ownerConnection = new NpgsqlConnectionStringBuilder(configuration["Postgres:MigrationConnectionString"]!);
         await output.WriteLineAsync($"ledger {args[0]}: database {ownerConnection.Database}, as the owner {ownerConnection.Username}");
         await using var owner = NpgsqlDataSource.Create(ownerConnection.ConnectionString);
+        if (await BlindToOtherTenantsAsync(owner, ct) is { } blind)
+        {
+            await output.WriteLineAsync($"refused: {blind}");
+            await output.WriteLineAsync("outcome: refused, nothing was read or changed");
+            return 1;
+        }
 
         if (args[0] == "repair-balances")
         {
@@ -103,6 +109,21 @@ public static class LedgerRepairCommand
         return string.IsNullOrWhiteSpace(ownerConnection)
             ? "set Postgres:MigrationConnectionString to the migration owner; the service's own role may not repair the book"
             : null;
+    }
+
+    /// <summary>
+    /// Why the owner cannot repair the book: forced row level security binds an owner that is neither a superuser nor BYPASSRLS, and with no
+    /// tenant declared it would see no journal, line or balance, so a rebuild would find nothing to do and a check would call the book clean.
+    /// Null when the owner sees every tenant's rows.
+    /// </summary>
+    public static async Task<string?> BlindToOtherTenantsAsync(NpgsqlDataSource owner, CancellationToken ct)
+    {
+        await using var command = owner.CreateCommand("SELECT current_user::text, rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user");
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        return reader.GetBoolean(1)
+            ? null
+            : $"the owner {reader.GetString(0)} is neither a superuser nor BYPASSRLS, so the forced row level security on the book hides every tenant's rows from it and a repair would see an empty book; run it as an owner that bypasses row level security";
     }
 
     private static string Describe(RebuiltBalance row)

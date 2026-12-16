@@ -63,14 +63,41 @@ public static class LedgerRowSecurity
 
     private const string Current = "NULLIF(current_setting('lab.tenant', true), '')";
 
-    /// <summary>Each protected table and the expression that says which tenant a row belongs to.</summary>
-    public static readonly IReadOnlyList<(string Table, string Tenant)> Tables =
+    /// <summary>The WITH CHECK of the postings' policy adds this to the tenant: the posting's journal must be one the tenant can see.</summary>
+    private const string JournalVisible = "EXISTS (SELECT 1 FROM ledger_journals j WHERE j.id = journal_id)";
+
+    /// <summary>
+    /// Each protected table, the expression that says which tenant a row belongs to, and the policy's USING and WITH CHECK exactly as Postgres 16
+    /// prints them back with <c>pg_get_expr</c>, which adds casts, parentheses and line breaks to what <see cref="Schema"/> writes. The startup
+    /// check compares the catalog with these texts, after <see cref="Normalize"/>, instead of looking for parts of them: an inverted comparison
+    /// or a WITH CHECK that lost the journal's EXISTS keeps every part and still differs from the whole.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Table, string Tenant, string Using, string WithCheck)> Tables =
     [
-        ("ledger_journals", "tenant_id"),
-        ("ledger_postings", "split_part(account, ':', 1)"),
-        ("ledger_balances", "tenant_id"),
-        ("ledger_ops_items", "tenant_id"),
+        ("ledger_journals", "tenant_id", Printed("tenant_id"), Printed("tenant_id")),
+        ("ledger_postings", "split_part(account, ':', 1)", Printed("split_part(account, ':'::text, 1)"),
+            $"({Printed("split_part(account, ':'::text, 1)")} AND (EXISTS ( SELECT 1 FROM ledger_journals j WHERE (j.id = ledger_postings.journal_id))))"),
+        ("ledger_balances", "tenant_id", Printed("tenant_id"), Printed("tenant_id")),
+        ("ledger_ops_items", "tenant_id", Printed("tenant_id"), Printed("tenant_id")),
     ];
+
+    /// <summary>Collapses every run of whitespace into one space, so the line breaks and indentation Postgres puts in a subquery do not count.</summary>
+    public static string Normalize(string expression) => string.Join(' ', expression.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>
+    /// Whether the USING and WITH CHECK Postgres prints back for <paramref name="table"/>'s policy are exactly the ones the migration writes,
+    /// apart from whitespace. A missing expression never is.
+    /// </summary>
+    public static bool IsTheMigrationsOwn(string table, string? actualUsing, string? actualWithCheck)
+    {
+        var expected = Tables.Single(t => t.Table == table);
+        return Same(actualUsing, expected.Using) && Same(actualWithCheck, expected.WithCheck);
+    }
+
+    private static bool Same(string? actual, string expected) =>
+        actual is not null && string.Equals(Normalize(actual), Normalize(expected), StringComparison.Ordinal);
+
+    private static string Printed(string tenant) => $"({tenant} = NULLIF(current_setting('lab.tenant'::text, true), ''::text))";
 
     /// <summary>Lifts FORCE before the schema runs, so an owner that is not a superuser can still backfill the tenant registry from every row.</summary>
     public static readonly string Lift = string.Concat(Tables.Select(t => $"ALTER TABLE IF EXISTS {t.Table} NO FORCE ROW LEVEL SECURITY;\n"));
@@ -89,7 +116,7 @@ public static class LedgerRowSecurity
             ALTER TABLE {t.Table} ENABLE ROW LEVEL SECURITY;
             ALTER TABLE {t.Table} FORCE ROW LEVEL SECURITY;
             DROP POLICY IF EXISTS {Policy} ON {t.Table};
-            CREATE POLICY {Policy} ON {t.Table} USING ({t.Tenant} = {Current}) WITH CHECK ({t.Tenant} = {Current}{(t.Table == "ledger_postings" ? " AND EXISTS (SELECT 1 FROM ledger_journals j WHERE j.id = journal_id)" : string.Empty)});
+            CREATE POLICY {Policy} ON {t.Table} USING ({t.Tenant} = {Current}) WITH CHECK ({t.Tenant} = {Current}{(t.Table == "ledger_postings" ? " AND " + JournalVisible : string.Empty)});
 
             """));
 }

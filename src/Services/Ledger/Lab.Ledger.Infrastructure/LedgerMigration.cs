@@ -320,26 +320,15 @@ public static class LedgerPrivileges
                 AddIf(violations, !reader.GetBoolean(2), $"row level security is off on {table}, so {role} sees every tenant's rows");
                 AddIf(violations, !reader.GetBoolean(3), $"row level security is not forced on {table}, so its owner sees every tenant's rows");
                 AddIf(violations, reader.GetInt32(4) != 1, $"{table} must carry exactly one policy, {LedgerRowSecurity.Policy}, and has {reader.GetInt32(4)}");
-                var tenantOfRow = LedgerRowSecurity.Tables.Single(t => t.Table == table).Tenant;
-                AddIf(violations, !IsolatesByTenant(reader.IsDBNull(5) ? null : reader.GetString(5), tenantOfRow)
-                    || !IsolatesByTenant(reader.IsDBNull(6) ? null : reader.GetString(6), tenantOfRow),
-                    $"{table} has no {LedgerRowSecurity.Policy} policy that limits every command of every role to the tenant in lab.tenant");
+                var actualUsing = reader.IsDBNull(5) ? null : reader.GetString(5);
+                var actualCheck = reader.IsDBNull(6) ? null : reader.GetString(6);
+                AddIf(violations, !LedgerRowSecurity.IsTheMigrationsOwn(table, actualUsing, actualCheck),
+                    $"{table} has no {LedgerRowSecurity.Policy} policy that limits every command of every role to the tenant in lab.tenant: Postgres reads its USING as {actualUsing ?? "nothing"} and its WITH CHECK as {actualCheck ?? "nothing"}, not the expressions the migration writes");
             }
         }
 
         return violations;
     }
-
-    /// <summary>
-    /// Whether a policy expression, as Postgres prints it back, compares the row's tenant with lab.tenant. Postgres normalizes the text
-    /// (casts, parentheses), so this reads the parts it keeps: the column or account expression, the setting and the NULLIF of an empty one.
-    /// </summary>
-    private static bool IsolatesByTenant(string? expression, string tenantOfRow) =>
-        expression is not null
-        && expression.Contains(tenantOfRow.Split('(')[0], StringComparison.Ordinal)
-        && expression.Contains("current_setting('lab.tenant'", StringComparison.Ordinal)
-        && expression.Contains("NULLIF(", StringComparison.Ordinal)
-        && !expression.Contains(" OR ", StringComparison.OrdinalIgnoreCase);
 
     private static void AddIf(List<string> violations, bool condition, string violation)
     {

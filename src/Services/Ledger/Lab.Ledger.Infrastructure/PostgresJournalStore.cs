@@ -16,8 +16,10 @@ namespace Lab.Ledger.Infrastructure;
 /// A fence row per tenant (see <see cref="FreezeAsync"/>) makes the store itself refuse the tenant's writes while it moves between cells.
 /// With <paramref name="recordsIdempotency"/>, a journal posted while a request holds an Idempotency-Key reservation is added to that key in
 /// the journal's own transaction (see <see cref="PostgresLedgerIdempotencyStore"/>), and refused when the reservation is no longer the request's.
-/// Every call runs in a transaction that names its tenant (see <see cref="LedgerTenantSession"/>), and a post adds its tenant to
-/// ledger_tenants, the registry the daily book check walks when row level security hides every tenant but the current one.
+/// Every call of <see cref="IJournalStore"/> and of the book check runs in a transaction that names its tenant (see <see cref="LedgerTenantSession"/>),
+/// and a post adds its tenant to ledger_tenants, the registry the daily book check walks when row level security hides every tenant but the
+/// current one. The cell move calls (export, import, journal ids, the fence, and the journal and line counts of the checksum) do not name one: cells create their own schema and
+/// never turn row level security on, and on a book where it is on they would read nothing and must not be used.
 /// </summary>
 public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource, bool recordsIdempotency = false) : IJournalStore
 {

@@ -7,6 +7,7 @@ using Lab.Ledger.Contracts;
 using Lab.Ledger.Domain;
 using Lab.Ledger.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 
 namespace Lab.Ledger.IntegrationTests;
@@ -318,7 +319,80 @@ public sealed class RowLevelSecurityTests(LedgerDatabase db) : IClassFixture<Led
         { "ALTER POLICY ledger_tenant_isolation ON ledger_balances USING (true)", "ledger_balances has no ledger_tenant_isolation policy", true },
         { "ALTER POLICY ledger_tenant_isolation ON ledger_ops_items WITH CHECK (true)", "ledger_ops_items has no ledger_tenant_isolation policy", true },
         { "CREATE POLICY open_door ON ledger_journals USING (true)", "ledger_journals must carry exactly one policy", false },
+        { "ALTER POLICY ledger_tenant_isolation ON ledger_balances USING (tenant_id <> NULLIF(current_setting('lab.tenant', true), ''))", "ledger_balances has no ledger_tenant_isolation policy", true },
+        { "ALTER POLICY ledger_tenant_isolation ON ledger_journals USING (tenant_id IS DISTINCT FROM NULLIF(current_setting('lab.tenant', true), ''))", "ledger_journals has no ledger_tenant_isolation policy", true },
+        { "ALTER POLICY ledger_tenant_isolation ON ledger_postings WITH CHECK (split_part(account, ':', 1) = NULLIF(current_setting('lab.tenant', true), ''))", "ledger_postings has no ledger_tenant_isolation policy", true },
     };
+
+    [RequiresLedgerPostgresFact]
+    public async Task The_policies_the_migration_writes_read_back_exactly_as_the_startup_check_expects()
+    {
+        await using var connection = await db.Owner.OpenConnectionAsync();
+        foreach (var (table, _, expectedUsing, expectedCheck) in LedgerRowSecurity.Tables)
+        {
+            await using var command = new NpgsqlCommand(
+                "SELECT pg_get_expr(polqual, polrelid), pg_get_expr(polwithcheck, polrelid) FROM pg_policy WHERE polrelid = to_regclass(@t) AND polname = @p",
+                connection);
+            command.Parameters.AddWithValue("t", table);
+            command.Parameters.AddWithValue("p", LedgerRowSecurity.Policy);
+            await using var reader = await command.ExecuteReaderAsync();
+            (await reader.ReadAsync()).ShouldBeTrue(table);
+            LedgerRowSecurity.Normalize(reader.GetString(0)).ShouldBe(LedgerRowSecurity.Normalize(expectedUsing), table);
+            LedgerRowSecurity.Normalize(reader.GetString(1)).ShouldBe(LedgerRowSecurity.Normalize(expectedCheck), table);
+        }
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task An_owner_that_is_not_a_superuser_migrates_a_book_with_data_and_is_refused_the_repair_commands_it_could_not_see_through()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        var name = $"{db.Name}_o{suffix}";
+        var ownerRole = $"ledger_owner_{suffix}";
+        var role = $"{db.AppRole}_o{suffix}";
+        db.Track(role);
+        db.Track(ownerRole);
+        await using (var admin = NpgsqlDataSource.Create(LedgerDatabase.Connection("postgres", "lab", "lab")))
+        await using (var create = admin.CreateCommand($"CREATE ROLE \"{ownerRole}\" LOGIN CREATEROLE PASSWORD 'owner-password'"))
+        {
+            await create.ExecuteNonQueryAsync();
+        }
+
+        await db.CreateDatabaseAsync(name);
+        await using (var admin = NpgsqlDataSource.Create(LedgerDatabase.Connection("postgres", "lab", "lab")))
+        await using (var hand = admin.CreateCommand($"ALTER DATABASE \"{name}\" OWNER TO \"{ownerRole}\""))
+        {
+            await hand.ExecuteNonQueryAsync();
+        }
+
+        var ownerConnection = LedgerDatabase.Connection(name, ownerRole, "owner-password");
+        await using var owner = NpgsqlDataSource.Create(ownerConnection);
+        (await LedgerMigration.ApplyAsync(owner, new LedgerAppRole(role, "o-password"), default)).Violations.ShouldBeEmpty();
+        await using var app = NpgsqlDataSource.Create(LedgerDatabase.Connection(name, role, "o-password"));
+        var (posted, queuedByOwner) = (NewTenant(), NewTenant());
+        (await new PostgresJournalStore(app).PostAsync(Fund("by-app", posted, Guid.NewGuid(), 30_00), default)).Value.ShouldBe(PostOutcome.Posted);
+        (await new PostgresOpsStore(owner).TryInsertAsync(OpsItem.Open(queuedByOwner, BookIntegrityKinds.BalanceDrift, "s", "d", Now), default)).ShouldBeTrue();
+        (await CountAsync(owner, "SELECT COUNT(*) FROM ledger_tenants WHERE tenant_id = @t", ("t", queuedByOwner))).ShouldBe(0);
+        (await CountAsync(owner, "SELECT COUNT(*) FROM ledger_journals")).ShouldBe(0);
+
+        (await LedgerMigration.ApplyAsync(owner, new LedgerAppRole(role, "o-password"), default)).Violations.ShouldBeEmpty();
+
+        (await CountAsync(owner, "SELECT COUNT(*) FROM ledger_tenants WHERE tenant_id IN (@a, @b)", ("a", posted), ("b", queuedByOwner))).ShouldBe(2);
+        (await CountAsync(owner, "SELECT COUNT(*) FROM pg_class WHERE relname = ANY (@t) AND relrowsecurity AND relforcerowsecurity", ("t", Book))).ShouldBe(4);
+        await using (var connection = await app.OpenConnectionAsync())
+        {
+            (await LedgerPrivileges.ViolationsAsync(connection, null, role, default)).ShouldBeEmpty();
+        }
+
+        foreach (var args in new[] { new[] { "repair-balances" }, ["accept-journal", posted, "by-app", "reason"], ["correct-journal", posted, "by-app", AccountCode.Wallet(posted, Guid.NewGuid(), "GBP"), "reason"] })
+        {
+            var output = new StringWriter();
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Postgres:MigrationConnectionString"] = ownerConnection }).Build();
+            (await LedgerRepairCommand.RunAsync(args, configuration, output, default)).ShouldBe(1, args[0]);
+            output.ToString().ShouldContain($"refused: the owner {ownerRole} is neither a superuser nor BYPASSRLS", Case.Sensitive, args[0]);
+        }
+
+        (await LedgerRepairCommand.BlindToOtherTenantsAsync(db.Owner, default)).ShouldBeNull();
+    }
 
     [RequiresLedgerPostgresTheory]
     [MemberData(nameof(WeakenedRowSecurity))]
