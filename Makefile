@@ -1,4 +1,4 @@
-.PHONY: vps-policy api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger ledger-verify ledger-repair-balances ledger-correct-journal ledger-accept-journal up-replica test down logs ps connector clean test-cdc
+.PHONY: vps-policy api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack screenshots screenshots-check docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger ledger-verify ledger-repair-balances ledger-correct-journal ledger-accept-journal up-replica test down logs ps connector clean test-cdc
 C=docker compose -f infra/docker-compose.yml --env-file .env
 UP_BUILD?=--build
 
@@ -194,6 +194,14 @@ docs-public-check:
 
 docs-public-ack:
 	cd docs-public && node build/sources.mjs ack
+
+screenshots:
+	cd clients/typescript && { [ -d node_modules ] || npm ci --no-audit --no-fund; }
+	cd clients/web && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npx playwright test -c playwright.captures.config.ts
+	cd docs-public && node build/captures.mjs record
+
+screenshots-check:
+	cd docs-public && node build/captures.mjs check
 
 docs-study:
 	cd docs-site && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npm start
