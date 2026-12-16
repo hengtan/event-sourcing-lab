@@ -19,7 +19,7 @@ Part of the pipeline only fires on a push to `main`, a `v*` tag, a pull request 
 | The fork pull request path | written, not yet run: no fork has opened a pull request |
 | The VPS deploy by digest (`scripts/deploy-vps.sh`) | written, not yet run against the server |
 | Actions pinned by SHA, `persist-credentials: false`, `timeout-minutes` on every job and write access only on the job that writes | has run on the pull request that introduced the rule, with `scripts/workflow-hygiene.py` green in `guardrails`. The Pages `deploy`, the `retag` job in `images.yml` and the nightly `ledger-model` haven't run with the pins yet, because they only fire on `main`, on a `v*` tag or on the schedule |
-| Invariants after the traffic (`scripts/ci-invariants.py`) and full logs as an artifact | the invariants ran green in `contracts-and-front` and in all three `e2e` parts on the pull request that introduced them. The log artifact is only written when a job fails, and that path hasn't happened in a real run yet |
+| Invariants after the traffic (`scripts/ci-invariants.py`) and full logs as an artifact | the invariants ran green in `contracts-and-front` and in all three `e2e` parts of run 49818224620, each job reading the trial balance of `br`, `default`, `uk` and `us`, six outbox tables (`antifraud`, `inventory`, `invoices`, `notifications`, `orders`, `payments`) and six dead-letter topics. In the same run a timing test in `integration` failed for a reason unrelated to this change, and the failure path wrote the `compose-logs-integration-accounts` artifact, 186 KB and kept for seven days |
 
 When each of these runs for the first time, this table changes along with the number of the run that proves it.
 

@@ -35,7 +35,7 @@ env:
 
 jobs:
   guardrails:
-    name: Guardrails (secrets, pipeline shape, workflow lint, compose files, docs fingerprints)
+    name: Guardrails (secrets, pipeline shape, workflow lint and hygiene, compose files, docs fingerprints)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

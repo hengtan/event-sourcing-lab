@@ -19,7 +19,7 @@ Parte do pipeline só dispara num push no `main`, numa tag `v*`, num pull reques
 | Caminho de pull request de fork | escrito, ainda não rodou: nenhum fork abriu pull request |
 | Deploy da VPS pelo digest (`scripts/deploy-vps.sh`) | escrito, ainda não rodou contra o servidor |
 | Actions presas pelo SHA, `persist-credentials: false`, `timeout-minutes` em todo job e escrita só no job que escreve | rodou no pull request que trouxe a regra, com o `scripts/workflow-hygiene.py` verde no `guardrails`. O `deploy` do Pages, o `retag` do `images.yml` e o `ledger-model` noturno ainda não rodaram com os pins, porque só disparam no `main`, numa tag `v*` ou no agendamento |
-| Invariantes depois do tráfego (`scripts/ci-invariants.py`) e logs completos em artefato | as invariantes rodaram verdes no `contracts-and-front` e nas três partes do `e2e` do pull request que as trouxe. O artefato de logs só é gravado quando um job falha, e esse caminho ainda não aconteceu num run de verdade |
+| Invariantes depois do tráfego (`scripts/ci-invariants.py`) e logs completos em artefato | as invariantes rodaram verdes no `contracts-and-front` e nas três partes do `e2e` do run 49818224620, cada job lendo o trial balance de `br`, `default`, `uk` e `us`, seis tabelas de outbox (`antifraud`, `inventory`, `invoices`, `notifications`, `orders`, `payments`) e seis tópicos de dead letter. No mesmo run um teste de tempo do `integration` falhou por motivo alheio a esta mudança, e o caminho de falha gravou o artefato `compose-logs-integration-accounts`, com 186 KB e validade de sete dias |
 
 Quando cada um rodar pela primeira vez, esta tabela muda junto com o número do run que o prova.
 
