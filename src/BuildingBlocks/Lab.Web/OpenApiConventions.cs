@@ -198,7 +198,7 @@ public static class OpenApiConventions
         Properties = new Dictionary<string, OpenApiSchema>
         {
             ["type"] = new() { Type = "string", Nullable = true },
-            ["title"] = new() { Type = "string", Nullable = true, Description = "Stable, machine-readable error code." },
+            ["title"] = new() { Type = "string", Nullable = true, Description = "Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json." },
             ["status"] = new() { Type = "integer", Format = "int32", Nullable = true },
             ["detail"] = new() { Type = "string", Nullable = true, Description = "Human-readable explanation." },
             ["instance"] = new() { Type = "string", Nullable = true },

@@ -8,7 +8,7 @@ namespace Lab.Web;
 /// Gives every error the framework answers on its own (a body that does not bind, a missing or rejected token, an unknown route, a method
 /// the route does not take, a body in the wrong media type) the same shape as an error the service writes: an application/problem+json
 /// document whose title is a stable code. Without it those answers leave with an empty body and no Content-Type, so a client has nothing
-/// to branch on. A response that already carries a body or a Content-Type is never touched. See docs/API-CONTRATOS.md.
+/// to branch on. A response that already carries a body or a Content-Type is never touched. See docs/CODIGOS-DE-ERRO.md.
 /// </summary>
 public static class FrameworkProblems
 {
@@ -93,6 +93,25 @@ public sealed class BadRequestExceptionHandler : IExceptionHandler
         }
 
         await FrameworkProblems.For(bad.StatusCode).ExecuteAsync(httpContext);
+        return true;
+    }
+}
+
+/// <summary>
+/// The last exception handler in the chain. Any exception no handler before it claimed (a null reference, a driver error no service maps)
+/// becomes the 500 problem document with the stable code server.error, instead of the framework's default title, which is not a code.
+/// The exception is still logged by the exception handler middleware; nothing about it reaches the client.
+/// </summary>
+public sealed class UnhandledExceptionHandler : IExceptionHandler
+{
+    public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
+    {
+        if (httpContext.Response.HasStarted)
+        {
+            return false;
+        }
+
+        await FrameworkProblems.For(StatusCodes.Status500InternalServerError).ExecuteAsync(httpContext);
         return true;
     }
 }

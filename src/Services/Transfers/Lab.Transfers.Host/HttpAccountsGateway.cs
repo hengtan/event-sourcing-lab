@@ -16,6 +16,7 @@ public sealed class HttpAccountsGateway(HttpClient http) : IAccountsGateway
 {
     private const string ConcurrencyConflictCode = "aggregate.concurrency";
     private const string InProgressCode = "idempotency.in_progress";
+    private const string RefusedCode = "accounts.refused";
 
     public Task<Result> DebitAsync(Guid accountId, Guid destinationAccountId, decimal amount, string reference, CancellationToken ct) =>
         PostAsync($"/accounts/{accountId}/transfers-out", new TransferOutRequest(destinationAccountId, amount, reference), reference, ct);
@@ -76,12 +77,12 @@ public sealed class HttpAccountsGateway(HttpClient http) : IAccountsGateway
         {
             var problem = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
             return (
-                problem.TryGetProperty("title", out var title) ? title.GetString() ?? "accounts.refused" : "accounts.refused",
+                problem.TryGetProperty("title", out var title) ? title.GetString() ?? RefusedCode : RefusedCode,
                 problem.TryGetProperty("detail", out var detail) ? detail.GetString() ?? string.Empty : string.Empty);
         }
         catch (JsonException)
         {
-            return ("accounts.refused", $"Accounts answered {(int)response.StatusCode}.");
+            return (RefusedCode, $"Accounts answered {(int)response.StatusCode}.");
         }
     }
 }
