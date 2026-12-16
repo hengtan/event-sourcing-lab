@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "Antifraud API",
-    "description": "Scores each created order and records a flag when it looks suspicious. It only observes: it never blocks or cancels an order. The HTTP endpoint reads the flag of an order."
+    "description": "Scores each created order and records a flag when it looks suspicious. It only observes: it never blocks or cancels an order. The HTTP endpoint reads the flag of an order and needs a Bearer token from the identity service."
   },
   "tags": {
     "Lab.Antifraud.Host": "Read the fraud flag recorded for an order."
@@ -9,7 +9,7 @@
   "operations": {
     "getFraudFlag": {
       "summary": "Get the fraud flag of an order",
-      "description": "Returns the reason and score of the flag. An order is flagged when its score reaches 50: a total of 5000 or more adds 60 (`high_value`) and any line with quantity 10 or more adds 30 (`bulk_quantity`), joined as `high_value+bulk_quantity` when both apply. `404` `fraud_flag.not_found` means the order was not flagged or has not been scored yet. A flag does not stop the order. No Bearer token is declared for this endpoint."
+      "description": "Returns the reason and score of the flag. An order is flagged when its score reaches 50: a total of 5000 or more adds 60 (`high_value`) and any line with quantity 10 or more adds 30 (`bulk_quantity`), joined as `high_value+bulk_quantity` when both apply. `404` `fraud_flag.not_found` means the order was not flagged or has not been scored yet. A flag does not stop the order. Requires a Bearer token with any role; a missing, expired or invalid token is `401`. The order's owner is not checked yet, so any signed-in caller who knows the order id can read its flag."
     }
   }
 }

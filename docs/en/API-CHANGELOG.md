@@ -44,7 +44,13 @@ Before a removal, the policy is to deprecate first. Mark the operation `deprecat
 
 ## Entries
 
-No breaking change has merged since the gate went live.
+### Deny by default on the checkout services
+
+Contracts: `inventory`, `antifraud`, `invoices`, `notifications`, `payments`.
+
+- What changed: six operations that were anonymous now require a bearer token, `GET /stock/{sku}`, `PUT /stock/{sku}`, `GET /flags/{orderId}`, `GET /invoices/{orderId}`, `GET /notifications/{orderId}` and `GET /payments/{orderId}`. `PUT /stock/{sku}` also requires a staff role, so a customer token gets 403.
+- Why: every route on a host built on the shared web stack is now denied unless it declares otherwise, and these reads and the stock write were open by omission, not by decision.
+- How a client migrates: send the same `Authorization: Bearer` token the other contracts already take. Through the BFF nothing changes for a signed-in customer reading these resources; only staff can set stock.
 
 ### Before the gate
 

@@ -28,8 +28,9 @@ public static class OpenApiConventions
     public static TBuilder RequiresIdempotencyKey<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(new IdempotencyKeyRequired());
 
+    /// <summary>The admin key is the credential, so the route skips the bearer fallback and the handler checks the key.</summary>
     public static TBuilder RequiresAdminKey<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
-        builder.WithMetadata(new AdminKeyRequired());
+        builder.WithMetadata(new AdminKeyRequired()).AllowAnonymous();
 
     public const string AdminKeyHeader = "X-Admin-Key";
 
