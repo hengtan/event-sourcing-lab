@@ -1,15 +1,32 @@
 name: lab
 
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 x-dotnet: &dotnet
+  <<: *hardened
   restart: unless-stopped
   networks: [internal]
+  user: app
+  pids_limit: 256
+  tmpfs:
+    - /tmp:size=32m,mode=1777
+    - /home/app:size=4m,mode=1777
   logging:
     driver: json-file
     options: {max-size: "10m", max-file: "3"}
 
 services:
   eventstore:
-    image: eventstore/eventstore:24.10
+    image: eventstore/eventstore:24.10@sha256:3fa7b68626014a729d300ac519c266933bf9be5ff3e86ce5f9ca13e4289793b2
+    <<: *hardened
+    user: eventstore
+    pids_limit: 512
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /opt/eventstore/.aspnet:size=4m,mode=1777
     restart: unless-stopped
     networks: [internal]
     mem_limit: 768m
@@ -31,7 +48,12 @@ services:
       retries: 40
 
   mongo:
-    image: mongo:7
+    image: mongo:7@sha256:3210401160ca092340cc794e2c26a428032b9b7b17cefc96a7e347d894bb1e02
+    <<: *hardened
+    user: mongodb
+    pids_limit: 1024
+    tmpfs:
+      - /tmp:size=16m,mode=1777
     restart: unless-stopped
     networks: [internal]
     mem_limit: 512m
@@ -41,14 +63,20 @@ services:
       - mongo-data:/data/db
     healthcheck:
       test: >
-        mongosh --quiet --eval
+        HOME=/tmp mongosh --quiet --eval
         "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }"
       interval: 5s
       timeout: 10s
       retries: 40
 
   postgres:
-    image: postgres:16
+    image: postgres:16@sha256:fe03a7605299a34ddf5e4f285dff78c3d7190a576b3c6b46f2fcff69f4bffd54
+    <<: *hardened
+    user: postgres
+    pids_limit: 256
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+      - /run/postgresql:size=1m,mode=1777
     restart: unless-stopped
     networks: [internal]
     mem_limit: 256m
@@ -66,7 +94,10 @@ services:
       retries: 20
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7aec734b2bb298a1d769fd8729f13b8514a41bf90fcdd1f38ec52267fbaa8ee6
+    <<: *hardened
+    user: redis
+    pids_limit: 64
     restart: unless-stopped
     networks: [internal]
     mem_limit: 96m
@@ -79,7 +110,12 @@ services:
       retries: 20
 
   mailpit:
-    image: axllent/mailpit:v1.21.8
+    image: axllent/mailpit:v1.21.8@sha256:81370195cd4a0eab9604d17c2617a7525b0486f9365555253b6c5376c6350f1a
+    <<: *hardened
+    user: "65534:65534"
+    pids_limit: 64
+    tmpfs:
+      - /tmp:size=32m,mode=1777
     restart: unless-stopped
     networks: [internal]
     mem_limit: 64m
@@ -213,6 +249,12 @@ services:
       dockerfile: src/Services/Dockerfile
       target: ledger
     image: ${LAB_IMAGE_LEDGER:-lab/ledger:local}
+    <<: *hardened
+    user: app
+    pids_limit: 128
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /home/app:size=4m,mode=1777
     command: ["migrate"]
     restart: "no"
     networks: [internal]
@@ -266,6 +308,14 @@ services:
       context: ../..
       dockerfile: docs-public/Dockerfile
     image: ${LAB_IMAGE_DOCS:-lab/docs:local}
+    <<: *hardened
+    cap_add: [NET_BIND_SERVICE]
+    user: "65534:65534"
+    pids_limit: 128
+    tmpfs:
+      - /tmp:size=4m,mode=1777
+      - /config:size=4m,mode=1777
+      - /data:size=4m,mode=1777
     restart: unless-stopped
     networks: [internal]
     mem_limit: 48m
@@ -280,13 +330,29 @@ services:
         DOCS_DIR: estudo
         DOCS_URL: https://lab.mocktstudio.com
     image: ${LAB_IMAGE_STUDY:-lab/study:local}
+    <<: *hardened
+    cap_add: [NET_BIND_SERVICE]
+    user: "65534:65534"
+    pids_limit: 128
+    tmpfs:
+      - /tmp:size=4m,mode=1777
+      - /config:size=4m,mode=1777
+      - /data:size=4m,mode=1777
     restart: unless-stopped
     networks: [internal]
     mem_limit: 48m
     cpus: 0.25
 
   edge:
-    image: caddy:2-alpine
+    image: caddy:2-alpine@sha256:834468128c7696cec0ceea6172f7d692daf645ae51983ca76e39da54a97c570d
+    <<: *hardened
+    cap_add: [NET_BIND_SERVICE]
+    user: "65534:65534"
+    pids_limit: 128
+    tmpfs:
+      - /tmp:size=4m,mode=1777
+      - /config:size=4m,mode=1777
+      - /data:size=4m,mode=1777
     container_name: lab-edge
     restart: unless-stopped
     networks: [internal, web]
