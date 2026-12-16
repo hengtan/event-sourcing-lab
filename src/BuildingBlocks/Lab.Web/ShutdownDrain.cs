@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
@@ -62,7 +63,7 @@ public sealed class ShutdownDrain : IDisposable
     }
 }
 
-public sealed class ShutdownDrainService(ShutdownDrain drain, DrainSettings settings) : IHostedLifecycleService
+public sealed class ShutdownDrainService(ShutdownDrain drain, DrainSettings settings, TimeProvider clock) : IHostedLifecycleService
 {
     public Task StartingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -77,7 +78,7 @@ public sealed class ShutdownDrainService(ShutdownDrain drain, DrainSettings sett
         {
             if (settings.Delay > TimeSpan.Zero)
             {
-                await Task.Delay(settings.Delay, cancellationToken);
+                await Task.Delay(settings.Delay, clock, cancellationToken);
             }
         }
         catch (OperationCanceledException)
@@ -110,6 +111,7 @@ public static class ShutdownDrainExtensions
         var settings = DrainSettings.From(configuration);
         services.AddSingleton(settings);
         services.AddSingleton<ShutdownDrain>();
+        services.TryAddSingleton(TimeProvider.System);
         services.AddHostedService<ShutdownDrainService>();
         services.Configure<HostOptions>(o => o.ShutdownTimeout = settings.Delay + settings.Grace);
         services.AddHealthChecks().AddCheck<ReadinessCheck>("drain", tags: [ReadyTag]);
