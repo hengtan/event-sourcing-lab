@@ -12,7 +12,7 @@ Parte do pipeline só dispara num push no `main`, numa tag `v*`, num pull reques
 |---|---|
 | `images`, os jobs de pilha puxando pelo digest e o `docs-image` contra a imagem `study` | rodou em pull request do próprio repositório, com os digests conferidos no log |
 | `promote` (tag `main` e `release.json`) | rodou no `main` nos runs 49692027374, 49693799292 e 49712617424 |
-| Imagens `console` e `release`, buscadas sem credencial e conferidas no `docs-image` | escritas, ainda não rodaram: o primeiro run é o do pull request que as traz |
+| Imagens `console` e `release`, buscadas sem credencial e conferidas no `docs-image` | rodaram em pull request do próprio repositório, no run 49733239639: o `docs-image` buscou as duas sem credencial e os três passos novos passaram |
 | `promote` conferindo a imagem `release`, marcando `promoted-<commit>` e buscando a release só pelo commit | escrito, ainda não rodou: só dispara num push no `main`. Os mesmos passos foram ensaiados contra um registro local, fora do CI |
 | Um servidor buscando a release com `scripts/vps/fetch-release.sh` | nunca rodou na VPS, e nenhum deploy consome ainda o que ele busca |
 | Tag de versão pelo `images.yml` | escrito, ainda não rodou: só dispara numa tag `v*` |
@@ -121,6 +121,8 @@ Com `--image <referência pelo digest>`, o script desempacota uma imagem que foi
 
 Os cenários de `tests/Scripts/fetch-release.test.sh` (`make fetch-release-test`, no job `checks`) rodam o script de verdade contra um `docker` falso que faz o papel do registro. Os nomes das imagens saem do compose do repositório, então um serviço a mais na VPS não quebra os cenários. Cada recusa também foi conferida ao contrário: com a regra tirada do script de propósito, uma de cada vez em 22 alterações, pelo menos um cenário falhou em todas, e o script voltou ao original byte a byte.
 
+Contra o registro de verdade, o script também já rodou fora do CI: numa máquina sem credencial nenhuma, ele buscou do GHCR a candidata do run 49733239639 pelo digest, com as 19 imagens fixadas, e recusou com 66 o mesmo commit pedido sem `--image`, porque um pull request não promove nada.
+
 Nada disso é um deploy ainda. O `scripts/deploy-vps.sh` não mudou: ele continua lendo o artefato com o `gh` e compilando o console na estação de trabalho, e o `fetch-release.sh` nunca rodou na VPS. Além disso, a garantia da tag `promoted-<commit>` vale o que vale o acesso de escrita ao repositório, porque qualquer execução com `packages: write` consegue reescrever uma tag.
 
 ## Tags de versão
@@ -172,5 +174,8 @@ Todos os números desta seção saem do `gh run view` e usam um método só. O t
 | Paralelo, cada job de pilha construindo as suas imagens | 49672632812 no `main` | 468 s | o `contracts-and-front`, com 463 s, era o caminho mais longo |
 | Construir uma vez e promover | 49677801736 no pull request | 505 s | `images` em 126 s, `contracts-and-front` em 355 s depois dele |
 | Construir uma vez e promover | 49679478785 no pull request | 495 s | `images` em 155 s, `contracts-and-front` em 333 s depois dele |
+| Com o console no bake e a imagem `release` | 49733239639 no pull request | 641 s | `images` em 250 s, `contracts-and-front` em 360 s depois dele |
 
 O tempo do run piorou um pouco, de 468 s para 495 a 505 s, e isso é esperado: o caminho mais longo agora é o `images` seguido do job de pilha mais lento, e a compilação que saiu dos jobs de pilha voltou, uma vez só, no `images`. O ganho está em outro lugar. Os jobs de pilha encurtaram (no run 49679478785, `contracts-and-front` de 463 s para 333 s, `docs-live` de 358 s para 259 s, as partes do `e2e` de 299 a 388 s para 245 a 263 s e o `docs-image` de 139 s para 85 s), a soma de todos os jobs caiu de 3.154 s para 2.965 s no run 49677801736 e 2.884 s no run 49679478785 e, principalmente, existe agora um único artefato por commit, testado pelo mesmo digest que o deploy vai puxar. Com o cache frio, no primeiro run deste pipeline (49676913767, cancelado depois que o passo seguinte falhou), o passo do bake levou 228 s, então um commit que muda `src/` paga cerca de 4 min no `images` antes de os jobs de pilha começarem.
+
+O run 49733239639 foi o primeiro com o console no bake e com a imagem `release`. O passo do bake levou 199 s, a imagem `release` levou 5 s, os três passos novos do `docs-image` somaram 6 s e os cenários do `fetch-release.sh` levaram 6 s no `checks`. Um run só não separa o custo do console da variação dos runners, então esses 641 s ainda não dizem quanto o pipeline ficou mais lento.

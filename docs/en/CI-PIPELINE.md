@@ -12,7 +12,7 @@ Part of the pipeline only fires on a push to `main`, a `v*` tag, a pull request 
 |---|---|
 | `images`, the stack jobs pulling by digest and `docs-image` against the `study` image | has run on pull requests from this repository, with the digests checked in the logs |
 | `promote` (the `main` tag and `release.json`) | has run on `main` in runs 49692027374, 49693799292 and 49712617424 |
-| The `console` and `release` images, fetched without credentials and checked in `docs-image` | written, not yet run: the first run is the one of the pull request that brings them |
+| The `console` and `release` images, fetched without credentials and checked in `docs-image` | have run on a pull request from this repository, in run 49733239639: `docs-image` fetched both without credentials and its three new steps passed |
 | `promote` checking the `release` image, tagging it `promoted-<commit>` and fetching the release from the commit alone | written, not yet run: it only fires on a push to `main`. The same steps were rehearsed against a local registry, outside CI |
 | A server fetching the release with `scripts/vps/fetch-release.sh` | has never run on the VPS, and no deploy uses what it fetches yet |
 | Version tags through `images.yml` | written, not yet run: it only fires on a `v*` tag |
@@ -121,6 +121,8 @@ With `--image <reference by digest>`, the script unpacks an image that was built
 
 The scenarios in `tests/Scripts/fetch-release.test.sh` (`make fetch-release-test`, in the `checks` job) run the real script against a fake `docker` that plays the registry. The image names come from the compose file in the repository, so one more service on the VPS doesn't break the scenarios. Each refusal was also checked the other way round: with the rule taken out of the script on purpose, one at a time across 22 changes, at least one scenario failed every time, and the script went back to the original byte for byte.
 
+The script has also run against the real registry outside CI: on a machine with no credentials at all, it fetched the candidate of run 49733239639 from GHCR by digest, with all 19 images pinned, and refused the same commit with 66 when asked without `--image`, because a pull request promotes nothing.
+
 None of this is a deploy yet. `scripts/deploy-vps.sh` didn't change: it still reads the artifact with `gh` and builds the console on the workstation, and `fetch-release.sh` has never run on the VPS. On top of that, the `promoted-<commit>` tag is only as strong as write access to the repository, because any run with `packages: write` can rewrite a tag.
 
 ## Version tags
@@ -172,5 +174,8 @@ Every number in this section comes from `gh run view` and uses a single method. 
 | Parallel, each stack job building its own images | 49672632812 on `main` | 468 s | `contracts-and-front`, at 463 s, was the longest path |
 | Build once and promote | 49677801736 on the pull request | 505 s | `images` at 126 s, `contracts-and-front` at 355 s after it |
 | Build once and promote | 49679478785 on the pull request | 495 s | `images` at 155 s, `contracts-and-front` at 333 s after it |
+| With the console in the bake and the `release` image | 49733239639 on the pull request | 641 s | `images` at 250 s, `contracts-and-front` at 360 s after it |
 
 The run time got slightly worse, from 468 s to 495 to 505 s, and that's expected: the longest path is now `images` followed by the slowest stack job, and the compile that left the stack jobs came back, once, in `images`. The win is elsewhere. The stack jobs got shorter (in run 49679478785, `contracts-and-front` went from 463 s to 333 s, `docs-live` from 358 s to 259 s, the `e2e` shards from 299 to 388 s down to 245 to 263 s, and `docs-image` from 139 s to 85 s), the sum of every job fell from 3,154 s to 2,965 s in run 49677801736 and 2,884 s in run 49679478785 and, above all, there is now one artifact per commit, tested by the same digest the deploy will pull. With a cold cache, in this pipeline's first run (49676913767, cancelled after the step that followed it failed), the bake step took 228 s, so a commit that changes `src/` pays about 4 min in `images` before the stack jobs start.
+
+Run 49733239639 was the first with the console in the bake and with the `release` image. The bake step took 199 s, the `release` image took 5 s, the three new `docs-image` steps added up to 6 s and the `fetch-release.sh` scenarios took 6 s in `checks`. One run can't separate the cost of the console from runner variance, so those 641 s don't say yet how much slower the pipeline got.
