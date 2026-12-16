@@ -1,7 +1,8 @@
 {
   "version": 1,
   "sources": {
-    "clients/typescript/src/index.ts": "785c4a1098bbe63ae8d2ca8f5809d1753ee834c42a80d136bc7d47402227e01f",
+    "clients/typescript/src/error-codes.ts": "ff53b63197675d07f779a024b56edae72b662ce6b03b5f06aa173a76f9999917",
+    "clients/typescript/src/index.ts": "cfd75b76c53dfaea5cf4ad01258c440373da4dd3fbd43093fc301dd0f7d4433e",
     "clients/typescript/src/stream.ts": "ab88f810fb91d39134284a43a8076c05510c0fe2f3d51db1ed39eed4d695003c",
     "clients/web/e2e-captures/console.capture.ts": "4378f063738430dcccec73701608788dbd4893b27ac9a9beff307fd0abd34a8e",
     "clients/web/e2e/stubbed.ts": "dcda30baa1b5395943d6c828aa1acae8ea83e35ec1dbe33b1a6c9690ff3376af",
@@ -109,7 +110,7 @@
   "images": {
     "docs/imagens/console/en/account-dark.png": "de34218fc874e139a57fd44b14ac0f8bc94308314117c1866e91dc7fa1c56037",
     "docs/imagens/console/en/account-light.png": "a118f5999d5c38af2e8b4066754144c6115e27b06bb3b2dc3c5b2a80f27f0eb3",
-    "docs/imagens/console/en/transfer-compensated-dark.png": "1a55a1a896ef803958d433fa867a4600443181457ba631dd411f9d0daaa012f3",
+    "docs/imagens/console/en/transfer-compensated-dark.png": "c9869a8c9ffeb0f41036a9207d22177c395a7735e332ddd5aeda139464db94ec",
     "docs/imagens/console/en/transfer-compensated-light.png": "1809d35e0160276c2001a5672a137e0c545081161f7ea04e0dd428540b7eade5",
     "docs/imagens/console/en/transfer-completed-dark.png": "59ef74b586ba01e6adc38a2a0bf256cf39fde16b4469c37c8adf3090eee3456a",
     "docs/imagens/console/en/transfer-completed-light.png": "5720199f8b405e691e9d58fdf29dc744f77e0fdd9980feb56a695b5562ce8bcc",
