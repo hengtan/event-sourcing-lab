@@ -3,7 +3,7 @@
     "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.": "Documento de problema RFC 9457. O campo title traz o código de erro estável, por exemplo account.insufficient_funds.",
     "Human-readable explanation.": "Explicação legível por pessoas.",
     "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.": "Só em 429, 503 e num 409 idempotency.in_progress: segundos de espera, o mesmo valor do cabeçalho Retry-After.",
-    "Stable, machine-readable error code.": "Código de erro estável, legível por máquina.",
+    "Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json.": "Código de erro estável, legível por máquina. A lista com todos os códigos que um serviço pode devolver está em contracts/errors/catalog.json.",
     "Seconds to wait before trying again.": "Segundos de espera antes de tentar de novo.",
     "Optional. Ties this call to everything it causes. The same id is returned on the response.": "Opcional. Liga esta chamada a tudo o que ela causa. O mesmo id volta na resposta.",
     "Any other error. The body is a problem document whose title is the stable error code to branch on.": "Qualquer outro erro. O corpo é um documento de problema cujo title é o código de erro estável para decidir o tratamento.",
