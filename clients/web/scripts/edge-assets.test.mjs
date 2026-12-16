@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:https";
 import { request as plainRequest } from "node:http";
 import { tmpdir } from "node:os";
@@ -31,7 +31,8 @@ function scratch(label) {
 
 function site() {
   const root = scratch("site");
-  mkdirSync(join(root, "assets"));
+  chmodSync(root, 0o755);
+  mkdirSync(join(root, "assets"), { mode: 0o755 });
   writeFileSync(join(root, "index.html"), `<!doctype html><title>${marker}</title><script type="module" src="/assets/index-NEW.js"></script>`);
   writeFileSync(join(root, "assets", "index-NEW.js"), "export const screen = 1;\n");
   return root;
@@ -43,7 +44,7 @@ function docker(args) {
 
 function start(name, args) {
   const container = `${prefix}-${name}`;
-  docker(["rm", "-f", container]);
+  spawnSync("docker", ["rm", "-f", container], { stdio: "ignore" });
   started.push(container);
   docker(["run", "-d", "--name", container, ...args]);
   return container;
@@ -82,11 +83,8 @@ async function ready(base, container) {
     }
     await new Promise((r) => setTimeout(r, 250));
   }
-  let logs = "";
-  try {
-    logs = execFileSync("docker", ["logs", container], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  } catch {}
-  throw new Error(`${container} did not answer: ${last?.message}\n${logs}`);
+  const logs = spawnSync("docker", ["logs", "--tail", "40", container], { encoding: "utf8" });
+  throw new Error(`${container} did not answer: ${last?.message}\n${logs.stdout}${logs.stderr}`);
 }
 
 function selfSigned() {
