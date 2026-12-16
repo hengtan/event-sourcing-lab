@@ -9,9 +9,15 @@ namespace Lab.BuildingBlocks.Tests;
 public sealed class LeaderElectionTests
 {
     private static readonly TimeSpan Ttl = TimeSpan.FromMilliseconds(800);
+    private static readonly TimeSpan RenewEvery = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan RetryEvery = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan SafetyMargin = Options("any").SafetyMargin;
+    private static readonly TimeSpan KillAt = RenewEvery * 2 + TimeSpan.FromMilliseconds(70);
+    private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(10);
+    private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(10);
 
     private static LeadershipOptions Options(string holder) =>
-        new("test", holder, Ttl, TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(50));
+        new("test", holder, Ttl, RenewEvery, RetryEvery);
 
     private static LeaderElection Election(ILeaseStore leases, string holder) =>
         new(leases, Options(holder), TimeProvider.System, NullLoggerFactory.Instance);
@@ -57,8 +63,8 @@ public sealed class LeaderElectionTests
     {
         var clock = new SteppedClock();
         var shared = new InMemoryLeaseStore(clock);
-        var leasesA = new CountingLeaseStore(shared);
-        var leasesB = new CountingLeaseStore(shared);
+        var leasesA = new CountingLeaseStore(shared, clock);
+        var leasesB = new CountingLeaseStore(shared, clock);
         var a = new LeaderElection(leasesA, Options("a"), clock, NullLoggerFactory.Instance).For("role")!;
         var b = new LeaderElection(leasesB, Options("b"), clock, NullLoggerFactory.Instance).For("role")!;
         var renewEvery = Options("a").RenewEvery;
@@ -89,23 +95,34 @@ public sealed class LeaderElectionTests
     [Fact]
     public async Task Follower_takes_over_within_the_lease_after_the_leader_dies_without_releasing()
     {
-        var shared = new InMemoryLeaseStore(TimeProvider.System);
+        var clock = new SteppedClock();
+        var shared = new InMemoryLeaseStore(clock);
         var dying = new KillableLeaseStore(shared);
-        var a = Election(dying, "a").For("role")!;
-        var b = Election(shared, "b").For("role")!;
+        var leasesA = new CountingLeaseStore(dying, clock);
+        var leasesB = new CountingLeaseStore(shared, clock);
+        var a = new LeaderElection(leasesA, Options("a"), clock, NullLoggerFactory.Instance).For("role")!;
+        var b = new LeaderElection(leasesB, Options("b"), clock, NullLoggerFactory.Instance).For("role")!;
+        var duel = new Duel(clock, (a, leasesA), (b, leasesB));
         using var stop = new CancellationTokenSource();
         var runA = a.RunAsync((_, ct) => Task.Delay(Timeout.Infinite, ct), stop.Token);
-        await Until(() => a.IsLeader, TimeSpan.FromSeconds(5), "a leads");
+        await Until(() => a.IsLeader && clock.Armed == 1, HangGuard, "a leads and waits to renew");
         var tokenA = a.Current!.Token;
         var runB = b.RunAsync((_, ct) => Task.Delay(Timeout.Infinite, ct), stop.Token);
+        await Until(() => leasesB.Acquires == 1 && clock.Armed == 2, HangGuard, "b campaigns and both wait on the clock");
+
+        await duel.RunUntilAsync(KillAt, () => clock.Armed == 2);
+        leasesA.Renewals.ShouldBe(2);
+        b.IsLeader.ShouldBeFalse();
 
         dying.Kill();
-        var killedAt = Stopwatch.StartNew();
-        await Until(() => b.IsLeader, Ttl * 3, "b takes over");
+        var takeover = await duel.WaitForTakeoverAsync(() => clock.Armed == 2);
 
-        killedAt.Elapsed.ShouldBeLessThan(Ttl + TimeSpan.FromMilliseconds(500));
+        takeover.AssertWithinTheLease();
         b.Current!.Token.ShouldBeGreaterThan(tokenA);
+        await duel.RunUntilAsync(clock.Now + Ttl, () => clock.Armed == 2);
+        b.IsLeader.ShouldBeTrue();
         a.IsLeader.ShouldBeFalse();
+        leasesB.Renewals.ShouldBeGreaterThan(0);
         await stop.CancelAsync();
         await Task.WhenAll(runA, runB);
     }
@@ -188,31 +205,54 @@ public sealed class LeaderElectionTests
     [Fact]
     public async Task Projection_host_runs_on_the_leader_only_and_the_follower_resumes_after_the_leader_dies()
     {
+        var clock = new SteppedClock();
         var events = new InMemoryEventStore();
         var store = new InMemoryReadModelStore<Counter>();
-        var shared = new InMemoryLeaseStore(TimeProvider.System);
+        var shared = new InMemoryLeaseStore(clock);
         var dying = new KillableLeaseStore(shared);
-        var hostA = Host(events, new CountingProjection(store), Election(dying, "a"));
-        var hostB = Host(events, new CountingProjection(store), Election(shared, "b"));
+        var leasesA = new CountingLeaseStore(dying, clock);
+        var leasesB = new CountingLeaseStore(shared, clock);
+        var electionA = new LeaderElection(leasesA, Options("a"), clock, NullLoggerFactory.Instance);
+        var electionB = new LeaderElection(leasesB, Options("b"), clock, NullLoggerFactory.Instance);
+        var a = electionA.For(ProjectionHost.Role)!;
+        var b = electionB.For(ProjectionHost.Role)!;
+        var hostA = Host(events, new CountingProjection(store), electionA);
+        var hostB = Host(events, new CountingProjection(store), electionB);
+        var duel = new Duel(clock, (a, leasesA), (b, leasesB), hostA, hostB);
+        bool Settled() => clock.Armed == 2 && hostA.IsActive == a.IsLeader && hostB.IsActive == b.IsLeader;
         using var stop = new CancellationTokenSource();
         await hostA.StartAsync(stop.Token);
-        await Until(() => hostA.IsActive, TimeSpan.FromSeconds(5), "a projects");
+        await Until(() => hostA.IsActive && clock.Armed == 1, HangGuard, "a projects and waits to renew");
+        var tokenA = a.Current!.Token;
+        hostA.FencingToken.ShouldBe(tokenA);
         await hostB.StartAsync(stop.Token);
+        await Until(() => leasesB.Acquires == 1 && clock.Armed == 2, HangGuard, "b campaigns and both wait on the clock");
 
         await AppendAsync(events, 3);
-        await Until(() => store.GetAsync("total", default).Result?.Total == 3, TimeSpan.FromSeconds(5), "three events projected");
+        await Until(() => Total(store) == 3, HangGuard, "three events projected");
         hostB.IsActive.ShouldBeFalse();
+        hostB.FencingToken.ShouldBeNull();
         await Should.ThrowAsync<NotLeaderException>(() => hostB.RebuildAsync(CountingProjection.ProjectionName, default));
+        await duel.RunUntilAsync(KillAt, Settled);
+        leasesA.Renewals.ShouldBe(2);
+        hostB.IsActive.ShouldBeFalse();
 
         dying.Kill();
-        await Until(() => hostB.IsActive, Ttl * 3, "b projects");
-        hostA.IsActive.ShouldBeFalse();
-        hostB.FencingToken.ShouldNotBeNull();
-        await AppendAsync(events, 2);
+        var takeover = await duel.WaitForTakeoverAsync(Settled);
 
-        await Until(() => store.GetAsync("total", default).Result?.Total == 5, TimeSpan.FromSeconds(5), "five events projected");
-        await Task.Delay(200);
-        (await store.GetAsync("total", default))!.Total.ShouldBe(5);
+        takeover.AssertWithinTheLease();
+        hostA.IsActive.ShouldBeFalse();
+        hostA.FencingToken.ShouldBeNull();
+        var tokenB = b.Current!.Token;
+        tokenB.ShouldBeGreaterThan(tokenA);
+        hostB.FencingToken.ShouldBe(tokenB);
+        await AppendAsync(events, 2);
+        await Until(() => Total(store) == 5, HangGuard, "five events projected");
+        await duel.RunUntilAsync(clock.Now + Ttl, Settled);
+        Total(store).ShouldBe(5);
+        (await store.GetCheckpointAsync(CountingProjection.ProjectionName, default)).ShouldBe(4);
+        hostB.IsActive.ShouldBeTrue();
+        hostB.FencingToken.ShouldBe(tokenB);
         await hostA.StopAsync(default);
         await hostB.StopAsync(default);
     }
@@ -220,29 +260,59 @@ public sealed class LeaderElectionTests
     [Fact]
     public async Task A_leader_paused_mid_write_loses_the_lease_and_its_late_write_is_fenced_off()
     {
+        var clock = new SteppedClock();
         var events = new InMemoryEventStore();
         var store = new InMemoryReadModelStore<Counter>();
-        var shared = new InMemoryLeaseStore(TimeProvider.System);
+        var shared = new InMemoryLeaseStore(clock);
         var dying = new KillableLeaseStore(shared);
+        var leasesA = new CountingLeaseStore(dying, clock);
+        var leasesB = new CountingLeaseStore(shared, clock);
+        var electionA = new LeaderElection(leasesA, Options("a"), clock, NullLoggerFactory.Instance);
+        var electionB = new LeaderElection(leasesB, Options("b"), clock, NullLoggerFactory.Instance);
+        var a = electionA.For(ProjectionHost.Role)!;
+        var b = electionB.For(ProjectionHost.Role)!;
         var paused = new CountingProjection(store) { PauseBeforeWrite = true };
-        var hostA = Host(events, paused, Election(dying, "a"));
-        var hostB = Host(events, new CountingProjection(store), Election(shared, "b"));
+        var hostA = Host(events, paused, electionA);
+        var hostB = Host(events, new CountingProjection(store), electionB);
+        var duel = new Duel(clock, (a, leasesA), (b, leasesB), hostA, hostB);
+        bool Settled() => clock.Armed == 2 && hostA.IsActive == a.IsLeader && hostB.IsActive == b.IsLeader;
+        bool SettledWhileAWaitsOnItsWrite() => clock.Armed == (a.IsLeader ? 2 : 1) && hostA.IsActive == a.IsLeader && hostB.IsActive == b.IsLeader;
         using var stop = new CancellationTokenSource();
         await hostA.StartAsync(stop.Token);
-        await Until(() => hostA.IsActive, TimeSpan.FromSeconds(5), "a projects");
+        await Until(() => hostA.IsActive && clock.Armed == 1, HangGuard, "a projects and waits to renew");
+        var tokenA = a.Current!.Token;
         await hostB.StartAsync(stop.Token);
+        await Until(() => leasesB.Acquires == 1 && clock.Armed == 2, HangGuard, "b campaigns and both wait on the clock");
 
         await AppendAsync(events, 1);
-        await paused.Paused.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await paused.Paused.Task.WaitAsync(HangGuard);
+        await duel.RunUntilAsync(KillAt, Settled);
+        leasesA.Renewals.ShouldBe(2);
+        Total(store).ShouldBeNull();
+
         dying.Kill();
-        await Until(() => hostB.IsActive, Ttl * 3, "b projects");
-        await Until(() => store.GetAsync("total", default).Result?.Total == 1, TimeSpan.FromSeconds(5), "b projected the event");
+        var takeover = await duel.WaitForTakeoverAsync(SettledWhileAWaitsOnItsWrite);
+
+        takeover.AssertWithinTheLease();
+        hostA.IsActive.ShouldBeFalse();
+        hostA.FencingToken.ShouldBe(tokenA);
+        paused.LateWrite.Task.IsCompleted.ShouldBeFalse();
+        var tokenB = b.Current!.Token;
+        tokenB.ShouldBeGreaterThan(tokenA);
+        await Until(() => Total(store) == 1, HangGuard, "b projected the event");
 
         paused.Resume.SetResult();
-        var late = await paused.LateWrite.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var late = await paused.LateWrite.Task.WaitAsync(HangGuard);
 
-        late.ShouldBeOfType<FencedWriteRejectedException>();
-        (await store.GetAsync("total", default))!.Total.ShouldBe(1);
+        late.ShouldBeOfType<FencedWriteRejectedException>().Token.ShouldBe(tokenA);
+        Total(store).ShouldBe(1);
+        await Until(Settled, HangGuard, "a ends its fenced term and campaigns again");
+        hostA.FencingToken.ShouldBeNull();
+        await duel.RunUntilAsync(clock.Now + Ttl, Settled);
+        b.IsLeader.ShouldBeTrue();
+        hostB.FencingToken.ShouldBe(tokenB);
+        Total(store).ShouldBe(1);
+        (await store.GetCheckpointAsync(CountingProjection.ProjectionName, default)).ShouldBe(0);
         await hostA.StopAsync(default);
         await hostB.StopAsync(default);
     }
@@ -260,6 +330,96 @@ public sealed class LeaderElectionTests
         }
     }
 
+    private static long? Total(InMemoryReadModelStore<Counter> store) => store.GetAsync("total", default).Result?.Total;
+
+    /// <summary>The second leader of the pair takes over once the store lets the first one's lease go, never earlier and at most one retry later.</summary>
+    private sealed record Takeover(TimeSpan KilledAt, TimeSpan LastRenewal, TimeSpan SteppedDownAt, TimeSpan TakenAt)
+    {
+        public void AssertWithinTheLease()
+        {
+            SteppedDownAt.ShouldBeLessThanOrEqualTo(LastRenewal + Ttl - SafetyMargin, "the old leader steps down by its own clock before the store can expire its lease");
+            TakenAt.ShouldBeGreaterThanOrEqualTo(LastRenewal + Ttl, "the follower cannot take a lease the store still holds");
+            TakenAt.ShouldBeLessThanOrEqualTo(LastRenewal + Ttl + RetryEvery, "the follower takes the lease at its first retry after the store expires it");
+            (TakenAt - KilledAt).ShouldBeLessThanOrEqualTo(Ttl + RetryEvery, "the follower takes over within the lease plus one retry after the leader dies");
+            SteppedDownAt.ShouldBeLessThan(TakenAt);
+        }
+    }
+
+    /// <summary>
+    /// A leader and a follower on one stepped clock. Every step stops at the next armed timer, waits until both electors and their hosts
+    /// settle, and checks that they never act as leaders together and that a leader never outlives its last renewal minus the margin.
+    /// </summary>
+    private sealed class Duel(
+        SteppedClock clock,
+        (LeaderElector Elector, CountingLeaseStore Leases) leader,
+        (LeaderElector Elector, CountingLeaseStore Leases) follower,
+        ProjectionHost? leaderHost = null,
+        ProjectionHost? followerHost = null)
+    {
+        private TimeSpan? _steppedDownAt;
+
+        public async Task RunUntilAsync(TimeSpan until, Func<bool> settled)
+        {
+            while (clock.Now < until)
+            {
+                await StepAsync(settled);
+            }
+        }
+
+        public async Task<Takeover> WaitForTakeoverAsync(Func<bool> settled)
+        {
+            var killedAt = clock.Now;
+            var lastRenewal = leader.Leases.LastGrantAt;
+            while (!follower.Elector.IsLeader)
+            {
+                clock.Now.ShouldBeLessThanOrEqualTo(lastRenewal + Ttl + RetryEvery, "the follower has not taken over within the lease plus one retry");
+                await StepAsync(settled);
+            }
+
+            _steppedDownAt.ShouldNotBeNull("the old leader never stepped down");
+            return new Takeover(killedAt, lastRenewal, _steppedDownAt.Value, follower.Leases.LastGrantAt);
+        }
+
+        private async Task StepAsync(Func<bool> settled)
+        {
+            var wasLeading = leader.Elector.IsLeader;
+            clock.Advance(clock.NextDueIn is { } due && due < Step ? due : Step);
+            await Until(settled, HangGuard, $"both electors settle at {clock.Now.TotalMilliseconds} ms of simulated time");
+            Check();
+            if (wasLeading && !leader.Elector.IsLeader)
+            {
+                _steppedDownAt ??= clock.Now;
+            }
+        }
+
+        private void Check()
+        {
+            var now = clock.Now;
+            (leader.Elector.IsLeader && follower.Elector.IsLeader).ShouldBeFalse($"both electors lead at {now.TotalMilliseconds} ms");
+            foreach (var (elector, leases) in new[] { leader, follower })
+            {
+                if (elector.IsLeader)
+                {
+                    now.ShouldBeLessThan(leases.LastGrantAt + Ttl - SafetyMargin, $"{elector.Current?.Holder} still leads after its last renewal ran out by its own clock");
+                }
+            }
+
+            if (leaderHost is null || followerHost is null)
+            {
+                return;
+            }
+
+            (leaderHost.IsActive && followerHost.IsActive).ShouldBeFalse($"both hosts project at {now.TotalMilliseconds} ms");
+            foreach (var (host, elector) in new[] { (leaderHost, leader.Elector), (followerHost, follower.Elector) })
+            {
+                host.IsActive.ShouldBe(elector.IsLeader);
+                if (host.IsActive)
+                {
+                    host.FencingToken.ShouldBe(elector.Current!.Token);
+                }
+            }
+        }
+    }
     [EventType("leader-test.ticked.v1")]
     private sealed record Ticked(Guid EventId, DateTimeOffset OccurredAt) : IDomainEvent;
 
@@ -306,28 +466,58 @@ public sealed class LeaderElectionTests
         public Task ResetAsync(CancellationToken ct) => store.ResetAsync(Name, ct);
     }
 
-    /// <summary>Counts what one elector asks of the shared lease store, so a test can wait for each renewal and each campaign.</summary>
-    private sealed class CountingLeaseStore(ILeaseStore inner) : ILeaseStore
+    /// <summary>
+    /// Counts what one elector asks of the shared lease store, failed attempts included, so a test can wait for each renewal and each
+    /// campaign, and remembers when the last acquire or renewal that succeeded was sent.
+    /// </summary>
+    private sealed class CountingLeaseStore(ILeaseStore inner, SteppedClock clock) : ILeaseStore
     {
         private int _acquires;
         private int _renewals;
+        private long _lastGrantAt;
 
         public int Acquires => Volatile.Read(ref _acquires);
 
         public int Renewals => Volatile.Read(ref _renewals);
 
-        public Task<LeaseGrant?> TryAcquireAsync(string resource, string holder, TimeSpan ttl, CancellationToken ct)
+        public TimeSpan LastGrantAt => TimeSpan.FromTicks(Interlocked.Read(ref _lastGrantAt));
+
+        public async Task<LeaseGrant?> TryAcquireAsync(string resource, string holder, TimeSpan ttl, CancellationToken ct)
         {
-            var result = inner.TryAcquireAsync(resource, holder, ttl, ct);
-            Interlocked.Increment(ref _acquires);
-            return result;
+            var sentAt = clock.Now;
+            try
+            {
+                var grant = await inner.TryAcquireAsync(resource, holder, ttl, ct);
+                if (grant is not null)
+                {
+                    Interlocked.Exchange(ref _lastGrantAt, sentAt.Ticks);
+                }
+
+                return grant;
+            }
+            finally
+            {
+                Interlocked.Increment(ref _acquires);
+            }
         }
 
-        public Task<bool> RenewAsync(LeaseGrant grant, TimeSpan ttl, CancellationToken ct)
+        public async Task<bool> RenewAsync(LeaseGrant grant, TimeSpan ttl, CancellationToken ct)
         {
-            var result = inner.RenewAsync(grant, ttl, ct);
-            Interlocked.Increment(ref _renewals);
-            return result;
+            var sentAt = clock.Now;
+            try
+            {
+                var renewed = await inner.RenewAsync(grant, ttl, ct);
+                if (renewed)
+                {
+                    Interlocked.Exchange(ref _lastGrantAt, sentAt.Ticks);
+                }
+
+                return renewed;
+            }
+            finally
+            {
+                Interlocked.Increment(ref _renewals);
+            }
         }
 
         public Task ReleaseAsync(LeaseGrant grant, CancellationToken ct) => inner.ReleaseAsync(grant, ct);
@@ -359,6 +549,20 @@ public sealed class LeaderElectionTests
             lock (_gate)
             {
                 return _now;
+            }
+        }
+
+        public TimeSpan Now => TimeSpan.FromTicks(GetTimestamp());
+
+        /// <summary>How long until the earliest armed timer fires, or null when none is armed.</summary>
+        public TimeSpan? NextDueIn
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _timers.Where(t => t.DueAt is not null).Select(t => (long?)t.DueAt!.Value - _now).Min() is { } ticks ? TimeSpan.FromTicks(ticks) : null;
+                }
             }
         }
 
