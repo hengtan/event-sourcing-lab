@@ -24,7 +24,7 @@ public static class FundHoldIds
 }
 
 public sealed class FundHoldHandlers(
-    LedgerExecutor<FundHold> executor, IAggregateRepository<FundHold, Guid> holds, IJournalStore journals, IFundHoldSchedule schedule, TenantCatalog tenants, TimeProvider time,
+    LedgerExecutor<FundHold> executor, IAggregateRepository<FundHold, Guid> holds, IFundHoldSchedule schedule, TenantCatalog tenants, TimeProvider time,
     KeyedEffects effects)
     : ICommandHandler<PlaceFundHoldCommand, Guid>,
       ICommandHandler<CaptureFundHoldCommand, Unit>,
@@ -93,6 +93,7 @@ public sealed class FundHoldHandlers(
 
     public async Task<Result<Unit>> HandleAsync(CaptureFundHoldCommand c, CancellationToken ct)
     {
+        var posted = false;
         var result = await executor.ExecuteAsync(c.HoldId, h =>
         {
             var now = time.GetUtcNow();
@@ -104,30 +105,15 @@ public sealed class FundHoldHandlers(
 
             var journal = Books.CaptureHold(h, c.AmountMinor, now);
             return journal.IsFailure ? journal.Error : journal.Value;
-        }, Meta(c.IdempotencyKey), ct);
+        }, Meta(c.IdempotencyKey), ct, () => posted = true);
 
-        if (result.IsFailure && result.Error.Code == "fund_hold.wrong_state" && await CapturedAsRequestedAsync(c, ct))
+        if (result.IsFailure && result.Error.Code == "fund_hold.wrong_state"
+            && await effects.AppliedAsync(KeyedSteps.CaptureFundHold(c.AmountMinor), c.HoldId, c.IdempotencyKey, ct, posted))
         {
             result = Result.Success();
         }
 
         return await AfterCloseAsync(c.HoldId, result, FundHoldOutcomes.Captured, ct);
-    }
-
-    /// <summary>
-    /// The worker may record a capture from the book before the capture appends its own event. The capture then finds the hold already
-    /// captured; when the close in the book is exactly these lines, the money moved as asked and the answer is success.
-    /// </summary>
-    private async Task<bool> CapturedAsRequestedAsync(CaptureFundHoldCommand c, CancellationToken ct)
-    {
-        if (await holds.LoadAsync(c.HoldId, ct) is not { Status: FundHoldStatus.Captured } hold || hold.Captured != c.AmountMinor)
-        {
-            return false;
-        }
-
-        var expected = Books.CaptureHold(hold, c.AmountMinor, time.GetUtcNow());
-        return expected.IsSuccess && await journals.ByReferenceAsync(hold.TenantId, Books.CloseReference(hold.Id), ct) is { } close
-            && JournalRules.SameLines(close, expected.Value);
     }
 
     public async Task<Result<Unit>> HandleAsync(ReleaseFundHoldCommand c, CancellationToken ct)

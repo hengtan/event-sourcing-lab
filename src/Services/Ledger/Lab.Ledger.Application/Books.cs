@@ -49,6 +49,15 @@ public static class Books
         return Journal.Create(DepositReleaseReference(d.Id), d.TenantId, d.Currency, early ? "Early redemption, reward taken back" : "Term deposit redeemed", now, postings);
     }
 
+    /// <summary>
+    /// Whether a release already in the book took the reward back. With a reward the clawback line says it; with nothing to take back the
+    /// lines are the same either way, and the time the book records decides.
+    /// </summary>
+    public static bool ReleasedEarly(Journal release, TermDeposit d) =>
+        d.Reward > 0
+            ? release.Postings.Any(p => p.Account == AccountCode.RewardFunding(d.TenantId, d.Merchant, d.Currency) && p.Amount > 0)
+            : !d.IsMature(release.At);
+
     public static Result<Journal> RefundPrincipal(TermDeposit d, DateTimeOffset now) =>
         Journal.Create(DepositRefundReference(d.Id), d.TenantId, d.Currency, "Funded deposit cancelled", now,
             [new(AccountCode.TermDeposit(d.TenantId, d.CustomerId, d.Currency), -d.Principal), new(AccountCode.Wallet(d.TenantId, d.CustomerId, d.Currency), d.Principal)]);

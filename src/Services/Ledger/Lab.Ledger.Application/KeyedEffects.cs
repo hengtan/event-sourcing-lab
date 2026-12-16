@@ -90,8 +90,8 @@ public sealed class KeyedEffects(IEventStore events, IKeyJournals journals)
     /// <summary>
     /// The stream up to the last event of this key's write, or null when the key took no part in it. A write of several events that another
     /// request finished still ends at its last event, which is where the key's own run would have left the aggregate.
-    /// <paramref name="posted"/> says this very attempt had its journal accepted by the book, which is the same proof as the durable record
-    /// for an attempt that is still running.
+    /// <paramref name="posted"/> says the book inserted this very attempt's journal, which is the same proof as the durable record for an
+    /// attempt that is still running. A <see cref="PostOutcome.Duplicate"/> never sets it, since those lines may be another request's.
     /// </summary>
     public async Task<IReadOnlyList<IDomainEvent>?> HistoryAsync(KeyedStep step, Guid id, string key, CancellationToken ct, bool posted = false)
     {

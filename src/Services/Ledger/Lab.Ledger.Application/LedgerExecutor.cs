@@ -15,8 +15,12 @@ public sealed class LedgerExecutor<TAggregate>(IAggregateRepository<TAggregate, 
 {
     private const int MaxAttempts = 5;
 
+    /// <summary>
+    /// <paramref name="posted"/> is called each time the book inserts the journal for this call, never when it answers
+    /// <see cref="PostOutcome.Duplicate"/>: a duplicate may be lines another request posted, so it proves nothing about this one.
+    /// </summary>
     public async Task<Result> ExecuteAsync(
-        Guid id, Func<TAggregate, Result<Domain.Journal?>> decide, EventMetadata? metadata, CancellationToken ct)
+        Guid id, Func<TAggregate, Result<Domain.Journal?>> decide, EventMetadata? metadata, CancellationToken ct, Action? posted = null)
     {
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
@@ -34,9 +38,15 @@ public sealed class LedgerExecutor<TAggregate>(IAggregateRepository<TAggregate, 
 
             if (decision.Value is { } journal)
             {
-                if (await journals.PostAsync(journal, ct) is { IsFailure: true } refused)
+                var outcome = await journals.PostAsync(journal, ct);
+                if (outcome.IsFailure)
                 {
-                    return refused.Error;
+                    return outcome.Error;
+                }
+
+                if (outcome.Value == PostOutcome.Posted)
+                {
+                    posted?.Invoke();
                 }
 
                 await faults.ReachAsync(LedgerFaultPoint.AfterJournalPost, id, ct);

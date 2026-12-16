@@ -32,7 +32,8 @@ public sealed class FundWalletHandler(IJournalStore journals, TenantCatalog tena
 }
 
 public sealed class DepositHandlers(
-    LedgerExecutor<TermDeposit> executor, IAggregateRepository<TermDeposit, Guid> deposits, TenantCatalog tenants, TimeProvider time, KeyedEffects effects)
+    LedgerExecutor<TermDeposit> executor, IAggregateRepository<TermDeposit, Guid> deposits, IJournalStore journals, TenantCatalog tenants, TimeProvider time,
+    KeyedEffects effects)
     : ICommandHandler<OpenDepositCommand, Guid>,
       ICommandHandler<AdvanceDepositCommand, Unit>,
       ICommandHandler<RedeemDepositCommand, Unit>,
@@ -139,11 +140,12 @@ public sealed class DepositHandlers(
 
     public async Task<Result<Unit>> HandleAsync(RedeemDepositCommand c, CancellationToken ct)
     {
+        var booked = await BookedReleaseAsync(c.DepositId, ct);
         var result = await executor.ExecuteAsync(c.DepositId, d =>
         {
-            var now = time.GetUtcNow();
-            var early = !d.IsMature(now);
-            var redeemed = d.Redeem(now);
+            var now = booked?.At ?? time.GetUtcNow();
+            var early = booked is null ? !d.IsMature(now) : Books.ReleasedEarly(booked, d);
+            var redeemed = d.Redeem(now, early);
             if (redeemed.IsFailure)
             {
                 return redeemed.Error;
@@ -154,6 +156,16 @@ public sealed class DepositHandlers(
         }, Meta(c.IdempotencyKey), ct);
         return Done(await effects.OrAppliedAsync(result, KeyedSteps.RedeemDeposit, c.DepositId, c.IdempotencyKey, ct));
     }
+
+    /// <summary>
+    /// The release a redemption that died before its event already posted. A retry rebuilds exactly those lines, at that time, instead of
+    /// deciding early or mature again from the clock: once the term ends in between, a new decision would be other lines under the same
+    /// reference, which the book refuses for good while the stream still says Active.
+    /// </summary>
+    private async Task<Journal?> BookedReleaseAsync(Guid id, CancellationToken ct) =>
+        await deposits.LoadAsync(id, ct) is { Status: TermDepositStatus.Active or TermDepositStatus.Matured } deposit
+            ? await journals.ByReferenceAsync(deposit.TenantId, Books.DepositReleaseReference(id), ct)
+            : null;
 
     public async Task<Result<Unit>> HandleAsync(CancelDepositCommand c, CancellationToken ct)
     {
@@ -260,9 +272,8 @@ public sealed class CardHandlers(
             }
 
             var journal = Books.Capture(p, c.AmountMinor, walletAvailable, time.GetUtcNow());
-            posted = journal.IsSuccess;
             return journal.IsFailure ? journal.Error : journal.Value;
-        }, Meta(c.IdempotencyKey), ct);
+        }, Meta(c.IdempotencyKey), ct, () => posted = true);
 
         return await AfterCloseAsync(c.PaymentId, result, posted, KeyedSteps.CaptureCard(c.AmountMinor), c.IdempotencyKey, ct);
     }
@@ -301,9 +312,8 @@ public sealed class CardHandlers(
             }
 
             var journal = Books.Release(p, time.GetUtcNow());
-            posted = journal.IsSuccess;
             return journal.IsFailure ? journal.Error : journal.Value;
-        }, Meta(c.IdempotencyKey), ct);
+        }, Meta(c.IdempotencyKey), ct, () => posted = true);
 
         return await AfterCloseAsync(c.PaymentId, result, posted, KeyedSteps.ReverseCard, c.IdempotencyKey, ct);
     }

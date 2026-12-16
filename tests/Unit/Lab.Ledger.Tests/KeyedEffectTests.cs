@@ -12,7 +12,7 @@ namespace Lab.Ledger.Tests;
 /// <summary>
 /// A keyed step that was applied and never answered: the process is gone, its idempotency cache with it, and the same key comes back to a
 /// new process. The step finds its own event in the stream and answers the success it owed without applying anything again, while any other
-/// key gets the refusal the state deserves. The answer is the aggregate as that event left it, whatever happened afterwards.
+/// key that comes after the event gets the refusal the state deserves. The answer is the aggregate as that event left it, whatever happened afterwards.
 /// </summary>
 public class KeyedEffectTests
 {
@@ -85,6 +85,11 @@ public class KeyedEffectTests
             var id = await OpenedDepositAsync(h, customer);
             return new(StreamId.For(LedgerServices.DepositCategory, id), (p, key) => p.Send<CancelDepositCommand, Unit>(new(id, key)));
         },
+        ["captureFundHold"] = async (h, customer) =>
+        {
+            var id = await PlacedAsync(h, customer);
+            return new(StreamId.For(LedgerServices.FundHoldCategory, id), (p, key) => p.Send<CaptureFundHoldCommand, Unit>(new(id, 25_00, key)));
+        },
         ["releaseFundHold"] = async (h, customer) =>
         {
             var id = await PlacedAsync(h, customer);
@@ -100,8 +105,13 @@ public class KeyedEffectTests
         { "refundCard", "card.wrong_state" },
         { "redeemDeposit", "deposit.wrong_state" },
         { "cancelDeposit", "deposit.wrong_state" },
+        { "captureFundHold", "fund_hold.wrong_state" },
         { "releaseFundHold", "fund_hold.wrong_state" },
     };
+
+    /// <summary>The steps that move money under a reference of their own, so a crash can leave their journal in the book without their event.</summary>
+    public static TheoryData<string> StepsWithAJournal() =>
+        ["captureCard", "reverseCard", "settleCard", "refundCard", "redeemDeposit", "captureFundHold", "releaseFundHold"];
 
     private static async Task<int> CountAsync(Harness h, StreamId stream) =>
         (await h.Sp.GetRequiredService<IEventStore>().ReadStreamAsync(stream, 0, default)).Count;
@@ -129,6 +139,123 @@ public class KeyedEffectTests
         (await CountAsync(after, step.Stream)).ShouldBe(events);
         (await after.Journals.BalancesAsync(Harness.Tenant, default)).ShouldBe(balances);
         (await after.Balanced()).ShouldBeTrue();
+    }
+
+    /// <summary>Stops the first command that reaches <paramref name="at"/>: for good when nothing opens it, or until the test opens it.</summary>
+    private sealed class Stop(LedgerFaultPoint at, bool crash) : IFaultPoint
+    {
+        public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Open { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask ReachAsync(LedgerFaultPoint point, Guid aggregateId, CancellationToken ct)
+        {
+            if (point != at || !Reached.TrySetResult())
+            {
+                return;
+            }
+
+            if (crash)
+            {
+                throw new InvalidOperationException($"the process died at {point}");
+            }
+
+            await Open.Task;
+        }
+    }
+
+    /// <summary>
+    /// The window this design leaves open on purpose, pinned so that it cannot widen unnoticed. A key posts its journal and dies before its
+    /// event. Until somebody records that event, another key asking for the same lines gets the book's Duplicate, records the event under
+    /// its own key and answers 200: the money moved once, by the key that died, and two different requests now hold a success for it. In
+    /// memory nothing remembers that the dead key posted the journal, so its own retry is refused. See the table in docs/LEDGER.md.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(StepsWithAJournal))]
+    public async Task Another_key_asking_for_the_same_lines_while_a_dead_keys_journal_waits_for_its_event_gets_a_success_and_moves_nothing(string name)
+    {
+        var setup = new Harness();
+        var customer = Guid.NewGuid();
+        var step = await Steps[name](setup, customer);
+        var crash = new Stop(LedgerFaultPoint.AfterJournalPost, crash: true);
+
+        await Should.ThrowAsync<InvalidOperationException>(() => step.Send(setup.Restart(crash), Key));
+        var events = await CountAsync(setup, step.Stream);
+        var balances = await setup.Journals.BalancesAsync(Harness.Tenant, default);
+
+        var another = await step.Send(setup.Restart(), "another-key");
+        var deadKeysRetry = await step.Send(setup.Restart(), Key);
+
+        another.IsSuccess.ShouldBeTrue(another.IsFailure ? another.Error.Code : null);
+        deadKeysRetry.IsFailure.ShouldBeTrue();
+        deadKeysRetry.Error.Code.ShouldEndWith(".wrong_state");
+        (await CountAsync(setup, step.Stream)).ShouldBe(events + 1);
+        (await setup.Journals.BalancesAsync(Harness.Tenant, default)).ShouldBe(balances);
+        (await setup.Balanced()).ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// Two captures of the same amount under different keys, both past the book and both waiting to append. The first appends; the second
+    /// finds the payment captured. The book only answered the second with Duplicate, so it never moved money and is refused, while the
+    /// first, whose lines the book inserted, is the success.
+    /// </summary>
+    [Fact]
+    public async Task Of_two_captures_that_reach_the_book_the_one_that_only_got_a_duplicate_is_refused_when_the_other_appends_first()
+    {
+        var setup = new Harness();
+        var customer = Guid.NewGuid();
+        var id = await AuthorizedAsync(setup, customer);
+        var first = new Stop(LedgerFaultPoint.BeforeEventAppend, crash: false);
+        var second = new Stop(LedgerFaultPoint.BeforeEventAppend, crash: false);
+
+        var moved = setup.Restart(first).Send<CaptureCardCommand, Unit>(new(id, 25_00, Key));
+        await first.Reached.Task;
+        var duplicate = setup.Restart(second).Send<CaptureCardCommand, Unit>(new(id, 25_00, "another-key"));
+        await second.Reached.Task;
+        first.Open.SetResult();
+        var winner = await moved;
+        second.Open.SetResult();
+        var loser = await duplicate;
+
+        winner.IsSuccess.ShouldBeTrue(winner.IsFailure ? winner.Error.Code : null);
+        loser.IsFailure.ShouldBeTrue();
+        loser.Error.Code.ShouldBe("card.wrong_state");
+        (await setup.Wallet(customer)).ShouldBe(75_00);
+        (await setup.Balanced()).ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// A redemption before maturity posts the early release, with the reward taken back, and dies before its event. The same key comes back
+    /// after the term ended. The retry rebuilds the release the book holds instead of deciding again from the clock, which would be other
+    /// lines under the same reference: it answers success, records the early redemption the book shows, and every later retry agrees.
+    /// </summary>
+    [Fact]
+    public async Task A_redemption_that_died_after_its_early_release_and_is_retried_after_maturity_records_the_release_the_book_holds()
+    {
+        var setup = new Harness();
+        var customer = Guid.NewGuid();
+        var id = await ActiveDepositAsync(setup, customer);
+        var wallet = await setup.Wallet(customer);
+        var crash = new Stop(LedgerFaultPoint.AfterJournalPost, crash: true);
+        await Should.ThrowAsync<InvalidOperationException>(() => setup.Restart(crash).Send<RedeemDepositCommand, Unit>(new(id, Key)));
+        var early = await setup.Journals.ByReferenceAsync(Harness.Tenant, Books.DepositReleaseReference(id), default);
+
+        setup.Time.Advance(TimeSpan.FromDays(31));
+        var retried = await setup.Restart().Send<RedeemDepositCommand, Unit>(new(id, Key));
+        var again = await setup.Restart().Send<RedeemDepositCommand, Unit>(new(id, Key));
+
+        retried.IsSuccess.ShouldBeTrue(retried.IsFailure ? retried.Error.Code : null);
+        again.IsSuccess.ShouldBeTrue(again.IsFailure ? again.Error.Code : null);
+        var deposit = await setup.Sp.GetRequiredService<IAggregateRepository<TermDeposit, Guid>>().LoadAsync(id, default);
+        deposit!.Status.ShouldBe(TermDepositStatus.Redeemed);
+        var redeemed = (await setup.Sp.GetRequiredService<IEventStore>().ReadStreamAsync(StreamId.For(LedgerServices.DepositCategory, id), 0, default))
+            .Select(e => e.Data).OfType<TermDepositRedeemed>().ShouldHaveSingleItem();
+        redeemed.Early.ShouldBeTrue();
+        redeemed.RewardClawedBack.ShouldBe(deposit.Reward);
+        redeemed.OccurredAt.ShouldBe(early!.At);
+        (await setup.Journals.BalanceAsync(AccountCode.TermDeposit(Harness.Tenant, customer, Harness.Ccy), default)).ShouldBe(0);
+        (await setup.Wallet(customer)).ShouldBe(wallet + deposit.Principal - deposit.Reward);
+        (await setup.Balanced()).ShouldBeTrue();
     }
 
     [Fact]

@@ -445,7 +445,7 @@ public class FundHoldFlowTests
         var b = h.Sp.CreateScope().ServiceProvider;
         var handlers = new FundHoldHandlers(
             a.GetRequiredService<LedgerExecutor<FundHold>>(), a.GetRequiredService<IAggregateRepository<FundHold, Guid>>(),
-            a.GetRequiredService<IJournalStore>(), a.GetRequiredService<IFundHoldSchedule>(), a.GetRequiredService<TenantCatalog>(), new FakeTime(handlerNow),
+            a.GetRequiredService<IFundHoldSchedule>(), a.GetRequiredService<TenantCatalog>(), new FakeTime(handlerNow),
             a.GetRequiredService<KeyedEffects>());
         var expiry = new FundHoldExpiry(
             b.GetRequiredService<LedgerExecutor<FundHold>>(), b.GetRequiredService<IAggregateRepository<FundHold, Guid>>(),

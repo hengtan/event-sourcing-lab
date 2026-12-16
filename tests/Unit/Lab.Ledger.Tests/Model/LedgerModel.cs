@@ -57,8 +57,8 @@ public sealed record ModelPayout(Guid Id, WalletRef Wallet, long Amount, PayoutS
 /// The reference model: what every balance of every tenant and currency must be after each step, written from the product rules alone and
 /// without the journals, the executor or the stores. It also says which steps succeed, how many journals each tenant has, and the state
 /// of every card, hold and payout. The idempotency cache of the current process is part of it, so a repeated key and a restart are modelled
-/// too, and so is the durable memory of which key applied each step on a card or released a hold: that key is answered with its success
-/// again after a restart, and no other key is. Nothing here reads the Ledger; the test compares the two after every step.
+/// too, and so is the durable memory of which key applied each step on a card or captured or released a hold: that key is answered with
+/// its success again after a restart, and no other key is. Nothing here reads the Ledger; the test compares the two after every step.
 /// </summary>
 public sealed class LedgerModel
 {
@@ -130,7 +130,7 @@ public sealed class LedgerModel
     /// <summary>
     /// Sends a step through the idempotency layer of the current process: a key that already succeeded in this process answers its first
     /// result again and moves nothing; any other step runs, and a success is remembered under its key. A step that changes the state of a
-    /// card or releases a hold is stamped with its key in the stream, so the key that applied it is answered with success again in any
+    /// card or captures or releases a hold is stamped with its key in the stream, so the key that applied it is answered with success again in any
     /// process and moves nothing, while the same step under another key meets the state as it is now and is refused.
     /// </summary>
     public Outcome Send(Step step)
@@ -151,7 +151,7 @@ public sealed class LedgerModel
         if (outcome.Ok && scope is not null)
         {
             _cached.Add(scope);
-            if (step is CaptureCardStep or SettleCardStep or ReverseCardStep or RefundCardStep or ReleaseHoldStep)
+            if (step is CaptureCardStep or SettleCardStep or ReverseCardStep or RefundCardStep or CaptureHoldStep or ReleaseHoldStep)
             {
                 _applied.Add(scope);
             }
@@ -303,8 +303,8 @@ public sealed class LedgerModel
     }
 
     /// <summary>
-    /// A hold past its deadline can no longer be captured, even before the worker expires it. A hold already captured for exactly this amount
-    /// answers success again without moving anything, whoever asks.
+    /// A hold past its deadline can no longer be captured, even before the worker expires it. A hold that is no longer active refuses the
+    /// capture: the key that captured it never gets here, since <see cref="Send"/> answers it from the key's own effect.
     /// </summary>
     private Outcome CaptureHold(CaptureHoldStep s)
     {
@@ -316,7 +316,7 @@ public sealed class LedgerModel
 
         if (hold.Status != FundHoldStatus.Active)
         {
-            return new Outcome(hold.Status == FundHoldStatus.Captured && hold.Captured == s.Amount);
+            return new Outcome(false);
         }
 
         if (s.Amount <= 0 || s.Amount > hold.Amount)
