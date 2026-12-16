@@ -493,7 +493,7 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
 
         exit.ShouldBe(2);
         var text = output.ToString();
-        text.ShouldContain($"tenant {tenant}: 2 accounts, 1 journals, DRIFT");
+        text.ShouldContain($"tenant {tenant}: 2 accounts, 1 journal, DRIFT");
         text.ShouldContain($"  account {wallet}: the stored balance is off by -200 from the sum of its postings");
         text.ShouldNotContain("1000");
     }

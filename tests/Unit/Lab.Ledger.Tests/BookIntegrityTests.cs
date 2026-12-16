@@ -133,6 +133,13 @@ public class BookIntegrityCheckTests
         new BalanceDrift("a", long.MinValue, long.MaxValue).Difference.ShouldBe((Int128)long.MinValue - long.MaxValue);
         new BalanceDrift("a", null, 5).Difference.ShouldBe((Int128)(-5));
     }
+
+    [Theory]
+    [InlineData(2, 700, "Journal fund-a (00000000000000000000000000000000) has 2 lines that add up to 700 instead of zero. Its lines were changed outside the service.")]
+    [InlineData(1, -3, "Journal fund-a (00000000000000000000000000000000) has 1 line that adds up to -3 instead of zero. Its lines were changed outside the service.")]
+    [InlineData(0, 0, "Journal fund-a (00000000000000000000000000000000) has no lines left. Its lines were deleted outside the service.")]
+    public void An_unbalanced_journal_reads_right_for_one_line_and_for_none(int lines, long sum, string expected) =>
+        BookIntegrityCheck.Describe(new UnbalancedJournal(Guid.Empty, "fund-a", sum, lines)).ShouldBe(expected);
 }
 
 public class BookIntegrityScheduleTests
@@ -244,8 +251,8 @@ public class LedgerCommandTests
             "  account uk:wallet:a:GBP: the stored balance is off by -700 from the sum of its postings",
             "  account uk:wallet:b:GBP: no balance row, so the book is off by +250 from the sum of its postings",
             "  journal fund-a (8d4c1f9a000040008000000000000001): 2 lines that add up to +700 instead of zero",
-            "tenant us: 2 accounts, 1 journals, clean",
-            "outcome: drift, 2 accounts whose balance does not match their postings and 1 journals that do not add up to zero",
+            "tenant us: 2 accounts, 1 journal, clean",
+            "outcome: drift, 2 accounts whose balance does not match their postings and 1 journal that does not add up to zero",
         ]);
         output.ToString().ShouldNotContain("123456");
         output.ToString().ShouldNotContain("124156");
@@ -259,8 +266,32 @@ public class LedgerCommandTests
         var exit = await LedgerVerifyCommand.PrintAsync([new(null, "uk", 2, 1, [], [new(Guid.Empty, "fund-a", -3, 2)])], output);
 
         exit.ShouldBe(2);
-        Lines(output)[0].ShouldBe("tenant uk: 2 accounts, 1 journals, DRIFT");
+        Lines(output)[0].ShouldBe("tenant uk: 2 accounts, 1 journal, DRIFT");
         Lines(output)[^1].ShouldStartWith("outcome: drift, 0 accounts");
+    }
+
+    [Fact]
+    public async Task Verify_counts_one_tenant_account_journal_and_line_in_the_singular()
+    {
+        var clean = new StringWriter();
+        (await LedgerVerifyCommand.PrintAsync([new(null, "uk", 1, 1, [], [])], clean)).ShouldBe(0);
+        Lines(clean).ShouldBe(
+        [
+            "tenant uk: 1 account, 1 journal, clean",
+            "outcome: clean, 1 tenant, every balance matches its postings and every journal adds up to zero",
+        ]);
+
+        var drift = new StringWriter();
+        (await LedgerVerifyCommand.PrintAsync(
+            [new(null, "uk", 1, 2, [new("uk:wallet:a:GBP", 100, 150)], [new(Guid.Empty, "solo", 5, 1), new(Guid.Empty, "stripped", 0, 0)])], drift)).ShouldBe(2);
+        Lines(drift).ShouldBe(
+        [
+            "tenant uk: 1 account, 2 journals, DRIFT",
+            "  account uk:wallet:a:GBP: the stored balance is off by -50 from the sum of its postings",
+            "  journal solo (00000000000000000000000000000000): 1 line that adds up to +5 instead of zero",
+            "  journal stripped (00000000000000000000000000000000): no lines left",
+            "outcome: drift, 1 account whose balance does not match its postings and 2 journals that do not add up to zero",
+        ]);
     }
 
     [Fact]

@@ -82,6 +82,13 @@ public sealed class BookIntegrityCheck(IBookIntegrity book, OpsService ops, Time
                 $"{drift.Account} has postings that add up to {drift.FromPostings}, but no stored balance. The book was changed outside the service: find out how before booking a correcting journal.");
 
     public static string Describe(UnbalancedJournal journal) =>
-        string.Create(CultureInfo.InvariantCulture,
-            $"Journal {journal.Reference} ({journal.JournalId:N}) has {journal.Lines} lines that add up to {journal.Sum} instead of zero. Its lines were changed outside the service.");
+        journal.Lines == 0
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"Journal {journal.Reference} ({journal.JournalId:N}) has no lines left. Its lines were deleted outside the service.")
+            : string.Create(CultureInfo.InvariantCulture,
+                $"Journal {journal.Reference} ({journal.JournalId:N}) has {Counted(journal.Lines, "line that adds", "lines that add")} up to {journal.Sum} instead of zero. Its lines were changed outside the service.");
+
+    /// <summary>The count followed by the singular or the plural phrase, so a report about one account does not read "1 accounts".</summary>
+    public static string Counted(long count, string one, string many) =>
+        string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? one : many)}");
 }

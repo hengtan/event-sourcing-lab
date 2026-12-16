@@ -45,7 +45,7 @@ public static class LedgerVerifyCommand
         {
             var name = tenant.Cell is null ? tenant.TenantId : $"{tenant.TenantId} in cell {tenant.Cell}";
             await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
-                $"tenant {name}: {tenant.Accounts} accounts, {tenant.Journals} journals, {(tenant.Clean ? "clean" : "DRIFT")}"));
+                $"tenant {name}: {Counted(tenant.Accounts, "account", "accounts")}, {Counted(tenant.Journals, "journal", "journals")}, {(tenant.Clean ? "clean" : "DRIFT")}"));
             foreach (var drift in tenant.Drifts)
             {
                 var what = drift.Stored is null ? "no balance row, so the book is" : "the stored balance is";
@@ -55,8 +55,10 @@ public static class LedgerVerifyCommand
 
             foreach (var journal in tenant.Unbalanced)
             {
-                await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
-                    $"  journal {journal.Reference} ({journal.JournalId:N}): {journal.Lines} lines that add up to {Signed(journal.Sum)} instead of zero"));
+                var what = journal.Lines == 0
+                    ? "no lines left"
+                    : string.Create(CultureInfo.InvariantCulture, $"{Counted(journal.Lines, "line that adds", "lines that add")} up to {Signed(journal.Sum)} instead of zero");
+                await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"  journal {journal.Reference} ({journal.JournalId:N}): {what}"));
             }
         }
 
@@ -65,14 +67,16 @@ public static class LedgerVerifyCommand
         if (drifts == 0 && unbalanced == 0)
         {
             await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
-                $"outcome: clean, {tenants.Count} tenants, every balance matches its postings and every journal adds up to zero"));
+                $"outcome: clean, {Counted(tenants.Count, "tenant", "tenants")}, every balance matches its postings and every journal adds up to zero"));
             return 0;
         }
 
         await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
-            $"outcome: drift, {drifts} accounts whose balance does not match their postings and {unbalanced} journals that do not add up to zero"));
+            $"outcome: drift, {Counted(drifts, "account whose balance does not match its postings", "accounts whose balance does not match their postings")} and {Counted(unbalanced, "journal that does not add up to zero", "journals that do not add up to zero")}"));
         return 2;
     }
+
+    private static string Counted(long count, string one, string many) => BookIntegrityCheck.Counted(count, one, many);
 
     private static string Signed(Int128 value) => value > 0 ? "+" + value.ToString(CultureInfo.InvariantCulture) : value.ToString(CultureInfo.InvariantCulture);
 }
