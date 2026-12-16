@@ -554,6 +554,12 @@ jobs:
           timeout 60 bash -c 'until curl -fs http://localhost:4182/docs/en/ >/dev/null; do sleep 1; done'
           curl -fs http://localhost:4182/docs/pt/ >/dev/null
           curl -fs http://localhost:4182/docs/en/reference/ >/dev/null
+          curl -fs -D "$RUNNER_TEMP/md.headers" -o "$RUNNER_TEMP/decisions.md" http://localhost:4182/docs/pt/decisions/index.md
+          grep -qi '^content-type: text/markdown; charset=utf-8' "$RUNNER_TEMP/md.headers"
+          sed -n 1p "$RUNNER_TEMP/decisions.md" | grep -qx '# Decisões'
+          curl -fs -D "$RUNNER_TEMP/llms.headers" -o "$RUNNER_TEMP/llms.txt" http://localhost:4182/docs/llms.txt
+          grep -qi '^content-type: text/plain; charset=utf-8' "$RUNNER_TEMP/llms.headers"
+          grep -qF '(/docs/pt/decisions/index.md)' "$RUNNER_TEMP/llms.txt"
       - name: Fetch the release as a server will, without credentials, and compare it with this commit (on a fork pull request nothing was pushed, so the console is built here and the checkout stands in)
         id: bundle
         env:

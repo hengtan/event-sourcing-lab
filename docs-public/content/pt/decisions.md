@@ -1,6 +1,6 @@
 ---
 title: Decisões
-lead: Vinte e dois trade-offs que moldam o sistema, cada um com o contexto, a escolha e o que ela custa.
+lead: Veja os trade-offs que moldam o sistema, cada um com o contexto, a escolha, a alternativa descartada e o que a escolha custa.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -21,10 +21,16 @@ sources:
   - docs/en/MULTI-REGION-AND-DR.md
   - docs/en/SAGA-VS-TEMPORAL.md
   - docs/en/EVENT-REPLAY.md
+  - docs/en/CI-PIPELINE.md
+  - docs/en/DISTRIBUTED-RATE-LIMIT.md
 ---
 Decisão de arquitetura sempre cobra um preço, e cada uma aqui é curta de propósito: diz o problema, a escolha e o que ela custa. O detalhe e os testes que a verificam ficam nas páginas ligadas.
 
+Quando a página do tema nomeia a alternativa recusada, a decisão a mostra em Descartado. Uma decisão que deixa de valer nunca é reescrita: ela fica onde estava, marcada como substituída, e aponta para a decisão que tomou o lugar dela, de modo que dá para ler por que a escolha antiga fazia sentido na época.
+
 ## Event Sourcing nas contas {#event-sourcing}
+
+@ruled-out Guardar o saldo como um número que cada mudança sobrescreve, o que diz quanto ele vale mas não por que mudou.
 
 O saldo de uma conta é dinheiro, então não basta saber quanto vale agora: é preciso saber por que ele mudou.
 
@@ -34,6 +40,8 @@ O custo é que as projeções andam atrás do stream. A conciliação trata uma 
 
 ## Um coordenador central para transferências {#orchestration}
 
+@ruled-out Coreografia nas transferências. O Checkout usa esse estilo, e lá um pedido atravessa seis bancos e seis tópicos, o que dificulta a depuração.
+
 Uma transferência toca duas contas e precisa ser corrigida quando o segundo passo falha.
 
 A escolha foi uma saga orquestrada, que guarda o estado no Postgres e compensa o débito. O Checkout, que envolve mais serviços e tem um pivô de pagamento, foi feito por coreografia justamente para que os dois estilos possam ser comparados.
@@ -41,6 +49,8 @@ A escolha foi uma saga orquestrada, que guarda o estado no Postgres e compensa o
 Em troca, o coordenador precisa conhecer os passos e o protocolo do outro lado. Já a coreografia é mais difícil de depurar, porque um pedido atravessa seis bancos e seis tópicos.
 
 ## Outbox em vez de escrita dupla {#outbox}
+
+@ruled-out Gravar a linha e publicar no Kafka em dois passos separados, em que uma queda no meio perde ou inventa um evento.
 
 Gravar no banco e publicar no Kafka são duas escritas, e uma queda entre elas perde ou inventa um evento.
 
@@ -66,6 +76,8 @@ O lado ruim é que o simulador inventa prazos de liquidação e formatos de arqu
 
 ## Dado de outro tenant responde 404 {#tenant-404}
 
+@ruled-out Responder ao pedido de dado de outro tenant de um jeito diferente do pedido de um dado que não existe, o que confirmaria que o id está lá.
+
 Vários bancos parceiros dividem uma única plataforma.
 
 Por isso o tenant vem do token e acompanha todo comando, evento, linha do modelo de leitura e conta do razão. Pedir um dado de outro tenant devolve 404, a mesma resposta de um dado que não existe.
@@ -73,6 +85,8 @@ Por isso o tenant vem do token e acompanha todo comando, evento, linha do modelo
 O isolamento fica no nível da aplicação e do modelo de leitura. Como não há um stream por tenant, não é isolamento físico.
 
 ## Alertas de queima de SLO, não contagem de erros {#slo}
+
+@ruled-out Acionar alguém por contagem de erros, o que acorda as pessoas por causa de ruído.
 
 Acionar alguém a cada requisição com falha acorda as pessoas por causa de ruído.
 
@@ -82,6 +96,8 @@ Os limites vêm de prática publicada e foram testados com séries sintéticas, 
 
 ## Um gateway para o navegador não guardar token {#bff}
 
+@ruled-out Guardar o token no navegador, onde qualquer script da página consegue lê-lo.
+
 Um token guardado no navegador pode ser lido por qualquer script da página.
 
 Por isso um BFF na origem do console guarda os tokens cifrados no servidor. O navegador fica só com um cookie opaco `HttpOnly`, e as requisições que alteram estado exigem um cabeçalho próprio e uma origem permitida.
@@ -89,6 +105,8 @@ Por isso um BFF na origem do console guarda os tokens cifrados no servidor. O na
 Isso custa um salto a mais e um armazenamento de sessões que precisa estar disponível: se ele cair, o BFF falha fechado. E o desenho não impede um script que roda enquanto a página está aberta.
 
 ## Ferramentas somente leitura para agentes {#agent-tools}
+
+@ruled-out Ferramentas que escrevem. Uma delas só entraria por decisão explícita do dono, nunca por conveniência.
 
 Um agente de IA pode ajudar a operar a plataforma, mas não pode conseguir mover dinheiro.
 
@@ -98,6 +116,8 @@ A cadeia detecta edições, mas não as impede. Além disso, os tokens não pode
 
 ## Um tipo de dinheiro, convertido nas bordas {#money}
 
+@ruled-out Reescrever no lugar os eventos `decimal` já gravados, porque evento gravado nunca é editado.
+
 Accounts guardava valores em `decimal` de unidade maior, e o Ledger, em `long` de unidade menor. Como nada conferia o expoente da moeda, uma fração de centavo era gravada e uma transferência levava 10 reais para uma conta em ienes como 10 ienes.
 
 A correção foi um tipo `Money` no shared kernel, com unidade menor, moeda ISO 4217 com o seu expoente, aritmética verificada e um rateio que nunca perde centavo. Comandos, lançamentos do razão e o débito da transferência convertem para ele. Depois, os eventos de dinheiro do Accounts ganharam novas versões com `amountMinor` e `currency`. Os eventos antigos em `decimal` não são reescritos: um upcaster busca a moeda no evento de abertura do stream e converte cada um na leitura, e um valor sem conversão exata faz a leitura falhar em vez de ser arredondado.
@@ -105,6 +125,8 @@ A correção foi um tipo `Money` no shared kernel, com unidade menor, moeda ISO 
 O que falta é que Accounts ainda fala `decimal` na API, no snapshot e nas projeções. Passar isso para unidade menor exige um campo versionado na API. Falhar fechado também tem custo: um único evento antigo com fração de centavo trava a conta e as projeções que o leem até alguém gravar uma compensação, e isso ainda não tem ferramenta.
 
 ## Uma cota por tenant que falha aberta {#tenant-quota}
+
+@ruled-out Falhar fechado por padrão, o que transformaria uma queda do Redis numa queda de toda escrita de dinheiro.
 
 O limite por chamador vivia em cada processo, então N réplicas deixavam passar N vezes o limite. Além disso, muitos chamadores de um mesmo tenant ainda podem tomar todas as vagas de escrita dos outros.
 
@@ -116,6 +138,8 @@ Depois, na pilha local, o próprio limite por chamador foi para o Redis em Accou
 
 ## Uma célula para o tenant grande, movido só quando o dinheiro bate {#ledger-cells}
 
+@ruled-out Confiar só na cota por tenant, que não segura uma consulta lenta que trava uma tabela ou enche o pool.
+
 O isolamento lógico deixa todos os tenants no mesmo Postgres. Assim, um tenant grande que trava uma tabela ou enche o pool atrasa todos os outros, e uma cota não segura uma consulta lenta.
 
 Por isso os lançamentos do razão moram em células. Cada célula é um banco ou schema Postgres próprio, com pool e bulkhead de escrita próprios, e o catálogo de tenants diz em que célula cada tenant está. O domínio só enxerga a porta do armazenamento de lançamentos, e um roteador escolhe a célula a cada chamada.
@@ -126,6 +150,8 @@ O custo é que o tenant não escreve enquanto é copiado, então a mudança pede
 
 ## Uma referência de fechamento decide a reserva {#fund-holds}
 
+@ruled-out Um timer de expiração dentro de um processo, que some num reinício e dispara duas vezes com duas réplicas.
+
 Uma reserva precisa terminar uma vez só: capturada antes do prazo, liberada ou expirada depois dele. A expiração não pode depender de um timer dentro de um processo, porque esse timer some num reinício e roda duas vezes quando há duas réplicas. Além disso, o razão posta o lançamento antes de gravar o evento, então dois fechamentos diferentes poderiam lançar dinheiro antes de um deles perder no stream.
 
 Por isso as reservas moram no razão, onde o saldo da carteira já é o saldo disponível. A hora de vencimento é uma linha no Postgres gravada antes de qualquer dinheiro se mover, e um worker em cada réplica pega as linhas vencidas com `FOR UPDATE SKIP LOCKED` e um lease. Capturar, liberar e expirar lançam na mesma referência de fechamento, ou seja, a referência única do livro escolhe exatamente um vencedor e a revisão esperada do stream resolve o evento.
@@ -133,6 +159,8 @@ Por isso as reservas moram no razão, onde o saldo da carteira já é o saldo di
 O custo é que a expiração atrasa até um intervalo de leitura, e uma réplica com o relógio atrasado pode aceitar uma captura com esse atraso. A agenda também é mais uma tabela para manter, e depois de uma queda no meio do caminho o worker precisa reconstruir a reserva, ou gravar a captura, a partir do livro.
 
 ## O feed de eventos do tenant lê uma projeção própria {#tenant-feed}
+
+@ruled-out Filtrar o event store por tenant a cada pedido, o que faz o tenant pequeno pagar pelo tráfego dos grandes, e uma tabela de outbox que o Accounts não tem e teria de manter em dia.
 
 O integrador que perdeu entregas do broker precisa buscar de novo os eventos do tenant dele, em ordem, sem nunca ver os de outro tenant. Só o evento de abertura diz o tenant, então filtrar o event store a cada pedido faria a página de um tenant pequeno pagar por todos os eventos que os tenants grandes escreveram antes.
 
@@ -142,6 +170,8 @@ O custo é uma escrita a mais por evento e uma cópia de cada evento guardada, a
 
 ## Leitura que chega cedo demais recebe 409 {#read-your-writes}
 
+@ruled-out Ler o stream a cada pedido, o que abre mão das leituras baratas que justificam a projeção, e responder 425 ou 503 em vez de 409.
+
 Logo depois de um depósito, o saldo lido da projeção ainda pode ser o antigo, e o cliente que mostra esse valor faz o correntista achar que o dinheiro sumiu. Ler o stream toda vez resolveria, mas jogaria fora a leitura barata que é a razão de a projeção existir.
 
 Por isso a leitura pode dizer em `X-Min-Revision` a revisão que a escrita produziu. Ela espera o sinal de mudança que a projeção já publica, por no máximo cerca de um segundo e sem polling, e responde com o dado novo ou com 409 `projection.behind` e `Retry-After`. O 409 foi escolhido porque o 425 é reservado para TLS early data e um 503 contaria uma leitura saudável, só adiantada, como queda.
@@ -150,6 +180,8 @@ O custo é uma leitura do stream e uma espera curta nas leituras que pedem isso,
 
 ## A exportação do extrato roda como job durável {#statement-export}
 
+@ruled-out Montar o arquivo com a requisição aberta, o que prende uma conexão e perde o trabalho num reinício.
+
 Um extrato longo demora para ser montado e precisa ir para um armazenamento de objetos que pode estar fora do ar naquela hora. Segurar a requisição aberta enquanto isso prenderia uma conexão e perderia o trabalho num restart. O cliente também precisa baixar o arquivo sem que o serviço faça o streaming.
 
 Por isso o pedido só grava um job no Mongo e responde 202, e um worker em cada réplica pega os jobs com lease, numa atualização atômica só. A chave do objeto vem do id do job e o fim do intervalo é fixado na criação, ou seja, uma nova tentativa depois de uma queda grava o mesmo arquivo na mesma chave. O cliente baixa por uma URL pré-assinada de vida curta, e uma regra de ciclo de vida do bucket apaga o arquivo quando a retenção acaba.
@@ -157,6 +189,8 @@ Por isso o pedido só grava um job no Mongo e responde 202, e um worker em cada 
 O custo é mais uma peça de infraestrutura para manter, um estado para consultar em vez de uma resposta, e um atraso de até um lease antes de um job preso a um worker morto ser pego de novo. O arquivo é montado em memória, por isso tem teto de tamanho.
 
 ## A conta quente espalha os créditos e mantém os débitos num lugar só {#hot-account}
+
+@ruled-out Espalhar os débitos pelos shards com uma reserva em cada um, o que traz de volta dinheiro em trânsito e uma saga para um saque simples.
 
 Uma conta de lojista que recebe centenas de créditos ao mesmo tempo vira uma fila no próprio stream: cada append espera a revisão do anterior, e numa execução local com 1000 créditos simultâneos só cerca de 2% entraram antes de esgotar as tentativas.
 
@@ -174,6 +208,8 @@ O preço é um atraso que ainda não tem meta: o atraso das projeções não tem
 
 ## Distribuído para estudar, monolito modular para começar um produto {#modular-monolith}
 
+@ruled-out Microsserviços para um produto novo com um time pequeno, que cobram adiantado em rede, observabilidade, versionamento de contrato e consistência eventual.
+
 Escrita dupla, saga que compensa, entrega pelo menos uma vez e projeção atrasada só aparecem quando há vários processos e vários bancos, e são esses os problemas que o lab existe para estudar.
 
 Por isso o lab continua dividido em serviços, cada um com o próprio banco. Um time pequeno começando o mesmo produto partiria de um monolito modular: um processo, um schema por módulo, fronteiras travadas por teste de arquitetura e eventos saindo por um outbox. Um módulo só sairia quando aparecesse um sinal medido, como escala diferente, ritmo de implantação diferente, isolamento de falha, fronteira de segurança ou um time dedicado.
@@ -182,6 +218,8 @@ O preço da escolha do lab é ter mais processos, contratos e pontos de falha do
 
 ## Um escritor por conta, mesmo com duas regiões {#multi-region}
 
+@ruled-out Ativo-ativo para dinheiro, em que cada região aprovaria um saque do mesmo saldo, e consenso síncrono entre regiões, que faz toda escrita pagar uma ida e volta entre regiões.
+
 Perder uma região não pode perder dinheiro, mas duas regiões aceitando débito na mesma conta aprovariam, cada uma, um saque do mesmo saldo.
 
 Por isso o desenho tem uma região primária e uma secundária com réplicas assíncronas, um roteiro que congela a escrita, promove as réplicas e confere se o balancete de cada moeda dá zero antes de reabrir, e nenhum ativo-ativo para dinheiro. Ativo-ativo só funciona por tenant, com cada tenant escrevendo na sua região de casa.
@@ -189,6 +227,8 @@ Por isso o desenho tem uma região primária e uma secundária com réplicas ass
 Nada disso está implantado: o Bicep descreve uma região, sem alta disponibilidade, os números de RPO e RTO são metas, e nenhum failover foi ensaiado.
 
 ## Um motor de saga pequeno e próprio, até um fluxo precisar esperar {#saga-engine}
+
+@ruled-out Um motor de workflow durável como o Temporal, que é mais um cluster para operar antes de algum fluxo precisar esperar.
 
 Uma transferência precisa de estado que sobreviva a uma queda, de estorno quando o crédito falha e de passos que nunca rodam duas vezes, e uma plataforma de workflow completa é mais um cluster para operar.
 
@@ -203,3 +243,24 @@ Evento gravado nunca é reescrito, por isso toda versão futura de um projetor o
 Por isso um corpus pequeno e gravado, anonimizado, com uma conta ainda no formato v1 e metade dos eventos de dinheiro ainda em `decimal`, passa no CI por todo projetor, pelas dobras dos agregados e pela cadeia de upcasters, e cada resultado precisa bater byte a byte com um arquivo aprovado. Uma diferença derruba o build com um diff legível, e aprovar uma saída nova é um passo deliberado numa estação, que depois passa por revisão. Quebrar de propósito o upcaster de depósito ou a projeção de gasto mensal derrubou exatamente o arquivo que dependia deles.
 
 O preço é um passo de aprovação sempre que uma projeção deve mudar, e uma cobertura que vai só até onde vai o corpus: ele foi gravado de cenários em memória, não capturado de um event store real, e os mapeamentos do Mongo e do Postgres não passam pelo replay.
+
+## O servidor constrói as imagens que roda {#build-on-server}
+
+@superseded-by build-once
+
+Antes de as imagens serem promovidas pelo digest, a demo pública, que roda num servidor só, subia a partir do código-fonte.
+
+O script de deploy sincronizava o código com o servidor e construía lá cada imagem, uma por vez, com `nice` e `ionice`. No CI, cada job que subia a pilha completa construía as mesmas imagens de novo no próprio runner.
+
+O preço era uma imagem em produção que nunca foi a mesma que passou nos testes, um build que pesava no servidor e um mesmo commit compilado várias vezes a cada execução.
+
+## As imagens são construídas uma vez e promovidas pelo digest {#build-once}
+
+@supersedes build-on-server
+@ruled-out Recompilar o commit em cada job de pilha e de novo no servidor, que é a decisão que esta substitui, e confiar na tag `sha-<commit>`, que pode mudar depois que os testes rodaram.
+
+Vários jobs do CI e o servidor compilavam o mesmo commit, então o que chegava à produção nunca era, byte a byte, o que os testes tinham exercitado.
+
+Por isso um job constrói uma vez todas as imagens do commit com `docker buildx bake`, empurra tudo e publica um mapa de cada nome para o seu digest. Todo job que sobe a pilha puxa esses digests e falha, em vez de construir, quando o mapa falta, exceto num pull request vindo de um fork, que não tem registry para onde empurrar e constrói no runner. No `main`, um passo de promoção que espera todos os outros jobs confere o registro da release e só então marca os digests testados, e o script de deploy lê os digests desse registro e os puxa, sem construir nada no servidor.
+
+O preço é um registro que o servidor precisa alcançar. O deploy pelo digest está escrito, mas ainda não rodou contra o servidor, um caminho de emergência ainda constrói lá, e o grupo de integração do checkout ainda constrói o simulador do Service Bus no próprio runner. O caminho completo está na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).
