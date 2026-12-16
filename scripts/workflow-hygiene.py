@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fails when a workflow or a composite action loosens how CI holds its token and its runners.
 
-Four rules, read line by line from every file in .github/workflows and .github/actions, so they need no YAML library and no network:
+Four rules, read line by line from every workflow in .github/workflows and every action.yml in .github/actions, under either
+extension (.yml or .yaml, which GitHub runs alike), so they need no YAML library and no network:
 
 - Every action from another repository is pinned to a full commit SHA, with the release it came from in a trailing comment
   (`uses: actions/checkout@<40 hex> # v4.3.0`). A tag can be moved to other code after review; a commit cannot. A container action is
@@ -127,8 +128,15 @@ def problems_in(path, text, workflow):
     return found
 
 
+def workflow_files(root):
+    """Every file GitHub would run: workflows and composite actions, under either YAML extension."""
+    workflows = root / ".github" / "workflows"
+    actions = root / ".github" / "actions"
+    return sorted([*workflows.glob("*.yml"), *workflows.glob("*.yaml")]) + sorted([*actions.glob("*/action.yml"), *actions.glob("*/action.yaml")])
+
+
 def main(root=ROOT):
-    files = sorted((root / ".github" / "workflows").glob("*.yml")) + sorted((root / ".github" / "actions").glob("*/action.yml"))
+    files = workflow_files(root)
     problems = []
     for file in files:
         relative = file.relative_to(root).as_posix()

@@ -67,13 +67,20 @@ def trial_balance_problems(answers):
 
 
 def outbox_problems(rows):
-    """rows are (database, unpublished rows, age in seconds of the oldest one), read after the wait ran out."""
+    """rows are (database, unpublished rows, age in seconds of the oldest one), read after the wait ran out.
+
+    No outbox at all is a failure too: the stack always has some, so finding none means the lookup no longer sees them (a moved schema,
+    a renamed table) and the check would otherwise pass without having checked anything."""
+    if not rows:
+        return ["no Postgres database has an outbox table, so no outbox was checked"]
     return [f"the outbox of database {database} still holds {pending} unpublished rows, the oldest {age:.0f} s old"
             for database, pending, age in rows if pending > 0]
 
 
 def dead_letter_problems(offsets):
-    """offsets maps each dead-letter topic to the number of messages it holds."""
+    """offsets maps each dead-letter topic to the number of messages it holds. Finding no topic ending in .dlq fails, for the same reason."""
+    if not offsets:
+        return ["no Kafka topic ends in .dlq, so no dead letter was checked"]
     return [f"{count} message(s) went to the dead-letter topic {topic}" for topic, count in sorted(offsets.items()) if count > 0]
 
 

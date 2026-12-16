@@ -360,6 +360,27 @@ class WorkflowHygiene(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("problems found: 0", done.stdout)
 
+    def test_a_workflow_or_an_action_ending_in_yaml_is_read_and_refused(self):
+        """GitHub runs .yaml exactly like .yml, so a file the guard skipped for its extension would dodge every rule."""
+        loose = "on: push\npermissions: write-all\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n"
+        action = "runs:\n  using: composite\n  steps:\n    - uses: actions/upload-artifact@v4\n"
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copytree(ROOT / ".github", pathlib.Path(folder) / ".github")
+            clean = run("workflow-hygiene.py", folder)
+            write(folder, ".github/workflows/loose.yaml", loose)
+            write(folder, ".github/actions/loose/action.yaml", action)
+            done = run("workflow-hygiene.py", folder)
+
+        self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+        self.assertEqual(done.returncode, 1, done.stdout)
+        for expected in (".github/workflows/loose.yaml:7: `actions/checkout@v4` is not pinned",
+                         ".github/workflows/loose.yaml:7: actions/checkout without `persist-credentials: false`",
+                         ".github/workflows/loose.yaml:4: job build has no `timeout-minutes:`",
+                         ".github/workflows/loose.yaml:2: workflow-level `permissions: write-all`",
+                         ".github/actions/loose/action.yaml:4: `actions/upload-artifact@v4` is not pinned"):
+            self.assertIn(expected, done.stdout)
+        self.assertIn("problems found: 5", done.stdout)
+
     def test_the_real_ci_and_docs_workflows_pass(self):
         self.assertEqual(self.workflow(CI), [])
         self.assertEqual(self.workflow(DOCS, ".github/workflows/docs.yml"), [])
@@ -458,6 +479,10 @@ class CiInvariants(unittest.TestCase):
     def test_an_unpublished_outbox_row_fails_and_an_empty_outbox_passes(self):
         self.assertEqual(invariants.outbox_problems([("orders", 0, 0.0), ("ledger", 0, 0.0)]), [])
         self.assertEqual(invariants.outbox_problems([("orders", 2, 75.4)]), ["the outbox of database orders still holds 2 unpublished rows, the oldest 75 s old"])
+
+    def test_finding_no_outbox_or_no_dead_letter_topic_fails_instead_of_passing_unchecked(self):
+        self.assertEqual(invariants.outbox_problems([]), ["no Postgres database has an outbox table, so no outbox was checked"])
+        self.assertEqual(invariants.dead_letter_problems({}), ["no Kafka topic ends in .dlq, so no dead letter was checked"])
 
     def test_a_message_in_a_dead_letter_topic_fails(self):
         self.assertEqual(invariants.dead_letter_problems({"orders.events.dlq": 0}), [])
