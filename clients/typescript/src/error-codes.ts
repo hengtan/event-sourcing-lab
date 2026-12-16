@@ -39,6 +39,7 @@ export const errorCodes = [
   "bff.upstream_unreachable",
   "card.already_closed",
   "card.capture_too_large",
+  "card.data_rejected",
   "card.invalid",
   "card.merchant_required",
   "card.wrong_state",

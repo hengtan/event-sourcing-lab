@@ -54,6 +54,11 @@ public sealed class FundHold : AggregateRoot<Guid>
             return FundHoldErrors.Invalid;
         }
 
+        if (CardData.Contains(merchant))
+        {
+            return CardData.Rejected;
+        }
+
         if (!amount.IsPositive)
         {
             return FundHoldErrors.InvalidAmount;

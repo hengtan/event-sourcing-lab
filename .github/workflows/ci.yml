@@ -63,6 +63,8 @@ jobs:
         run: scripts/docs-check.sh
       - name: Every error code the services answer is in the generated catalog, and the catalog lists no dead code
         run: make error-catalog-check
+      - name: No contract names a card number, security code or track data field, and the card data scanner catches what it should
+        run: make pci-scope
 
   images:
     name: Build every image once and push it by commit
@@ -482,6 +484,10 @@ jobs:
         run: make web-e2e-refresh
       - name: After all the traffic, the book balances, no outbox row is stuck and no message went to a dead-letter topic
         run: python3 scripts/ci-invariants.py
+      - name: After all the traffic, no service log carries a card number or track data
+        run: |
+          set -o pipefail
+          docker compose -f infra/docker-compose.yml --env-file .env --profile "*" logs --no-color | python3 scripts/pci-scope.py scan -
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
