@@ -156,6 +156,13 @@ describe("CashflowCard", () => {
     expect(screen.getByTestId("cashflow-rec")).toHaveTextContent("Entre as suas contas");
   });
 
+  it("conciliação: abre dizendo onde a soma é refeita e com o que é comparada", () => {
+    render(ui());
+    expect(screen.getByTestId("cashflow-rec-lead")).toHaveTextContent("Esta soma é refeita no navegador a partir das linhas do extrato e comparada com o saldo que a conta informa.");
+    const body = screen.getByTestId("cashflow-rec").querySelector(".cf-rec-body")!;
+    expect(body.firstElementChild).toBe(screen.getByTestId("cashflow-rec-lead"));
+  });
+
   it("conciliação: avisa quando o extrato ainda não bate com o saldo", () => {
     render(ui({ balance: balance + 1 }));
     expect(screen.getByTestId("cashflow-rec-state")).toHaveTextContent("Ainda não confere");
