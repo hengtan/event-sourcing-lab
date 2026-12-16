@@ -9,3 +9,4 @@ infra/data/
 node_modules/
 dist/
 .k8s/
+deploy/release/manifest/
