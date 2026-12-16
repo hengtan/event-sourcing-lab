@@ -4,6 +4,7 @@ lead: Event sourcing, a double-entry ledger, sagas and agent-safe tooling on .NE
 sources:
   - README.md
   - docs/ARQUITETURA.md
+  - docs/imagens/console
 ---
 ## Every change is an event
 

@@ -274,3 +274,13 @@ Vários jobs do CI e o servidor compilavam o mesmo commit, então o que chegava 
 Por isso um job constrói uma vez todas as imagens do commit com `docker buildx bake`, empurra tudo e publica um mapa de cada nome para o seu digest. Todo job que sobe a pilha puxa esses digests e falha, em vez de construir, quando o mapa falta, exceto num pull request vindo de um fork, que não tem registry para onde empurrar e constrói no runner. No `main`, um passo de promoção que espera todos os outros jobs confere o registro da release e só então marca os digests testados, e o script de deploy lê os digests desse registro e os puxa, sem construir nada no servidor.
 
 O preço é um registro que o servidor precisa alcançar. O deploy pelo digest está escrito, mas ainda não rodou contra o servidor, um caminho de emergência ainda constrói lá, e o grupo de integração do checkout ainda constrói o simulador do Service Bus no próprio runner. O caminho completo está na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).
+
+## A home da documentação mostra capturas feitas com dados fixos, conferidas por impressão digital {#captures-from-fixtures}
+
+@ruled-out Capturar o console contra a pilha rodando, o que exige todos os serviços e um usuário semeado e desenha datas e ids diferentes a cada execução, e comparar as imagens pixel a pixel no CI, o que quebra sempre que uma fonte renderiza diferente em outra máquina.
+
+A imagem de uma tela na home da documentação fica velha no dia em que alguém muda aquela tela, e nada no build percebe.
+
+Por isso o `make screenshots` dirige o console num navegador com os mesmos dados fixos de demonstração e o mesmo relógio travado que os testes de navegador usam, nas duas línguas e nos dois temas, e grava duas impressões digitais ao lado das imagens: uma para cada arquivo do repositório que as telas capturadas e o shell em volta delas executam, e uma para cada imagem. A checagem da documentação recalcula as duas em todo pull request e falha, dizendo qual arquivo, quando uma tela mudou depois da captura.
+
+O preço é que as imagens mostram o console desenhando dados de demonstração, não os serviços de verdade respondendo, e que qualquer mudança numa tela capturada, mesmo uma que não mexe em nada visível, pede uma captura nova, enquanto a atualização de um pacote de terceiros, que o lockfile trava, não pede. Os detalhes estão na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).

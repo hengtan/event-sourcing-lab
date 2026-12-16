@@ -29,7 +29,9 @@
   "include": [
     "src",
     "e2e",
+    "e2e-captures",
     "vite.config.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "playwright.captures.config.ts"
   ]
 }
