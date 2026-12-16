@@ -56,7 +56,7 @@ k8s-check:
 	/bin/bash scripts/k8s-check.sh
 slo-test:
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 check rules /o/slo.yml /o/alerts.yml
-	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 test rules /o/tests/slo_test.yml /o/tests/alerts_test.yml
+	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 test rules /o/tests/slo_test.yml /o/tests/alerts_test.yml /o/tests/alerts_short_outage_test.yml
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint amtool prom/alertmanager:v0.28.1 check-config /o/alertmanager.yml
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint amtool prom/alertmanager:v0.28.1 config routes test --config.file=/o/alertmanager.yml --verify.receivers=sink-page severity=critical alertname=OutboxStuck job=orders
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint amtool prom/alertmanager:v0.28.1 config routes test --config.file=/o/alertmanager.yml --verify.receivers=sink-ticket severity=warning alertname=OutboxBacklogGrowing job=orders
