@@ -31,6 +31,8 @@ Quando um pagamento é recusado, o serviço publica `payment.declined` e o Estoq
 
 Uma mensagem que continua falhando vai para uma fila de mensagens mortas, em vez de travar o tópico. Para investigar, um trace e um id de correlação acompanham o pedido pelos seis serviços.
 
+Se o Kafka cair, os pedidos continuam entrando com 202, porque cada um vai para o Postgres junto com o seu evento, e o outbox guarda os eventos até o broker voltar. Um teste de caos mata o contêiner do Kafka por 60 segundos enquanto chega um pedido a cada 250 ms, e outro congela uma segunda instância de Payments com SIGSTOP no meio de uma cobrança, até o grupo entregar as partições dela à instância saudável. Nos dois casos, todo pedido termina concluído, chega ao gateway de pagamento exatamente uma vez e todo outbox esvazia, já que o gateway é chamado dentro da transação da caixa de entrada e uma segunda entrega da mesma mensagem espera a primeira ou a encontra pronta. Com o broker fora do ar, o alerta de atraso fica mudo, e quem dispara são os alertas do outbox.
+
 ## Escopo e limites
 
 Seguir um pedido por seis bancos e seis tópicos é bem mais trabalhoso do que ler uma tabela de saga, e é por causa desse custo que Transferências usa orquestração. Pedidos e Checkout são isolados pelo dono do cliente, mas ainda não por tenant.

@@ -27,7 +27,7 @@ images ──────────────┬─> contracts-and-front ─
                      └─> docs-image ──────────┤
 checks ───────────────────────────────────────┤
 build-and-unit ───────────────────────────────┼─> promote (push to main only)
-integration (3 groups) ───────────────────────┘
+integration (4 groups) ───────────────────────┘
 ```
 
 | Job | Why it exists | Waits for |
@@ -35,7 +35,7 @@ integration (3 groups) ───────────────────
 | `images` | Builds the 16 service images, the public docs site (`docs`) and the study edition (`study`) in a single `docker buildx bake` run, pushes them to GHCR tagged `sha-<commit>` and publishes the name to digest map | nothing |
 | `checks` | Secret scan, the test coverage guard, the demo seed, visual docs, alert and SLO rules, Kubernetes and KEDA manifests, Bicep and the docs portal build | nothing |
 | `build-and-unit` | Builds the solution with warnings as errors, replays the corpus against the approved files, runs the unit tests and then the timing parity tests alone on the runner | nothing |
-| `integration` | Three groups of integration tests against real infrastructure (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO and, in one group, Keycloak), with no service image, except the Service Bus simulator (see the exception below) | nothing |
+| `integration` | Four groups of integration tests against real infrastructure (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO and, in one group, Keycloak), with no service image, except the Service Bus simulator (see the exception below). The fourth group runs only the broker chaos tests, which kill the Kafka container, so they never share a broker with another suite ([MENSAGERIA.md](../MENSAGERIA.md)) | nothing |
 | `contracts-and-front` | OpenAPI contracts up to date, the typed client, the front and the short session e2e against the running services | `images` |
 | `e2e` | The browser end to end suite with accessibility checks, dealt out to three stacks | `images` |
 | `docs-live` | The docs portal against the services (Schemathesis, examples, snippets, Try it) | `images` |
@@ -54,7 +54,7 @@ The cache lives in the GitHub Actions cache (`type=gha`). The compile stage goes
 
 The job ends with `images.json`, which maps each name to `ghcr.io/<owner>/<repo>/<name>@sha256:<digest>`. You get it as the job output, as the `images` artifact and in the run summary, and the job checks that the map has one entry for every bake target.
 
-There is one exception, and it is deliberate. The checkout integration group still builds `fakeservicebus` on its own runner, while `images` also builds and pushes it. GitHub Actions only accepts `needs` on a whole job, not on one leg of a matrix, so making that group pull the digest would make all three integration groups wait for `images` and start about two minutes later. Since the simulator is test-only and never reaches the VPS, the double build stays, and it is the only one.
+There is one exception, and it is deliberate. The checkout integration group still builds `fakeservicebus` on its own runner, while `images` also builds and pushes it. GitHub Actions only accepts `needs` on a whole job, not on one leg of a matrix, so making that group pull the digest would make all four integration groups wait for `images` and start about two minutes later. Since the simulator is test-only and never reaches the VPS, the double build stays, and it is the only one.
 
 Nothing changes on a laptop without bake: `infra/docker-compose.yml` now has `image: ${LAB_IMAGE_<NAME>:-event-sourcing-lab-<service>}` on every built service, with a default equal to the name compose already gave it, and the `Makefile` uses `UP_BUILD ?= --build`. The `make up-*` targets keep building locally.
 
