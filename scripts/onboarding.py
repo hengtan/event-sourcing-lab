@@ -41,21 +41,32 @@ def last_assignment(text, name):
 
 
 def read_value(text, name):
+    """The value compose reads: a quoted value ends at its closing quote, and an unquoted one at its first " #", which starts
+    an inline comment. A "#" with no space before it, as in "= # note" once the leading spaces are gone, is part of the value."""
     match = last_assignment(text, name)
     if match is None:
         return None
     value = match.group("value").strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-        value = value[1:-1]
-    return value
+    if value[:1] in ("\"", "'"):
+        closing = value.find(value[0], 1)
+        if closing > 0:
+            return value[1:closing]
+    return value.split(" #", 1)[0].rstrip()
 
 
 def write_private(path, text):
-    """Creates the file already readable by its owner alone, so a fresh secret is never on disk under the umask mode."""
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        handle.write(text)
-    os.chmod(path, 0o600)
+    """Writes a new file that is readable by its owner alone from the moment it exists and then moves it over the old one, so
+    a secret is never on disk under the umask mode or under the looser mode an older .env may have had."""
+    path = pathlib.Path(path)
+    staging = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
+    descriptor = os.open(staging, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(staging, path)
+    except BaseException:
+        staging.unlink(missing_ok=True)
+        raise
 
 
 def new_secret(size):

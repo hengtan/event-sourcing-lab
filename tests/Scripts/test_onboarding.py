@@ -69,6 +69,45 @@ class Bootstrap(unittest.TestCase):
 
         self.assertEqual(self.env.stat().st_mode & 0o777, 0o600)
 
+    def test_an_older_env_with_a_looser_mode_never_holds_the_new_secret_under_that_mode(self):
+        text = re.sub(r"^BFF_SESSION_KEY=.*\n", "", self.template.read_text(encoding="utf-8"), flags=re.MULTILINE)
+        self.env.write_text(text, encoding="utf-8")
+        self.env.chmod(0o644)
+
+        with mock.patch.object(onboarding.os, "chmod"):
+            onboarding.bootstrap(self.env, self.template)
+
+        self.assertEqual(self.env.stat().st_mode & 0o777, 0o600)
+        self.assertTrue(self.value("BFF_SESSION_KEY"))
+        self.assertEqual([p.name for p in self.env.parent.iterdir()], [".env"])
+
+    def test_inline_comments_are_read_the_way_compose_reads_them(self):
+        cases = {
+            "KEY=abc # note\n": "abc",
+            "KEY=abc  #note\n": "abc",
+            "KEY=abc#def\n": "abc#def",
+            "KEY=abc\t# note\n": "abc\t# note",
+            "KEY= # note\n": "# note",
+            "KEY=#x\n": "#x",
+            "KEY=  abc   \n": "abc",
+            'KEY="abc" # note\n': "abc",
+            "KEY='abc' # n\n": "abc",
+            'KEY="a # b"\n': "a # b",
+        }
+        for text, expected in cases.items():
+            self.assertEqual(onboarding.read_value(text, "KEY"), expected, text)
+
+    def test_a_secret_followed_by_an_inline_comment_is_kept_and_passes(self):
+        mine = base64.b64encode(b"k" * 32).decode()
+        text = self.template.read_text(encoding="utf-8").replace("PRIVACY_MASTER_KEY=\n", f"PRIVACY_MASTER_KEY={mine} # mine\n")
+        self.env.write_text(text, encoding="utf-8")
+
+        onboarding.bootstrap(self.env, self.template)
+
+        self.assertEqual(self.value("PRIVACY_MASTER_KEY"), mine)
+        self.assertIsNone(onboarding.secret_problem("PRIVACY_MASTER_KEY", self.value("PRIVACY_MASTER_KEY")))
+        self.assertIn(f"PRIVACY_MASTER_KEY={mine} # mine\n", self.env.read_text(encoding="utf-8"))
+
     def test_quoted_and_exported_secrets_are_read_as_compose_reads_them_and_kept(self):
         values = {name: base64.b64encode(bytes([65 + i]) * 48).decode() for i, name in enumerate(onboarding.SECRETS)}
         values["PRIVACY_MASTER_KEY"] = base64.b64encode(b"p" * 32).decode()

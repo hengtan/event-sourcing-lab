@@ -112,6 +112,12 @@ class FakeLab:
             if path == "/bff/session":
                 return self.console_status.get(body["email"], 200), {}
             holder = headers.get("Authorization", "").removeprefix("Bearer t-")
+            if method == "GET" and path.startswith("/accounts/") and path.endswith("/ledger"):
+                account = self.accounts.get(path.split("/")[2])
+                if account is None or account["holder"] != holder:
+                    return 404, {}
+                written = sum(1 for effect in self.effects if effect[1] == account["id"])
+                return 200, {"accountId": account["id"], "currency": account["currency"], "version": written}
             if path == "/accounts" and method == "GET":
                 owned = [] if self.hide_accounts else [a for a in self.accounts.values() if a["holder"] == holder]
                 return 200, {"accounts": [{"accountId": a["id"], "currency": a["currency"], "tenantId": "x"} for a in owned]}
@@ -170,8 +176,8 @@ class Seed(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
 
-    def seed(self, password=PASSWORD):
-        env = dict(os.environ, IDENTITY_URL=self.url, ACCOUNTS_URL=self.url, MAILPIT_URL=self.url,
+    def seed(self, password=PASSWORD, accounts=None):
+        env = dict(os.environ, IDENTITY_URL=self.url, ACCOUNTS_URL=accounts or self.url, MAILPIT_URL=self.url,
                    DEMO_PASSWORD=password, MAILBOX_ATTEMPTS="6", LAB_RETRY_SECONDS="0.1")
         return subprocess.run(["bash", str(ROOT / "scripts" / "seed-demo.sh")], env=env, capture_output=True, text=True, timeout=120)
 
@@ -234,6 +240,62 @@ class Seed(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assert_fully_seeded()
         self.assertEqual(self.lab.entries("ana@uk.demo.test"), ana)
+
+    def test_a_run_that_died_on_a_posting_is_finished_by_the_next_one(self):
+        self.lab.fail.add(("POST", "/accounts/", "312.9"))
+        first = self.seed()
+        self.assertNotEqual(first.returncode, 0)
+        self.assertIn("posting entry 3 of 5 (card-purchases) for ana@uk.demo.test failed", first.stderr)
+        self.assertEqual([e[2] for e in self.lab.entries("ana@uk.demo.test")], ["deposits", "card-purchases"])
+
+        second = self.seed()
+
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assert_fully_seeded()
+        self.assertIn("ana@uk.demo.test", second.stdout)
+        self.assertNotIn("already seeded", second.stdout.split("ana@uk.demo.test", 1)[1].splitlines()[0])
+
+    def test_a_run_that_died_on_a_posting_is_finished_once_even_after_the_keys_expired(self):
+        self.lab.fail.add(("POST", "/accounts/", "\"amount\": 200"))
+        self.assertNotEqual(self.seed().returncode, 0)
+        self.lab.forget_keys()
+
+        run = self.seed()
+
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assert_fully_seeded()
+
+    def test_a_rejected_registration_names_the_customer_instead_of_ending_silently(self):
+        self.lab.fail.add(("POST", "/customers", "ana@uk.demo.test"))
+
+        run = self.seed()
+
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("registering ana@uk.demo.test failed", run.stderr)
+        self.assertEqual(self.lab.effects, [])
+
+    def test_accounts_that_do_not_answer_are_named_instead_of_ending_silently(self):
+        closed = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+        port = closed.server_address[1]
+        closed.server_close()
+
+        run = self.seed(accounts=f"http://127.0.0.1:{port}")
+
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("listing the accounts of ana@uk.demo.test failed", run.stderr)
+
+    def test_a_sign_in_still_rate_limited_after_every_retry_registers_nothing(self):
+        self.seed()
+        mails, effects = len(self.lab.mails), list(self.lab.effects)
+        self.lab.throttled = 100
+
+        run = self.seed()
+
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("still rate limited after 8 tries", run.stderr)
+        self.assertNotIn("DEMO_PASSWORD", run.stderr)
+        self.assertEqual(len(self.lab.mails), mails)
+        self.assertEqual(self.lab.effects, effects)
 
     def test_a_customer_left_unconfirmed_is_confirmed_with_the_new_link_on_the_next_run(self):
         self.lab.pending("bruno@us.demo.test")
