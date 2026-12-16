@@ -45,12 +45,20 @@ public class SecretScanTests : IDisposable
         return (process.ExitCode, error);
     }
 
-    private (int Code, string Error) ScanStaged(string name, string content)
+    private (int Code, string Error) ScanStaged(string name, string content) => Scan("--staged", name, content);
+
+    private (int Code, string Error) Scan(string mode, string name, string content) => Scan(mode, name, System.Text.Encoding.UTF8.GetBytes(content));
+
+    private (int Code, string Error) Scan(string mode, string name, byte[] content)
     {
-        File.WriteAllText(Path.Combine(_repo, name), content);
+        var path = Path.Combine(_repo, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, content);
         Run("git", "add", name);
-        return Run("bash", "scripts/secret-scan.sh", "--staged");
+        return Run("bash", "scripts/secret-scan.sh", mode);
     }
+
+    private static string AccessKey() => "AKIA" + "ABCDEFGHIJKLMNOP";
 
     [Theory]
     [InlineData("sk_live_", "abcdefghijklmnopqrstuvwx")]
@@ -86,5 +94,71 @@ public class SecretScanTests : IDisposable
         var (code, _) = ScanStaged("ok.cs", "var password = \"lab\";\nvar key = Environment.GetEnvironmentVariable(\"AUTH_SIGNING_KEY\");\n");
 
         code.ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("--staged")]
+    [InlineData("--all")]
+    public void Both_modes_refuse_a_secret_and_name_the_file_and_the_line(string mode)
+    {
+        var (code, error) = Scan(mode, "deploy/settings.env", $"REGION=eu\nKEY={AccessKey()}\n");
+
+        code.ShouldBe(1);
+        error.ShouldContain("deploy/settings.env:2");
+    }
+
+    [Theory]
+    [InlineData("--staged")]
+    [InlineData("--all")]
+    public void Both_modes_pass_a_repository_without_secrets(string mode)
+    {
+        var (code, _) = Scan(mode, "notes.md", "Keys come from the environment.\n");
+
+        code.ShouldBe(0);
+    }
+
+    /// <summary>
+    /// The scan reads only the first hit of a file. With thousands of hits the reader closes the pipe while grep is still writing,
+    /// and under pipefail that broken pipe once made the whole file count as clean.
+    /// </summary>
+    [Theory]
+    [InlineData("--staged")]
+    [InlineData("--all")]
+    public void A_file_with_thousands_of_hits_is_refused_like_a_file_with_one(string mode)
+    {
+        var dump = string.Concat(Enumerable.Range(1, 20_000).Select(i => $"key {i} = {AccessKey()}\n"));
+
+        var (code, error) = Scan(mode, "dump.txt", dump);
+
+        code.ShouldBe(1);
+        error.ShouldContain("dump.txt:1");
+    }
+
+    [Theory]
+    [InlineData("--staged")]
+    [InlineData("--all")]
+    public void Content_that_is_not_valid_text_is_scanned_all_the_same(string mode)
+    {
+        byte[] blob = [0x00, 0x01, 0xff, 0xfe, 0x20, .. System.Text.Encoding.ASCII.GetBytes(AccessKey()), 0x20, 0xff, 0x0a];
+
+        var (code, error) = Scan(mode, "blob.dat", blob);
+
+        code.ShouldBe(1);
+        error.ShouldContain("blob.dat:");
+    }
+
+    [Theory]
+    [InlineData("node_modules/pkg/index.js")]
+    [InlineData("web/package-lock.json")]
+    [InlineData("assets/logo.png")]
+    public void A_path_on_the_skip_list_is_not_read_while_the_same_value_elsewhere_is_refused(string skipped)
+    {
+        var (skippedCode, _) = Scan("--all", skipped, $"{AccessKey()}\n");
+        var (code, error) = Scan("--all", "src/config.js", $"{AccessKey()}\n");
+
+        skippedCode.ShouldBe(0);
+        code.ShouldBe(1);
+        error.ShouldContain("src/config.js:1");
+        error.ShouldNotContain(skipped);
     }
 }

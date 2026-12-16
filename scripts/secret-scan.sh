@@ -30,25 +30,43 @@ case "$mode" in
   *)        echo "usage: secret-scan.sh [--staged|--all]" >&2; exit 2 ;;
 esac
 
+any=()
+for pattern in "${patterns[@]}"; do
+  any+=(-e "$pattern")
+done
+
+locales=("${LC_ALL:-}" C)
+
 found=0
 while IFS= read -r file; do
   [ -z "$file" ] && continue
-  echo "$file" | grep -Eq "$skip" && continue
   [ -f "$file" ] || continue
   if [ "$mode" = "--staged" ]; then
     content="$(git show ":$file" 2>/dev/null || true)"
   else
     content="$(cat "$file")"
   fi
-  for pattern in "${patterns[@]}"; do
-    if hit="$(printf '%s' "$content" | grep -nEo -- "$pattern" | head -1)" && [ -n "$hit" ]; then
-      line="${hit%%:*}"
-      echo "secret-scan: $file:$line matches a secret pattern" >&2
-      found=1
+  matched=""
+  for locale in "${locales[@]}"; do
+    if printf '%s' "$content" | LC_ALL="$locale" grep -aEc "${any[@]}" >/dev/null; then
+      matched=1
       break
     fi
   done
-done <<< "$files"
+  [ -n "$matched" ] || continue
+  line="?"
+  for locale in "${locales[@]}"; do
+    for pattern in "${patterns[@]}"; do
+      hit="$(printf '%s' "$content" | LC_ALL="$locale" grep -anEo -- "$pattern" | head -1 || true)"
+      if [ -n "$hit" ]; then
+        line="${hit%%:*}"
+        break 2
+      fi
+    done
+  done
+  echo "secret-scan: $file:$line matches a secret pattern" >&2
+  found=1
+done < <(printf '%s\n' "$files" | grep -Ev "$skip" || true)
 
 if [ "$found" -ne 0 ]; then
   echo "secret-scan: refused. Move the value to an environment variable and keep it out of git." >&2
