@@ -28,7 +28,7 @@ The token is the ticket id and its expiry, followed by an HMAC-SHA256 over those
 | An expired token, or a ticket that left the line | 410 `queue_token_expired` |
 | A token still in line sent on `POST` | 503 `transfer_queued` with the current position, nothing starts |
 
-The HMAC key comes from `Transfers:WaitingRoom:SigningKey` when it is set, with at least 32 bytes. Without it, the key is derived from `Auth:SigningKey` with a fixed label, so there is no new secret to hand out. Without either, for example in a `dotnet run` with auth off, the key is random and lives exactly as long as the process and its line. That is why the Redis line requires one of the two keys and the service refuses to start without it: with a random key per replica, a token issued by one replica would be rejected by every other one.
+The HMAC key comes from `Transfers:WaitingRoom:SigningKey` when it is set, with at least 32 bytes. Without it, the key is derived from `Auth:SigningKey` with a fixed label, so there is no new secret to hand out. Without either, for example in a `dotnet run` with no key at all, the key is random and lives exactly as long as the process and its line. That is why the Redis line requires one of the two keys and the service refuses to start without it: with a random key per replica, a token issued by one replica would be rejected by every other one.
 
 ## Fairness across tenants
 

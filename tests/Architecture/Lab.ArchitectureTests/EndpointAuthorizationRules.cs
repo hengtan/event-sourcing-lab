@@ -3,6 +3,7 @@ extern alias agenttools;
 extern alias ledger;
 
 using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
 using Lab.Antifraud.Host;
 using Lab.Auth;
 using Lab.Bff.Host;
@@ -22,6 +23,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Lab.ArchitectureTests;
@@ -79,7 +81,7 @@ public sealed class EndpointAuthorizationRules
 
     private sealed record Route(string Key, bool Anonymous, bool Authorized);
 
-    private sealed record HostSnapshot(IReadOnlyList<Route> Routes, AuthorizationPolicy? Fallback, IReadOnlyDictionary<string, AuthorizationPolicy?> Policies);
+    private sealed record HostSnapshot(IReadOnlyList<Route> Routes, AuthorizationPolicy? Fallback, IReadOnlyDictionary<string, AuthorizationPolicy?> Policies, string Environment);
 
     [Theory]
     [MemberData(nameof(Hosts))]
@@ -125,6 +127,7 @@ public sealed class EndpointAuthorizationRules
     {
         var snapshot = await SnapshotAsync(host, signed: false);
         snapshot.Routes.Count.ShouldBeGreaterThan(Probes.Length, $"{host} mapped no routes of its own; the walk is not seeing the host.");
+        snapshot.Environment.ShouldBe(Environments.Production, $"{host} was not booted outside Development, so this proves nothing about a deployed host.");
 
         snapshot.Fallback.ShouldNotBeNull($"{host} started without authentication and has no fallback policy, so a route without metadata would be open.");
         snapshot.Fallback.Requirements.OfType<DenyAnonymousAuthorizationRequirement>().ShouldNotBeEmpty();
@@ -153,33 +156,120 @@ public sealed class EndpointAuthorizationRules
     }
 
     /// <summary>
-    /// Running open takes Development or the explicit test setting, so no file that deploys or starts the lab may name either one. A host
-    /// opened by a compose file, a manifest or a script would pass every other rule in this class.
+    /// Running open takes Development or the explicit test setting, so no file that deploys, builds or starts the lab may name either one. A
+    /// host opened by a compose file, a manifest, an image, a settings file or a script would pass every other rule in this class.
     /// </summary>
     [Fact]
-    public void No_file_that_deploys_or_starts_the_lab_asks_a_host_to_run_open()
+    public void No_file_that_deploys_builds_or_starts_the_lab_asks_a_host_to_run_open()
     {
         var root = RepositoryRoot();
-        var data = $"{Path.DirectorySeparatorChar}data{Path.DirectorySeparatorChar}";
-        var files = new[] { "infra", "deploy", ".github", "scripts" }
-            .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(root, folder), "*", SearchOption.AllDirectories))
-            .Where(file => !file.Contains(data, StringComparison.Ordinal))
-            .Append(Path.Combine(root, ".env.example"))
-            .ToList();
-        files.ShouldContain(Path.Combine(root, "infra", "docker-compose.yml"));
-        files.ShouldContain(Path.Combine(root, "deploy", "vps", "docker-compose.yml"));
-        files.ShouldContain(Path.Combine(root, "deploy", "k8s", "ledger.yaml"));
+        var files = FilesThatDeployBuildOrStartTheLab(root);
+        foreach (var expected in new[]
+        {
+            "infra/docker-compose.yml", "deploy/vps/docker-compose.yml", "deploy/k8s/ledger.yaml", "deploy/azure/main.bicep", ".env.example", "Makefile",
+            "docker-bake.hcl", "src/Services/Dockerfile", "src/Services/Accounts/Lab.Accounts.Api/appsettings.json",
+        })
+        {
+            files.ShouldContain(expected, $"{expected} left the scanned set, so the scan no longer covers it.");
+        }
 
         var offenders = files
-            .SelectMany(file => File.ReadLines(file).Where(OpensAHost).Select(line => $"{Path.GetRelativePath(root, file)}: {line.Trim()}"))
+            .SelectMany(file => RequestsToRunOpen(File.ReadAllText(Path.Combine(root, file))).Select(request => $"{file}: {request}"))
             .ToList();
 
         offenders.ShouldBeEmpty("These lines would start a host with every policy admitting any caller. Configure authentication instead.");
     }
 
-    private static bool OpensAHost(string line) =>
-        line.Contains("OpenWhenUnconfigured", StringComparison.OrdinalIgnoreCase)
-        || (line.Contains("_ENVIRONMENT", StringComparison.OrdinalIgnoreCase) && line.Contains("Development", StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// A launch profile is how <c>dotnet run</c> gets Development on a developer's machine, and it never ships in an image. Only these may
+    /// name it; a new one is a review.
+    /// </summary>
+    [Fact]
+    public void Only_the_reviewed_launch_profiles_name_Development()
+    {
+        var root = RepositoryRoot();
+        var naming = SourceFiles(root, name => name.Equals("launchSettings.json", StringComparison.OrdinalIgnoreCase))
+            .Where(file => RequestsToRunOpen(File.ReadAllText(Path.Combine(root, file))).Count > 0)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        naming.ShouldBe(["src/Services/Accounts/Lab.Accounts.Api/Properties/launchSettings.json", "src/Services/Ledger/Lab.Ledger.Api/Properties/launchSettings.json"]);
+    }
+
+    [Theory]
+    [InlineData("      ASPNETCORE_ENVIRONMENT: Development")]
+    [InlineData("      - ASPNETCORE_ENVIRONMENT=Development")]
+    [InlineData("      DOTNET_ENVIRONMENT: \"development\"")]
+    [InlineData("        - name: ASPNETCORE_ENVIRONMENT\n          value: Development")]
+    [InlineData("        - name: ASPNETCORE_ENVIRONMENT\r\n          value: \"Development\"")]
+    [InlineData("        - value: Development\n          name: ASPNETCORE_ENVIRONMENT")]
+    [InlineData("        - { name: DOTNET_ENVIRONMENT, value: Development }")]
+    [InlineData("        name: 'ASPNETCORE_ENVIRONMENT'\n        value: 'Development'")]
+    [InlineData("      ASPNETCORE_ENVIRONMENT: ${LAB_ENVIRONMENT:-Development}")]
+    [InlineData("    command: [\"dotnet\", \"Lab.Ledger.Api.dll\", \"--environment\", \"Development\"]")]
+    [InlineData("          args:\n            - --environment\n            - Development")]
+    [InlineData("dotnet run --project src/Services/Bff/Lab.Bff.Host --environment=Development")]
+    [InlineData("dotnet run --environment Development")]
+    [InlineData("      environment: Development")]
+    [InlineData("  \"environment\": \"Development\"")]
+    [InlineData("ENV ASPNETCORE_ENVIRONMENT=Development")]
+    [InlineData("export ASPNETCORE_ENVIRONMENT=Development")]
+    [InlineData("      Auth__OpenWhenUnconfigured: \"true\"")]
+    [InlineData("  \"Auth\": { \"OpenWhenUnconfigured\": true }")]
+    public void A_request_to_run_open_is_seen_in_every_form_a_deployment_file_can_write_it(string text) =>
+        RequestsToRunOpen(text).ShouldNotBeEmpty();
+
+    [Theory]
+    [InlineData("      ASPNETCORE_ENVIRONMENT: Production")]
+    [InlineData("        - name: ASPNETCORE_ENVIRONMENT\n          value: Production")]
+    [InlineData("        - name: ASPNETCORE_URLS\n          value: http://+:8080")]
+    [InlineData("    environment:\n      ASPNETCORE_ENVIRONMENT: Production\n      Email__Provider: Development")]
+    [InlineData("          args:\n            - --environment\n            - Production")]
+    [InlineData("        - name: ASPNETCORE_ENVIRONMENT\n          value: Production\n        - name: LAB_STAGE\n          value: Development")]
+    public void A_file_that_names_another_environment_is_not_a_request_to_run_open(string text) =>
+        RequestsToRunOpen(text).ShouldBeEmpty();
+
+    private static List<string> FilesThatDeployBuildOrStartTheLab(string root)
+    {
+        var data = $"{Path.DirectorySeparatorChar}data{Path.DirectorySeparatorChar}";
+        return new[] { "infra", "deploy", ".github", "scripts" }
+            .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(root, folder), "*", SearchOption.AllDirectories))
+            .Where(file => !file.Contains(data, StringComparison.Ordinal))
+            .Select(file => Relative(root, file))
+            .Concat([".env.example", "Makefile", "docker-bake.hcl"])
+            .Concat(SourceFiles(root, name =>
+                name.StartsWith("Dockerfile", StringComparison.OrdinalIgnoreCase)
+                || (name.StartsWith("appsettings", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))))
+            .ToList();
+    }
+
+    private static IEnumerable<string> SourceFiles(string root, Func<string, bool> named)
+    {
+        var built = new[] { "bin", "obj" }.Select(folder => $"{Path.DirectorySeparatorChar}{folder}{Path.DirectorySeparatorChar}").ToArray();
+        return Directory.EnumerateFiles(Path.Combine(root, "src"), "*", SearchOption.AllDirectories)
+            .Where(file => named(Path.GetFileName(file)) && !built.Any(folder => file.Contains(folder, StringComparison.Ordinal)))
+            .Select(file => Relative(root, file));
+    }
+
+    private static string Relative(string root, string file) => Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+
+    /// <summary>
+    /// The explicit setting, or an environment key, variable or argument that says Development. A manifest writes a variable as a name and a
+    /// value on two lines, in either order, and an argument list puts the flag and its value on two lines too, so the match runs over the
+    /// whole text and lets only punctuation, white space and the word <c>value</c> or <c>name</c> stand between the two halves. On one line
+    /// anything may stand between them, which also catches a default such as <c>${VAR:-Development}</c>.
+    /// </summary>
+    private static readonly Regex RunOpenRequest = new(
+        """
+        OpenWhenUnconfigured
+        | environment [^\r\n]* development
+        | environment ["'\s,:=\[\]-]* (?: value ["'\s:=]* )? development
+        | development ["'\s,-]* name ["'\s:=]* \w* environment
+        """,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace);
+
+    private static List<string> RequestsToRunOpen(string text) =>
+        RunOpenRequest.Matches(text).Select(match => string.Join(' ', match.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).ToList();
 
     private static string RepositoryRoot()
     {
@@ -224,21 +314,24 @@ public sealed class EndpointAuthorizationRules
             "accounts" => await FromFactoryAsync(host, new WebApplicationFactory<accounts::Program>(), signed),
             "ledger" => await FromFactoryAsync(host, new WebApplicationFactory<ledger::Program>(), signed),
             "agenttools" => await FromFactoryAsync(host, new WebApplicationFactory<agenttools::Program>(), signed),
-            "identity" => await FromAppAsync(host, IdentityHost.Build([], Overrides(
+            "identity" => await FromAppAsync(host, IdentityHost.Build(Args(signed), Overrides(
                 signed,
                 (Es256KeyRing.KeysSetting, $"a1:{Es256KeyRing.ExportPkcs8(Es256KeyRing.Generate("a1"))}"),
                 ("Email:Provider", "fake"),
                 ("Email:DevOutbox", "true")))),
-            "transfers" => await FromAppAsync(host, TransfersService.Build([], Overrides(signed))),
-            "orders" => await FromAppAsync(host, OrdersService.Build([], Overrides(signed))),
-            "inventory" => await FromAppAsync(host, InventoryService.Build([], Overrides(signed))),
-            "payments" => await FromAppAsync(host, PaymentsService.Build([], Overrides(signed))),
-            "invoices" => await FromAppAsync(host, InvoicesService.Build([], Overrides(signed))),
-            "notifications" => await FromAppAsync(host, NotificationsService.Build([], Overrides(signed))),
-            "antifraud" => await FromAppAsync(host, AntifraudService.Build([], Overrides(signed))),
-            "bff" => await FromAppAsync(host, BffHost.Build([], Overrides(signed, (BffHost.SessionKeyKey, "architecture-rules-session-key-0123456789")))),
+            "transfers" => await FromAppAsync(host, TransfersService.Build(Args(signed), Overrides(signed))),
+            "orders" => await FromAppAsync(host, OrdersService.Build(Args(signed), Overrides(signed))),
+            "inventory" => await FromAppAsync(host, InventoryService.Build(Args(signed), Overrides(signed))),
+            "payments" => await FromAppAsync(host, PaymentsService.Build(Args(signed), Overrides(signed))),
+            "invoices" => await FromAppAsync(host, InvoicesService.Build(Args(signed), Overrides(signed))),
+            "notifications" => await FromAppAsync(host, NotificationsService.Build(Args(signed), Overrides(signed))),
+            "antifraud" => await FromAppAsync(host, AntifraudService.Build(Args(signed), Overrides(signed))),
+            "bff" => await FromAppAsync(host, BffHost.Build(Args(signed), Overrides(signed, (BffHost.SessionKeyKey, "architecture-rules-session-key-0123456789")))),
             _ => throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host"),
         };
+
+    /// <summary>The keyless boot is told Production the way a deployment tells it, so the host is outside Development and not only its configuration.</summary>
+    private static string[] Args(bool signed) => signed ? [] : ["--environment", Environments.Production];
 
     private static HostOverrides Overrides(bool signed, params (string Key, string? Value)[] extra) =>
         new(Config: Config(signed, extra));
@@ -247,7 +340,7 @@ public sealed class EndpointAuthorizationRules
     {
         var options = services.GetRequiredService<IOptions<AuthorizationOptions>>().Value;
         var policies = new[] { LabPolicies.Authenticated, LabPolicies.Staff, LabPolicies.TenantAdmin }.ToDictionary(name => name, options.GetPolicy, StringComparer.Ordinal);
-        return new HostSnapshot(Describe(host, routes), options.FallbackPolicy, policies);
+        return new HostSnapshot(Describe(host, routes), options.FallbackPolicy, policies, services.GetRequiredService<IHostEnvironment>().EnvironmentName);
     }
 
     private static async Task<HostSnapshot> FromAppAsync(string host, WebApplication app)
@@ -266,6 +359,11 @@ public sealed class EndpointAuthorizationRules
             foreach (var (key, value) in Config(signed))
             {
                 b.UseSetting(key, value);
+            }
+
+            if (!signed)
+            {
+                b.UseEnvironment(Environments.Production);
             }
         });
         var routes = configured.Services.GetRequiredService<EndpointDataSource>().Endpoints.ToList();

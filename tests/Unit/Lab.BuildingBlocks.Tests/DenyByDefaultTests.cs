@@ -31,7 +31,7 @@ public sealed class DenyByDefaultTests
     private static Task<(WebApplication App, HttpClient Client)> StartAsync(bool authOn) =>
         StartAsync(authOn ? [("Auth:SigningKey", Settings.SigningKey)] : [(AuthExtensions.OpenWhenUnconfiguredSetting, "true")]);
 
-    private static async Task<(WebApplication App, HttpClient Client)> StartAsync((string Key, string? Value)[] settings, CapturingLoggerProvider? logs = null)
+    private static async Task<(WebApplication App, HttpClient Client)> StartAsync((string Key, string? Value)[] settings, CapturingLoggerProvider? logs = null, string[]? args = null)
     {
         var config = new Dictionary<string, string?> { ["RateLimit:Global:Permit"] = "100000" };
         foreach (var (key, value) in settings)
@@ -40,7 +40,7 @@ public sealed class DenyByDefaultTests
         }
 
         var app = ServiceHost.Build(
-            [],
+            args ?? [],
             (_, _) => { },
             endpoints =>
             {
@@ -239,6 +239,42 @@ public sealed class DenyByDefaultTests
         }
 
         new ConfigurationBuilder().AddInMemoryCollection(settings).Build().RunsOpen().ShouldBe(open);
+    }
+
+    [Theory]
+    [InlineData("Development", null, null, true)]
+    [InlineData(null, "Development", null, true)]
+    [InlineData(null, null, "Development", true)]
+    [InlineData("Development", "Development", "development", true)]
+    [InlineData("Development", null, "Production", false)]
+    [InlineData("Development", "Production", null, false)]
+    [InlineData("Production", null, "Development", false)]
+    [InlineData(null, "Staging", "Development", false)]
+    [InlineData("Development", "Development", "Production", false)]
+    public void A_host_counts_as_Development_only_when_no_environment_key_names_anything_else(string? aspNetCore, string? dotNet, string? host, bool open)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            [EnvironmentKey] = aspNetCore,
+            ["DOTNET_ENVIRONMENT"] = dotNet,
+            ["environment"] = host,
+        };
+
+        new ConfigurationBuilder().AddInMemoryCollection(settings).Build().RunsOpen().ShouldBe(open);
+    }
+
+    [Fact]
+    public async Task A_host_told_Production_on_the_command_line_refuses_every_caller_even_when_the_variable_says_Development()
+    {
+        var (app, client) = await StartAsync(Unconfigured("Development"), args: ["--environment", "Production"]);
+        await using var _ = app;
+        using var __ = client;
+
+        app.Environment.EnvironmentName.ShouldBe("Production");
+        foreach (var path in Protected)
+        {
+            (await client.SendAsync(Get(path))).StatusCode.ShouldBe(HttpStatusCode.Unauthorized, path);
+        }
     }
 
     [Fact]

@@ -45,11 +45,18 @@ public static class AuthExtensions
     public static bool RunsOpen(this IConfiguration configuration) =>
         !configuration.IsEnabled() && (IsDevelopment(configuration) || configuration.GetValue(OpenWhenUnconfiguredSetting, false));
 
-    private static bool IsDevelopment(IConfiguration configuration) =>
-        string.Equals(
-            configuration["ASPNETCORE_ENVIRONMENT"] ?? configuration["DOTNET_ENVIRONMENT"] ?? configuration["environment"],
-            "Development",
-            StringComparison.OrdinalIgnoreCase);
+    private static readonly string[] EnvironmentKeys = ["ASPNETCORE_ENVIRONMENT", "DOTNET_ENVIRONMENT", "environment"];
+
+    /// <summary>
+    /// The environment reaches configuration under three keys: the two variables and <c>environment</c>, which is where the host puts
+    /// <c>--environment</c> and what a test factory sets. They can disagree, as when the variable says Development and the command line says
+    /// Production, so the host counts as Development only when at least one of them names it and none names anything else.
+    /// </summary>
+    private static bool IsDevelopment(IConfiguration configuration)
+    {
+        var named = EnvironmentKeys.Select(key => configuration[key]).Where(value => !string.IsNullOrWhiteSpace(value)).ToList();
+        return named.Count > 0 && named.TrueForAll(value => string.Equals(value, "Development", StringComparison.OrdinalIgnoreCase));
+    }
 
     public const string KeycloakScheme = "Keycloak";
     public const string InternalScheme = "Internal";
@@ -458,8 +465,11 @@ public static class AuthExtensions
 /// method did not, and routing put its own 405 endpoint in place. Neither runs an app handler, so both are let through to the plain 404 or
 /// to the 405 with its Allow header. The reasons are HTTP correctness, since those are the true answers, and the contract fuzzer, whose
 /// unsupported methods check expects the 405. It is not a defence: letting them through is what lets a scanner tell an existing path from
-/// a missing one, where a 401 for everything would hide both. That costs nothing here only because the OpenAPI document is already
-/// anonymous and lists every route. Every request that reached a mapped route is decided by its policy as usual.
+/// a missing one, where a 401 for everything would hide both. That costs little for the routes a host already lists in its anonymous
+/// OpenAPI document, which is every API route of the hosts built on Lab.Web. It is a real disclosure for the routes that document leaves
+/// out, the health probes and whatever is marked ExcludeFromDescription, and for a host that publishes no document at all, as the agent
+/// tools do: there the 401 against the 404 is what reveals the path. None of those routes relies on its path being unknown. Every request
+/// that reached a mapped route is decided by its policy as usual.
 /// </summary>
 internal sealed class UnmatchedPathPassesThrough : IAuthorizationMiddlewareResultHandler
 {
