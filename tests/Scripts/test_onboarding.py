@@ -5,7 +5,9 @@ import io
 import pathlib
 import re
 import tempfile
+import os
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("onboarding", ROOT / "scripts" / "onboarding.py")
@@ -58,6 +60,43 @@ class Bootstrap(unittest.TestCase):
         self.assertIsNone(onboarding.secret_problem("BFF_SESSION_KEY", self.value("BFF_SESSION_KEY")))
         self.assertEqual(self.env.read_text(encoding="utf-8").count("\nBFF_SESSION_KEY="), 1)
 
+    def test_a_new_env_is_created_private_instead_of_tightened_after_the_secrets_are_written(self):
+        previous = os.umask(0o022)
+        self.addCleanup(os.umask, previous)
+
+        with mock.patch.object(onboarding.os, "chmod"):
+            onboarding.bootstrap(self.env, self.template)
+
+        self.assertEqual(self.env.stat().st_mode & 0o777, 0o600)
+
+    def test_quoted_and_exported_secrets_are_read_as_compose_reads_them_and_kept(self):
+        values = {name: base64.b64encode(bytes([65 + i]) * 48).decode() for i, name in enumerate(onboarding.SECRETS)}
+        values["PRIVACY_MASTER_KEY"] = base64.b64encode(b"p" * 32).decode()
+        text = (f'PRIVACY_MASTER_KEY="{values["PRIVACY_MASTER_KEY"]}"\n'
+                f'export AUTH_SIGNING_KEY={values["AUTH_SIGNING_KEY"]}\n'
+                f"BFF_SESSION_KEY='{values['BFF_SESSION_KEY']}'\n"
+                f'PASSWORD_PEPPER=\nPASSWORD_PEPPER={values["PASSWORD_PEPPER"]}\n')
+        self.env.write_text(text, encoding="utf-8")
+
+        report = onboarding.bootstrap(self.env, self.template)
+
+        self.assertEqual(report[0], "unchanged .env")
+        self.assertEqual(self.env.read_text(encoding="utf-8"), text)
+        for name, value in values.items():
+            self.assertEqual(self.value(name), value, name)
+            self.assertIsNone(onboarding.secret_problem(name, self.value(name)), name)
+
+    def test_an_empty_last_line_is_the_one_filled_because_compose_reads_the_last(self):
+        kept = base64.b64encode(b"q" * 32).decode()
+        text = self.template.read_text(encoding="utf-8") + f"export PASSWORD_PEPPER={kept}\nexport PASSWORD_PEPPER=\n"
+        self.env.write_text(text, encoding="utf-8")
+
+        onboarding.bootstrap(self.env, self.template)
+
+        self.assertIsNone(onboarding.secret_problem("PASSWORD_PEPPER", self.value("PASSWORD_PEPPER")))
+        self.assertNotEqual(self.value("PASSWORD_PEPPER"), kept)
+        self.assertIn(f"export PASSWORD_PEPPER={kept}\nexport PASSWORD_PEPPER=", self.env.read_text(encoding="utf-8"))
+
     def test_the_report_never_carries_a_secret(self):
         report = onboarding.bootstrap(self.env, self.template, generate=lambda size: "S" * 64)
 
@@ -93,6 +132,15 @@ class Doctor(unittest.TestCase):
 
         self.assertEqual(code, 1)
         self.assertIn("BFF_SESSION_KEY: is empty", out)
+
+    def test_a_short_last_line_fails_even_when_an_earlier_line_is_valid(self):
+        onboarding.bootstrap(self.env, ROOT / ".env.example")
+        self.env.write_text(self.env.read_text(encoding="utf-8") + "PASSWORD_PEPPER=c2hvcnQ=\n", encoding="utf-8")
+
+        code, out = self.doctor()
+
+        self.assertEqual(code, 1)
+        self.assertIn("PASSWORD_PEPPER: must decode to at least 32 bytes", out)
 
     def test_each_secret_is_held_to_the_rule_its_service_applies(self):
         self.assertIsNotNone(onboarding.secret_problem("PRIVACY_MASTER_KEY", base64.b64encode(b"k" * 48).decode()))

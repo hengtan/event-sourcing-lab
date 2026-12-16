@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 started=$(date +%s)
 CONSOLE="${CONSOLE_URL:-http://localhost:5173}"
-DEMO_EMAIL="ana@uk.demo.test"
 DEMO_PASSWORD="${DEMO_PASSWORD:-demo-password-123}"
+export MAILPIT_URL="${MAILPIT_URL:-http://localhost:${MAILPIT_UI_PORT:-8025}}"
 STATE=.lab
 mkdir -p "$STATE"
 
@@ -23,11 +23,7 @@ wait_for() {
   done
 }
 
-console_sign_in() {
-  curl -s -o /dev/null -w '%{http_code}' -X POST "$CONSOLE/bff/session" \
-    -H "Content-Type: application/json" -H "Origin: $CONSOLE" -H "X-Lab-Csrf: 1" \
-    -d "{\"email\":\"$DEMO_EMAIL\",\"password\":\"$DEMO_PASSWORD\"}"
-}
+. scripts/lib/demo-customers.sh
 
 step "Writing .env with fresh secrets (an existing value is never replaced)"
 python3 scripts/onboarding.py bootstrap
@@ -42,7 +38,7 @@ for service in accounts:5080 orders:5081 inventory:5082 payments:5083 invoices:5
   transfers:5087 identity:5088 ledger:5089 fakebank:5090 bff:5094; do
   wait_for "${service%%:*}" "http://localhost:${service##*:}/health" 300
 done
-wait_for mailpit "http://localhost:${MAILPIT_UI_PORT:-8025}/api/v1/info" 120
+wait_for mailpit "$MAILPIT_URL/api/v1/info" 120
 
 if curl -fs -o /dev/null "$CONSOLE/"; then
   step "The console is already running at $CONSOLE"
@@ -55,17 +51,12 @@ else
   wait_for console "$CONSOLE/" 120
 fi
 
-step "Signing in as $DEMO_EMAIL through the console, as the browser does"
-status=$(console_sign_in)
-if [ "$status" = 401 ]; then
-  step "The demo banks are not there yet, so they are seeded once"
-  bash scripts/seed-demo.sh
-  status=$(console_sign_in)
-elif [ "$status" = 200 ]; then
-  echo "The demo banks are already seeded, so nothing is written twice."
-fi
-if [ "$status" != 200 ]; then
-  echo "signing in through $CONSOLE/bff/session returned $status instead of 200" >&2
+step "Seeding the demo banks: a customer that already has an account is left as it is"
+DEMO_PASSWORD="$DEMO_PASSWORD" bash scripts/seed-demo.sh
+
+step "Signing in as every demo customer through the console, as the browser does"
+if ! verify_console_sign_ins "$CONSOLE" "$DEMO_PASSWORD"; then
+  echo "The lab is not ready: every demo customer has to sign in. Run make lab again, or see make logs." >&2
   exit 1
 fi
 
@@ -74,6 +65,6 @@ echo "$elapsed" > "$STATE/ready-seconds"
 if [ -z "${CI:-}" ] && [ -z "${LAB_NO_OPEN:-}" ]; then
   if command -v open >/dev/null; then open "$CONSOLE"; elif command -v xdg-open >/dev/null; then xdg-open "$CONSOLE" >/dev/null 2>&1 || true; fi
 fi
-printf '\nThe lab is ready in %ss. Console: %s\nSign in as %s, bruno@us.demo.test or carla@br.demo.test, password %s.\n' \
-  "$elapsed" "$CONSOLE" "$DEMO_EMAIL" "$DEMO_PASSWORD"
+printf '\nThe lab is ready in %ss. Console: %s\nSign in as ana@uk.demo.test, bruno@us.demo.test or carla@br.demo.test, password %s.\n' \
+  "$elapsed" "$CONSOLE" "$DEMO_PASSWORD"
 echo "Stop the console with make lab-stop and the containers with make down."

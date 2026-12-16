@@ -17,15 +17,21 @@ PY
 }
 
 confirm_email() {
-  local identity="$1" email="$2" token=""
-  for _ in $(seq 1 40); do
+  local identity="$1" email="$2" token="" tried=" "
+  for _ in $(seq 1 "${MAILBOX_ATTEMPTS:-40}"); do
     token=$(confirmation_token "$email" 2>/dev/null || true)
-    [ -n "$token" ] && break
+    if [ -n "$token" ] && [ "${tried#* $token }" = "$tried" ]; then
+      if curl -fs -o /dev/null -X POST "$identity/customers/confirm" -H "Content-Type: application/json" -d "{\"token\":\"$token\"}"; then
+        return 0
+      fi
+      tried="$tried$token "
+    fi
     sleep 0.5
   done
-  if [ -z "$token" ]; then
+  if [ "$tried" = " " ]; then
     echo "no confirmation e-mail for $email reached the mailbox (is Mailpit up at ${MAILPIT_URL:-http://localhost:8025}?)" >&2
-    return 1
+  else
+    echo "no confirmation link in the mailbox for $email was accepted by Identity" >&2
   fi
-  curl -fsS -o /dev/null -X POST "$identity/customers/confirm" -H "Content-Type: application/json" -d "{\"token\":\"$token\"}"
+  return 1
 }

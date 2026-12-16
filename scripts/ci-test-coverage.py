@@ -27,6 +27,7 @@ KNOWN_SKIPPED = {
     "tests/Integration/Lab.Observability.IntegrationTests": "Loki, Alertmanager and the alert sink are not started in CI",
 }
 
+STACK = re.compile(r"^[ \t]*stack:[ \t]*[\"']?(?:full|images)\b", re.MULTILINE)
 PROMOTE_IF = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
 
 
@@ -64,7 +65,7 @@ def image_problems(text):
     if "images" not in all_jobs or "promote" not in all_jobs:
         return ["the workflow needs an images job and a promote job"]
     for name, job in all_jobs.items():
-        stacks = len(re.findall(r"stack: (?:full|images)\n", job))
+        stacks = len(STACK.findall(job))
         if stacks:
             if "images" not in needs(job):
                 problems.append(f"job {name} starts the full stack but does not wait for the images job")

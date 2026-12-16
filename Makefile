@@ -11,7 +11,9 @@ doctor:
 lab:
 	bash scripts/lab.sh
 lab-stop:
-	@if [ -s .lab/web.pid ]; then kill "$$(cat .lab/web.pid)" 2>/dev/null || true; rm -f .lab/web.pid; echo "console stopped"; fi
+	@if [ -s .lab/web.pid ]; then pid="$$(cat .lab/web.pid)"; \
+	  if ps -p "$$pid" -o command= 2>/dev/null | grep -Eq '/vite( |$$)'; then kill "$$pid"; echo "console stopped"; \
+	  else echo "pid $$pid in .lab/web.pid is not the console any more, so nothing was stopped"; fi; rm -f .lab/web.pid; fi
 audit:
 	python3 scripts/audit-contracts.py
 client:

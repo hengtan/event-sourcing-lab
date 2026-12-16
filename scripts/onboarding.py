@@ -31,12 +31,31 @@ MINIMUM_DOCKER_MEMORY = 6 * 1024 ** 3
 
 
 def assignment(name):
-    return re.compile(rf"^{re.escape(name)}=(.*)$", re.MULTILINE)
+    return re.compile(rf"^(?P<prefix>(?:export[ \t]+)?){re.escape(name)}[ \t]*=(?P<value>.*)$", re.MULTILINE)
+
+
+def last_assignment(text, name):
+    """The line compose reads: like a dotenv loader, it accepts an `export ` prefix and the last of two lines wins."""
+    matches = list(assignment(name).finditer(text))
+    return matches[-1] if matches else None
 
 
 def read_value(text, name):
-    match = assignment(name).search(text)
-    return None if match is None else match.group(1).strip()
+    match = last_assignment(text, name)
+    if match is None:
+        return None
+    value = match.group("value").strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    return value
+
+
+def write_private(path, text):
+    """Creates the file already readable by its owner alone, so a fresh secret is never on disk under the umask mode."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.chmod(path, 0o600)
 
 
 def new_secret(size):
@@ -58,11 +77,11 @@ def bootstrap(env_path, template_path, generate=new_secret):
         if value is None:
             text = text + ("" if text.endswith("\n") or not text else "\n") + f"{name}={fresh}\n"
         else:
-            text = assignment(name).sub(lambda _: f"{name}={fresh}", text, count=1)
+            line = last_assignment(text, name)
+            text = text[: line.start()] + f"{line.group('prefix')}{name}={fresh}" + text[line.end():]
         report.append(f"generated {name}")
     if created or text != original:
-        env_path.write_text(text, encoding="utf-8")
-        os.chmod(env_path, 0o600)
+        write_private(env_path, text)
         report.insert(0, f"{'created' if created else 'updated'}   {env_path.name}")
     else:
         report.insert(0, f"unchanged {env_path.name}")
