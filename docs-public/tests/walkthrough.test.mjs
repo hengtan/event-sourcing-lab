@@ -24,6 +24,16 @@ const minutes = (clock) => {
 const digitsOf = (text) => text.replace(/(\d)[.,](?=\d{3}\b)/g, "$1");
 const numbersIn = (text) => [...digitsOf(text).matchAll(/\d+/g)].map((m) => m[0]);
 const spans = (text) => [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+const WINDOW = 2;
+
+export function sentenceWindows(doc) {
+  const windows = [];
+  for (const paragraph of doc.split(/\n\s*\n/)) {
+    const sentences = paragraph.split(/(?<=[.!?])\s+|\n/).filter((x) => x.trim());
+    for (let i = 0; i < sentences.length; i++) windows.push(new Set(numbersIn(sentences.slice(i, i + WINDOW).join(" "))));
+  }
+  return windows;
+}
 
 export function stopsOf(text, lang) {
   const w = WORDS[lang];
@@ -40,7 +50,7 @@ export function stopsOf(text, lang) {
   return stops.map((s) => ({ ...s, body: s.body.join("\n") }));
 }
 
-export function tourProblems(text, lang, { readSource, exists = (rel) => existsSync(join(REPO, rel)), readDoc = read } = {}) {
+export function tourProblems(text, lang, { readSource, exists = (rel) => existsSync(join(REPO, rel)), readDoc = read, run = referenceRun() } = {}) {
   const w = WORDS[lang];
   const problems = [];
   const stops = stopsOf(text, lang);
@@ -54,14 +64,14 @@ export function tourProblems(text, lang, { readSource, exists = (rel) => existsS
     if (!s.body.includes(w.notProven)) problems.push(`${lang} stop ${s.n}: says nothing about what it ${w.notProven}`);
     const table = tablesOf(s.body).find((t) => t.head[0] === w.claim && t.head[1] === w.evidence);
     if (!table || table.rows.length < 2) problems.push(`${lang} stop ${s.n}: needs a ${w.claim} and ${w.evidence} table with at least two rows`);
-    for (const row of table?.rows ?? []) problems.push(...evidenceProblems(row, `${lang} stop ${s.n}`, w, { readSource, exists, readDoc }));
+    for (const row of table?.rows ?? []) problems.push(...evidenceProblems(row, `${lang} stop ${s.n}`, w, { readSource, exists, readDoc, run }));
   });
   if (stops.length && clock !== MINUTES) problems.push(`${lang}: the stops end at ${clock} minutes, not ${MINUTES}`);
   for (const path of spans(text).filter((x) => REPO_PATH.test(x))) if (!exists(path)) problems.push(`${lang}: ${path} does not exist`);
   return problems;
 }
 
-function evidenceProblems(row, where, w, { readSource, exists, readDoc }) {
+function evidenceProblems(row, where, w, { readSource, exists, readDoc, run }) {
   const [claim, evidence] = row;
   const label = `${where} "${claim}"`;
   if (evidence.startsWith(w.measured)) {
@@ -72,7 +82,11 @@ function evidenceProblems(row, where, w, { readSource, exists, readDoc }) {
     const recorded = new Set(docs.flatMap((d) => numbersIn(readDoc(d))));
     const said = numbersIn(evidence.replace(/`[^`]*`/g, ""));
     if (!said.length) return [`${label}: measured, but quotes no number`];
-    return said.filter((n) => !recorded.has(n)).map((n) => `${label}: ${n} does not appear in ${docs.join(", ")}`);
+    const absent = said.filter((n) => !recorded.has(n));
+    if (absent.length) return absent.map((n) => `${label}: ${n} does not appear in ${docs.join(", ")}`);
+    if (said.includes(run.id)) return [];
+    const together = docs.some((d) => sentenceWindows(readDoc(d)).some((found) => said.every((n) => found.has(n))));
+    return together ? [] : [`${label}: ${said.join(", ")} never appear together within ${WINDOW} consecutive sentences of one paragraph of ${docs.join(", ")}`];
   }
   const refs = refsOf(evidence);
   if (!refs.length) return [`${label}: names neither a test file and method nor a measured number`];
@@ -143,6 +157,12 @@ test("a renamed test, a missing path, a number no document records, a claim with
 
   const inflated = page.replace("40% of reconciliation calls", "41% of reconciliation calls");
   assert.ok(tourProblems(inflated, lang).some((p) => p.includes("41 does not appear in docs/SLO.md")));
+
+  const slower = page.replace("fired in about 2 minutes", "fired in about 3 minutes");
+  assert.ok(tourProblems(slower, lang).some((p) => p.includes("40, 503, 3 never appear together within 2 consecutive sentences of one paragraph of docs/SLO.md")));
+
+  const hourly = page.replace("fired in about 2 minutes", "fired in about 60 minutes");
+  assert.ok(tourProblems(hourly, lang).some((p) => p.includes("40, 503, 60 never appear together")));
 
   const bare = page.replace("| Two withdrawals racing on one account never overdraw it | `tests/Integration/Lab.Accounts.IntegrationTests/AccountsPersistenceTests.cs` `Concurrent_withdrawals_over_the_real_event_store_never_overdraw` |", "| Two withdrawals racing on one account never overdraw it | Trust us |");
   assert.ok(tourProblems(bare, lang).some((p) => p.includes("names neither a test file and method nor a measured number")));

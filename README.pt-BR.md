@@ -18,7 +18,7 @@ English version: [README.md](README.md). Os documentos técnicos em inglês fica
 |---|---|
 | **Antes de tudo** | [Requisitos](docs/REQUISITOS.md) ([EN](docs-site/translations/en/requisitos.md)): requisitos funcionais e não funcionais, escopo e backlog de evolução, cada item com a sua prova ou marcado como meta |
 | **5 minutos** | A matriz de prova abaixo e o diagrama de visão geral |
-| **12 minutos** | [O roteiro de 12 minutos](docs-public/content/pt/walkthrough.md): cinco paradas pela demo ao vivo, com cada afirmação ligada ao teste que a prova ou a um número medido |
+| **12 minutos** | [O roteiro de 12 minutos](https://lab.mocktstudio.com/docs/pt/walkthrough/): cinco paradas pela demo ao vivo, com cada afirmação ligada ao teste que a prova ou a um número medido |
 | **30 minutos** | [Arquitetura](docs/ARQUITETURA.md), [Razão](docs/LEDGER.md), [Saga de transferência](docs/SAGA-CHECKOUT.md), [Multi-tenancy](docs/MULTITENANCY.md), e rode `make demo-product` ([Demo](docs/DEMO.md)) |
 | **Mergulho** | [Demo de 10 minutos](docs/DEMO.md), depois os documentos por tema no índice abaixo e os testes citados em cada um |
 | **Termos para iniciantes** | [Glossário PT/EN](docs/en/GLOSSARY.md) e os dois fluxogramas simples: [um depósito, passo a passo](docs/imagens/diagramas/a-deposit-step-by-step.pt.png) e [uma transferência e o que acontece quando falha](docs/imagens/diagramas/a-transfer-and-what-happens-when-it-fails.pt.png) |

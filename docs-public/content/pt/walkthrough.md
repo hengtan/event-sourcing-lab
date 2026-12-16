@@ -35,7 +35,7 @@ Abra a tela de transferências e mande 25 para outra pessoa, colando o id de uma
 |---|---|
 | Um destino inexistente faz o pivô falhar e o débito é devolvido | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs` `A_missing_destination_fails_the_pivot_and_the_debit_is_really_refunded` |
 | Derrubar o serviço no meio da saga e reiniciá-lo debita a origem uma vez só | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs` `Killing_the_service_mid_saga_and_restarting_it_finishes_the_transfer_without_debiting_twice` |
-| Um Accounts fora do ar é chamado de novo com a mesma chave | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs` `An_unreachable_accounts_service_is_retried_and_the_debit_still_happens_once` |
+| Um Accounts fora do ar é chamado de novo e o débito acontece uma vez só | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs` `An_unreachable_accounts_service_is_retried_and_the_debit_still_happens_once` |
 | Uma queda das notificações nunca desfaz dinheiro que já se moveu | `tests/Unit/Lab.Transfers.Tests/TransferSagaTests.cs` `Notification_outage_never_reverses_a_completed_transfer` |
 
 Esta parada não prova quantas transferências por segundo a saga aguenta, porque a única medida de carga rodou numa máquina local e não é uma afirmação de capacidade.
@@ -56,10 +56,11 @@ Esta parada não prova nada sobre um banco de verdade, porque o banco por trás 
 
 ## 4. Quebrar de propósito (7:00 a 9:30) {#break-it}
 
-Abra a página de [falhas](failures), escolha uma linha e abra o teste que ela cita. As linhas abaixo são as que derrubam processos e o broker de verdade, e a última é uma execução ao vivo em que o banco parceiro foi parado com tráfego constante.
+Comece no console e tente sacar mais do que o saldo: a API recusa por saldo insuficiente e o saldo fica onde estava. Essa é a única falha que dá para provocar pelo navegador, por isso, em seguida, abra a página de [falhas](failures), escolha uma linha e abra o teste que ela cita. As linhas depois da primeira são as que derrubam processos e o broker de verdade, e a última é uma execução ao vivo em que o banco parceiro foi parado com tráfego constante.
 
 | Afirmação | Evidência |
 |---|---|
+| Um saque maior que o saldo é recusado por saldo insuficiente | `tests/Integration/Lab.Accounts.IntegrationTests/AccountsApiTests.cs` `Overdraft_is_422_with_a_problem_document` |
 | Uma queda depois de gravar a linha e antes de publicar não perde mensagem | `tests/Integration/Lab.Messaging.IntegrationTests/DualWriteTests.cs` `Outbox_saves_the_row_and_the_message_in_one_transaction_so_a_crash_before_publishing_loses_nothing` |
 | Uma queda entre publicar e marcar a linha aplica o efeito uma vez só | `tests/Integration/Lab.Messaging.IntegrationTests/DualWriteTests.cs` `A_crash_between_publish_and_mark_redelivers_and_the_transactional_inbox_applies_the_effect_once` |
 | Derrubar o Kafka por um minuto com pedidos chegando sem parar não perde nada e cobra uma vez só | `tests/Integration/Lab.Checkout.IntegrationTests/BrokerChaosTests.cs` `Killing_the_broker_for_a_minute_under_continuous_orders_loses_nothing_charges_once_and_drains_the_outbox` |
@@ -83,4 +84,4 @@ Esta parada não prova um banco de verdade, uma rede de cartões de verdade, uma
 
 ## Como esta página continua verdadeira {#stays-true}
 
-Uma checagem no CI lê esta página nos dois idiomas e falha quando um arquivo ou método de teste citado deixa de existir, quando o método deixa de ser um teste, quando um número medido some do documento que ele cita, quando as contagens da execução se afastam da página de requisitos ou do README, ou quando as cinco paradas deixam de somar doze minutos. Toda execução do CI também percorre as cinco paradas no console contra os serviços rodando e guarda a gravação como o artefato `tour-video` da execução, feita pelo spec em `clients/web/e2e/tour.spec.ts`.
+Uma checagem no CI lê esta página nos dois idiomas e falha quando um arquivo ou método de teste citado deixa de existir, quando o método deixa de ser um teste, quando um número medido some do documento que ele cita, quando as contagens da execução se afastam da página de requisitos ou do README, ou quando as cinco paradas deixam de somar doze minutos. Toda execução do CI também grava a parte de console de cada parada contra os serviços rodando e guarda o vídeo como o artefato `tour-video` da execução, feito pelo spec em `clients/web/e2e/tour.spec.ts`. A gravação deposita, saca e repete um depósito com a mesma chave, manda a transferência que termina desfeita, abre a visão do razão, tem um saque a descoberto recusado, confere que todo cookie é HttpOnly e que nenhum token fica no armazenamento do navegador, e então entra como cliente de outro banco e abre a conta do primeiro cliente, que responde exatamente como uma conta que não existe. As quedas de processo e de broker da parada 4 não acontecem no navegador, por isso o vídeo não as mostra: elas rodam nos jobs de integração da mesma execução do CI.

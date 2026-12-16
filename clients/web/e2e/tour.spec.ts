@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { registerAndSignIn, throughBff } from "./bff";
+import { ORIGIN, registerAndSignIn, throughBff } from "./bff";
 
 const recording = process.env.E2E_TOUR === "1";
 
@@ -14,7 +14,7 @@ async function balanceOf(request: APIRequestContext, id: string): Promise<number
   return (await (await request.get(`/api/accounts/accounts/${id}/ledger`)).json()).balance as number;
 }
 
-test("the five stops of the 12-minute tour, recorded in the console against the running services", async ({ page }) => {
+test("the console part of the five stops of the 12-minute tour, recorded against the running services", async ({ page, browser }) => {
   const user = await registerAndSignIn(page, "tour", "en");
   const request = throughBff(page.request);
   const opened = await request.post("/api/accounts/accounts", { headers: key(), data: { holderId: user.customerId, currency: "BRL" } });
@@ -37,7 +37,8 @@ test("the five stops of the 12-minute tour, recorded in the console against the 
     const repeated = key();
     const first = await request.post(`/api/accounts/accounts/${account}/deposits`, { headers: repeated, data: { amount: 10 } });
     const again = await request.post(`/api/accounts/accounts/${account}/deposits`, { headers: repeated, data: { amount: 10 } });
-    expect(again.status(), "the repeated key gets the original answer").toBe(first.status());
+    expect(again.status(), "the repeated key gets the original status").toBe(first.status());
+    expect(await again.json(), "the repeated key gets the original answer").toEqual(await first.json());
     expect(await balanceOf(request, account), "the repeated key moved the money once").toBe(120);
     await page.reload();
     await expect(page.getByTestId("balance")).toContainText("120.00");
@@ -68,7 +69,7 @@ test("the five stops of the 12-minute tour, recorded in the console against the 
     await pause(page);
   });
 
-  await test.step("4. Break it on purpose", async () => {
+  await test.step("4. Break it on purpose: the overdraft the console can cause", async () => {
     await page.getByLabel("Amount", { exact: true }).fill("9999.00");
     await page.getByRole("button", { name: "Withdraw", exact: true }).click();
     await page.getByRole("button", { name: "Confirm", exact: true }).click();
@@ -83,9 +84,30 @@ test("the five stops of the 12-minute tour, recorded in the console against the 
     expect(cookies.filter((c) => !c.httpOnly).map((c) => c.name), "every cookie is HttpOnly").toEqual([]);
     const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
     expect(stored, "no token in the browser storage").not.toMatch(/eyJ[\w-]{10,}\.[\w-]{10,}/);
-    await page.goto(`/#/accounts/${crypto.randomUUID()}`);
-    await page.reload();
-    await expect(page.getByRole("heading", { level: 1, name: "Account not found" })).toBeVisible();
-    await pause(page);
+
+    const otherBank = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1280, height: 720 }, recordVideo: { dir: test.info().outputPath("other-bank"), size: { width: 1280, height: 720 } } });
+    try {
+      const intruder = await otherBank.newPage();
+      const other = await registerAndSignIn(intruder, "tour-uk", "en", "uk");
+      const otherRequest = throughBff(intruder.request);
+      const session = await (await otherRequest.get("/bff/session")).json();
+      const mine = await (await request.get("/bff/session")).json();
+      expect(session.tenantId, "the second customer belongs to another bank").toBe("uk");
+      expect(mine.tenantId, "the first customer is not in that bank").not.toBe("uk");
+      expect(other.customerId).not.toBe(user.customerId);
+
+      const foreign = await otherRequest.get(`/api/accounts/accounts/${account}/ledger`);
+      const missing = await otherRequest.get(`/api/accounts/accounts/${crypto.randomUUID()}/ledger`);
+      expect(foreign.status(), "another bank's account answers 404").toBe(404);
+      expect(missing.status(), "an account that does not exist answers 404").toBe(404);
+      expect((await foreign.json()).title, "both answers carry the same problem").toBe((await missing.json()).title);
+
+      await intruder.goto(`/#/accounts/${account}`);
+      await intruder.reload();
+      await expect(intruder.getByRole("heading", { level: 1, name: "Account not found" })).toBeVisible();
+      await pause(intruder);
+    } finally {
+      await otherBank.close();
+    }
   });
 });

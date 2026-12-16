@@ -35,7 +35,7 @@ Open the transfers screen and send 25 to someone else, pasting an account id tha
 |---|---|
 | A missing destination fails the pivot and the debit is refunded | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs` `A_missing_destination_fails_the_pivot_and_the_debit_is_really_refunded` |
 | Killing the service mid saga and restarting it debits the source once | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs` `Killing_the_service_mid_saga_and_restarting_it_finishes_the_transfer_without_debiting_twice` |
-| An unreachable Accounts service is retried with the same key | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs` `An_unreachable_accounts_service_is_retried_and_the_debit_still_happens_once` |
+| An unreachable Accounts service is retried and the debit still happens once | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs` `An_unreachable_accounts_service_is_retried_and_the_debit_still_happens_once` |
 | A notification outage never reverses money that already moved | `tests/Unit/Lab.Transfers.Tests/TransferSagaTests.cs` `Notification_outage_never_reverses_a_completed_transfer` |
 
 This stop does not prove how many transfers per second the saga sustains, since the only load run was one local machine and is not a capacity claim.
@@ -56,10 +56,11 @@ This stop does not prove anything about a real bank, because the bank behind the
 
 ## 4. Break it on purpose (7:00 to 9:30) {#break-it}
 
-Open the [failures](failures) page, pick a row and open the test it names. The rows below are the ones that kill processes and brokers for real, and the last one is a live run in which the partner bank was stopped under steady traffic.
+Start in the console and try to withdraw more than the balance: the API refuses it as insufficient funds and the balance stays where it was. That is the only fault you can cause from the browser, so then open the [failures](failures) page, pick a row and open the test it names. The rows after the first are the ones that kill processes and brokers for real, and the last one is a live run in which the partner bank was stopped under steady traffic.
 
 | Claim | Evidence |
 |---|---|
+| A withdrawal larger than the balance is refused as insufficient funds | `tests/Integration/Lab.Accounts.IntegrationTests/AccountsApiTests.cs` `Overdraft_is_422_with_a_problem_document` |
 | A crash after saving the row and before publishing loses no message | `tests/Integration/Lab.Messaging.IntegrationTests/DualWriteTests.cs` `Outbox_saves_the_row_and_the_message_in_one_transaction_so_a_crash_before_publishing_loses_nothing` |
 | A crash between publishing and marking the row applies the effect once | `tests/Integration/Lab.Messaging.IntegrationTests/DualWriteTests.cs` `A_crash_between_publish_and_mark_redelivers_and_the_transactional_inbox_applies_the_effect_once` |
 | Killing Kafka for a minute under continuous orders loses nothing and charges once | `tests/Integration/Lab.Checkout.IntegrationTests/BrokerChaosTests.cs` `Killing_the_broker_for_a_minute_under_continuous_orders_loses_nothing_charges_once_and_drains_the_outbox` |
@@ -83,4 +84,4 @@ This stop does not prove a real bank, a real card network, an Azure deployment o
 
 ## How this page stays true {#stays-true}
 
-A check in CI reads this page in both languages and fails when a quoted file or test method no longer exists, when the method stops being a test, when a measured number no longer appears in the document it cites, when the run counts drift from the requirements page or the README, or when the five stops stop adding up to twelve minutes. Every CI run also walks the five stops in the console against the running services and keeps the recording as the `tour-video` artifact of the run, made by the spec in `clients/web/e2e/tour.spec.ts`.
+A check in CI reads this page in both languages and fails when a quoted file or test method no longer exists, when the method stops being a test, when a measured number no longer appears in the document it cites, when the run counts drift from the requirements page or the README, or when the five stops stop adding up to twelve minutes. Every CI run also records the console part of each stop against the running services and keeps the video as the `tour-video` artifact of the run, made by the spec in `clients/web/e2e/tour.spec.ts`. The recording deposits, withdraws and repeats a deposit with the same key, sends the transfer that comes back undone, opens the ledger view, has an overdraft refused, checks that every cookie is HttpOnly and that no token sits in browser storage, and then signs in as a customer of another bank and opens the first customer's account, which answers exactly like an account that doesn't exist. The process and broker kills of stop 4 don't happen in the browser, so the video doesn't show them: they run in the integration jobs of the same CI run.

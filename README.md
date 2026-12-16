@@ -18,7 +18,7 @@ Looking for Portuguese? See [README.pt-BR.md](README.pt-BR.md). English technica
 |---|---|
 | **First** | [Requirements](docs-site/translations/en/requisitos.md) ([PT](docs/REQUISITOS.md)): functional and non-functional requirements, scope and the evolution backlog, each with its proof or marked as a target |
 | **5 minutes** | The proof matrix below, then the overview diagram |
-| **12 minutes** | [The 12-minute tour](docs-public/content/en/walkthrough.md): five stops through the live demo, each claim linked to the test that proves it or to a measured number |
+| **12 minutes** | [The 12-minute tour](https://lab.mocktstudio.com/docs/en/walkthrough/): five stops through the live demo, each claim linked to the test that proves it or to a measured number |
 | **30 minutes** | [Architecture](docs/en/ARCHITECTURE.md), [Ledger](docs/en/LEDGER.md), [Saga of a transfer](docs/en/SAGA-CHECKOUT.md), [Multi-tenancy](docs/en/MULTITENANCY.md), then run `make demo-product` ([Demo](docs/en/DEMO.md)) |
 | **A deep dive** | [Ten-minute demo](docs/DEMO-EN.md), then the Portuguese docs by theme in the index below, and the tests named in each doc |
 | **Beginner terms** | [Glossary PT/EN](docs/en/GLOSSARY.md) and the two beginner flowcharts: [a deposit step by step](docs/imagens/diagramas/a-deposit-step-by-step.png) and [a transfer and what happens when it fails](docs/imagens/diagramas/a-transfer-and-what-happens-when-it-fails.png) |
