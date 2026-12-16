@@ -3,7 +3,7 @@ import { localeFor } from "../../lib/money";
 import { Stepper, type StepState } from "../../ui";
 import { stateLabel, stepsFrom, type TransferView } from "./model";
 
-const clock = (at: string, currency?: string): string =>
+export const clock = (at: string, currency?: string): string =>
   new Date(at).toLocaleTimeString(localeFor(currency), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export function SagaTimeline({ history, steps: stamps, running, currency }: { history: readonly string[]; steps?: TransferView["steps"]; running: boolean; currency?: string }) {
