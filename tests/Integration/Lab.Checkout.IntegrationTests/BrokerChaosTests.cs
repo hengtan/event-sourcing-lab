@@ -30,6 +30,12 @@ public class BrokerChaosTests(ITestOutputHelper output)
     private static readonly TimeSpan WriteEvery = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan Settle = TimeSpan.FromMinutes(4);
 
+    /// <summary>
+    /// Ten seconds of orders left unconsumed. A group that keeps up sits at a handful of messages behind; while the frozen member still
+    /// holds its partitions, for the whole 45 s session timeout, its share of the orders piles up well past this.
+    /// </summary>
+    private static readonly long StalledLagFloor = (long)(TimeSpan.FromSeconds(10) / WriteEvery);
+
     /// <summary>The writer places about 240 orders a minute from one address, twice the default write limit per caller.</summary>
     private static readonly Dictionary<string, string?> Unthrottled = new()
     {
@@ -194,7 +200,8 @@ public class BrokerChaosTests(ITestOutputHelper output)
         healthy.Charges.GetValueOrDefault(inFlight).ShouldBe(0, "the healthy instance must find the zombie's inbox row and skip the charge");
         await AssertChargedOnceAndCompletedAsync(
             checkout, orders, order => healthy.Charges.GetValueOrDefault(order) + zombie.Charges.GetValueOrDefault(order));
-        lag.Max().ShouldBeGreaterThan(0, "the payments group must have fallen behind while the zombie held its partitions");
+        lag.Max().ShouldBeGreaterThan(
+            StalledLagFloor, "the payments group must fall well behind while the zombie holds its partitions, not just by the normal flow");
 
         output.WriteLine($"zombie: {orders.Count} orders; zombie charged {zombie.Charges.Values.Sum()}, healthy instance {healthy.Charges.Values.Sum()}");
         output.WriteLine($"zombie: payments lag peaked at {lag.Max()} on {checkout.Prefix}inventory.events and returned to 0; {drained}");
