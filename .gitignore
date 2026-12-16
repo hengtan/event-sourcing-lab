@@ -10,3 +10,4 @@ node_modules/
 dist/
 .k8s/
 .lab/
+deploy/release/manifest/

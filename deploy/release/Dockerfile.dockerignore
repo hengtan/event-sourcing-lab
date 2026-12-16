@@ -1,0 +1,7 @@
+*
+!deploy/vps
+!deploy/release/manifest/release.json
+!scripts/seed-demo.py
+!scripts/smoke-public.py
+!scripts/smoke-public.sh
+**/.env*

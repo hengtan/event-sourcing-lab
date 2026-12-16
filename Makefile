@@ -65,6 +65,9 @@ slo-test:
 	docker run --rm -v "$$PWD/infra/observability:/o" -e LAB_COMPOSE_PROJECT=lab grafana/alloy:v1.9.1 fmt /o/alloy.alloy > /dev/null
 bicep-check:
 	scripts/bicep-check.sh
+.PHONY: fetch-release-test
+fetch-release-test:
+	bash tests/Scripts/fetch-release.test.sh
 hooks:
 	git config core.hooksPath .githooks
 	@echo "pre-commit hook active"
