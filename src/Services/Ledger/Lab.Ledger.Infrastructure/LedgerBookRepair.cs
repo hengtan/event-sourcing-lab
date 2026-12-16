@@ -190,6 +190,18 @@ public static class LedgerBookRepair
           LEFT JOIN ledger_balances b ON b.account = @a
         """;
 
+    /// <summary>
+    /// The accounts of one journal whose postings add up to exactly the journal's difference more than their stored balance: the trace a line
+    /// edited alone leaves on its own account. A correction named on another account would take the difference from a customer who never got it.
+    /// </summary>
+    private const string DriftedBySql = """
+        SELECT a.account
+          FROM (SELECT DISTINCT account FROM ledger_postings WHERE journal_id = @journal) a
+          LEFT JOIN ledger_balances b ON b.account = a.account
+         WHERE (SELECT SUM(p.amount) FROM ledger_postings p WHERE p.account = a.account) - COALESCE(b.balance, 0) = @sum
+         ORDER BY 1
+        """;
+
     /// <summary>The prefix of the journal that correct-journal books for an incident, followed by the reference of the journal it corrects.</summary>
     public const string CorrectionPrefix = "correction:";
 
@@ -202,7 +214,9 @@ public static class LedgerBookRepair
     /// when the balance was edited along with the line, it comes back. Either way the edit never becomes money a customer can spend, and the
     /// amount stays visible on the suspense account. It locks the three book tables in SHARE ROW EXCLUSIVE mode first, so no journal moves while
     /// it runs. Nothing changes when the journal is missing, adds up to zero, has no lines, is already accepted, does not have a line on the
-    /// account, or when either account has another line the book cannot vouch for, or would end up negative or beyond 64 bits.
+    /// account, or when either account has another line the book cannot vouch for, or would end up negative or beyond 64 bits. It also refuses
+    /// when another account of the journal drifts from its stored balance by exactly the journal's difference while the named one does not,
+    /// because that is where the edited line is, and taking the difference off a customer who never received it would only move the damage.
     /// </summary>
     public static async Task<(JournalCorrection? Corrected, string? Refusal)> CorrectJournalAsync(
         NpgsqlDataSource owner, string tenantId, string reference, string account, string reason, TimeProvider time, CancellationToken ct)
@@ -299,6 +313,12 @@ public static class LedgerBookRepair
         }
 
         var sum = target.Value.Sum!.Value;
+        var edited = await DriftedByAsync(connection, transaction, target.Value.Id, sum, ct);
+        if (edited.Count > 0 && !edited.Contains(account))
+        {
+            return ($"the line of journal {reference} that was changed is on {string.Join(" or ", edited)}, whose postings drift from the stored balance by the journal's {sum}, not on {account}; name that account", null);
+        }
+
         var correction = Journal.Create(CorrectionPrefix + reference, tenantId, target.Value.Currency, $"Correction of {reference}", time.GetUtcNow(),
             [new Posting(account, -sum), new Posting(suspense, sum)]);
         return correction.IsFailure
@@ -363,6 +383,21 @@ public static class LedgerBookRepair
         command.Parameters.AddWithValue("reason", reason);
         await using var reader = await command.ExecuteReaderAsync(ct);
         return await reader.ReadAsync(ct) ? new JournalAcceptance(reader.GetGuid(0), reference, reader.GetInt64(1), reader.GetInt32(2)) : null;
+    }
+
+    private static async Task<List<string>> DriftedByAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid journalId, long sum, CancellationToken ct)
+    {
+        var accounts = new List<string>();
+        await using var command = new NpgsqlCommand(DriftedBySql, connection, transaction);
+        command.Parameters.AddWithValue("journal", journalId);
+        command.Parameters.AddWithValue("sum", sum);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            accounts.Add(reader.GetString(0));
+        }
+
+        return accounts;
     }
 
     private static async Task<List<(string Account, string? TenantId, string? Reference)>> UnvouchedAsync(
