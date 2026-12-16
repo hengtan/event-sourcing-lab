@@ -46,7 +46,7 @@ On the same account, switch to the ledger view to see money in and money out. Th
 
 | Claim | Evidence |
 |---|---|
-| A journal that doesn't sum to zero is refused before it reaches the store | `tests/Unit/Lab.Ledger.Tests/JournalTests.cs` `An_unbalanced_journal_is_refused` |
+| A journal that doesn't sum to zero is rejected before it reaches the store | `tests/Unit/Lab.Ledger.Tests/JournalTests.cs` `An_unbalanced_journal_is_refused` |
 | The trial balance is staff only and balanced | `tests/Integration/Lab.Ledger.IntegrationTests/LedgerApiTests.cs` `The_trial_balance_is_staff_only_and_balanced` |
 | Generated card, hold, payout, retry and restart sequences on Postgres match a reference model | `tests/Unit/Lab.Ledger.Tests/LedgerModelPropertyTests.cs` `The_ledger_on_postgres_behaves_like_the_model` |
 | A process killed between reserving the key and answering leaves key and journal together | `tests/Integration/Lab.Ledger.IntegrationTests/DurableIdempotencyTests.cs` `A_process_killed_between_the_reservation_and_the_response_leaves_key_and_journal_together_and_the_retry_completes_once` |
@@ -56,11 +56,11 @@ This stop does not prove anything about a real bank, because the bank behind the
 
 ## 4. Break it on purpose (7:00 to 9:30) {#break-it}
 
-Start in the console and try to withdraw more than the balance: the API refuses it as insufficient funds and the balance stays where it was. That is the only fault you can cause from the browser, so then open the [failures](failures) page, pick a row and open the test it names. The rows after the first are the ones that kill processes and brokers for real, and the last one is a live run in which the partner bank was stopped under steady traffic.
+Start in the console and try to withdraw more than the balance: the API rejects it for insufficient funds and the balance stays where it was. That is the only fault you can cause from the browser, so then open the [failures](failures) page, pick a row and open the test it names. The rows after the first are the ones that kill processes and brokers for real, and the last one is a live run in which the partner bank was stopped under steady traffic.
 
 | Claim | Evidence |
 |---|---|
-| A withdrawal larger than the balance is refused as insufficient funds | `tests/Integration/Lab.Accounts.IntegrationTests/AccountsApiTests.cs` `Overdraft_is_422_with_a_problem_document` |
+| A withdrawal larger than the balance is rejected for insufficient funds | `tests/Integration/Lab.Accounts.IntegrationTests/AccountsApiTests.cs` `Overdraft_is_422_with_a_problem_document` |
 | A crash after saving the row and before publishing loses no message | `tests/Integration/Lab.Messaging.IntegrationTests/DualWriteTests.cs` `Outbox_saves_the_row_and_the_message_in_one_transaction_so_a_crash_before_publishing_loses_nothing` |
 | A crash between publishing and marking the row applies the effect once | `tests/Integration/Lab.Messaging.IntegrationTests/DualWriteTests.cs` `A_crash_between_publish_and_mark_redelivers_and_the_transactional_inbox_applies_the_effect_once` |
 | Killing Kafka for a minute under continuous orders loses nothing and charges once | `tests/Integration/Lab.Checkout.IntegrationTests/BrokerChaosTests.cs` `Killing_the_broker_for_a_minute_under_continuous_orders_loses_nothing_charges_once_and_drains_the_outbox` |
@@ -84,4 +84,4 @@ This stop does not prove a real bank, a real card network, an Azure deployment o
 
 ## How this page stays true {#stays-true}
 
-A check in CI reads this page in both languages and fails when a quoted file or test method no longer exists, when the method stops being a test, when a measured number no longer appears in the document it cites, when the run counts drift from the requirements page or the README, or when the five stops stop adding up to twelve minutes. Every CI run also records the console part of each stop against the running services and keeps the video as the `tour-video` artifact of the run, made by the spec in `clients/web/e2e/tour.spec.ts`. The recording deposits, withdraws and repeats a deposit with the same key, sends the transfer that comes back undone, opens the ledger view, has an overdraft refused, checks that every cookie is HttpOnly and that no token sits in browser storage, and then signs in as a customer of another bank and opens the first customer's account, which answers exactly like an account that doesn't exist. The process and broker kills of stop 4 don't happen in the browser, so the video doesn't show them: they run in the integration jobs of the same CI run.
+A check in CI reads this page in both languages and fails when a quoted file or test method no longer exists, when the method stops being a test, when a measured number no longer appears in the document it cites, when the run counts drift from the requirements page or the README, or when the five stops stop adding up to twelve minutes. Every CI run also records the console part of each stop against the running services and keeps the video as the `tour-video` artifact of the run, made by the spec in `clients/web/e2e/tour.spec.ts`. The recording deposits, withdraws and repeats a deposit with the same key, sends the transfer that comes back undone, opens the ledger view, has an overdraft rejected, checks that every cookie is HttpOnly and that no token sits in browser storage, and then signs in as a customer of another bank and opens the first customer's account, which answers exactly like an account that doesn't exist. The process and broker kills of stop 4 don't happen in the browser, so the video doesn't show them: they run in the integration jobs of the same CI run.
