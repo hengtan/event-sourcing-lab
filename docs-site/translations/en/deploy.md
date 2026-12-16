@@ -21,7 +21,7 @@ It's a Docker Compose stack in `/srv/lab` (project `lab`), with what is in `depl
 | `eventstore` | EventStoreDB | 768 MB (chunk and stream caches reduced) |
 | `mongo` | projections and revocation (0.25 GB WiredTiger cache) | 512 MB |
 | `postgres` | saga state | 256 MB |
-| `redis` | BFF sessions and hot cache | 96 MB (`maxmemory` 64 MB) |
+| `redis` | BFF sessions, hot cache and the shared rate limit counters | 96 MB (`maxmemory` 64 MB) |
 | `mailpit` | inbox for Identity's SMTP, internal network only | 64 MB |
 
 The caps add up to about 2.8 GB, but the consumption measured right after the deploy and the smoke run was about 1 GB. `ledger-migrate` (192 MB) doesn't stay up: it's a one-off job that the deploy runs and removes, as [Ledger roles on the Postgres that already exists](#ledger-roles-on-the-postgres-that-already-exists) explains.
