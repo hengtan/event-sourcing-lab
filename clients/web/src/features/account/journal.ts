@@ -57,9 +57,9 @@ export interface JournalSummary {
   first?: { revision: number; problem: JournalProblem; difference: number };
 }
 
-const FINE = 10_000;
+export const FINE = 10_000;
 
-const fine = (value: number): number => Math.round(value * FINE);
+export const fine = (value: number): number => Math.round(value * FINE);
 
 const oneSided = (p: PostingView): boolean =>
   Number.isFinite(p.debit) && Number.isFinite(p.credit) && p.debit >= 0 && p.credit >= 0 && (fine(p.debit) > 0) !== (fine(p.credit) > 0);
@@ -114,6 +114,7 @@ export function summarizeJournals(lines: readonly Line[], entries: readonly Jour
 export function useJournal(api: Pick<AccountsApi, "accounts">, id: string, enabled: boolean, version: number) {
   const [entries, setEntries] = useState<JournalView[]>();
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!enabled) return;
@@ -133,7 +134,7 @@ export function useJournal(api: Pick<AccountsApi, "accounts">, id: string, enabl
     return () => {
       alive = false;
     };
-  }, [api, id, enabled, version]);
+  }, [api, id, enabled, version, attempt]);
 
-  return { entries, failed };
+  return { entries, failed, reload: () => setAttempt((n) => n + 1) };
 }

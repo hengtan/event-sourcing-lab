@@ -13,6 +13,7 @@ import { CashflowCard } from "./CashflowCard";
 import { ChartLegend, ChartSummary } from "./ChartSummary";
 import { CommandForm } from "./CommandForm";
 import { EventTimeline, filterOptions } from "./EventTimeline";
+import { AccountStatement } from "./AccountStatement";
 import { InlineNotice } from "./InlineNotice";
 import { LineDrawer } from "./LineDrawer";
 import { TimeTravelSlider } from "./TimeTravelSlider";
@@ -20,6 +21,7 @@ import { matchJournal, summarizeJournals, useJournal } from "./journal";
 import { JournalTally } from "./JournalStamp";
 import type { Filter } from "./statement";
 import { withBalance } from "./statement";
+import type { StatementVersion } from "./statementVersions";
 import { useAccount } from "./useAccount";
 import { useOwnAccountIds } from "./useOwnAccounts";
 import { useDetailsShown } from "../../lib/claims";
@@ -55,6 +57,8 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
   const [view, setView] = useState<"flow" | "ledger">("flow");
   const [open, setOpen] = useState<number>();
   const details = useDetailsShown();
+  const [chosenVersion, setVersion] = useState<StatementVersion>();
+  const version: StatementVersion = details ? chosenVersion ?? "technical" : "customer";
   const own = useOwnAccountIds(api, id);
   const at = position === undefined || position >= last ? last : position;
   const travelling = position !== undefined && position < last;
@@ -95,7 +99,7 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
   const totals = history.summary;
   const merchants = useMemo(() => new Map(lines.flatMap((l, i) => (l.merchant ? [[i, l.merchant] as [number, string]] : []))), [lines]);
   const entries = useMemo(() => withBalance(lines), [lines]);
-  const journal = useJournal(api, id, details && (open !== undefined || tab === "details"), lines.length);
+  const journal = useJournal(api, id, details && (open !== undefined || tab === "details" || (tab === "statement" && version === "technical")), lines.length);
   const matched = useMemo(() => (journal.entries ? matchJournal(lines, journal.entries) : new Map()), [lines, journal.entries]);
   const tally = useMemo(() => (details && journal.entries && journal.entries.length > 0 ? summarizeJournals(lines, journal.entries, id) : undefined), [details, lines, journal.entries, id]);
 
@@ -202,7 +206,13 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
               label={t("account.views")}
               value={statementLost || noEvents ? "details" : tab}
               onValueChange={setTab}
-              trailing={tab === "transactions" && moved && !statementLost ? <Segmented label={t("statement.filter")} options={filterOptions()} value={filter} onChange={setFilter} /> : undefined}
+              trailing={
+                tab === "transactions" && moved && !statementLost ? (
+                  <Segmented label={t("statement.filter")} options={filterOptions()} value={filter} onChange={setFilter} />
+                ) : tab === "statement" && details && !statementLost && !noEvents ? (
+                  <Segmented label={t("stmt.version")} options={[{ value: "customer", label: t("stmt.version.customer") }, { value: "technical", label: t("stmt.version.technical") }]} value={version} onChange={setVersion} />
+                ) : undefined
+              }
               items={[
                 ...(statementLost || noEvents ? [] : [{
                   value: "transactions",
@@ -212,6 +222,10 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
                       <EventTimeline lines={lines} applied={travelling ? shown?.eventsApplied : undefined} currency={snapshot.currency} filter={filter} onFilterChange={setFilter} toolbar={false} onOpen={setOpen} openIndex={open} />
                     </section>
                   ),
+                }, {
+                  value: "statement",
+                  label: t("stmt.tab"),
+                  content: <AccountStatement version={version} lines={lines} streamVersion={snapshot.version} currency={snapshot.currency} accountId={id} journal={journal} />,
                 }]),
                 {
                   value: "details",
