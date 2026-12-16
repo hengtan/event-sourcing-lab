@@ -63,6 +63,23 @@ hooks:
 	@echo "pre-commit hook active"
 secret-scan:
 	scripts/secret-scan.sh --all
+
+.PHONY: guardrails guards-test actionlint compose-check docs-check
+guardrails:
+	scripts/secret-scan.sh --all
+	python3 scripts/ci-test-coverage.py
+	scripts/actionlint.sh
+	scripts/compose-check.sh
+	scripts/docs-check.sh
+guards-test:
+	python3 tests/Scripts/ci-guards.test.py
+actionlint:
+	scripts/actionlint.sh
+compose-check:
+	scripts/compose-check.sh
+docs-check:
+	scripts/docs-check.sh
+
 up-agents:
 	$(C) --profile core --profile saga --profile ledger --profile agents up -d $(UP_BUILD) eventstore postgres fakebank ledger agenttools
 up-servicebus:
