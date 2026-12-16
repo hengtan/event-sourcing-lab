@@ -21,6 +21,16 @@ describe("Sidebar, the way back", () => {
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["a customer", {}],
+    ["staff", { staff: true, details: true }],
+    ["a bank admin", { admin: true }],
+  ])("sends the brand to the same place as the Contas item for %s", (_, role) => {
+    render(ui(role));
+    const accounts = within(screen.getByRole("navigation", { name: "Principal" })).getByRole("link", { name: "Contas" });
+    expect(screen.getByRole("link", { name: "Meridian, ir para Contas" })).toHaveAttribute("href", accounts.getAttribute("href"));
+  });
+
   it("shows no documentation link until the build says where the documentation lives", () => {
     render(ui());
     expect(screen.queryByTestId("docs-link")).not.toBeInTheDocument();

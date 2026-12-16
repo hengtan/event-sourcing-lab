@@ -157,9 +157,9 @@ export function TransferForm({ api, known, from: preset, onStarted, wait = sleep
   const readAt = sourceRow?.readAt;
   const stale = remaining !== undefined && readAt !== undefined && now() - readAt > STALE_AFTER_MS;
   const amountHint =
-    sourceRow?.balance === undefined ? undefined : (
-      <span className="hint-lines">
-        <span>{t("transfer.available", { amount: formatMoney(sourceRow.balance, sourceRow.currency) })}</span>
+    sourceRow === undefined ? undefined : (
+      <span className="hint-lines" data-testid="amount-hint">
+        {sourceRow.balance !== undefined && <span>{t("transfer.available", { amount: formatMoney(sourceRow.balance, sourceRow.currency) })}</span>}
         {remaining !== undefined && remaining >= 0 && <span data-testid="amount-after">{t("transfer.afterThis", { amount: formatMoney(remaining, currency) })}</span>}
         {remaining !== undefined && remaining < 0 && <span className="hint-short" data-testid="amount-short">{t("transfer.short", { amount: formatMoney(-remaining, currency) })}</span>}
         {stale && readAt !== undefined && <span data-testid="amount-read-at">{t("transfer.readAt", { time: new Date(readAt).toLocaleTimeString(localeFor(currency), { hour: "2-digit", minute: "2-digit" }) })}</span>}

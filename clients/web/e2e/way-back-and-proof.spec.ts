@@ -330,5 +330,41 @@ test.describe("the amount shows its consequence", () => {
       await accessible(page, `transfer form short ${device}`);
       expect(stubbed.unexpected).toEqual([]);
     });
+
+    test(`the review button stays where it is from the first paint to a reading gone old, ${device}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      let arrive = () => {};
+      const held = new Promise<void>((resolve) => { arrive = resolve; });
+      const stubbed = await open(page, "/#/transfers", { accounts });
+      await page.route(/\/api\/accounts\/accounts\/[0-9a-f-]{36}\/ledger$/, async (route) => {
+        await held;
+        await route.fallback();
+      });
+      await page.reload();
+      const amount = page.getByLabel("Valor");
+      const button = page.getByRole("button", { name: "Revisar transferência" });
+      const hint = page.getByTestId("amount-hint");
+      await expect(page.getByRole("combobox", { name: "Conta de origem" })).toBeVisible();
+      await expect(hint).toBeEmpty();
+      const before = await button.boundingBox();
+
+      arrive();
+      await expect(hint).toContainText("Disponível: R$ 2.857,70");
+      expect((await button.boundingBox())!.y).toBe(before!.y);
+
+      await page.clock.setFixedTime(new Date("2026-12-09T12:02:00Z"));
+      await amount.fill("150,00");
+      await expect(page.getByTestId("amount-read-at")).toHaveText(/^Saldo lido às \d{2}:\d{2}$/);
+      await expect(hint.locator(":scope > span")).toHaveCount(3);
+      expect((await button.boundingBox())!.y).toBe(before!.y);
+
+      await amount.fill("3.000,00");
+      await expect(page.getByTestId("amount-short")).toBeVisible();
+      await expect(hint.locator(":scope > span")).toHaveCount(3);
+      expect((await button.boundingBox())!.y).toBe(before!.y);
+      expect(await fitsTheWidth(page)).toBe(true);
+      await accessible(page, `transfer form old reading ${device}`);
+      expect(stubbed.unexpected).toEqual([]);
+    });
   }
 });

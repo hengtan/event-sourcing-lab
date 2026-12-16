@@ -25,5 +25,7 @@ guide="https://github.com/hengtan/event-sourcing-lab/blob/main/docs"
     VITE_LAB_DEMO_GUIDE_URL_PT="$guide/DEPLOY.md#e-mail-e-cadastro-na-demo" \
     npm run build --silent )
 test -f clients/web/dist/index.html
-grep -rqF 'e-mail-and-sign-up-in-the-demo' clients/web/dist/assets
+for anchor in 'en/DEMO.md#e-mail-and-sign-up-in-the-demo' 'DEPLOY.md#e-mail-e-cadastro-na-demo'; do
+  grep -rqF "$guide/$anchor" clients/web/dist/assets || { echo "console build is missing the demo guide link $anchor" >&2; exit 1; }
+done
 echo "console built in clients/web/dist"

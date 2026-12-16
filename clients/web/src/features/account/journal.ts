@@ -65,12 +65,13 @@ const oneSided = (p: PostingView): boolean =>
   Number.isFinite(p.debit) && Number.isFinite(p.credit) && p.debit >= 0 && p.credit >= 0 && (fine(p.debit) > 0) !== (fine(p.credit) > 0);
 
 /**
- * Applies the bank's own journal rules again in the browser and names the first one that fails, in the order the
- * server checks them: at least two postings, every posting with exactly one positive side, debits equal to credits,
- * and the movement on this account equal to the statement line. Sums are compared in ten-thousandths of the unit,
- * the smallest step any currency of the platform has, so two postings of 0.005 against one of 0.010 close in a
- * three-decimal currency and a remainder below one cent still counts as a difference in a two-decimal one.
- * The comparison with the line is skipped when no posting names the account.
+ * Checks in the browser what a journal entry has to satisfy and names the first rule that fails, in a fixed order:
+ * at least two postings, every posting with exactly one positive side, debits equal to credits, and the movement on
+ * this account equal to the statement line. The order belongs to this screen, so a structural fault is named before
+ * a difference in the sums; the server builds these entries balanced and does not report a reason. Sums are compared
+ * in ten-thousandths of the unit, the smallest step any currency of the platform has, so two postings of 0.005
+ * against one of 0.010 close in a three-decimal currency and a remainder below one cent still counts as a
+ * difference in a two-decimal one. The comparison with the line is skipped when no posting names the account.
  */
 export function checkJournal(entry: Pick<JournalView, "postings">, against?: { accountId: string; amount: number }): JournalCheck {
   let debit = 0;

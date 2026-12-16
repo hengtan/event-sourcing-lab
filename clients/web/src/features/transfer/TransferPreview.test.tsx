@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { setLocale } from "../../lib/i18n";
@@ -9,11 +9,12 @@ const a = "0b0c3f2e-0a4f-4d3c-9d3e-8b7d6a5c4242";
 const b = "7d1e5a90-3c2b-4f6a-8e1d-2a9b4c6d9911";
 const plain = (text: string | null) => (text ?? "").replace(/\s/g, " ");
 
-function api(): TransfersApi & AccountsApi {
-  const GET = vi.fn(async (path: string, init: { params: { path?: { id: string } } }) =>
-    path === "/accounts"
-      ? { data: { accounts: [{ accountId: a }, { accountId: b }] }, response: new Response() }
-      : { data: { accountId: init.params.path!.id, balance: init.params.path!.id === a ? 2857.7 : 1500, currency: "BRL", version: 3 }, response: new Response() });
+function api(balances: Promise<void> = Promise.resolve()): TransfersApi & AccountsApi {
+  const GET = vi.fn(async (path: string, init: { params: { path?: { id: string } } }) => {
+    if (path === "/accounts") return { data: { accounts: [{ accountId: a }, { accountId: b }] }, response: new Response() };
+    await balances;
+    return { data: { accountId: init.params.path!.id, balance: init.params.path!.id === a ? 2857.7 : 1500, currency: "BRL", version: 3 }, response: new Response() };
+  });
   return { accounts: { GET }, transfers: { GET: vi.fn(), POST: vi.fn() } } as unknown as TransfersApi & AccountsApi;
 }
 
@@ -28,6 +29,17 @@ describe("TransferForm, the amount shows its consequence", () => {
     expect(plain(amount.getAttribute("aria-describedby") && document.getElementById(amount.getAttribute("aria-describedby")!)!.textContent)).toBe("Disponível: R$ 2.857,70");
     expect(screen.queryByTestId("amount-after")).not.toBeInTheDocument();
     expect(screen.queryByTestId("amount-short")).not.toBeInTheDocument();
+  });
+
+  it("holds the place of its lines from the moment the account is chosen, before the balance arrives", async () => {
+    let arrive = () => {};
+    const { amount } = await form({ api: api(new Promise<void>((resolve) => { arrive = resolve; })) });
+    const hint = screen.getByTestId("amount-hint");
+    expect(hint).toBeEmptyDOMElement();
+    expect(hint).toHaveClass("hint-lines");
+    expect(hint.parentElement).toHaveAttribute("id", amount.getAttribute("aria-describedby"));
+    arrive();
+    await waitFor(() => expect(plain(hint.textContent)).toBe("Disponível: R$ 2.857,70"));
   });
 
   it("shows the balance after the transfer as the amount is typed, as part of the field's description", async () => {
