@@ -32,7 +32,7 @@ dotnet test tests/Integration/Lab.Identity.IntegrationTests --nologo --filter "C
 ## Segurança
 
 - Nenhum segredo no código, no teste, no log nem na mensagem de commit. Valores vêm de variável de ambiente (`.env`, que está no `.gitignore`).
-- `scripts/secret-scan.sh --all` precisa passar. O gancho de pré-commit roda a mesma varredura nos arquivos em stage. Ative com `make hooks`.
+- `scripts/secret-scan.sh --all` precisa passar. O gancho de pré-commit roda a mesma varredura nos arquivos em stage e recusa o commit em que a fonte de uma página pública mudou sem o `make docs-public-ack`. Ative com `make hooks`, e rode `make guardrails` para repetir na sua máquina o que o CI confere antes de construir qualquer imagem.
 - Não registre e-mail, documento, token nem saldo em log ou em atributo de trace.
 - Não desligue autenticação, validação de assinatura de webhook ou checagem de tenant para um teste passar. Use o token de teste.
 - Ferramentas dadas a agentes (`Lab.AgentTools`) são somente leitura, com escopo mínimo e auditadas. Uma ferramenta nova que escreve exige decisão explícita do dono, não entra por conveniência.

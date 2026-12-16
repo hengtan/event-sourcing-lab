@@ -12,8 +12,8 @@ Esta página junta três coisas: as **regras** que um agente segue quando escrev
 ## Barreiras contra segredo
 
 - O `scripts/secret-scan.sh --staged|--all` procura 14 padrões: chave privada, chaves de nuvem e de pagamento, tokens do GitHub e do Slack, cadeia de conexão com chave, JWT e atribuição de credencial longa entre aspas.
-- O **gancho de pré-commit** (`.githooks/pre-commit`) roda a varredura nos arquivos em stage e confere o formato com `dotnet format`. Para ativar, rode `make hooks`.
-- No **CI**, o primeiro passo do job `checks` roda `--all`, então um segredo que passe pelo gancho (ou por quem o desligou) para na integração.
+- O **gancho de pré-commit** (`.githooks/pre-commit`) roda a varredura nos arquivos em stage, recusa o commit em que a fonte de uma página pública mudou sem a página ser reconhecida (`scripts/docs-check.sh --staged`) e confere o formato com `dotnet format`. Para ativar, rode `make hooks`.
+- No **CI**, o primeiro passo do job `guardrails` roda `--all`, e o job que constrói e publica as imagens espera por ele. Um segredo que passe pelo gancho (ou por quem o desligou) para na integração antes de qualquer imagem ser publicada, como explica o [PIPELINE-DE-CI.md](PIPELINE-DE-CI.md).
 - Valores de desenvolvimento curtos como `lab` não disparam, porque não são credenciais. O que dispara é a forma de um segredo de verdade.
 
 ## Ferramentas para agentes: servidor MCP somente leitura
@@ -62,4 +62,5 @@ O resultado da ferramenta (o saldo, por exemplo) **não** é gravado, só o tama
 - O dado sai do seu controle. O que a ferramenta devolve vai para o contexto do modelo, e como saldo e extrato são dado financeiro de cliente, a decisão de enviá-los a um provedor de modelo é do dono.
 - O scanner é de padrões, mais simples que o gitleaks, e não varre o histórico do git. Ou seja, ele pega a forma de um segredo, não um segredo qualquer.
 - O gancho só vale onde `make hooks` foi rodado, e por isso o CI é a rede de segurança.
+- A varredura já deixou passar o que deveria recusar. Com `pipefail` ligado, o `grep` de um arquivo com milhares de ocorrências morria quando o `head -1` fechava o pipe, e o script lia essa saída como nada encontrado, então um arquivo com 20.000 linhas no formato de chave saía como limpo, no gancho e no CI. No macOS, um conteúdo que não é UTF-8 válido também escapava, porque o `grep` de lá para de casar depois de um byte inválido. Os dois casos hoje são recusados, e os testes `A_file_with_thousands_of_hits_is_refused_like_a_file_with_one` e `Content_that_is_not_valid_text_is_scanned_all_the_same`, em `tests/Unit/Lab.AgentTools.Tests/SecretScanTests.cs`, falham se o defeito voltar. O histórico do git anterior à correção não foi varrido de novo. No modo `--staged`, um arquivo posto em stage e depois apagado do disco também era pulado, porque o script conferia a árvore de trabalho e não o índice, que é o que vai para o commit. Hoje o modo `--staged` lê o índice sempre, e o teste `A_file_staged_and_then_deleted_from_disk_is_read_from_the_index` falha se a conferência voltar.
 - As regras de revisão são um texto, e nada verifica sozinho que um revisor as aplicou. Só o que tem comando (testes de arquitetura, scanner, contratos) é imposto de verdade.
