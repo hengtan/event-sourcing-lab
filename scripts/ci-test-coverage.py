@@ -31,7 +31,9 @@ ALLOWED_FILTER = '--filter "Category!=TimingParity"'
 # Broker chaos tests stop the shared Kafka container, so they skip in the full run and get a run of their own, opted in and filtered to them.
 BROKER_CHAOS = re.compile(r"\[RequiresBrokerChaos(Fact|Theory)\b")
 CHAOS_RUN = 'LAB_BROKER_CHAOS=1 dotnet test'
-CHAOS_FILTER = '--filter "Category=BrokerChaos" --logger "console;verbosity=detailed"'
+CHAOS_FILTER = '--filter "Category=BrokerChaos" --logger "console;verbosity=detailed" --logger "trx;LogFileName=broker-chaos.trx" --results-directory /tmp/broker-chaos'
+# A filtered run exits 0 when it matches nothing or every test skips, so the step has to read the results and fail on either.
+CHAOS_VERIFY = "python3 scripts/ci-trx-ran.py /tmp/broker-chaos/broker-chaos.trx"
 # Gates CI does not satisfy yet. The projects still run, and these tests skip; listed so the summary does not overstate coverage.
 KNOWN_SKIPPED = {
     "tests/Integration/Lab.Messaging.IntegrationTests": "the Debezium tests need the connect image, which CI does not pull",
@@ -226,9 +228,11 @@ def main():
             continue
         if not any(not line.startswith(CHAOS_RUN) for _, _, line in found):
             problems.append(f"{relative} only runs its broker chaos tests; the rest of the project needs a full run too")
-        for _, arguments, line in found:
+        for step, arguments, line in found:
             rest = arguments.replace("--no-build", "").replace("--nologo", "").strip()
             if line.startswith(CHAOS_RUN) and rest == CHAOS_FILTER:
+                if CHAOS_VERIFY not in step:
+                    problems.append(f"{relative} runs its broker chaos tests without '{CHAOS_VERIFY}', so a run that skipped them all would pass")
                 continue
             if rest and rest != ALLOWED_FILTER:
                 problems.append(f"{relative} is run with '{rest}', which could leave gated tests out; run the whole project ({line})")
