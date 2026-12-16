@@ -34,7 +34,7 @@ guardrails ─> images ─┬─> contracts-and-front ─┐
                       └─> vps-boot ────────────┤
 checks ────────────────────────────────────────┤
 build-and-unit ────────────────────────────────┼─> ci-ok (sempre roda) ─> promote (só em push no main)
-integration (3 grupos) ────────────────────────┘
+integration (4 grupos) ────────────────────────┘
 ```
 
 | Job | Por que existe | Espera por |
@@ -43,7 +43,7 @@ integration (3 grupos) ───────────────────
 | `images` | Constrói as 16 imagens de serviço, o site público (`docs`), a edição de estudo (`study`) e o console (`console`) numa única execução do `docker buildx bake`, empurra tudo para o GHCR com a tag `sha-<commit>` e publica o mapa nome para digest. Com o mapa pronto, constrói a imagem `release`, que leva o `release.json` e os arquivos de deploy do commit | `guardrails` |
 | `checks` | O seed da demo, docs visuais, regras de alerta e SLO, manifestos do Kubernetes e do KEDA, Bicep, o build do portal de docs, os testes do script que busca uma release e os testes dos próprios guardrails | nada |
 | `build-and-unit` | Compila a solução com aviso tratado como erro, roda o replay contra os arquivos aprovados, os testes unitários e, sozinhos no runner, os de paridade de tempo | nada |
-| `integration` | Três grupos de testes de integração contra a infraestrutura real (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO e, num grupo, Keycloak), sem imagem de serviço, a não ser o simulador de Service Bus (veja a exceção abaixo) | nada |
+| `integration` | Quatro grupos de testes de integração contra a infraestrutura real (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO e, num grupo, Keycloak), sem imagem de serviço, a não ser o simulador de Service Bus (veja a exceção abaixo). O quarto grupo roda só os testes de caos no broker, que matam o contêiner do Kafka, por isso nunca dividem o broker com outra suíte, e o `scripts/ci-trx-ran.py` reprova a etapa se nenhum deles rodou ou se algum se pulou ([MENSAGERIA.md](MENSAGERIA.md)) | nada |
 | `contracts-and-front` | Contratos OpenAPI em dia, client tipado, front e o e2e de sessão curta contra os serviços rodando | `images` |
 | `e2e` | O e2e de navegador com acessibilidade, dividido em três pilhas | `images` |
 | `docs-live` | Portal de docs contra os serviços (Schemathesis, exemplos, snippets, Try it) | `images` |
@@ -114,7 +114,7 @@ O job termina com o `images.json`, que mapeia cada nome para `ghcr.io/<dono>/<re
 
 Só então o job constrói a imagem `release`, num segundo bake de um alvo só, porque ela precisa dos digests que o primeiro acabou de publicar. Ela também é `scratch` e leva em `/release` o `release.json` (commit, run e o digest de cada imagem), o diretório `deploy/vps` inteiro (o compose e o Caddyfile do edge) e os scripts `seed-demo.py`, `smoke-public.py` e `smoke-public.sh`, todos do mesmo commit. O digest dela sai no output `release` do job, separado do mapa, já que uma imagem não tem como listar o próprio digest.
 
-Há uma exceção, e ela é consciente. O grupo de integração do checkout ainda constrói o `fakeservicebus` no próprio runner, enquanto o `images` também o constrói e publica. O GitHub Actions só aceita `needs` no job inteiro, não numa perna da matriz, então fazer esse grupo puxar o digest exigiria que os três grupos de integração esperassem o `images` e começassem uns dois minutos mais tarde. Como o simulador é só de teste e nunca vai para a VPS, a construção dupla fica, e é a única.
+Há uma exceção, e ela é consciente. O grupo de integração do checkout ainda constrói o `fakeservicebus` no próprio runner, enquanto o `images` também o constrói e publica. O GitHub Actions só aceita `needs` no job inteiro, não numa perna da matriz, então fazer esse grupo puxar o digest exigiria que os quatro grupos de integração esperassem o `images` e começassem uns dois minutos mais tarde. Como o simulador é só de teste e nunca vai para a VPS, a construção dupla fica, e é a única.
 
 Sem o bake no laptop, nada muda: o `infra/docker-compose.yml` ganhou `image: ${LAB_IMAGE_<NOME>:-event-sourcing-lab-<serviço>}` em cada serviço construído, com o padrão igual ao nome que o compose já dava, e o `Makefile` usa `UP_BUILD ?= --build`. Os alvos `make up-*` continuam construindo localmente.
 

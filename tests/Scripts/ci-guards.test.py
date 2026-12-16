@@ -4,7 +4,9 @@
 Each guard is fed the real workflow with one gate loosened, or a small repository with one thing wrong, and has to say so. They need
 git, bash, node and the docker CLI, which every runner has, and no running stack.
 """
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -33,6 +35,7 @@ def load(name):
 guard = load("ci-test-coverage")
 ci_ok = load("ci-ok")
 action_scripts = load("action-scripts")
+trx = load("ci-trx-ran")
 
 
 def swap(text, old, new):
@@ -337,6 +340,89 @@ class ActionScripts(unittest.TestCase):
 
                 self.assertEqual(action_scripts.problems(action.name, text), [])
                 self.assertGreater(len(list(action_scripts.scripts(text))), 0)
+
+
+class BrokerChaosRun(unittest.TestCase):
+    """The broker chaos step runs a filtered, opted in suite, so a green exit code alone does not show that any chaos test ran."""
+
+    RESULT = '<UnitTestResult testName="BrokerChaosTests.{name}" outcome="{outcome}" />'
+
+    def report(self, *outcomes, counters=None):
+        results = "".join(self.RESULT.format(name=f"T{i}", outcome=o) for i, o in enumerate(outcomes))
+        executed = sum(1 for o in outcomes if o != "NotExecuted")
+        passed = sum(1 for o in outcomes if o == "Passed")
+        failed = sum(1 for o in outcomes if o == "Failed")
+        counters = counters or f'total="{len(outcomes)}" executed="{executed}" passed="{passed}" failed="{failed}"'
+        text = (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">'
+            f"<Results>{results}</Results><ResultSummary outcome=\"Completed\"><Counters {counters} /></ResultSummary></TestRun>"
+        )
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        path = pathlib.Path(folder) / "broker-chaos.trx"
+        path.write_text(text, encoding="utf-8")
+        return str(path)
+
+    def test_a_run_where_every_test_passed_is_green(self):
+        done = run("ci-trx-ran.py", self.report("Passed", "Passed"))
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("2 test(s) ran and passed", done.stdout)
+
+    def test_a_filter_that_matched_nothing_is_red(self):
+        done = run("ci-trx-ran.py", self.report())
+
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("no test ran", done.stderr)
+
+    def test_a_run_where_every_test_skipped_is_red(self):
+        done = run("ci-trx-ran.py", self.report("NotExecuted", "NotExecuted"))
+
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("no test ran", done.stderr)
+        self.assertIn("2 test(s) did not pass, skipped included", done.stderr)
+
+    def test_one_skipped_test_among_passing_ones_is_red(self):
+        done = run("ci-trx-ran.py", self.report("Passed", "NotExecuted"))
+
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("1 test(s) did not pass, skipped included", done.stderr)
+
+    def test_a_failed_test_is_red(self):
+        done = run("ci-trx-ran.py", self.report("Passed", "Failed"))
+
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("1 test(s) failed", done.stderr)
+
+    def test_a_missing_or_unreadable_file_is_red(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        broken = pathlib.Path(folder) / "broken.trx"
+        broken.write_text("<TestRun", encoding="utf-8")
+        for path in (str(pathlib.Path(folder) / "missing.trx"), str(broken)):
+            with self.subTest(path=path):
+                done = run("ci-trx-ran.py", path)
+
+                self.assertEqual(done.returncode, 1)
+                self.assertIn("cannot read", done.stderr)
+
+    def test_the_chaos_step_has_to_check_its_results(self):
+        verify = "          python3 scripts/ci-trx-ran.py /tmp/broker-chaos/broker-chaos.trx\n"
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        workflow = pathlib.Path(folder) / "ci.yml"
+        workflow.write_text(swap(CI, verify, ""), encoding="utf-8")
+        original = guard.WORKFLOW
+        guard.WORKFLOW = workflow
+        self.addCleanup(setattr, guard, "WORKFLOW", original)
+
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = guard.main()
+
+        self.assertEqual(code, 1)
+        self.assertIn("runs its broker chaos tests without 'python3 scripts/ci-trx-ran.py", out.getvalue())
+        self.assertIn("problems found: 1", out.getvalue())
 
 
 class Repository(unittest.TestCase):

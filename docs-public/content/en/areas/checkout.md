@@ -31,6 +31,8 @@ When a payment is declined, Payment publishes `payment.declined` and Inventory r
 
 A message that keeps failing goes to a dead letter queue instead of blocking the topic. To follow one order across the six services, use its trace and its correlation id.
 
+If Kafka goes down, orders keep coming in with 202, because each one is written to Postgres together with its event, and the outbox holds the events until the broker is back. A chaos test kills the Kafka container for 60 seconds while an order arrives every 250 ms, and another freezes a second Payments instance with SIGSTOP in the middle of a charge until the group hands its partitions to the healthy one. In both, every order ends completed, reaches the payment gateway exactly once and every outbox drains, because the gateway is called inside the inbox transaction, so a second delivery of the same message waits for the first or finds it done. While the broker is down, the lag alert goes quiet and only the outbox alerts can speak, and they wait about 2 minutes before they do. So a short outage like the drilled one, where the broker answered again 76 seconds after the kill, raises no alert at all, and a test pins that down; a separate test with an outage of several minutes shows both outbox alerts firing and then resolving once the outbox drains.
+
 ## Scope and limits
 
 Following one order across six databases and six topics is harder than reading one saga table, and that cost is exactly why Transfers uses orchestration instead. Orders and Checkout are isolated by the customer who owns them, but not yet by tenant.

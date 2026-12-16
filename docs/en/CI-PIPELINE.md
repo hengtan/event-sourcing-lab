@@ -34,7 +34,7 @@ guardrails ─> images ─┬─> contracts-and-front ─┐
                       └─> vps-boot ────────────┤
 checks ────────────────────────────────────────┤
 build-and-unit ────────────────────────────────┼─> ci-ok (always runs) ─> promote (push to main only)
-integration (3 groups) ────────────────────────┘
+integration (4 groups) ────────────────────────┘
 ```
 
 | Job | Why it exists | Waits for |
@@ -43,7 +43,7 @@ integration (3 groups) ───────────────────
 | `images` | Builds the 16 service images, the public docs site (`docs`), the study edition (`study`) and the console (`console`) in a single `docker buildx bake` run, pushes them to GHCR tagged `sha-<commit>` and publishes the name to digest map. Once the map exists, it builds the `release` image, which carries `release.json` and the commit's deploy files | `guardrails` |
 | `checks` | The demo seed, visual docs, alert and SLO rules, Kubernetes and KEDA manifests, Bicep, the docs portal build, the tests of the script that fetches a release and the tests of the guardrails themselves | nothing |
 | `build-and-unit` | Builds the solution with warnings as errors, replays the corpus against the approved files, runs the unit tests and then the timing parity tests alone on the runner | nothing |
-| `integration` | Three groups of integration tests against real infrastructure (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO and, in one group, Keycloak), with no service image, except the Service Bus simulator (see the exception below) | nothing |
+| `integration` | Four groups of integration tests against real infrastructure (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO and, in one group, Keycloak), with no service image, except the Service Bus simulator (see the exception below). The fourth group runs only the broker chaos tests, which kill the Kafka container, so they never share a broker with another suite, and `scripts/ci-trx-ran.py` fails the step if none of them ran or any of them skipped ([MENSAGERIA.md](../MENSAGERIA.md)) | nothing |
 | `contracts-and-front` | OpenAPI contracts up to date, the typed client, the front and the short session e2e against the running services | `images` |
 | `e2e` | The browser end to end suite with accessibility checks, dealt out to three stacks | `images` |
 | `docs-live` | The docs portal against the services (Schemathesis, examples, snippets, Try it) | `images` |
@@ -114,7 +114,7 @@ The job ends with `images.json`, which maps each name to `ghcr.io/<owner>/<repo>
 
 Only then does the job build the `release` image, in a second bake with a single target, because it needs the digests the first bake just pushed. It is also `scratch`, and under `/release` it carries `release.json` (the commit, the run and every image's digest), the whole `deploy/vps` directory (the compose file and the edge Caddyfile) and the `seed-demo.py`, `smoke-public.py` and `smoke-public.sh` scripts, all from the same commit. Its digest leaves the job in the `release` output, apart from the map, since an image can't list its own digest.
 
-There is one exception, and it is deliberate. The checkout integration group still builds `fakeservicebus` on its own runner, while `images` also builds and pushes it. GitHub Actions only accepts `needs` on a whole job, not on one leg of a matrix, so making that group pull the digest would make all three integration groups wait for `images` and start about two minutes later. Since the simulator is test-only and never reaches the VPS, the double build stays, and it is the only one.
+There is one exception, and it is deliberate. The checkout integration group still builds `fakeservicebus` on its own runner, while `images` also builds and pushes it. GitHub Actions only accepts `needs` on a whole job, not on one leg of a matrix, so making that group pull the digest would make all four integration groups wait for `images` and start about two minutes later. Since the simulator is test-only and never reaches the VPS, the double build stays, and it is the only one.
 
 Nothing changes on a laptop without bake: `infra/docker-compose.yml` now has `image: ${LAB_IMAGE_<NAME>:-event-sourcing-lab-<service>}` on every built service, with a default equal to the name compose already gave it, and the `Makefile` uses `UP_BUILD ?= --build`. The `make up-*` targets keep building locally.
 
