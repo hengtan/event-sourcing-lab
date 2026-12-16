@@ -736,4 +736,10 @@ export const en: Record<Key, string> = {
   "stmt.tech.statementGapText": "The statement already shows later versions and has no line for this one. The projection applies events in order, so this isn't lag: the line was lost or overwritten, and the entry has no line to be compared with.",
   "stmt.tech.journalFailed": "The journal could not be read right now, so the technical statement is not available.",
   "stmt.tech.reload": "Read the journal again",
+  "stmt.tech.revisionUnknown": "This line has no stream version recorded",
+  "stmt.tech.unpaired": "Not paired",
+  "stmt.tech.unpairedLineText": "This line was written before statement lines recorded their stream version. Without one, its id doesn't point to a journal entry, and the screen won't guess an entry from its position. That isn't a failed check.",
+  "stmt.tech.unpairedEntryText": "The statement starts with lines written before they recorded a stream version, and this entry's line may be one of them. It's checked on its own postings only.",
+  "stmt.tech.unpairedOne": "1 line that moves money was written before statement lines recorded their stream version, so it can't be paired with its journal entry here. That isn't a failure: the entries are still checked on their own postings.",
+  "stmt.tech.unpairedMany": "{count} lines that move money were written before statement lines recorded their stream version, so they can't be paired with their journal entries here. That isn't a failure: the entries are still checked on their own postings.",
 };

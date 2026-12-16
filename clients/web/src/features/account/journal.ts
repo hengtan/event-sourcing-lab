@@ -115,6 +115,7 @@ export function useJournal(api: Pick<AccountsApi, "accounts">, id: string, enabl
   const [entries, setEntries] = useState<JournalView[]>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [settled, setSettled] = useState(0);
 
   useEffect(() => {
     if (!enabled) return;
@@ -123,12 +124,15 @@ export function useJournal(api: Pick<AccountsApi, "accounts">, id: string, enabl
       try {
         const result = await api.accounts.GET("/accounts/{id}/journal", { params: { path: { id }, header: {} } });
         if (!alive) return;
+        setSettled(attempt);
         if (result.data) {
           setEntries(result.data.entries.map((e) => ({ id: e.id, revision: e.revision, eventType: e.eventType, counterpartyAccountId: e.counterpartyAccountId ?? null, correlationId: e.correlationId ?? null, kind: e.kind, at: e.at, reference: e.reference, postings: e.postings.map((p) => ({ ledger: p.ledger, ledgerName: p.ledgerName, accountId: p.accountId ?? null, debit: p.debit, credit: p.credit })) })));
           setFailed(false);
         } else setFailed(true);
       } catch {
-        if (alive) setFailed(true);
+        if (!alive) return;
+        setSettled(attempt);
+        setFailed(true);
       }
     })();
     return () => {
@@ -136,5 +140,5 @@ export function useJournal(api: Pick<AccountsApi, "accounts">, id: string, enabl
     };
   }, [api, id, enabled, version, attempt]);
 
-  return { entries, failed, reload: () => setAttempt((n) => n + 1) };
+  return { entries, failed, reload: () => setAttempt((n) => n + 1), reloading: attempt !== settled };
 }

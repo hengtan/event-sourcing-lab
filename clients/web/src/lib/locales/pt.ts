@@ -734,6 +734,12 @@ export const pt = {
   "stmt.tech.statementGapText": "O extrato já mostra versões depois desta e não tem a linha desta. Como a projeção aplica os eventos em ordem, isso não é atraso: a linha se perdeu ou foi sobrescrita, e o lançamento fica sem a linha com que seria comparado.",
   "stmt.tech.journalFailed": "Não foi possível ler o diário agora, por isso o extrato técnico não está disponível.",
   "stmt.tech.reload": "Ler o diário de novo",
+  "stmt.tech.revisionUnknown": "Versão do fluxo não registrada nesta linha",
+  "stmt.tech.unpaired": "Sem par",
+  "stmt.tech.unpairedLineText": "Esta linha foi gravada antes de as linhas do extrato guardarem a versão do fluxo. Sem a versão, o id dela não aponta para um lançamento, e a tela não adivinha um pela posição. Isso não é uma falha de conferência.",
+  "stmt.tech.unpairedEntryText": "O extrato começa com linhas gravadas antes de guardarem a versão do fluxo, e a linha deste lançamento pode ser uma delas. Ele é conferido só pelas próprias partidas.",
+  "stmt.tech.unpairedOne": "1 linha que move dinheiro foi gravada antes de as linhas do extrato guardarem a versão do fluxo, então ela não pode ser ligada ao seu lançamento aqui. Isso não é uma falha: os lançamentos continuam conferidos pelas próprias partidas.",
+  "stmt.tech.unpairedMany": "{count} linhas que movem dinheiro foram gravadas antes de as linhas do extrato guardarem a versão do fluxo, então elas não podem ser ligadas aos seus lançamentos aqui. Isso não é uma falha: os lançamentos continuam conferidos pelas próprias partidas.",
 } as const;
 
 export type Key = keyof typeof pt;

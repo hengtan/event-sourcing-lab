@@ -107,5 +107,20 @@ for (const [device, viewport] of sizes) {
       await accessible(page, `technical gap ${device}`);
       expect(stubbed.unexpected).toEqual([]);
     });
+
+    test("lines written before they carried a stream version are not paired and raise no failed check", async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const legacy = { ...current, lines: current.lines.map((line, i) => ({ ...line, id: `${CURRENT}:legacy-${String(i).padStart(6, "0")}`, revision: null })) };
+      const { stubbed } = await open(page, { accounts: [legacy, savings], engineering: true });
+      const statement = page.getByTestId("statement-technical");
+      await expect(statement.locator('[data-testid="statement-block"][data-state="unpaired"]')).toHaveCount(2 * currentMovements.length);
+      await expect(statement.getByTestId("statement-gaps")).toHaveCount(0);
+      await expect(statement.getByText("Não confere")).toHaveCount(0);
+      await expect(statement.getByTestId("statement-unpaired")).toContainText(`${currentMovements.length} linhas que movem dinheiro foram gravadas antes`);
+      await expect(statement.getByTestId("journal-tally")).toHaveText(`${currentMovements.length} de ${currentMovements.length} lançamentos fecham`);
+      expect(await fitsTheWidth(page)).toBe(true);
+      await accessible(page, `technical legacy ${device}`);
+      expect(stubbed.unexpected).toEqual([]);
+    });
   });
 }

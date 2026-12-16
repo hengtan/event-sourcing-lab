@@ -15,7 +15,7 @@ interface Props {
   streamVersion: number;
   currency: string;
   accountId: string;
-  journal: { entries?: JournalView[]; failed: boolean; reload?: () => void };
+  journal: { entries?: JournalView[]; failed: boolean; reload?: () => void; reloading?: boolean };
 }
 
 const fullDate = (at: string, currency: string): string =>
@@ -93,6 +93,7 @@ const stateLabel: Record<Exclude<BlockState, "checked">, Parameters<typeof t>[0]
   "statement-pending": "stmt.tech.statementPending",
   "journal-gap": "journal.off",
   "statement-gap": "journal.off",
+  unpaired: "stmt.tech.unpaired",
 };
 
 const stateNote: Partial<Record<BlockState, Parameters<typeof t>[0]>> = {
@@ -102,19 +103,27 @@ const stateNote: Partial<Record<BlockState, Parameters<typeof t>[0]>> = {
   "statement-gap": "stmt.tech.statementGapText",
 };
 
+const noteOf = (block: TechnicalBlock): Parameters<typeof t>[0] | undefined =>
+  block.state === "unpaired" ? (block.line ? "stmt.tech.unpairedLineText" : "stmt.tech.unpairedEntryText") : stateNote[block.state];
+
 const isGap = (state: BlockState): boolean => state === "journal-gap" || state === "statement-gap";
 
 function StateBadge({ state }: { state: Exclude<BlockState, "checked"> }) {
   if (isGap(state)) return <Badge tone="err" icon={TriangleAlert} data-testid="statement-block-state">{t(stateLabel[state])}</Badge>;
-  return <Badge tone={state === "no-postings" ? "neutral" : "warn"} data-testid="statement-block-state">{t(stateLabel[state])}</Badge>;
+  return <Badge tone={state === "no-postings" || state === "unpaired" ? "neutral" : "warn"} data-testid="statement-block-state">{t(stateLabel[state])}</Badge>;
 }
 
 function Block({ block, currency }: { block: TechnicalBlock; currency: string }) {
   const { entry, check, line } = block;
+  const note = noteOf(block);
   return (
-    <li className="stmt-block" data-testid="statement-block" data-revision={block.revision} data-state={block.state}>
+    <li className="stmt-block" data-testid="statement-block" data-revision={block.legacy ? undefined : block.revision} data-state={block.state}>
       <div className="stmt-block-head">
-        <span className="stmt-rev num" aria-label={t("stmt.tech.revision", { revision: block.revision })}>v{String(block.revision).padStart(2, "0")}</span>
+        {block.legacy ? (
+          <span className="stmt-rev num" aria-label={t("stmt.tech.revisionUnknown")}>v–</span>
+        ) : (
+          <span className="stmt-rev num" aria-label={t("stmt.tech.revision", { revision: block.revision })}>v{String(block.revision).padStart(2, "0")}</span>
+        )}
         <span className="stmt-block-what">
           <span className="evt">{block.eventType}</span>
           <span className="meta">{fullDate(block.at, currency)} · {time(block.at, currency)}{line && line.amount !== 0 ? " · " : ""}{line && line.amount !== 0 ? <Money value={line.amount} currency={currency} signed /> : null}</span>
@@ -139,7 +148,7 @@ function Block({ block, currency }: { block: TechnicalBlock; currency: string })
           {check.problem && <p className="lg-problem" data-testid="statement-block-problem">{problemText(check.problem, check.difference, currency)}</p>}
         </div>
       )}
-      {stateNote[block.state] && <p className="stmt-block-note">{t(stateNote[block.state]!)}</p>}
+      {note && <p className="stmt-block-note">{t(note)}</p>}
       {block.correlationId && <p className="stmt-corr"><span>{t("drawer.correlation")}</span> <code>{block.correlationId}</code></p>}
     </li>
   );
@@ -150,7 +159,7 @@ function TechnicalStatement({ lines, streamVersion, currency, accountId, journal
     return (
       <section className="stmt" aria-label={t("stmt.tech.label")} data-testid="statement-technical">
         <Notice tone="error">{t("stmt.tech.journalFailed")}</Notice>
-        {journal.reload && <div><Button variant="secondary" size="sm" icon={RotateCw} onClick={journal.reload}>{t("stmt.tech.reload")}</Button></div>}
+        {journal.reload && <div><Button variant="secondary" size="sm" icon={RotateCw} loading={journal.reloading} onClick={journal.reload}>{t("stmt.tech.reload")}</Button></div>}
       </section>
     );
   }
@@ -180,7 +189,12 @@ function TechnicalStatement({ lines, streamVersion, currency, accountId, journal
           <span data-testid="journal-pending">{count(view.journalPending, "stmt.tech.journalBehindOne", "stmt.tech.journalBehindMany")}</span>
         </Notice>
       )}
-      {view.journalPending > 0 && journal.reload && <div><Button variant="secondary" size="sm" icon={RotateCw} onClick={journal.reload}>{t("stmt.tech.reload")}</Button></div>}
+      {view.journalPending > 0 && journal.reload && <div><Button variant="secondary" size="sm" icon={RotateCw} loading={journal.reloading} onClick={journal.reload}>{t("stmt.tech.reload")}</Button></div>}
+      {view.unpaired > 0 && (
+        <Notice tone="info" className="stmt-pending">
+          <span data-testid="statement-unpaired">{count(view.unpaired, "stmt.tech.unpairedOne", "stmt.tech.unpairedMany")}</span>
+        </Notice>
+      )}
       <Description
         label={t("stmt.tech.facts")}
         items={[

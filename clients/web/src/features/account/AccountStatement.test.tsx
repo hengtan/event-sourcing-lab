@@ -28,7 +28,7 @@ const entries: JournalView[] = [
 ];
 
 const customer = (streamVersion = 3) => render(<AccountStatement version="customer" lines={lines} streamVersion={streamVersion} currency="BRL" accountId={account} journal={{ failed: false }} />);
-const technical = (journal: { entries?: JournalView[]; failed: boolean; reload?: () => void }, shown: Line[] = lines, streamVersion = 3) =>
+const technical = (journal: { entries?: JournalView[]; failed: boolean; reload?: () => void; reloading?: boolean }, shown: Line[] = lines, streamVersion = 3) =>
   render(<AccountStatement version="technical" lines={shown} streamVersion={streamVersion} currency="BRL" accountId={account} journal={journal} />);
 
 describe("AccountStatement, the customer version", () => {
@@ -119,6 +119,30 @@ describe("AccountStatement, the technical version", () => {
     expect(within(hole).getByTestId("statement-block-state")).toHaveTextContent("Não confere");
     expect(screen.getByTestId("statement-gaps")).toHaveTextContent("1 versão do fluxo falta");
     expect(screen.queryByTestId("statement-pending")).not.toBeInTheDocument();
+  });
+
+  it("shows lines written before they carried a stream version as not paired, with no failed check and no gap", () => {
+    const legacy = lines.map((l, i) => ({ ...l, id: `${account}:legacy-${String(i).padStart(6, "0")}`, revision: null }));
+    const old = entries.map((e) => ({ ...e, id: `${account}:${String(e.revision).padStart(10, "0")}` }));
+    technical({ entries: old, failed: false }, legacy);
+    const blocks = screen.getAllByTestId("statement-block");
+    expect(blocks.filter((b) => b.dataset.state === "unpaired")).toHaveLength(6);
+    expect(screen.queryAllByText("Não confere")).toHaveLength(0);
+    expect(screen.queryByTestId("statement-gaps")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("journal-pending")).not.toBeInTheDocument();
+    expect(screen.getByTestId("statement-unpaired")).toHaveTextContent("3 linhas que movem dinheiro foram gravadas antes de as linhas do extrato guardarem a versão do fluxo");
+    const line = blocks.find((b) => b.dataset.state === "unpaired" && b.dataset.revision === undefined)!;
+    expect(within(line).getByLabelText("Versão do fluxo não registrada nesta linha")).toHaveTextContent("v–");
+    expect(within(line).getByTestId("statement-block-state")).toHaveTextContent("Sem par");
+    expect(within(line).getByText(/a tela não adivinha um pela posição/)).toBeInTheDocument();
+    expect(screen.getByTestId("journal-tally")).toHaveTextContent("3 de 3 lançamentos fecham");
+  });
+
+  it("shows the journal read again as busy until it answers", () => {
+    technical({ failed: true, reload: vi.fn(), reloading: true });
+    const button = screen.getByRole("button", { name: "Ler o diário de novo" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
   });
 
   it("says the journal could not be read instead of showing an empty statement", () => {

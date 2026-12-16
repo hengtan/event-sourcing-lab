@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { checkJournal, matchJournal, postingTotals, summarizeJournals, type JournalView, type PostingView } from "./journal";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { AccountsApi } from "../../lib/lab";
+import { checkJournal, matchJournal, postingTotals, summarizeJournals, useJournal, type JournalView, type PostingView } from "./journal";
 
 const entry = (id: string, revision: number, kind: string): JournalView => ({ id, revision, kind, eventType: "MoneyDeposited", counterpartyAccountId: null, correlationId: null, at: "2026-12-01T10:01:00Z", reference: null, postings: [] });
 const line = (id: string, kind: string, amount = 1) => ({ id, kind, eventType: "MoneyDeposited", amount, at: "2026-12-01T10:01:00Z", reference: null });
@@ -123,5 +125,25 @@ describe("summarizeJournals", () => {
   it("never reports an entry the statement has not caught up with as a mismatch", () => {
     expect(summarizeJournals([], [journal(1, [debit(10), credit(10, account)])], account).balanced).toBe(1);
     expect(summarizeJournals([line("a:1", "deposit", 99)], [journal(1, [debit(10), credit(10, account)])], account).first?.problem).toBe("line");
+  });
+});
+
+describe("useJournal", () => {
+  it("says a second read is busy until the journal answers it", async () => {
+    const answers: Array<(value: unknown) => void> = [];
+    const GET = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
+    const api = { accounts: { GET } } as unknown as Pick<AccountsApi, "accounts">;
+    const { result } = renderHook(() => useJournal(api, "a", true, 1));
+    await waitFor(() => expect(GET).toHaveBeenCalledTimes(1));
+    expect(result.current.reloading).toBe(false);
+    await act(async () => answers[0]!({ error: { status: 503 } }));
+    expect(result.current.failed).toBe(true);
+    act(() => result.current.reload());
+    await waitFor(() => expect(GET).toHaveBeenCalledTimes(2));
+    expect(result.current.reloading).toBe(true);
+    await act(async () => answers[1]!({ data: { entries: [] } }));
+    expect(result.current.reloading).toBe(false);
+    expect(result.current.failed).toBe(false);
+    expect(result.current.entries).toEqual([]);
   });
 });

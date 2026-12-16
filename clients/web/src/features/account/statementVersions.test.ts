@@ -126,4 +126,26 @@ describe("technicalStatement", () => {
     const view = technicalStatement([opened, line(1, "deposit", 100)], [entry(1, [cash(90, 0), own(0, 90)])], account, 1);
     expect(view.blocks[1]?.check?.problem).toBe("line");
   });
+
+  it("does not report a line written before lines carried a version as a gap, and never pairs it by position", () => {
+    const legacy = (index: number, kind: string, amount: number): Line => ({ id: `${account}:legacy-${String(index).padStart(6, "0")}`, kind, eventType: "MoneyDeposited", amount, at: `2026-11-0${index + 1}T10:00:00Z`, reference: null, revision: null });
+    const lines = [legacy(0, "account-opened", 0), legacy(1, "deposit", 100)];
+    const view = technicalStatement(lines, [{ ...entry(1, [cash(100, 0), own(0, 100)]), id: `${account}:0000000001` }], account, 1);
+    expect(view.blocks.map((b) => [b.revision, b.state, b.legacy, b.line ? "line" : "entry"])).toEqual([[0, "no-postings", true, "line"], [1, "unpaired", true, "line"], [1, "unpaired", false, "entry"]]);
+    expect(view.gaps).toBe(0);
+    expect(view.unpaired).toBe(1);
+    expect(view.journalPending).toBe(0);
+    expect(view.statementPending).toBe(0);
+    expect(view.blocks[2]?.check?.problem).toBeUndefined();
+  });
+
+  it("still finds a real gap above the first line that carries a version in a history that starts with older lines", () => {
+    const legacy = (index: number, amount: number): Line => ({ id: `${account}:legacy-${String(index).padStart(6, "0")}`, kind: index === 0 ? "account-opened" : "deposit", eventType: "MoneyDeposited", amount, at: `2026-11-0${index + 1}T10:00:00Z`, reference: null, revision: null });
+    const lines = [legacy(0, 0), legacy(1, 100), line(2, "deposit", 50), line(4, "deposit", 5)];
+    const entries = [{ ...entry(1, [cash(100, 0), own(0, 100)]), id: `${account}:0000000001` }, entry(2, [cash(50, 0), own(0, 50)]), entry(3, [cash(7, 0), own(0, 7)]), entry(4, [cash(5, 0), own(0, 5)])];
+    const view = technicalStatement(lines, entries, account, 4);
+    expect(view.blocks.filter((b) => !b.legacy).map((b) => [b.revision, b.state])).toEqual([[1, "unpaired"], [2, "checked"], [3, "statement-gap"], [4, "checked"]]);
+    expect(view.gaps).toBe(1);
+    expect(view.unpaired).toBe(1);
+  });
 });

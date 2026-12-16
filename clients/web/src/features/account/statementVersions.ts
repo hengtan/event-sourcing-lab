@@ -77,7 +77,7 @@ export function customerStatement(lines: readonly Line[], version: number): Cust
   };
 }
 
-export type BlockState = "checked" | "no-postings" | "journal-pending" | "statement-pending" | "journal-gap" | "statement-gap";
+export type BlockState = "checked" | "no-postings" | "journal-pending" | "statement-pending" | "journal-gap" | "statement-gap" | "unpaired";
 
 export interface TechnicalBlock {
   id: string;
@@ -90,6 +90,7 @@ export interface TechnicalBlock {
   entry?: JournalView;
   check?: JournalCheck;
   state: BlockState;
+  legacy: boolean;
 }
 
 export interface TechnicalStatement {
@@ -100,6 +101,7 @@ export interface TechnicalStatement {
   statementPending: number;
   journalPending: number;
   gaps: number;
+  unpaired: number;
 }
 
 /**
@@ -113,23 +115,33 @@ export interface TechnicalStatement {
  * the screen reports it as a failed check, never as lag. A line that moves nothing, such as the opening, is
  * `no-postings`. Every entry present is checked with the same rules as the line drawer, and the debit and credit
  * totals are summed in ten-thousandths of the unit.
+ *
+ * A line written before statement lines carried their stream version has no version of its own, so its id cannot
+ * name its entry and the join never guesses one by position. Such a line that moves money is `unpaired`, and so is
+ * an entry below the first line that does carry a version while such lines exist, because its line may be one of
+ * them. Neither counts as a gap: nothing proves a loss, only that this history cannot be paired here. These lines
+ * form a prefix of the statement, since the projection only appends and every line written since carries a version.
  */
 export function technicalStatement(lines: readonly Line[], entries: readonly JournalView[], accountId: string, version: number): TechnicalStatement {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const seen = new Set<string>();
   const journalHigh = entries.reduce((high, entry) => Math.max(high, entry.revision), -1);
   const statementHigh = highest(lines);
+  const hasLegacy = lines.some((line) => line.revision == null);
+  const firstVersioned = lines.reduce((low, line) => (line.revision == null ? low : Math.min(low, line.revision)), Number.POSITIVE_INFINITY);
   const blocks: TechnicalBlock[] = lines.map((line, index) => {
     const entry = byId.get(line.id);
+    const legacy = line.revision == null;
     const revision = line.revision ?? index;
-    const base = { id: line.id, revision, at: line.at, eventType: line.eventType || entry?.eventType || "", kind: line.kind, correlationId: line.correlationId ?? entry?.correlationId ?? null, line };
-    if (!entry) return { ...base, state: fine(line.amount) === 0 ? "no-postings" : revision > journalHigh ? "journal-pending" : "journal-gap" };
+    const base = { id: line.id, revision, at: line.at, eventType: line.eventType || entry?.eventType || "", kind: line.kind, correlationId: line.correlationId ?? entry?.correlationId ?? null, line, legacy };
+    if (!entry) return { ...base, state: fine(line.amount) === 0 ? "no-postings" : legacy ? "unpaired" : revision > journalHigh ? "journal-pending" : "journal-gap" };
     seen.add(entry.id);
     return { ...base, entry, check: checkJournal(entry, { accountId, amount: line.amount }), state: "checked" };
   });
   for (const entry of entries) {
     if (seen.has(entry.id)) continue;
-    blocks.push({ id: entry.id, revision: entry.revision, at: entry.at, eventType: entry.eventType, kind: entry.kind, correlationId: entry.correlationId, entry, check: checkJournal(entry), state: entry.revision > statementHigh ? "statement-pending" : "statement-gap" });
+    const state: BlockState = entry.revision > statementHigh ? "statement-pending" : hasLegacy && entry.revision < firstVersioned ? "unpaired" : "statement-gap";
+    blocks.push({ id: entry.id, revision: entry.revision, at: entry.at, eventType: entry.eventType, kind: entry.kind, correlationId: entry.correlationId, entry, check: checkJournal(entry), state, legacy: false });
   }
   blocks.sort((a, b) => a.revision - b.revision);
 
@@ -150,5 +162,6 @@ export function technicalStatement(lines: readonly Line[], entries: readonly Jou
     statementPending: Math.max(0, version - statementHigh),
     journalPending: blocks.filter((b) => b.state === "journal-pending").length,
     gaps: blocks.filter((b) => b.state === "journal-gap" || b.state === "statement-gap").length,
+    unpaired: blocks.filter((b) => b.state === "unpaired" && b.line).length,
   };
 }
