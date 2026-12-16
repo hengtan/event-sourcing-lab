@@ -108,7 +108,7 @@ public sealed class ReadYourWritesRouter(IWalPositions positions, ReplicaReadOpt
             WalPosition? replayed;
             try
             {
-                replayed = await ReplayedWithinAsync(started, ct);
+                replayed = await ReplayedWithinAsync(options.MaxWait - time.GetElapsedTime(started), ct);
             }
             catch (TimeoutException) when (answered && !ct.IsCancellationRequested)
             {
@@ -144,12 +144,9 @@ public sealed class ReadYourWritesRouter(IWalPositions positions, ReplicaReadOpt
     /// A replica that hangs instead of refusing (a frozen host, a dropped network) would otherwise hold the read for the driver's own
     /// timeouts, which are seconds long. The question gets only what is left of the wait, and a replica that does not answer in that
     /// time counts as unavailable. The abandoned query keeps its own timeout, and its failure is observed so it never surfaces later.
-    /// A timer may fire a fraction of a millisecond before the clock says the time is up, so a timeout waits out what the clock still
-    /// owes before it is reported: a read that falls back to the primary on a timeout has always waited the whole wait.
     /// </summary>
-    private async Task<WalPosition?> ReplayedWithinAsync(long started, CancellationToken ct)
+    private async Task<WalPosition?> ReplayedWithinAsync(TimeSpan remaining, CancellationToken ct)
     {
-        var remaining = options.MaxWait - time.GetElapsedTime(started);
         var question = positions.ReplayedAsync(ct);
         try
         {
@@ -158,11 +155,6 @@ public sealed class ReadYourWritesRouter(IWalPositions positions, ReplicaReadOpt
         catch (TimeoutException)
         {
             _ = question.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-            for (var owed = options.MaxWait - time.GetElapsedTime(started); owed > TimeSpan.Zero; owed = options.MaxWait - time.GetElapsedTime(started))
-            {
-                await Task.Delay(owed, time, ct);
-            }
-
             throw;
         }
     }
