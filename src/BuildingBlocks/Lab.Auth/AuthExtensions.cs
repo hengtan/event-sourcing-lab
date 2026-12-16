@@ -414,13 +414,19 @@ public static class AuthExtensions
 }
 
 /// <summary>
-/// The fallback policy also reaches a request that matched no endpoint. Such a request runs no handler, so it is let through to the plain 404
-/// instead of a 401 that would only tell a scanner which paths exist. Every request that matched a route is decided by its policy as usual.
+/// The fallback policy also reaches a request that matched none of the app's routes: either no path matched, or the path matched but the
+/// method did not, and routing put its own 405 endpoint in place. Neither runs an app handler, so both are let through to the plain 404 or
+/// to the 405 with its Allow header, instead of a 401 that would hide the real answer and only tell a scanner which paths exist. Every
+/// request that reached a mapped route is decided by its policy as usual.
 /// </summary>
 internal sealed class UnmatchedPathPassesThrough : IAuthorizationMiddlewareResultHandler
 {
     private readonly AuthorizationMiddlewareResultHandler _default = new();
 
     public Task HandleAsync(RequestDelegate next, HttpContext context, AuthorizationPolicy policy, PolicyAuthorizationResult authorizeResult) =>
-        context.GetEndpoint() is null ? next(context) : _default.HandleAsync(next, context, policy, authorizeResult);
+        IsRoutingRejection(context.GetEndpoint()) ? next(context) : _default.HandleAsync(next, context, policy, authorizeResult);
+
+    /// <summary>Routing's own 405 endpoint is a bare endpoint with no metadata; every route the app maps is a route endpoint.</summary>
+    private static bool IsRoutingRejection(Endpoint? endpoint) =>
+        endpoint is null || (endpoint is not RouteEndpoint && endpoint.Metadata.Count == 0);
 }

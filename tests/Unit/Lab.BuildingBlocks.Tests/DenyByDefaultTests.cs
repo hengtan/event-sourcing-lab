@@ -77,6 +77,21 @@ public sealed class DenyByDefaultTests
     }
 
     [Fact]
+    public async Task A_method_the_route_does_not_serve_stays_a_405_so_an_anonymous_caller_learns_the_method_not_a_401()
+    {
+        var (app, client) = await StartAsync(authOn: true);
+        await using var _ = app;
+        using var __ = client;
+
+        foreach (var method in new[] { HttpMethod.Trace, HttpMethod.Delete, HttpMethod.Post })
+        {
+            var refused = await client.SendAsync(new HttpRequestMessage(method, "/unmarked"));
+            refused.StatusCode.ShouldBe(HttpStatusCode.MethodNotAllowed, $"{method} /unmarked");
+            refused.Content.Headers.Allow.ShouldContain("GET");
+        }
+    }
+
+    [Fact]
     public async Task With_authentication_on_only_the_routes_marked_anonymous_answer_without_a_token()
     {
         var (app, client) = await StartAsync(authOn: true);

@@ -188,7 +188,7 @@
         "pt": "e9d16af0bebb3890"
       },
       "sources": {
-        "docs/AUTENTICACAO.md": "119d9feafb05f8acb13e97b5ff7133a8926ae10929b2177c8339807b7c2205d3",
+        "docs/AUTENTICACAO.md": "5695ae2df2bb29c0bbd7eed12ef62c6c4fc875045e8dcf93641f99f4b5d012f1",
         "docs/BFF.md": "aa10d7ac78c278598f55210be7e41f25e7699c5a7406948fe4d18d275ccc6fce",
         "docs/diagramas/fontes/browser-cookie-session.json": "7a457b0ca2600de1df335a8e26f40d9e6fd0be8ebd0d9db26732f1f6ceb50b9e"
       }
@@ -276,7 +276,7 @@
         "pt": "bf66c510b4e8ed38"
       },
       "sources": {
-        "docs/AUTENTICACAO.md": "119d9feafb05f8acb13e97b5ff7133a8926ae10929b2177c8339807b7c2205d3",
+        "docs/AUTENTICACAO.md": "5695ae2df2bb29c0bbd7eed12ef62c6c4fc875045e8dcf93641f99f4b5d012f1",
         "docs/en/CONCURRENCY-AND-PARALLELISM.md": "c3004e1f8f16de4df408448c54d74e120d1bc57ffbdee6d035ad7e0e55722869",
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
