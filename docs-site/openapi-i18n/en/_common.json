@@ -3,7 +3,7 @@
     "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
     "Human-readable explanation.": "Human-readable explanation.",
     "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
-    "Stable, machine-readable error code.": "Stable, machine-readable error code.",
+    "Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json.": "Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json.",
     "Seconds to wait before trying again.": "Seconds to wait before trying again.",
     "Optional. Ties this call to everything it causes. The same id is returned on the response.": "Optional. Ties this call to everything it causes. The same id is returned on the response.",
     "Any other error. The body is a problem document whose title is the stable error code to branch on.": "Any other error. The body is a problem document whose title is the stable error code to branch on.",
