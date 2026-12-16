@@ -90,7 +90,7 @@ A reserva grava primeiro a linha da agenda, depois o lançamento e por último o
 
 ### Idempotência
 
-O id da reserva vem do tenant e do `Idempotency-Key` (SHA-256), então repetir a reserva depois de um reinício, com o cache de idempotência vazio, cai na mesma reserva e nas mesmas referências, e a mesma chave com outro corpo recebe 422 `idempotency.key_reuse`. A autorização de cartão pela API, o pedido de payout e a abertura de depósito a prazo seguem a mesma regra, com o id tirado de `DerivedId` ([GATEWAY.md](GATEWAY.md#o-mesmo-buraco-no-ledger)). Nos passos, a repetição no mesmo processo devolve a resposta guardada. Depois de um reinício, a referência impede que o dinheiro se mova de novo, mas a resposta pode ser 409 em vez da original.
+O id da reserva vem do tenant e do `Idempotency-Key` (SHA-256), então repetir a reserva depois de um reinício, com o cache de idempotência vazio, cai na mesma reserva e nas mesmas referências, e a mesma chave com outro corpo recebe 422 `idempotency.key_reuse`. A autorização de cartão pela API, o pedido de payout e a abertura de depósito a prazo seguem a mesma regra, com o id tirado de `DerivedId` ([GATEWAY.md](GATEWAY.md#o-mesmo-buraco-no-ledger)). Nos passos, a repetição devolve a resposta guardada byte a byte, mesmo depois de um reinício, porque a chave mora no Postgres junto com o razão (ver [Idempotência durável](#idempotência-durável)).
 
 ### Erros
 
@@ -105,6 +105,33 @@ O de integração, `tests/Integration/Lab.Ledger.IntegrationTests/FundHoldTests.
 ## Ordem das escritas, sem transação distribuída
 
 O lançamento é postado **antes** do evento do agregado, com a mesma referência em toda tentativa. Assim, se o processo cai entre os dois, o retry posta de novo (um no-op) e o evento entra. A ordem inversa poderia deixar um evento sem dinheiro por trás, que é o pior defeito possível.
+
+## Idempotência durável
+
+Toda rota do Ledger que move dinheiro (as 15 escritas de carteira, depósito a prazo, cartão, reserva e payout) passa pelo filtro `DurableIdempotency`, e a chave fica na tabela `ledger_idempotency`, no mesmo banco do razão. Por isso a pergunta "mesma chave, mesma resposta?" tem a mesma resposta antes e depois de um reinício, e também quando a repetição cai em outra réplica.
+
+O caminho de uma escrita com chave é este:
+
+1. **Reserva.** Um `INSERT ... ON CONFLICT DO NOTHING` grava a chave com o tenant, quem chama, a rota, o hash do pedido (método, caminho e corpo) e um token da reserva. Só um pedido ganha a chave, então dois pedidos iguais nunca rodam juntos.
+2. **Lançamento.** Cada lançamento que a rota posta entra em `journal_references` da chave **dentro da transação do próprio lançamento** (`PostgresJournalStore` com `recordsIdempotency`). Assim, a chave e o dinheiro que ela moveu são gravados juntos ou não são gravados. Se a reserva já não é deste pedido, porque outro a assumiu depois que o prazo dela venceu, o lançamento é desfeito e o pedido recebe 409.
+3. **Resposta.** Quando a rota dá certo (2xx), o status, o `Location`, o tipo de conteúdo e os bytes exatos do corpo vão para a chave, e a resposta sai desses mesmos bytes. Toda repetição devolve o mesmo corpo com `Idempotency-Replayed: true`, mesmo que o recurso já tenha mudado: repetir uma captura depois da liquidação devolve a captura, não o estado atual.
+4. **Falha.** Uma recusa (4xx ou 5xx) ou uma exceção devolve a chave, para que a mesma chave funcione quando a causa for corrigida. A exceção é a chave que já postou um lançamento: ela continua no banco, com o prazo da reserva encerrado, para que nunca se esqueça do dinheiro que moveu e a próxima repetição a assuma na hora.
+
+As regras de quem chega com uma chave que já existe ficam assim:
+
+| Estado da chave | Resposta |
+|---|---|
+| Concluída, mesmo pedido | A resposta original, byte a byte, com `Idempotency-Replayed: true` |
+| Qualquer estado, outro pedido | 422 `idempotency.key_reuse` |
+| Reservada e dentro do prazo (30 s por padrão) | 409 `idempotency.in_progress` com `Retry-After` igual ao tempo que falta |
+| Reservada com o prazo vencido (o processo que a tinha morreu) | O pedido assume a reserva, mantém os lançamentos já postados e roda de novo; a referência de cada lançamento impede que o dinheiro se mova duas vezes |
+| Concluída e fora da retenção | Tratada como chave nova |
+
+A retenção é de 30 dias e se configura em `Ledger:Idempotency:RetentionDays`. O `LedgerIdempotencySweeper` roda a cada hora (`Ledger:Idempotency:SweepMinutes`), em lotes de 500 (`Ledger:Idempotency:SweepBatch`), e apaga só chaves concluídas com a retenção vencida. Uma reserva em andamento nunca é apagada, nem quando o processo dela morreu. O prazo da reserva é `Ledger:Idempotency:LeaseSeconds` e `Ledger:Idempotency:Sweeper=false` desliga a varredura. Sem Postgres, o mesmo filtro usa um registro em memória com as mesmas regras, que se perde no reinício.
+
+O `IdempotentCommandHandler` com o registro em memória continua por baixo do filtro. Ele atende quem chama os handlers sem HTTP, como a rede de cartão e o webhook do banco, que se protegem pela referência do lançamento e pelo id do evento do banco.
+
+O Accounts guarda as chaves no Mongo (`MongoIdempotencyStore`) com a mesma retenção: o resultado ganha um `ExpiresAt` em data BSON quando é gravado, e o índice TTL `ttl_expires_at` o remove depois de 30 dias (`Idempotency:RetentionDays`). Uma chave em andamento não tem `ExpiresAt`, então o TTL nunca a remove. Os documentos gravados antes dessa mudança também não têm, e ficam até alguém apagá-los.
 
 ## API
 
@@ -150,6 +177,8 @@ outcome: moved
 
 - 45 testes unitários, entre eles 5 sequências aleatórias de 300 passos (sementes fixas) que conferem, a cada passo, balanço zero e nenhuma conta protegida negativa.
 - 19 testes de integração: 8 contra o Postgres real e 11 pela API, com token, tenant, papel e idempotência.
+- A idempotência durável é provada em `DurableIdempotencyTests` (integração, 21 casos contra EventStoreDB e Postgres reais). Para cada uma das 14 escritas de dinheiro que a API alcança, o teste descarta o processo, sobe outro, repete a chamada e confere o mesmo status, o mesmo `Location` e os mesmos bytes, nenhum 409, nenhum lançamento novo e cada referência gravada uma vez só. Outro caso mata o processo antes e depois de o lançamento da captura confirmar: antes, não há chave concluída nem lançamento; depois, a chave em andamento já aponta para o lançamento. Em ambos, a repetição recebe 409 enquanto a reserva vale e, vencido o prazo, termina uma vez, com um lançamento e a resposta guardada. Os demais provam que um lançamento sob uma reserva assumida por outro pedido é desfeito, que uma falha devolve a chave sem lançamento e mantém a que tem, e que a varredura apaga só chaves concluídas vencidas, nunca uma reserva em andamento. O cancelamento de depósito ficou fora da matriz, porque, pela API, um depósito só fica num estado que se pode cancelar quando o processo cai no meio da abertura.
+- Em memória, `LedgerApiTests` prova que a repetição de uma captura depois da liquidação devolve os bytes da captura e que uma escrita recusada não guarda a chave. No Accounts, `MongoIdempotencyRetentionTests` confere o índice TTL, o `ExpiresAt` em data BSON e que a chave em andamento não tem expiração.
 - O catálogo de tenants no razão é coberto por `LedgerTenantCatalogTests` (integração, 5 testes, 2 deles com dois casos), `TenantCatalogTests` (unitário, 4 testes, um com três casos) e `One_tenant_cannot_read_or_advance_another_tenants_payout` em `TenantBankTests`.
 - A corrida entre captura e estorno do mesmo pagamento, com uma segunda autorização de 40 na mesma conta `hold`, está em `CardRaceTests`: 300 corridas no unitário e 300 no de integração, contra EventStoreDB e Postgres reais e com cada lado num processo próprio. Cada corrida confere que só um lado venceu, que a outra autorização continua com os 40 reservados e que carteira e `hold` batem com o que as partidas dizem. Antes da correção, o unitário encontrou o vazamento em 5 de 300 corridas e o de integração em 300 de 300; depois, em nenhuma. O mesmo arquivo prova a referência única, a adoção de um lançamento antigo sem evento e o replay dos streams já fechados.
 - 4 regras de arquitetura: domínio puro, aplicação sem infraestrutura, contratos sem dependências nossas e nenhuma referência a outro serviço.
@@ -160,9 +189,10 @@ outcome: moved
 ## O que não está provado
 
 - Pode sobrar um lançamento órfão: se o processo cai depois de postar e antes do evento, e ninguém tenta de novo, fica um lançamento sem evento. Quem vai encontrá-lo é a conciliação da Fase 16.
-- A idempotência do serviço mora em memória, então a chave se perde se ele reinicia. O lançamento continua seguro, porque a referência está no Postgres, e as escritas que criam um agregado (reserva, autorização de cartão pela API, payout e depósito a prazo) tiram o id do tenant e da chave, por isso uma repetição depois do reinício cai no mesmo agregado em vez de reter o dinheiro de novo (`RestartIdempotencyTests`). Nos passos seguintes, a resposta depois de um reinício pode ser 409 em vez da original.
+- Com células, a tabela `ledger_idempotency` fica no banco de controle e o lançamento em outro banco, então a chave e o lançamento não estão na mesma transação. O `PostgresJournalStore` de cada célula não grava a referência na chave, e o que vale para elas é a referência do lançamento. A demo e os contêineres rodam sem células.
+- A morte do processo nos testes de idempotência é simulada: o lançamento para num ponto escolhido e nunca volta, e o teste sobe outro processo. Nenhum teste mata um processo de verdade no meio da transação, e a varredura nunca rodou com volume grande nem por 30 dias de verdade (o teste muda o relógio).
 - Há um servidor Postgres só, sem réplica, sem backup testado e sem teste de carga. As células foram testadas como bancos (e schemas) do mesmo servidor, e a demo e os contêineres rodam sem células.
-- As células cobrem só os lançamentos. Os streams dos agregados, a fila de operações e a idempotência continuam compartilhados, e a migração congela o tenant durante a cópia inteira, sem medição com volume grande.
+- As células cobrem só os lançamentos. Os streams dos agregados, a fila de operações e a tabela de idempotência continuam compartilhados, e a migração congela o tenant durante a cópia inteira, sem medição com volume grande.
 - A corrida entre captura e estorno do cartão roda 300 vezes em memória e 300 vezes contra EventStoreDB e Postgres reais, mas o caminho em que o perdedor grava o evento do vencedor antes dele depende do escalonamento e nenhum teste o força de forma determinística. A adoção de um lançamento na referência antiga foi testada só em memória.
 - Na reserva de fundos, as duas instâncias do teste são dois contêineres de serviços no mesmo processo, não réplicas em máquinas diferentes. Os relógios de réplicas diferentes não foram medidos, e uma réplica atrasada pode aceitar uma captura depois do prazo, até o tamanho do atraso. Também não houve medição sob carga nem com muitas reservas vencendo ao mesmo tempo. Sem Postgres, a agenda fica em memória e não sobrevive a um reinício, e nada disso foi implantado na demo pública.
 - Não há juros, IOF, câmbio nem tarifas. Um tenant pode ter mais de uma moeda permitida, mas não existe conversão entre elas, e a recompensa é um valor fixo definido na abertura.

@@ -45,7 +45,7 @@ public static class ServiceCollectionExtensions
         {
             var database = configuration["Mongo:Database"] ?? "accounts";
             services
-                .AddMongo(mongo, database)
+                .AddMongo(mongo, database, TimeSpan.FromDays(configuration.GetValue("Idempotency:RetentionDays", 30d)))
                 .AddMongoReadModel<AccountReadModel>(database, "accounts")
                 .AddMongoReadModel<MonthlySpending>(database, "monthly_spending")
                 .AddMongoReadModel<HolderAccount>(database, "holder_accounts")

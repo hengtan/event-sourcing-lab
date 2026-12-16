@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-15 | ledger | A retry after a restart gets the original answer byte for byte, and the key is committed with the money it moved
+
+The Ledger used to keep its `Idempotency-Key` records in memory, so after a restart a capture, settlement, release or refund could answer 409 instead of the original response. Every route that moves money now reserves its key in Postgres with `INSERT ... ON CONFLICT`, records each journal on the key inside that journal's own transaction, and stores the full response, which every retry gets back byte for byte, even after the resource has moved on. A key whose process died answers 409 `idempotency.in_progress` with `Retry-After` until its lease runs out, and then the retry completes the work once. Keys are kept for 30 days and swept afterwards, never while in progress, and Accounts now gives its Mongo keys the same 30 days through a TTL index. Tests against real EventStoreDB and Postgres restart the service after each of the 14 money writes and stop a capture before and after its journal commits. The process death is simulated rather than a real kill, and with ledger cells the key and the journal sit in different databases.
+
+Read the [Ledger module](area:ledger).
+
 ## 2026-12-15 | platform | Alerts reach a webhook already routed and grouped, and a request's log is found in Loki by its correlation id
 
 Alertmanager now sits in the observability profile with a critical route and a default route, grouping by alert and job, two inhibition rules and resolved notices, all delivered to a local test webhook receiver that records which call brought each alert. Integration tests fire synthetic alerts into the running Alertmanager and check the route, the grouping, the inhibition and the resolved notice at the receiver. Every HTTP service now logs one line per request with the route template and the correlation id, and writes JSON with its logging scopes inside a container, so Grafana Alloy ships every container's output to Loki and a test finds a request by its id, by text and by field. Loki keeps 72 hours on local disk, nobody is actually paged, and the raw request path still appears in the JSON scope.

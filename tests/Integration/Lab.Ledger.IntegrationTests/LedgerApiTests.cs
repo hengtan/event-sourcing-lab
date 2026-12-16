@@ -95,6 +95,55 @@ public sealed class LedgerApiTests : IClassFixture<WebApplicationFactory<Program
     }
 
     [Fact]
+    public async Task A_capture_replayed_after_the_payment_settled_returns_the_bytes_the_capture_answered_not_the_current_state()
+    {
+        using var client = _factory.CreateClient();
+        var customer = Guid.NewGuid();
+        await Fund(client, customer, 100_00);
+        var auth = await client.SendAsync(Req(HttpMethod.Post, "/card-payments", Token(customer.ToString(), LabRoles.Customer), new AuthorizeCardRequest(customer, "GBP", 40_00, "coffee"), idempotent: true));
+        var id = (await auth.Content.ReadFromJsonAsync<CardPaymentResponse>())!.PaymentId;
+        var network = Token("card-network", LabRoles.Service);
+        HttpRequestMessage Capture()
+        {
+            var r = Req(HttpMethod.Post, $"/card-payments/{id}/capture", network, new CaptureCardRequest(25_00));
+            r.Headers.Add("Idempotency-Key", "capture-1");
+            return r;
+        }
+
+        var first = await client.SendAsync(Capture());
+        var firstBody = await first.Content.ReadAsByteArrayAsync();
+        (await client.SendAsync(Req(HttpMethod.Post, $"/card-payments/{id}/settle", network, idempotent: true))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var replay = await client.SendAsync(Capture());
+
+        replay.StatusCode.ShouldBe(HttpStatusCode.OK);
+        replay.Headers.GetValues("Idempotency-Replayed").ShouldBe(["true"]);
+        (await replay.Content.ReadAsByteArrayAsync()).ShouldBe(firstBody);
+        (await replay.Content.ReadFromJsonAsync<CardPaymentResponse>())!.Status.ShouldBe("Captured");
+    }
+
+    [Fact]
+    public async Task A_refused_write_is_not_stored_so_the_same_key_succeeds_once_the_cause_is_fixed()
+    {
+        using var client = _factory.CreateClient();
+        var customer = Guid.NewGuid();
+        var token = Token(customer.ToString(), LabRoles.Customer);
+        HttpRequestMessage Authorize()
+        {
+            var r = Req(HttpMethod.Post, "/card-payments", token, new AuthorizeCardRequest(customer, "GBP", 40_00, "coffee"));
+            r.Headers.Add("Idempotency-Key", $"short-{customer}");
+            return r;
+        }
+
+        var refused = await client.SendAsync(Authorize());
+        await Fund(client, customer, 100_00);
+        var accepted = await client.SendAsync(Authorize());
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        accepted.StatusCode.ShouldBe(HttpStatusCode.Created);
+        accepted.Headers.Contains("Idempotency-Replayed").ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Replaying_a_transition_with_the_same_key_returns_the_same_answer()
     {
         using var client = _factory.CreateClient();

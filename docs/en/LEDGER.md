@@ -104,7 +104,7 @@ A placement writes the schedule row first, then the journal, then the event, and
 
 #### Idempotency
 
-The hold id comes from the tenant and the `Idempotency-Key` (SHA-256), so repeating a placement after a restart, with an empty idempotency cache, lands on the same hold and the same references, and the same key with another body gets 422 `idempotency.key_reuse`. Card authorizations through the API, payout requests and term deposit openings follow the same rule, with the id taken from `DerivedId` ([GATEWAY.md](GATEWAY.md#the-same-hole-in-the-ledger)). For the steps, a repeat in the same process returns the stored answer. After a restart the reference still stops the money from moving again, but the answer may be 409 instead of the original one.
+The hold id comes from the tenant and the `Idempotency-Key` (SHA-256), so repeating a placement after a restart, with an empty idempotency cache, lands on the same hold and the same references, and the same key with another body gets 422 `idempotency.key_reuse`. Card authorizations through the API, payout requests and term deposit openings follow the same rule, with the id taken from `DerivedId` ([GATEWAY.md](GATEWAY.md#the-same-hole-in-the-ledger)). For the steps, a repeat gets the stored answer back byte for byte, even after a restart, because the key lives in Postgres next to the book (see [Durable idempotency](#durable-idempotency)).
 
 #### Errors
 
@@ -119,6 +119,33 @@ The integration suite, `tests/Integration/Lab.Ledger.IntegrationTests/FundHoldTe
 ### Order of writes, without a distributed transaction
 
 The entry is posted **before** the aggregate's event, with the same reference on every attempt. So if the process dies between the two, the retry posts again (a no-op) and the event gets written. The opposite order could leave an event with no money behind it, which is the worst defect there is.
+
+### Durable idempotency
+
+Every Ledger route that moves money (the 15 wallet, term deposit, card, hold and payout writes) goes through the `DurableIdempotency` filter, and the key is stored in the `ledger_idempotency` table, in the same database as the book. That means "same key, same answer?" has the same answer before and after a restart, and also when the retry lands on another replica.
+
+Here's what happens to a write that carries a key:
+
+1. **Reserve.** An `INSERT ... ON CONFLICT DO NOTHING` stores the key with the tenant, the caller, the route, the request hash (method, path and body) and a reservation token. Only one request wins the key, so two identical requests never run at the same time.
+2. **Post.** Every journal the route posts is added to the key's `journal_references` **inside that journal's own transaction** (`PostgresJournalStore` with `recordsIdempotency`), so the key and the money it moved are committed together or not at all. If the reservation no longer belongs to this request, because another one took it over after its lease ran out, the journal is rolled back and the request gets 409.
+3. **Respond.** When the route succeeds (2xx), the status, `Location`, content type and the exact body bytes are stored on the key, and the response is written from those same bytes. Every repeat returns that body with `Idempotency-Replayed: true`, even if the resource has moved on since: repeating a capture after the payment settled returns the capture, not the current state.
+4. **Fail.** A refusal (4xx or 5xx) or an exception gives the key back, so the same key works once the cause is fixed. The one exception is a key that already posted a journal. It stays in the table with its lease ended, so it never forgets the money it moved, and the next retry takes it over straight away.
+
+When a request arrives with a key that already exists:
+
+| Key state | Answer |
+|---|---|
+| Completed, same request | The original response, byte for byte, with `Idempotency-Replayed: true` |
+| Any state, different request | 422 `idempotency.key_reuse` |
+| Reserved, lease still running (30 s by default) | 409 `idempotency.in_progress` with `Retry-After` set to the time left |
+| Reserved, lease expired (the process that held it died) | The request takes the reservation over, keeps the journals already posted and runs again; each journal's reference stops the money from moving twice |
+| Completed and past its retention | Treated as a new key |
+
+Keys are kept for 30 days, set with `Ledger:Idempotency:RetentionDays`. The `LedgerIdempotencySweeper` runs every hour (`Ledger:Idempotency:SweepMinutes`) in batches of 500 (`Ledger:Idempotency:SweepBatch`) and deletes only completed keys past their retention. It never deletes a reservation in progress, not even one whose process died. The reservation lease is `Ledger:Idempotency:LeaseSeconds`, and `Ledger:Idempotency:Sweeper=false` turns the sweep off. Without Postgres, the same filter uses an in-memory record with the same rules, which a restart wipes.
+
+The `IdempotentCommandHandler` with its in-memory record still sits under the filter. It serves callers that reach the handlers without HTTP, like the card network and the bank webhook, which rely on the journal reference and the bank's event id.
+
+Accounts keeps its keys in Mongo (`MongoIdempotencyStore`) with the same retention: a stored result gets an `ExpiresAt` BSON date, and the `ttl_expires_at` TTL index removes it after 30 days (`Idempotency:RetentionDays`). A key in progress has no `ExpiresAt`, so the TTL monitor can never remove it. Documents written before this change don't have one either, and they stay until someone deletes them.
 
 ### API
 
@@ -164,6 +191,8 @@ outcome: moved
 
 - 45 unit tests, including 5 random sequences of 300 steps (fixed seeds) that check, at every step, that the books balance to zero and no protected account goes negative.
 - 19 integration tests: 8 against real Postgres and 11 through the API, with token, tenant, role and idempotency.
+- Durable idempotency is proven by `DurableIdempotencyTests` (integration, 21 cases against real EventStoreDB and Postgres). For each of the 14 money writes the API can reach, the test disposes the process, starts another, repeats the call and checks the same status, the same `Location` and the same bytes, with no 409, no new journal and every reference stored exactly once. Another case kills the process before and after the capture's journal commits: before, there's no completed key and no journal; after, the key in progress already points at the journal. Either way, the retry gets 409 while the lease runs and, once it expires, completes exactly once, with one journal and the stored response. The rest prove that a journal posted under a reservation another request took over is rolled back, that a failure gives back a key with no journal and keeps one that has a journal, and that the sweep deletes only expired completed keys, never a reservation in progress. Cancelling a term deposit isn't in the matrix, because, through the API, a deposit only stays in a state that can be cancelled when the process dies halfway through opening it.
+- In memory, `LedgerApiTests` proves that repeating a capture after the payment settled returns the capture's bytes and that a refused write doesn't keep the key. In Accounts, `MongoIdempotencyRetentionTests` checks the TTL index, the `ExpiresAt` BSON date and that a key in progress has no expiry.
 - The tenant catalog in the ledger is covered by `LedgerTenantCatalogTests` (integration, 5 tests, 2 of them with two cases), `TenantCatalogTests` (unit, 4 tests, one with three cases) and `One_tenant_cannot_read_or_advance_another_tenants_payout` in `TenantBankTests`.
 - The race between capture and reverse of the same payment, with a second authorization of 40 on the same `hold` account, lives in `CardRaceTests`: 300 races in the unit suite and 300 in the integration suite, against real EventStoreDB and Postgres with each side in its own process. Every race checks that exactly one side won, that the other authorization still holds its 40, and that the wallet and `hold` balances match what the postings say. Before the fix, the unit test found the leak in 5 of 300 races and the integration test in 300 of 300; after it, in none. The same file proves the single reference, the adoption of an old journal with no event, and the replay of streams that were already closed.
 - 4 architecture rules: a pure domain, an application layer without infrastructure, contracts without our own dependencies, and no reference to another service.
@@ -174,9 +203,10 @@ outcome: moved
 ### What is not proven
 
 - An orphan entry can be left behind: if the process dies after posting and before the event, and nobody retries, you end up with an entry that has no event. The Phase 16 reconciliation is what will find it.
-- Idempotency lives in memory, so the service loses its idempotency keys when it restarts. The entry stays safe, because the reference is stored in Postgres, and the writes that create an aggregate (fund holds, card authorizations through the API, payouts and term deposits) take their id from the tenant and the key, so a retry after a restart lands on the same aggregate instead of holding the money again (`RestartIdempotencyTests`). For the later steps, the answer after a restart may be 409 instead of the original one.
+- With cells, the `ledger_idempotency` table lives in the control database and the journal in another one, so the key and the journal aren't in the same transaction. Each cell's `PostgresJournalStore` doesn't record the reference on the key, and for cells the journal reference is what protects the money. The demo and the containers run without cells.
+- The process death in the idempotency tests is simulated: the post stops at a chosen point and never returns, and the test starts another process. No test kills a real process in the middle of the transaction, and the sweep has never run against a large volume or over a real 30 days (the test moves the clock).
 - There's a single Postgres server, with no replica, no tested backup and no load test. Cells were tested as databases (and schemas) on the same server, and the demo and the containers run without cells.
-- Cells cover journals only. The aggregate streams, the ops queue and idempotency stay shared, and the migration freezes the tenant for the whole copy, which hasn't been measured with a large volume.
+- Cells cover journals only. The aggregate streams, the ops queue and the idempotency table stay shared, and the migration freezes the tenant for the whole copy, which hasn't been measured with a large volume.
 - The card's capture against reverse race runs 300 times in memory and 300 times against real EventStoreDB and Postgres, but the path where the loser records the winner's event before the winner does depends on scheduling, and no test forces it deterministically. Adopting a journal under an old reference is tested in memory only.
 - For fund holds, the two instances in the test are two service containers in the same process, not replicas on different machines. Clocks across replicas weren't measured, and a replica that runs behind may accept a capture after the deadline, by up to its lag. Nothing was measured under load or with many holds coming due at once either. Without Postgres the schedule lives in memory and doesn't survive a restart, and none of this is deployed on the public demo.
 - There's no interest, IOF (Brazilian financial transactions tax), FX or fees. A tenant may allow more than one currency, but nothing converts between them, and the reward is a fixed value set at opening.

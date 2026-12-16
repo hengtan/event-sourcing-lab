@@ -44,7 +44,7 @@ public static class ServiceCollectionExtensions
             services.AddSingleton(_ => NpgsqlDataSource.Create(postgres));
             if (cells is null)
             {
-                services.AddSingleton<IJournalStore, PostgresJournalStore>();
+                services.AddSingleton<IJournalStore>(sp => new PostgresJournalStore(sp.GetRequiredService<NpgsqlDataSource>(), recordsIdempotency: true));
             }
             else
             {
@@ -55,6 +55,7 @@ public static class ServiceCollectionExtensions
             services.AddSingleton<IOpsStore, PostgresOpsStore>();
             services.AddSingleton<PostgresFundHoldSchedule>();
             services.AddSingleton<IFundHoldSchedule>(sp => sp.GetRequiredService<PostgresFundHoldSchedule>());
+            services.AddLedgerIdempotency(configuration, postgres: true);
             services.AddHostedService(sp => new LedgerSchemaInitializer(sp.GetRequiredService<NpgsqlDataSource>(), sp.GetService<LedgerCells>(), sp.GetService<ITenantPlacementDirectory>()));
         }
         else
@@ -62,6 +63,7 @@ public static class ServiceCollectionExtensions
             services.AddSingleton<IJournalStore, InMemoryJournalStore>();
             services.AddSingleton<IOpsStore, InMemoryOpsStore>();
             services.AddSingleton<IFundHoldSchedule, InMemoryFundHoldSchedule>();
+            services.AddLedgerIdempotency(configuration, postgres: false);
         }
 
         services.AddHostedService<FundHoldExpiryWorker>();
@@ -214,6 +216,7 @@ internal sealed class LedgerSchemaInitializer(NpgsqlDataSource dataSource, Ledge
     {
         await PostgresOpsStore.EnsureAsync(dataSource, cancellationToken);
         await PostgresFundHoldSchedule.EnsureAsync(dataSource, cancellationToken);
+        await PostgresLedgerIdempotencyStore.EnsureAsync(dataSource, cancellationToken);
         if (cells is null || placements is null)
         {
             await PostgresJournalStore.EnsureAsync(dataSource, cancellationToken);

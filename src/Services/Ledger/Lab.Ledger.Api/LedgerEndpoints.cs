@@ -17,7 +17,7 @@ public static partial class LedgerEndpoints
     public static IEndpointRouteBuilder MapLedgerEndpoints(this IEndpointRouteBuilder app)
     {
         var wallets = app.MapGroup("/wallets").WithTags("Wallets").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
-        wallets.MapPost("/fund", FundAsync).WithName("fundWallet").RequiresIdempotencyKey()
+        wallets.MapPost("/fund", FundAsync).WithName("fundWallet").RequiresIdempotencyKey().WithDurableIdempotency()
             .Produces<WalletResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -27,7 +27,7 @@ public static partial class LedgerEndpoints
             .Produces<JournalsResponse>().ProducesProblem(StatusCodes.Status403Forbidden);
 
         var deposits = app.MapGroup("/deposits").WithTags("Term deposits").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
-        deposits.MapPost("/", OpenDepositAsync).WithName("openDeposit").RequiresIdempotencyKey()
+        deposits.MapPost("/", OpenDepositAsync).WithName("openDeposit").RequiresIdempotencyKey().WithDurableIdempotency()
             .Produces<DepositResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -35,18 +35,18 @@ public static partial class LedgerEndpoints
             .Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         deposits.MapPost("/{id:guid}/advance", (Guid id, HttpContext http, ICommandHandler<AdvanceDepositCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
                 DepositStepAsync(id, http, q, c, key => h.HandleAsync(new AdvanceDepositCommand(id, key), ct), ct))
-            .WithName("advanceDeposit").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("advanceDeposit").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         deposits.MapPost("/{id:guid}/redeem", (Guid id, HttpContext http, ICommandHandler<RedeemDepositCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
                 DepositStepAsync(id, http, q, c, key => h.HandleAsync(new RedeemDepositCommand(id, key), ct), ct))
-            .WithName("redeemDeposit").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
+            .WithName("redeemDeposit").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         deposits.MapPost("/{id:guid}/cancel", (Guid id, HttpContext http, ICommandHandler<CancelDepositCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
                 DepositStepAsync(id, http, q, c, key => h.HandleAsync(new CancelDepositCommand(id, key), ct), ct))
-            .WithName("cancelDeposit").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+            .WithName("cancelDeposit").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
 
         var cards = app.MapGroup("/card-payments").WithTags("Card payments").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
-        cards.MapPost("/", AuthorizeCardAsync).WithName("authorizeCardPayment").RequiresIdempotencyKey()
+        cards.MapPost("/", AuthorizeCardAsync).WithName("authorizeCardPayment").RequiresIdempotencyKey().WithDurableIdempotency()
             .Produces<CardPaymentResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -54,17 +54,17 @@ public static partial class LedgerEndpoints
             .Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         cards.MapPost("/{id:guid}/capture", (Guid id, CaptureCardRequest body, HttpContext http, ICommandHandler<CaptureCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
                 CardStepAsync(id, http, q, c, staffOnly: true, key => h.HandleAsync(new CaptureCardCommand(id, body.AmountMinor, key), ct), ct))
-            .WithName("captureCardPayment").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound)
+            .WithName("captureCardPayment").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         cards.MapPost("/{id:guid}/settle", (Guid id, HttpContext http, ICommandHandler<SettleCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
                 CardStepAsync(id, http, q, c, staffOnly: true, key => h.HandleAsync(new SettleCardCommand(id, key), ct), ct))
-            .WithName("settleCardPayment").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+            .WithName("settleCardPayment").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         cards.MapPost("/{id:guid}/reverse", (Guid id, HttpContext http, ICommandHandler<ReverseCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
                 CardStepAsync(id, http, q, c, staffOnly: false, key => h.HandleAsync(new ReverseCardCommand(id, key), ct), ct))
-            .WithName("reverseCardPayment").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+            .WithName("reverseCardPayment").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         cards.MapPost("/{id:guid}/refund", (Guid id, HttpContext http, ICommandHandler<RefundCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
                 CardStepAsync(id, http, q, c, staffOnly: true, key => h.HandleAsync(new RefundCardCommand(id, key), ct), ct))
-            .WithName("refundCardPayment").RequiresIdempotencyKey().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+            .WithName("refundCardPayment").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
 
         MapPayoutEndpoints(app);
         MapFundHoldEndpoints(app);

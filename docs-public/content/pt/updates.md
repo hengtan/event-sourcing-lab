@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-15 | ledger | Uma repetição depois de um reinício recebe a resposta original byte a byte, e a chave é gravada junto com o dinheiro que moveu
+
+O Ledger guardava as chaves de `Idempotency-Key` em memória, por isso, depois de um reinício, uma captura, uma liquidação, uma liberação ou um estorno podiam responder 409 em vez da resposta original. Agora toda rota que move dinheiro reserva a chave no Postgres com `INSERT ... ON CONFLICT`, grava cada lançamento na chave dentro da transação do próprio lançamento e guarda a resposta inteira, que volta byte a byte em toda repetição, mesmo que o recurso já tenha mudado. A chave de um processo que morreu responde 409 `idempotency.in_progress` com `Retry-After` até o prazo da reserva vencer, e aí a repetição termina o trabalho uma vez só. As chaves ficam 30 dias e depois são varridas, nunca enquanto estão em andamento, e o Accounts passou a dar os mesmos 30 dias às chaves do Mongo com um índice TTL. Testes contra EventStoreDB e Postgres reais reiniciam o serviço depois de cada uma das 14 escritas de dinheiro e param uma captura antes e depois de o lançamento confirmar. A morte do processo é simulada, sem matar um processo de verdade, e com células a chave e o lançamento ficam em bancos diferentes.
+
+Leia o [módulo Razão](area:ledger).
+
 ## 2026-12-15 | platform | Os alertas chegam a um webhook já roteados e agrupados, e o log de uma requisição é achado no Loki pelo correlation id
 
 O Alertmanager entrou no perfil de observabilidade com uma rota para o crítico e uma rota padrão, agrupamento por alerta e por job, duas regras de inibição e aviso de resolução, tudo entregue a um receptor de webhook local de teste que registra em qual chamada cada alerta chegou. Testes de integração disparam alertas sintéticos no Alertmanager em execução e conferem no receptor a rota, o agrupamento, a inibição e o aviso de resolução. Todo serviço HTTP passou a registrar uma linha por requisição com o template da rota e o correlation id, e dentro de um container escreve JSON com os escopos de log, por isso o Grafana Alloy leva a saída de todos os containers ao Loki e um teste acha a requisição pelo id, tanto pelo texto quanto pelo campo. O Loki guarda 72 horas em disco local, ninguém é chamado de verdade, e o caminho real da requisição ainda aparece no escopo do JSON.
