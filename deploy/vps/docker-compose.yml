@@ -12,8 +12,8 @@ x-dotnet: &dotnet
   user: app
   pids_limit: 256
   tmpfs:
-    - /tmp:size=32m
-    - /home/app:size=4m
+    - /tmp:size=32m,mode=1777
+    - /home/app:size=4m,mode=1777
   logging:
     driver: json-file
     options: {max-size: "10m", max-file: "3"}
@@ -25,8 +25,8 @@ services:
     user: eventstore
     pids_limit: 512
     tmpfs:
-      - /tmp:size=64m
-      - /opt/eventstore/.aspnet:size=4m
+      - /tmp:size=64m,mode=1777
+      - /opt/eventstore/.aspnet:size=4m,mode=1777
     restart: unless-stopped
     networks: [internal]
     mem_limit: 768m
@@ -53,7 +53,7 @@ services:
     user: mongodb
     pids_limit: 512
     tmpfs:
-      - /tmp:size=16m
+      - /tmp:size=16m,mode=1777
     restart: unless-stopped
     networks: [internal]
     mem_limit: 512m
@@ -75,8 +75,8 @@ services:
     user: postgres
     pids_limit: 256
     tmpfs:
-      - /tmp:size=16m
-      - /run/postgresql:size=1m
+      - /tmp:size=16m,mode=1777
+      - /run/postgresql:size=1m,mode=1777
     restart: unless-stopped
     networks: [internal]
     mem_limit: 256m
@@ -115,7 +115,7 @@ services:
     user: "65534:65534"
     pids_limit: 64
     tmpfs:
-      - /tmp:size=32m
+      - /tmp:size=32m,mode=1777
     restart: unless-stopped
     networks: [internal]
     mem_limit: 64m
@@ -285,9 +285,9 @@ services:
     user: "65534:65534"
     pids_limit: 128
     tmpfs:
-      - /tmp:size=4m
-      - /config:size=4m
-      - /data:size=4m
+      - /tmp:size=4m,mode=1777
+      - /config:size=4m,mode=1777
+      - /data:size=4m,mode=1777
     restart: unless-stopped
     networks: [internal]
     mem_limit: 48m
@@ -307,9 +307,9 @@ services:
     user: "65534:65534"
     pids_limit: 128
     tmpfs:
-      - /tmp:size=4m
-      - /config:size=4m
-      - /data:size=4m
+      - /tmp:size=4m,mode=1777
+      - /config:size=4m,mode=1777
+      - /data:size=4m,mode=1777
     restart: unless-stopped
     networks: [internal]
     mem_limit: 48m
@@ -322,9 +322,9 @@ services:
     user: "65534:65534"
     pids_limit: 128
     tmpfs:
-      - /tmp:size=4m
-      - /config:size=4m
-      - /data:size=4m
+      - /tmp:size=4m,mode=1777
+      - /config:size=4m,mode=1777
+      - /data:size=4m,mode=1777
     container_name: lab-edge
     restart: unless-stopped
     networks: [internal, web]

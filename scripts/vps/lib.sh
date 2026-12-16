@@ -259,7 +259,7 @@ bad=0
 for id in $ids; do
   name=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$id")
   read -r readonly capdrop nnp pids memory privileged < <(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.SecurityOpt}} {{.HostConfig.PidsLimit}} {{.HostConfig.Memory}} {{.HostConfig.Privileged}}' "$id")
-  uids=$(docker top "$id" -eo uid | tail -n +2 | tr -s ' \n' ' ' | sed 's/^ //; s/ $//')
+  uids=$(docker top "$id" -eo pid,uid | awk 'NR > 1 { print $2 }' | sort -u | tr '\n' ' ' | sed 's/ $//')
   problems=""
   [ "$readonly" = true ] || problems="$problems writable-root"
   [ "$capdrop" = '["ALL"]' ] || problems="$problems capabilities"
