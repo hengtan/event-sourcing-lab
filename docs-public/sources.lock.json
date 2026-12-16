@@ -3,7 +3,7 @@
   "units": {
     "home": {
       "pages": {
-        "en": "754838d6a6a56569",
+        "en": "de1c7824878ccc10",
         "pt": "f17a30864c6414bb"
       },
       "sources": {
@@ -13,7 +13,7 @@
     },
     "requirements": {
       "pages": {
-        "en": "9b437866f6ce0aa7",
+        "en": "301e6198e5a2dc66",
         "pt": "6cc1ccfc1adba1df"
       },
       "sources": {
@@ -51,7 +51,7 @@
     },
     "reference": {
       "pages": {
-        "en": "e6832e7efb4c03d8",
+        "en": "5a30e347d538beef",
         "pt": "0f580b357ef73711"
       },
       "sources": {
@@ -62,7 +62,7 @@
     },
     "change-policy": {
       "pages": {
-        "en": "c848d431518169e3",
+        "en": "7ea8c73e75d444c5",
         "pt": "68d4524757cfd305"
       },
       "sources": {
@@ -72,7 +72,7 @@
     },
     "updates": {
       "pages": {
-        "en": "3944061437b0ca97",
+        "en": "1a6a2fb77c33564b",
         "pt": "7f1291b2458019ce"
       },
       "sources": {
@@ -83,7 +83,7 @@
     },
     "decisions": {
       "pages": {
-        "en": "0c6ac2b26d9d3f34",
+        "en": "733cfda987eb146e",
         "pt": "5344793cf4aab06f"
       },
       "sources": {
@@ -112,7 +112,7 @@
     },
     "failures": {
       "pages": {
-        "en": "81da6fb61df55083",
+        "en": "5c838c057d9a3627",
         "pt": "371a075e54403f92"
       },
       "sources": {
@@ -159,7 +159,7 @@
     },
     "tour/4-a-transfer-that-fails": {
       "pages": {
-        "en": "15ddbdf654304a9b",
+        "en": "277625acdb63fa1c",
         "pt": "418a16e1fb35336b"
       },
       "sources": {
@@ -170,7 +170,7 @@
     },
     "tour/5-tenants-and-the-bank-port": {
       "pages": {
-        "en": "4f1f63d34f316707",
+        "en": "1f4535e1b86c3c77",
         "pt": "17283a0469d863ca"
       },
       "sources": {
@@ -183,7 +183,7 @@
     },
     "tour/6-reliability": {
       "pages": {
-        "en": "653354d358828709",
+        "en": "e6f224790cea8c6d",
         "pt": "8f66483f6c29c08d"
       },
       "sources": {
@@ -196,7 +196,7 @@
     },
     "tour/7-security": {
       "pages": {
-        "en": "b13e3e53e0422d09",
+        "en": "ef4b428f03d9cc6c",
         "pt": "ed4ca71c29d9e76d"
       },
       "sources": {
@@ -207,7 +207,7 @@
     },
     "tour/8-ai-assisted-engineering": {
       "pages": {
-        "en": "6a8ae2da83881061",
+        "en": "b636f6b5e0d92f44",
         "pt": "518a50a0404d4b45"
       },
       "sources": {
@@ -233,7 +233,7 @@
     },
     "areas/accounts": {
       "pages": {
-        "en": "c0555e380ab371b3",
+        "en": "c8e628f9034d5ea5",
         "pt": "5f250320349c3d91"
       },
       "sources": {
@@ -256,7 +256,7 @@
     },
     "areas/transfers": {
       "pages": {
-        "en": "54323893d2715296",
+        "en": "39a1e8f90f4ef46a",
         "pt": "446664fcc2638c51"
       },
       "sources": {
@@ -270,7 +270,7 @@
     },
     "areas/checkout": {
       "pages": {
-        "en": "710b3605df319766",
+        "en": "082ef99e20a3fff3",
         "pt": "168d67246aeba6f9"
       },
       "sources": {
@@ -284,7 +284,7 @@
     },
     "areas/identity": {
       "pages": {
-        "en": "2110df54c692c39c",
+        "en": "235aefea3ee092e2",
         "pt": "bf66c510b4e8ed38"
       },
       "sources": {
@@ -298,7 +298,7 @@
     },
     "areas/ledger": {
       "pages": {
-        "en": "daac3a028ab4001d",
+        "en": "6780abe4464a7d9a",
         "pt": "194549565189dc50"
       },
       "sources": {
@@ -313,7 +313,7 @@
     },
     "areas/fakebank": {
       "pages": {
-        "en": "87e51614fabf523d",
+        "en": "a678f4912517772f",
         "pt": "b76bf63d636bd45a"
       },
       "sources": {
@@ -324,7 +324,7 @@
     },
     "areas/agent-tools": {
       "pages": {
-        "en": "d59c2f1aa656bdc7",
+        "en": "f05ee4bf84f258c8",
         "pt": "08a2a867d5e79804"
       },
       "sources": {
@@ -337,7 +337,7 @@
     },
     "areas/bff": {
       "pages": {
-        "en": "391d3a1221d68227",
+        "en": "a947f06a5dd32cab",
         "pt": "426fd271da70aa43"
       },
       "sources": {
