@@ -77,7 +77,7 @@ The lab is an event-sourced, multi-tenant banking core. It exists to show, with 
 3. The money path must stay up: the lab objective is 99.5% over 30 days, and the target is **99.9% per month**, about 43 minutes of budget.
 4. Money must never move twice (**CONSISTENCY**): ACID inside a stream and inside a journal, eventual between services, and **every money write takes an `Idempotency-Key`**.
 5. One tenant must not slow down the others (**NOISY NEIGHBOR**): a **per-tenant write quota in Redis**, shared across replicas, and a per-tenant cap on open transfers.
-6. Under overload the system refuses fast: **429 with `Retry-After`** and a fast 503, and above the transfer cap a **virtual waiting room** hands out a signed token and a position, then releases in batches that are fair across tenants. By default the line lives in one process, and with a Redis connection configured it moves to Redis so several Transfers replicas share one fair line, falling back to the plain cap if Redis goes down.
+6. Under overload the system rejects fast: **429 with `Retry-After`** and a fast 503, and above the transfer cap a **virtual waiting room** hands out a signed token and a position, then releases in batches that are fair across tenants. By default the line lives in one process, and with a Redis connection configured it moves to Redis so several Transfers replicas share one fair line, falling back to the plain cap if Redis goes down.
 :::
 
 :::note Today is measured, target is a goal
@@ -126,7 +126,7 @@ Customers and operators come in through the BFF with a cookie session, integrato
 
 A transfer touches two accounts, so the guarantee comes from three pieces that work together: the idempotency key stops a retry from doing anything twice, the expected revision stops two writers from both winning, and the saga compensates a failure with a new event instead of editing history.
 
-The edges fail closed. When a bank, a provider or Accounts answers with something that isn't a definite outcome, such as a timeout after sending, a body that doesn't parse or a status nobody knows, the money stays where it was and the case goes to a person through the ops queue or the saga's `NeedsAttention`. It never counts as a success or a refusal. A journal that would take a balance past 64 bits is refused before anything is written.
+The edges fail closed. When a bank, a provider or Accounts responds with something that isn't a definite outcome, such as a timeout after sending, a body that doesn't parse or a status nobody knows, the money stays where it was and the case goes to a person through the ops queue or the saga's `NeedsAttention`. It never counts as a success or a rejection. A journal that would take a balance past 64 bits is rejected before anything is written.
 
 @figure requirements-consistency
 
