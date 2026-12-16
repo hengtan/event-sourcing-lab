@@ -11,27 +11,26 @@ phase=""
 gate=""
 rehearse="${LAB_REHEARSE_BROKEN:-}"
 swapped_at=""
-if [ -n "$rehearse" ]; then LAB_SNAPSHOT=rehearsal; fi
 
 on_exit() {
   local rc=$?
   if [ "$rc" -ne 0 ] && [ -n "$LAB_LOCK_HELD" ]; then
     case "$phase" in
       synced)
-        echo "the deploy stopped before the stack was touched, putting the previous compose file, Caddyfile and console back" >&2
-        release_restore files >&2 || true ;;
+        echo "the deploy stopped before the stack was touched, putting the compose file, Caddyfile, console and smoke of the running release back. The rollback target did not move." >&2
+        release_restore running files >&2 || true ;;
       started)
         rc=0
-        rollback_release "$gate" "$commit" "$(previous_smoke "$work/prev-smoke" "$PWD/scripts/smoke-public.sh")" "$swapped_at" || rc=$?
+        rollback_release "$gate" "$commit" "$(previous_smoke running "$work/prev-smoke" "$PWD/scripts/smoke-public.sh")" "$swapped_at" || rc=$?
         if [ "$gate" = rehearsal-not-broken ] && [ "$rc" -eq 2 ]; then
           echo "the rehearsal override did not break the release, so the rehearsal proved nothing. The previous release is back." >&2
           rc=1
         fi ;;
     esac
   fi
-  if [ -n "$rehearse" ] && [ -n "$LAB_LOCK_HELD" ]; then
-    remote "rm -f $LAB_REHEARSAL_OVERRIDE" || true
-    if [ -n "$phase" ] && [ "$rc" -ne 3 ]; then remote "rm -rf $LAB_DIR/$LAB_SNAPSHOT $LAB_DIR/images.env.$LAB_SNAPSHOT" || true; fi
+  if [ -n "$LAB_LOCK_HELD" ]; then
+    if [ -n "$rehearse" ]; then remote "rm -f $LAB_REHEARSAL_OVERRIDE" || true; fi
+    if [ -n "$LAB_SNAPSHOT_TAKEN" ] && [ "$rc" -ne 3 ]; then remote "rm -rf $LAB_DIR/running" || true; fi
   fi
   release_lock
   if [ -n "$src" ] && [ "$src" != "$PWD" ]; then
@@ -50,9 +49,9 @@ if [ -n "${LAB_ROLLBACK:-}" ]; then
   fi
   say "Take the deploy lock on the server (shared with scripts/deploy-docs-vps.sh)"
   acquire_lock deploy-vps-rollback "${LAB_WAIT_MINUTES:-20}"
-  say "Roll back to the previous release (images.env.prev) on demand"
+  say "Roll back to the rollback target ($LAB_DIR/prev) on demand"
   rc=0
-  rollback_on_demand "$(previous_smoke "$work/prev-smoke" "$PWD/scripts/smoke-public.sh")" || rc=$?
+  rollback_on_demand "$work" "$PWD/scripts/smoke-public.sh" || rc=$?
   exit "$rc"
 fi
 
@@ -106,7 +105,7 @@ if [ "$available" -lt "$LAB_MIN_AVAILABLE_MB" ] && [ -z "$(remote "docker ps -q 
 fi
 remote "docker network inspect web >/dev/null && mkdir -p $LAB_DIR/web $LAB_DIR/app"
 
-say "Keep the running release, so a failed one rolls back by digest ($LAB_DIR/images.env.$LAB_SNAPSHOT and $LAB_DIR/$LAB_SNAPSHOT)"
+say "Keep the running release in $LAB_DIR/running, so a failed deploy puts it back. The rollback target ($LAB_DIR/prev) moves only after this release passes its health checks and smoke"
 release_snapshot
 phase=synced
 
@@ -144,7 +143,7 @@ if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   phase=started
   gate=start
   swapped_at=$SECONDS
-  remote "mv -f $LAB_DIR/images.env.new $LAB_DIR/images.env && printf '%s\\n' $commit > $LAB_DIR/release.sha"
+  remote "rm -f $LAB_DIR/release.proven && mv -f $LAB_DIR/images.env.new $LAB_DIR/images.env && printf '%s\\n' $commit > $LAB_DIR/release.sha"
 
   if [ -n "$rehearse" ]; then
     say "Rehearsal: start the stack with transfers listening on a port nothing calls, so its health and readiness fail through the edge"
@@ -165,7 +164,7 @@ else
   phase=started
   gate=start
   swapped_at=$SECONDS
-  remote "rm -f $LAB_DIR/images.env && printf '%s\\n' $commit > $LAB_DIR/release.sha"
+  remote "rm -f $LAB_DIR/release.proven $LAB_DIR/images.env && printf '%s\\n' $commit > $LAB_DIR/release.sha"
 
   say "Start the stack"
   compose "up -d --remove-orphans"
@@ -204,6 +203,10 @@ if [ -n "$rehearse" ]; then
   exit 1
 fi
 phase=done
+say "Mark the release as proven and make the release it replaced the rollback target ($LAB_DIR/prev)"
+if ! release_promote; then
+  echo "release $commit is live and its smoke passed, but $LAB_DIR/release.proven and the rollback target could not be updated, so LAB_ROLLBACK=1 still goes to the target it had before this deploy" >&2
+fi
 say "Record the release on the server ($LAB_DIR/releases.log, append only)"
 if ! release_log ok pass "$commit"; then
   echo "release $commit is live and its smoke passed, but its line could not be appended to $LAB_DIR/releases.log. Add it by hand; the release itself is fine." >&2

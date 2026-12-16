@@ -40,6 +40,11 @@ SH
 echo "              total        used        free      shared  buff/cache   available"
 echo "Mem:          16000        2000       10000           0        4000       12000"
 SH
+  cat > "$bin/ionice" <<'SH'
+#!/usr/bin/env bash
+while [ "$#" -gt 0 ]; do case "$1" in -c*) shift ;; *) break ;; esac; done
+exec "$@"
+SH
   cat > "$bin/sleep" <<'SH'
 #!/usr/bin/env bash
 if [ -n "${FAKE_REAL_SLEEP:-}" ]; then exec /bin/sleep 1; fi
@@ -136,6 +141,8 @@ deploy() {
 }
 
 transfers_of() { grep '^LAB_IMAGE_TRANSFERS=' "$1" | sed 's/.*@sha256://'; }
+target_of() { if [ -f "$1/srv/prev/images.env" ]; then transfers_of "$1/srv/prev/images.env"; else echo none; fi; }
+proven_marker() { test -f "$1/srv/release.proven" && echo yes || echo no; }
 
 scenario_count=0
 scenario() {
@@ -153,6 +160,7 @@ finish() {
 sha="$(git -C "$repo" rev-parse HEAD)"
 a="$(digest transfers-A)"
 b="$(digest transfers-B)"
+c="$(digest transfers-C)"
 
 scenario "a healthy release goes live and is recorded"
 before=$failures
@@ -160,7 +168,9 @@ rc=$(deploy "$dir" A)
 expect_eq "$rc" 0 "exit code"
 expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "live digest"
 expect_eq "$(cat "$dir/srv/release.sha")" "$sha" "release.sha"
-expect_eq "$(test -f "$dir/srv/images.env.prev" && echo yes || echo no)" no "first deploy has no previous release"
+expect_eq "$(target_of "$dir")" none "first deploy has no rollback target"
+expect_eq "$(proven_marker "$dir")" yes "the live release is marked as proven"
+expect_eq "$(test -e "$dir/srv/running" && echo yes || echo no)" no "the working snapshot is gone"
 expect_grep "commit=$sha	result=ok	smoke=pass	images=.*$a" "$dir/srv/releases.log" "release log"
 finish "$before"
 
@@ -172,7 +182,8 @@ inode_before=$(ls -id "$dir/srv/web" | awk '{print $1}')
 rc=$(deploy "$dir" B FAKE_BROKEN_HEALTH="$b")
 expect_eq "$rc" 2 "exit code"
 expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "digest after rollback"
-expect_eq "$(transfers_of "$dir/srv/images.env.prev")" "$a" "images.env.prev"
+expect_eq "$(target_of "$dir")" none "a failed release never creates a rollback target"
+expect_eq "$(proven_marker "$dir")" yes "the restored release is marked as proven again"
 expect_eq "$(cat "$dir/state/running")" "transfers=ghcr.io/hengtan/event-sourcing-lab/transfers@sha256:$a override=no" "running after rollback"
 expect_eq "$(cat "$dir/srv/web/index.html")" "previous console" "console restored"
 expect_eq "$(ls -id "$dir/srv/web" | awk '{print $1}')" "$inode_before" "console directory keeps its inode for the edge bind mount"
@@ -225,6 +236,150 @@ expect_grep "^# compose file of the previous release" "$dir/srv/app/deploy/vps/d
 expect_eq "$(grep -c 'result=' "$dir/srv/releases.log")" 1 "nothing recorded for a release that never started"
 finish "$before"
 
+scenario "deploy A then deploy B makes A the rollback target only once B is proven"
+before=$failures
+deploy "$dir" A >/dev/null
+rc=$(deploy "$dir" B)
+expect_eq "$rc" 0 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "B is live"
+expect_eq "$(target_of "$dir")" "$a" "A is the rollback target"
+expect_eq "$(cat "$dir/srv/prev/release.sha" 2>/dev/null || echo missing)" "$sha" "the target keeps the commit of A"
+expect_eq "$(test -f "$dir/srv/prev/deploy-vps/docker-compose.yml" && echo yes || echo no)" yes "the target keeps the compose file of A"
+expect_eq "$(test -e "$dir/srv/running" && echo yes || echo no)" no "the working snapshot is gone"
+expect_grep "rollback target: $sha" "$dir/out.log" "message"
+finish "$before"
+
+scenario "a deploy that fails before the swap keeps the rollback target, so LAB_ROLLBACK=1 still brings A back"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+echo "# smoke of B" >> "$dir/srv/app/scripts/smoke-public.py"
+rc=$(deploy "$dir" C FAKE_PULL_FAIL=1)
+expect_eq "$rc" 1 "failed pull exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "B is still live"
+expect_eq "$(target_of "$dir")" "$a" "the rollback target still holds A"
+expect_eq "$(proven_marker "$dir")" yes "B is still marked as proven"
+expect_grep "^# smoke of B$" "$dir/srv/app/scripts/smoke-public.py" "the smoke of B is back with its compose file"
+rc=$(deploy "$dir" C)
+expect_eq "$rc" 0 "the next deploy exit code"
+expect_grep "^# smoke of B$" "$dir/srv/prev/smoke/smoke-public.py" "the new target keeps the smoke of B, not the one of the failed release"
+expect_eq "$(target_of "$dir")" "$b" "B is the rollback target after C is proven"
+finish "$before"
+
+scenario "a failed pull never moves the rollback target, even when LAB_ROLLBACK=1 comes right after it"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+deploy "$dir" C FAKE_PULL_FAIL=1 >/dev/null
+rc=$(deploy "$dir" C LAB_ROLLBACK=1)
+expect_eq "$rc" 0 "rollback exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live after LAB_ROLLBACK=1"
+expect_grep "result=manual-rollback	smoke=pass	images=.*$a" "$dir/srv/releases.log" "manual rollback line"
+finish "$before"
+
+scenario "an automatic rollback keeps the rollback target, so LAB_ROLLBACK=1 afterwards goes one release further back and a second one refuses"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+rc=$(deploy "$dir" C FAKE_BROKEN_HEALTH="$c")
+expect_eq "$rc" 2 "automatic rollback exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "B is live again"
+expect_eq "$(target_of "$dir")" "$a" "the rollback target still holds A"
+rc=$(deploy "$dir" C LAB_ROLLBACK=1)
+expect_eq "$rc" 0 "on-demand rollback exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live"
+rc=$(deploy "$dir" C LAB_ROLLBACK=1)
+expect_eq "$rc" 1 "second on-demand rollback exit code"
+expect_grep "a rollback would change nothing" "$dir/out.log" "message"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is still live"
+finish "$before"
+
+scenario "a failed first release never becomes the rollback target"
+before=$failures
+rc=$(deploy "$dir" B FAKE_BROKEN_HEALTH="$b")
+expect_eq "$rc" 3 "broken first release exit code"
+expect_eq "$(proven_marker "$dir")" no "the broken release is not marked as proven"
+rc=$(deploy "$dir" C)
+expect_eq "$rc" 0 "next release exit code"
+expect_eq "$(target_of "$dir")" none "the broken release is not a rollback target"
+expect_grep "rollback target unchanged" "$dir/out.log" "message"
+rc=$(deploy "$dir" C LAB_ROLLBACK=1)
+expect_eq "$rc" 1 "rollback exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$c" "C is still live"
+expect_grep "nothing to roll back to" "$dir/out.log" "message"
+finish "$before"
+
+scenario "redeploying the live release keeps the rollback target"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+rc=$(deploy "$dir" B)
+expect_eq "$rc" 0 "exit code"
+expect_eq "$(target_of "$dir")" "$a" "the rollback target still holds A"
+expect_grep "rollback target unchanged" "$dir/out.log" "message"
+finish "$before"
+
+scenario "a release built on the server or changed by a docs deploy never becomes the rollback target"
+before=$failures
+deploy "$dir" A >/dev/null
+rc=$(deploy "$dir" B LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1)
+expect_eq "$rc" 0 "emergency build exit code"
+expect_eq "$(test -f "$dir/srv/images.env" && echo yes || echo no)" no "no images.env for a stack built on the server"
+expect_eq "$(target_of "$dir")" "$a" "A is the rollback target"
+rc=$(deploy "$dir" B)
+expect_eq "$rc" 0 "digest deploy exit code"
+expect_eq "$(target_of "$dir")" "$a" "the stack built on the server did not replace A as the target"
+sed -i.bak '/^LAB_IMAGE_DOCS=/d; /^LAB_IMAGE_STUDY=/d' "$dir/srv/images.env"
+rm -f "$dir/srv/images.env.bak"
+rc=$(deploy "$dir" C FAKE_BROKEN_HEALTH="$c")
+expect_eq "$rc" 2 "a failed deploy rolls back to the release changed by the docs deploy"
+expect_eq "$(proven_marker "$dir")" yes "that release passed its smoke again and is marked as proven"
+rc=$(deploy "$dir" C)
+expect_eq "$rc" 0 "deploy after a docs deploy exit code"
+expect_eq "$(target_of "$dir")" "$a" "the release changed by the docs deploy did not replace A as the target, proven or not"
+rc=$(deploy "$dir" C LAB_ROLLBACK=1)
+expect_eq "$rc" 0 "rollback exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live"
+finish "$before"
+
+scenario "a failed on-demand rollback puts the release it replaced back and exits 2"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+rc=$(deploy "$dir" B LAB_ROLLBACK=1 FAKE_BROKEN_HEALTH="$a")
+expect_eq "$rc" 2 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "B is live again"
+expect_eq "$(target_of "$dir")" "$a" "the rollback target still holds A"
+expect_eq "$(proven_marker "$dir")" yes "B is marked as proven again"
+expect_grep "result=manual-rollback-failed	smoke=skipped	images=.*$a" "$dir/srv/releases.log" "failed rollback line"
+expect_grep "result=manual-rollback-undone	smoke=pass	images=.*$b" "$dir/srv/releases.log" "undone line"
+expect_eq "$(test -e "$dir/srv/running" && echo yes || echo no)" no "the working snapshot is gone"
+finish "$before"
+
+scenario "an on-demand rollback whose target and replaced release both fail exits 3 and keeps the snapshot"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+rc=$(deploy "$dir" B LAB_ROLLBACK=1 FAKE_BROKEN_HEALTH="sha256:")
+expect_eq "$rc" 3 "exit code"
+expect_eq "$(target_of "$dir")" "$a" "the rollback target still holds A"
+expect_eq "$(transfers_of "$dir/srv/running/images.env" 2>/dev/null || echo missing)" "$b" "the snapshot of B is kept for a person"
+expect_eq "$(proven_marker "$dir")" no "the unhealthy release is not marked as proven"
+expect_grep "needs a person" "$dir/out.log" "message"
+finish "$before"
+
+scenario "an interrupted promotion leaves the old rollback target in place"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+expect_eq "$(target_of "$dir")" "$a" "A is the rollback target before the interruption"
+if [ -d "$dir/srv/prev" ]; then mv "$dir/srv/prev" "$dir/srv/prev.old"; fi
+rc=$(deploy "$dir" B LAB_ROLLBACK=1)
+expect_eq "$rc" 0 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live"
+expect_eq "$(test -e "$dir/srv/prev.old" && echo yes || echo no)" no "the moved target was put back"
+finish "$before"
+
 scenario "LAB_ROLLBACK=1 puts the previous release back on demand"
 before=$failures
 deploy "$dir" A >/dev/null
@@ -234,6 +389,9 @@ rc=$(deploy "$dir" B LAB_ROLLBACK=1)
 expect_eq "$rc" 0 "exit code"
 expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live again"
 expect_grep "result=manual-rollback	smoke=pass	images=.*$a" "$dir/srv/releases.log" "manual rollback line"
+expect_eq "$(target_of "$dir")" "$a" "the rollback target is not moved by the rollback"
+expect_eq "$(proven_marker "$dir")" yes "A is marked as proven"
+expect_eq "$(test -e "$dir/srv/running" && echo yes || echo no)" no "the working snapshot is gone"
 finish "$before"
 
 scenario "LAB_ROLLBACK=1 without a previous release refuses"
@@ -264,6 +422,8 @@ expect_grep "result=failed-rehearsal-not-broken	smoke=pass" "$dir/srv/releases.l
 expect_grep "result=rolled-back	smoke=pass" "$dir/srv/releases.log" "rolled-back line"
 expect_eq "$(tail -n 1 "$dir/state/docker.log" | grep -c 'override=no' || true)" 1 "running without the override"
 expect_grep "the rehearsal proved nothing" "$dir/out.log" "message"
+expect_eq "$(target_of "$dir")" none "a rehearsal never creates a rollback target"
+expect_eq "$(proven_marker "$dir")" yes "the live release is marked as proven again"
 finish "$before"
 
 scenario "LAB_REHEARSE_BROKEN=1 refuses a release that is not the live one"
@@ -282,16 +442,16 @@ deploy "$dir" B >/dev/null
 rc=$(deploy "$dir" B LAB_REHEARSE_BROKEN=1)
 expect_eq "$rc" 2 "rehearsal exit code"
 expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "B is live again after the rehearsal"
-expect_eq "$(transfers_of "$dir/srv/images.env.prev")" "$a" "images.env.prev still holds A"
+expect_eq "$(target_of "$dir")" "$a" "the rollback target still holds A"
 expect_eq "$(cat "$dir/srv/prev/release.sha" 2>/dev/null || echo missing)" "$sha" "prev keeps the files of A"
-expect_eq "$(test -e "$dir/srv/rehearsal" -o -e "$dir/srv/images.env.rehearsal" && echo yes || echo no)" no "the rehearsal snapshot is gone"
+expect_eq "$(test -e "$dir/srv/running" && echo yes || echo no)" no "the rehearsal snapshot is gone"
 rc=$(deploy "$dir" B LAB_ROLLBACK=1)
 expect_eq "$rc" 0 "rollback exit code"
 expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live after LAB_ROLLBACK=1"
 expect_grep "result=manual-rollback	smoke=pass	images=.*$a" "$dir/srv/releases.log" "manual rollback line"
 finish "$before"
 
-scenario "LAB_ROLLBACK=1 after an automatic rollback refuses, because the previous release is the live one"
+scenario "LAB_ROLLBACK=1 after an automatic rollback of the second release refuses, because no proven release ran before the first one"
 before=$failures
 deploy "$dir" A >/dev/null
 deploy "$dir" B FAKE_BROKEN_HEALTH="$b" >/dev/null
@@ -299,7 +459,7 @@ lines_before=$(wc -l < "$dir/srv/releases.log" | tr -d ' ')
 rc=$(deploy "$dir" B LAB_ROLLBACK=1)
 expect_eq "$rc" 1 "exit code"
 expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is still live"
-expect_grep "a rollback would change nothing" "$dir/out.log" "message"
+expect_grep "nothing to roll back to" "$dir/out.log" "message"
 expect_no_grep "rolled back on demand" "$dir/out.log" "no success claimed"
 expect_eq "$(wc -l < "$dir/srv/releases.log" | tr -d ' ')" "$lines_before" "nothing recorded"
 finish "$before"
