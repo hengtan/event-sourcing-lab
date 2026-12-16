@@ -494,6 +494,18 @@
       ]
     },
     {
+      "code": "card.data_rejected",
+      "status": [
+        400
+      ],
+      "services": [
+        "shared"
+      ],
+      "sources": [
+        "src/BuildingBlocks/Lab.SharedKernel/CardData.cs"
+      ]
+    },
+    {
       "code": "card.invalid",
       "status": [
         400
