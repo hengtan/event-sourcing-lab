@@ -14,7 +14,7 @@ namespace Lab.Ledger.Infrastructure;
 /// refused at once, so they never fill the process-wide write capacity that the other cells share. Each call is timed and its failures
 /// counted with the cell as a tag.
 /// </summary>
-public sealed class CellRoutedJournalStore : IJournalStore, IDisposable
+public sealed class CellRoutedJournalStore : IJournalStore, IJournalCatalog, IDisposable
 {
     private readonly ITenantCellResolver _placements;
     private readonly IReadOnlyDictionary<string, IJournalStore> _cells;
@@ -89,6 +89,11 @@ public sealed class CellRoutedJournalStore : IJournalStore, IDisposable
 
     public Task<Journal?> ByReferenceAsync(string tenantId, string reference, CancellationToken ct) =>
         ReadAsync(tenantId, store => store.ByReferenceAsync(tenantId, reference, ct), ct);
+
+    public Task<IReadOnlyList<Journal>> ByPrefixAsync(string tenantId, string prefix, CancellationToken ct) =>
+        ReadAsync(tenantId, store => store is IJournalCatalog catalog
+            ? catalog.ByPrefixAsync(tenantId, prefix, ct)
+            : throw new InvalidOperationException("The cell's journal store cannot list journals by reference."), ct);
 
     private async Task<T> ReadAsync<T>(string tenant, Func<IJournalStore, Task<T>> read, CancellationToken ct)
     {

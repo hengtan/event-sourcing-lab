@@ -14,7 +14,7 @@ sources:
 
 Money lives in journals made of postings. In every journal the debits equal the credits, and the tables refuse UPDATE and DELETE, so fixing a mistake always means booking a new journal, never editing an old one.
 
-A reconciliation job compares the books with the bank's statements, and the trial balance always sums to zero. To understand one divergence, staff can read `GET /ops/divergence-evidence`, which rebuilds the payout from its events as of an instant or a revision and never opens or closes a queue item. Term deposits, card payments and fund holds are state machines built on top of the same journals.
+A reconciliation job compares the books with the bank's statements, and the trial balance always sums to zero. To understand one divergence, staff can read `GET /ops/divergence-evidence`, which rebuilds the payout from its events as of an instant or a revision and never opens or closes a queue item. A second job compares the journals in Postgres with the event streams: a journal that a crash left without its event is recorded from the book once a grace period has passed, while an event without a journal becomes a queue item and is never fixed automatically. Term deposits, card payments and fund holds are state machines built on top of the same journals.
 
 ## Implementation guide
 

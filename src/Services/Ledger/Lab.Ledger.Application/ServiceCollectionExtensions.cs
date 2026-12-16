@@ -21,6 +21,11 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(TenantCatalog.Demo());
         services.TryAddSingleton<IFaultPoint>(NoFaultPoint.Instance);
         services.TryAddSingleton<IKeyJournals>(NoKeyJournals.Instance);
+        services.TryAddSingleton(InternalReconciliationOptions.Default);
+        services.TryAddScoped<IJournalCatalog>(sp => sp.GetRequiredService<IJournalStore>() as IJournalCatalog
+            ?? throw new InvalidOperationException("The journal store cannot list journals by reference, so the internal reconciliation cannot run."));
+        services.TryAddScoped<IStreamCatalog>(sp => sp.GetRequiredService<IEventStore>() as IStreamCatalog
+            ?? throw new InvalidOperationException("The event store cannot list the streams of a category, so the internal reconciliation cannot run."));
         services.TryAddScoped<IBankingProviderRegistry>(sp => new SingleBankRegistry(sp.GetRequiredService<IBankingProvider>()));
         return services
             .AddEventSourcing(typeof(TermDeposit).Assembly)
@@ -59,6 +64,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton<ParkedClearings>()
             .AddSingleton<ICardDirectory, InMemoryCardDirectory>()
             .AddScoped<ReconciliationService>()
+            .AddScoped<InternalReconciliationService>()
             .AddScoped<DivergenceEvidenceService>()
             .AddScoped<ILedgerQueries, LedgerQueries>();
     }

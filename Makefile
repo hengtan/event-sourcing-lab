@@ -1,4 +1,4 @@
-.PHONY: api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger up-replica test down logs ps connector clean test-cdc
+.PHONY: api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger reconcile-internal up-replica test down logs ps connector clean test-cdc
 C=docker compose -f infra/docker-compose.yml --env-file .env
 UP_BUILD?=--build
 
@@ -86,6 +86,8 @@ up-servicebus:
 	$(C) --profile core --profile saga --profile checkout up -d $(UP_BUILD) fakeservicebus
 up-ledger:
 	$(C) --profile core --profile saga --profile ledger up -d $(UP_BUILD) eventstore postgres fakebank ledger
+reconcile-internal:
+	$(C) --profile core --profile saga --profile ledger exec -T ledger dotnet Lab.Ledger.Api.dll reconcile-internal
 up-replica:
 	./scripts/replica-up.sh
 down-checkout:

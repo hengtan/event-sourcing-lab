@@ -13,7 +13,7 @@ namespace Lab.Ledger.Infrastructure;
 /// With <paramref name="recordsIdempotency"/>, a journal posted while a request holds an Idempotency-Key reservation is added to that key in
 /// the journal's own transaction (see <see cref="PostgresLedgerIdempotencyStore"/>), and refused when the reservation is no longer the request's.
 /// </summary>
-public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource, bool recordsIdempotency = false) : IJournalStore
+public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource, bool recordsIdempotency = false) : IJournalStore, IJournalCatalog
 {
     public const string Schema = """
         CREATE TABLE IF NOT EXISTS ledger_journals (
@@ -209,6 +209,36 @@ public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource, bo
         }
 
         return result;
+    }
+
+    /// <summary>One query for the journals and their lines. The prefix is matched as text, so a reference holding % or _ is not a pattern.</summary>
+    public async Task<IReadOnlyList<Journal>> ByPrefixAsync(string tenantId, string prefix, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand(
+            """
+            SELECT j.id, j.reference, j.tenant_id, j.currency, j.memo, j.at, p.account, p.amount
+              FROM ledger_journals j JOIN ledger_postings p ON p.journal_id = j.id
+             WHERE j.tenant_id = @t AND left(j.reference, length(@p)) = @p
+             ORDER BY j.seq, p.line
+            """);
+        command.Parameters.AddWithValue("t", tenantId);
+        command.Parameters.AddWithValue("p", prefix);
+        var journals = new List<Journal>();
+        List<Posting> lines = [];
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var id = reader.GetGuid(0);
+            if (journals.Count == 0 || journals[^1].Id != id)
+            {
+                lines = [];
+                journals.Add(new Journal(id, reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetFieldValue<DateTimeOffset>(5), lines));
+            }
+
+            lines.Add(new Posting(reader.GetString(6), reader.GetInt64(7)));
+        }
+
+        return journals;
     }
 
     public Task<Journal?> ByReferenceAsync(string tenantId, string reference, CancellationToken ct) =>

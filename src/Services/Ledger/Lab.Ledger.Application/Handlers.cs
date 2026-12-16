@@ -192,7 +192,7 @@ public sealed class DepositHandlers(
     /// the principal was refunded. The outcome this very request would post is left alone, so a retry of the request that posted it still
     /// records it under its own key.
     /// </summary>
-    private async Task AdoptOutcomeAsync(Guid id, Func<Journal, TermDeposit, bool> ownKind, CancellationToken ct)
+    internal async Task AdoptOutcomeAsync(Guid id, Func<Journal, TermDeposit, bool> ownKind, CancellationToken ct)
     {
         if (await deposits.LoadAsync(id, ct) is not { Status: TermDepositStatus.Funded } deposit
             || await OutcomeAsync(deposit, ct) is not { } outcome
@@ -494,7 +494,7 @@ public sealed class CardHandlers(
         return await payments.LoadAsync(payment.Id, ct) is { } adopted && asRequested(adopted) ? Unit.Value : CardErrors.AlreadyClosed;
     }
 
-    private async Task<bool> AdoptCloseAsync(CardPayment payment, IEnumerable<string> references, CancellationToken ct)
+    internal async Task<bool> AdoptCloseAsync(CardPayment payment, IEnumerable<string> references, CancellationToken ct)
     {
         if (payment.Status != CardPaymentStatus.Authorized)
         {

@@ -276,7 +276,7 @@ public sealed class FundHoldExpiry(
     }
 
     /// <summary>A capture won the book but died before its event. The book is the truth, so the event that matches it is recorded now.</summary>
-    private async Task AdoptCloseFromBookAsync(FundHold hold, CancellationToken ct)
+    internal async Task AdoptCloseFromBookAsync(FundHold hold, CancellationToken ct)
     {
         if (await journals.ByReferenceAsync(hold.TenantId, Books.CloseReference(hold.Id), ct) is not { } close)
         {

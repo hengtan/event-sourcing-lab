@@ -488,6 +488,7 @@ services:
       EventStore__ConnectionString: esdb://eventstore:2113?tls=false
       Postgres__ConnectionString: Host=postgres;Port=5432;Username=${POSTGRES_USER:-lab};Password=${POSTGRES_PASSWORD:-lab};Database=${POSTGRES_DB:-ledger}
       Postgres__ReplicaConnectionString: ${LEDGER_REPLICA_CONNECTION_STRING:-}
+      Ledger__InternalReconciliation__IntervalSeconds: ${LEDGER_INTERNAL_RECONCILIATION_SECONDS:-900}
       Bank__BaseUrl: http://fakebank:8080
       Bank__ApiKey: ${BANK_API_KEY:-dev-bank-key}
       Bank__WebhookSecret: ${BANK_WEBHOOK_SECRET:-dev-webhook-secret}
