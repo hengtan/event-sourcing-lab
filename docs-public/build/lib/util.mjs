@@ -61,10 +61,13 @@ export function walkFiles(path) {
   return gitFiles(path) ?? walkManual(path, []);
 }
 
+export const DEPENDENCY_MANIFEST = /(\.csproj|packages\.lock\.json|package-lock\.json)$/i;
+
 export function hashSource(rel) {
   const abs = join(REPO, rel);
   if (!existsSync(abs)) return null;
-  const files = walkFiles(abs);
+  const folder = statSync(abs).isDirectory();
+  const files = walkFiles(abs).filter((f) => !(folder && DEPENDENCY_MANIFEST.test(f)));
   const h = createHash("sha256");
   for (const f of files) {
     const buf = readFileSync(f);
