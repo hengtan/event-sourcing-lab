@@ -15,9 +15,6 @@ concurrency:
 # push to main, promote runs after everything passed, moves the main tag and records the digests in release.json, which is what the VPS
 # deploy pulls. A fork pull request gets no package write token, so there the images job pushes nothing, flags the run as a fork and each
 # stack job builds its own; anywhere else an empty image map fails the stack job.
-# The images job also builds the console and, once every digest is known, the release image: release.json next to this commit's compose
-# file, Caddyfile, seed and smoke. docs-image fetches both without credentials, as a server would, and promote tags the release image
-# promoted-<commit>, the only tag that says a commit passed, so a server can obtain a whole release from nothing but the commit.
 # No check was dropped: scripts/ci-test-coverage.py fails the run if a test project stops being run by some job.
 
 permissions:
@@ -140,8 +137,6 @@ jobs:
         run: scripts/secret-scan.sh --all
       - name: Every test project is run by some CI job
         run: python3 scripts/ci-test-coverage.py
-      - name: A server fetches a whole release from the commit alone and refuses anything else (fake registry, no network)
-        run: make fetch-release-test
       - name: Demo seed timeline meets its targets
         run: make seed-check
       - uses: actions/setup-node@v4
@@ -164,6 +159,8 @@ jobs:
           echo "${KUBECONFORM_SHA256}  /tmp/kubeconform.tar.gz" | sha256sum -c -
           tar -xzf /tmp/kubeconform.tar.gz -C /tmp kubeconform
           KUBECONFORM=/tmp/kubeconform make k8s-check
+      - name: A server fetches a whole release from the commit alone and refuses anything else (fake registry, no network)
+        run: make fetch-release-test
       - name: Azure Bicep compiles and passes the linter (no subscription, so no deploy and no what-if)
         env:
           BICEP_VERSION: v0.49.2
@@ -504,7 +501,7 @@ jobs:
         run: |
           set -a; . "$BUNDLE/images.env"; set +a
           compose="$BUNDLE/deploy/vps/docker-compose.yml"
-          for name in $(grep -Eo '\$\{[A-Z0-9_]+:\?' "$compose" | tr -d '${:?' | sort -u); do export "$name=ci"; done
+          while IFS= read -r name; do export "$name=ci"; done < <(grep -Eo '\$\{[A-Z0-9_]+:\?' "$compose" | sed -E 's/^\$\{//; s/:\?$//' | sort -u)
           config=$(docker compose -f "$compose" --profile '*' config --format json)
           built=$(jq -r '.services[] | select(.build != null) | .image' <<<"$config" | sort -u)
           pinned=$(grep -v '^LAB_IMAGE_CONSOLE=' "$BUNDLE/images.env" | cut -d= -f2- | sort)

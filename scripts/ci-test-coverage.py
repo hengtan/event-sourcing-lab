@@ -8,8 +8,6 @@ refuses a filter that could leave a gated test out, wants Keycloak tests in the 
 that switches the broker, and refuses a step whose `if:` matches no matrix entry. It also keeps the images built once: every job that starts
 the full stack must wait for the images job and pass its digests and its fork flag to the lab-stack action, and promote must wait for every
 other job and run under exactly PROMOTE_IF, so no status function such as always() can promote images after a failed or skipped job.
-Promote must also tag the release image the images job pushed as promoted-<commit> and then fetch it back by the commit alone, because that
-tag is the only thing a server has to tell a tested commit from one that was merely built.
 """
 import pathlib
 import re
@@ -30,7 +28,6 @@ KNOWN_SKIPPED = {
 }
 
 PROMOTE_IF = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
-RELEASE_PROMOTION = ("RELEASE: ${{ needs.images.outputs.release }}", 'for tag in main "promoted-$GITHUB_SHA"; do', 'scripts/vps/fetch-release.sh "$GITHUB_SHA"')
 
 
 def integration_section(text):
@@ -82,10 +79,17 @@ def image_problems(text):
     if conditions != [PROMOTE_IF]:
         found = conditions[0].strip() if conditions else "no if"
         problems.append(f"promote must run under exactly `if: {PROMOTE_IF}`, found `{found}`, which could promote after a failed or skipped job")
-    for piece in RELEASE_PROMOTION:
-        if piece not in promote:
-            problems.append(f"promote lacks `{piece}`, so no server could fetch a tested release from the commit alone")
     return problems
+
+
+RELEASE_PROMOTION = ("RELEASE: ${{ needs.images.outputs.release }}", 'for tag in main "promoted-$GITHUB_SHA"; do', 'scripts/vps/fetch-release.sh "$GITHUB_SHA"')
+
+
+def release_problems():
+    """Promote must tag the release image the images job pushed as promoted-<commit> and then fetch it back by the commit alone, because
+    that tag is the only thing a server has to tell a tested commit from one that was merely built."""
+    promote = jobs(WORKFLOW.read_text(encoding="utf-8")).get("promote", "")
+    return [f"promote lacks `{piece}`, so no server could fetch a tested release from the commit alone" for piece in RELEASE_PROMOTION if piece not in promote]
 
 
 def main():
@@ -127,6 +131,7 @@ def main():
         if any(SERVICE_BUS.search(s) for s in sources) and not any("LAB_BROKER=servicebus dotnet test" in line for _, _, line in found):
             problems.append(f"{relative} has Service Bus tests, but no step runs it with LAB_BROKER=servicebus")
 
+    problems += release_problems()
     for problem in problems:
         print(f"  FAIL {problem}")
     for project, reason in KNOWN_SKIPPED.items():

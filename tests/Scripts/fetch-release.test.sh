@@ -16,7 +16,6 @@ expect_no_grep() { if grep -Eq -- "$1" "$2"; then fail "$3: [$1] found in $2"; f
 digest() { printf '%s' "$1" | shasum -a 256 | cut -d' ' -f1; }
 key() { printf '%s' "${1##*/}" | tr ':@' '__'; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
-without() { local drop="$1" name; shift; for name in "$@"; do [ "$name" = "$drop" ] || printf '%s\n' "$name"; done; }
 
 reads=()
 while IFS= read -r name; do reads+=("$name"); done < <(grep -Eo 'LAB_IMAGE_[A-Z0-9]+' "$repo/deploy/vps/docker-compose.yml" | sed 's/^LAB_IMAGE_//' | LC_ALL=C sort -u)
@@ -88,6 +87,14 @@ publish_release() {
   bundle="$at"
 }
 
+release_without() {
+  local drop="$1" names=() name
+  for name in "${published[@]}"; do
+    if [ "$name" != "$drop" ]; then names+=("$name"); fi
+  done
+  release_json "$bundle/release.json" "$sha" A "${names[@]}"
+}
+
 publish_console() {
   local version="$1" at
   at="$state/registry/$(key "$prefix/console@sha256:$(digest "console-$version")")/dist"
@@ -123,7 +130,7 @@ scenario() {
 nothing_left() {
   expect_eq "$(test -e "$out" && echo yes || echo no)" no "no directory is left for a release that was refused"
   expect_eq "$(find "$dir" -maxdepth 1 -name 'fetched.partial.*' | wc -l | tr -d ' ')" 0 "no partial directory is left"
-  expect_eq "$(ls "$state/containers" | wc -l | tr -d ' ')" 0 "no container is left"
+  expect_eq "$(find "$state/containers" -type f | wc -l | tr -d ' ')" 0 "no container is left"
 }
 
 finish() {
@@ -151,7 +158,7 @@ done
 expect_eq "$(cat "$out/images.env")" "${expected_env%?}" "images.env pins what the compose file of the release reads, plus the console"
 expect_no_grep "AGENTTOOLS" "$out/images.env" "an image the compose file does not read is not written to images.env"
 expect_eq "$(sed -n '1p' "$state/docker.log")" "pull --quiet $prefix/release:promoted-$sha" "the only input is the commit"
-expect_eq "$(ls "$state/containers" | wc -l | tr -d ' ')" 0 "no container is left"
+expect_eq "$(find "$state/containers" -type f | wc -l | tr -d ' ')" 0 "no container is left"
 expect_grep "^rmi $prefix/release:promoted-$sha$" "$state/docker.log" "the release image is removed once unpacked"
 expect_grep "^rmi $prefix/console@sha256:$(digest console-A)$" "$state/docker.log" "the console image is removed once unpacked"
 expect_grep "release $sha from CI run 4242, ${#published[@]} images pinned by digest" "$dir/out.log" "summary"
@@ -228,7 +235,7 @@ finish
 scenario "a release that lacks an image its own compose file reads is refused, so compose cannot fall back to a local tag"
 publish_release "promoted-$sha" "$sha" A
 publish_console A
-release_json "$bundle/release.json" "$sha" A $(without transfers "${published[@]}")
+release_without transfers
 rc=$(fetch "$script" "$sha" "$out")
 expect_eq "$rc" 1 "exit code"
 expect_grep "it needs LAB_IMAGE_TRANSFERS, but release.json has no image named transfers" "$dir/out.log" "message"
@@ -237,7 +244,7 @@ finish
 
 scenario "a release without a console image is refused"
 publish_release "promoted-$sha" "$sha" A
-release_json "$bundle/release.json" "$sha" A $(without console "${published[@]}")
+release_without console
 rc=$(fetch "$script" "$sha" "$out")
 expect_eq "$rc" 1 "exit code"
 expect_grep "it needs LAB_IMAGE_CONSOLE, but release.json has no image named console" "$dir/out.log" "message"
