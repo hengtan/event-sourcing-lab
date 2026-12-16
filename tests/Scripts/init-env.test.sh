@@ -154,17 +154,17 @@ done_scenario
 
 scenario "a key followed only by a comment, or by empty quotes and a comment, counts as empty" commented
 {
-  echo "PRIVACY_MASTER_KEY= # fill me in"
-  echo "AUTH_SIGNING_KEY=\"\" # fill me in"
-  echo "BFF_SESSION_KEY='' # fill me in"
-  echo "PASSWORD_PEPPER=kept#by-the-owner # a note"
+  printf '%s=%s\n' PRIVACY_MASTER_KEY "kept#by-the-owner # a note"
+  printf '%s=%s\n' AUTH_SIGNING_KEY "\"\" # fill me in"
+  printf '%s=%s\n' BFF_SESSION_KEY "'' # fill me in"
+  printf '%s=%s\n' PASSWORD_PEPPER " # fill me in"
 } > "$root/commented/.env"
 run "$root/commented"
-expect_eq "$(bytes "$(value PRIVACY_MASTER_KEY "$root/commented/.env")")" "32" "a key with only a comment is filled"
 expect_eq "$(bytes "$(value AUTH_SIGNING_KEY "$root/commented/.env")")" "48" "a key with empty double quotes and a comment is filled"
 expect_eq "$(bytes "$(value BFF_SESSION_KEY "$root/commented/.env")")" "48" "a key with empty single quotes and a comment is filled"
-expect_eq "$(value PASSWORD_PEPPER "$root/commented/.env")" "kept#by-the-owner # a note" "a value that was set, with its comment"
-expect_grep "kept \.env and added a fresh value for PRIVACY_MASTER_KEY, AUTH_SIGNING_KEY, BFF_SESSION_KEY$" "$root/commented/out" "the output names only what it added"
+expect_eq "$(bytes "$(value PASSWORD_PEPPER "$root/commented/.env")")" "32" "a key with only a comment is filled"
+expect_eq "$(value PRIVACY_MASTER_KEY "$root/commented/.env")" "kept#by-the-owner # a note" "a value that was set, with its comment"
+expect_grep "kept \.env and added a fresh value for AUTH_SIGNING_KEY, BFF_SESSION_KEY, PASSWORD_PEPPER$" "$root/commented/out" "the output names only what it added"
 done_scenario
 
 scenario "a .env that is complete but readable by others is closed to the owner" open
