@@ -194,6 +194,15 @@ describe("OrderForm", () => {
     expect(POST).toHaveBeenCalledTimes(1);
   });
 
+  it("says restocking is for staff when the inventory answers 403 to a customer", async () => {
+    const { api, PUT } = fakeOrders([pendingScene]);
+    PUT.mockImplementationOnce(async () => ({ data: undefined, error: undefined, response: new Response(null, { status: 403 }) }) as never);
+    render(<OrderForm api={api} onStarted={() => {}} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Repor estoque (10)" }));
+    expect(await screen.findByText("Só a equipe de operação pode repor o estoque.")).toBeInTheDocument();
+    expect(screen.queryByText(/Estoque de SKU-DEMO/)).not.toBeInTheDocument();
+  });
+
   it("refuses an invalid quantity without calling the service", async () => {
     const { api, POST } = fakeOrders([pendingScene]);
     render(<OrderForm api={api} onStarted={() => {}} />);

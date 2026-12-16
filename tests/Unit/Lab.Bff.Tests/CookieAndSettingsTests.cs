@@ -1,7 +1,12 @@
+using Lab.Auth;
 using Lab.Bff;
 using Lab.Bff.Host;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Lab.Bff.Tests;
 
@@ -98,6 +103,28 @@ public sealed class CookieAndSettingsTests
     {
         Should.Throw<InvalidOperationException>(() => BffHost.Build([], new Lab.Web.HostOverrides(Config: new Dictionary<string, string?>()))).Message.ShouldContain("Bff:SessionKey");
         Should.Throw<InvalidOperationException>(() => BffHost.Build([], new Lab.Web.HostOverrides(Config: new Dictionary<string, string?> { ["Bff:SessionKey"] = "too short" }))).Message.ShouldContain("Bff:SessionKey");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Production")]
+    public async Task The_service_holds_no_signing_key_and_still_refuses_whatever_is_not_one_of_its_anonymous_routes(string? environment)
+    {
+        var config = new Dictionary<string, string?> { ["Bff:SessionKey"] = new string('s', 48) };
+        if (environment is not null)
+        {
+            config["ASPNETCORE_ENVIRONMENT"] = environment;
+        }
+
+        await using var app = BffHost.Build([], new Lab.Web.HostOverrides(Config: config));
+
+        var options = app.Services.GetRequiredService<IOptions<AuthorizationOptions>>().Value;
+        options.FallbackPolicy.ShouldNotBeNull();
+        options.FallbackPolicy.Requirements.OfType<DenyAnonymousAuthorizationRequirement>().ShouldNotBeEmpty();
+        foreach (var name in new[] { LabPolicies.Authenticated, LabPolicies.Staff, LabPolicies.TenantAdmin })
+        {
+            options.GetPolicy(name).ShouldNotBeNull().Requirements.OfType<DenyAnonymousAuthorizationRequirement>().ShouldNotBeEmpty(name);
+        }
     }
 
     [Fact]

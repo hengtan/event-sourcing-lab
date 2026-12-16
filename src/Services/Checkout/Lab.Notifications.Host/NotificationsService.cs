@@ -2,6 +2,7 @@ using Lab.Checkout.Contracts;
 using Lab.Choreography;
 using Lab.Postgres;
 using Lab.Privacy;
+using Lab.Auth;
 using Lab.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -48,6 +49,7 @@ public static class NotificationsService
             return Microsoft.AspNetCore.Http.Results.Ok(response);
         })
             .Produces<List<NotificationResponse>>()
+            .RequireCustomer()
             .WithName("getNotifications");
 }
 
