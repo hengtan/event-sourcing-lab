@@ -14,7 +14,7 @@ Sessions end after 15 minutes without activity or 8 hours in total, whichever co
 
 ## Implementation guide
 
-`POST /bff/session` takes the e-mail, the password and, if enabled, a TOTP code, and answers only the profile. `DELETE /bff/session` revokes the session and is idempotent. Calls to the services go to `/api/<service>/<path>` with the cookie and the `X-Lab-Csrf: 1` header.
+`POST /bff/session` takes the e-mail, the password and, if enabled, a TOTP code, and returns only the profile. `DELETE /bff/session` revokes the session and is idempotent. Calls to the services go to `/api/<service>/<path>` with the cookie and the `X-Lab-Csrf: 1` header.
 
 @operations
 
@@ -24,7 +24,7 @@ The BFF exports these metrics: `lab.bff.sessions`, `lab.bff.refresh`, `lab.bff.c
 
 ## Errors and troubleshooting
 
-A request without the CSRF header, or from a foreign origin, gets 403 `csrf.rejected`. When the session store is down, the answer is 503 `bff.session_store_unavailable` with `Retry-After`, because the BFF never falls back to memory. Any other error comes from the service behind it and reaches the console exactly as the service wrote it, status and problem document included, even when the service sent no body at all.
+A request without the CSRF header, or from a foreign origin, gets 403 `csrf.rejected`. When the session store is down, the response is 503 `bff.session_store_unavailable` with `Retry-After`, because the BFF never falls back to memory. Any other error comes from the service behind it and reaches the console exactly as the service wrote it, status and problem document included, even when the service sent no body at all.
 
 ## Scope and limits
 
