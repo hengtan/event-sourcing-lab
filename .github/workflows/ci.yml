@@ -53,6 +53,8 @@ jobs:
         run: scripts/actionlint.sh
       - name: Actions are pinned to a commit, no checkout keeps the token, every job has a timeout and write scopes are named per job, never for the whole workflow
         run: python3 scripts/workflow-hygiene.py
+      - name: The deploy workflow stays gated, main only, in the production environment, with read-only permissions and no expression in its script
+        run: python3 scripts/cd-guard.py
       - name: The lab compose file and the one the VPS runs both resolve
         run: scripts/compose-check.sh
       - name: VPS compose file is hardened and every third-party image is pinned by digest
@@ -256,6 +258,8 @@ jobs:
         run: make seed-check
       - name: VPS deploy rolls back by digest when a release fails (fake server, no network)
         run: make deploy-test
+      - name: The deploy workflow sends the server only deploy <sha> and status, over a pinned host key, and reads every hook exit right (fake ssh, no network)
+        run: bash tests/Scripts/cd-deploy.test.sh
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22

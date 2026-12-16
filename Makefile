@@ -73,6 +73,7 @@ guardrails:
 	python3 scripts/ci-test-coverage.py
 	scripts/actionlint.sh
 	python3 scripts/workflow-hygiene.py
+	python3 scripts/cd-guard.py
 	scripts/compose-check.sh
 	scripts/docs-check.sh
 	$(MAKE) error-catalog-check
@@ -194,6 +195,11 @@ seed-check:
 
 deploy-test:
 	bash tests/Scripts/deploy-rollback.test.sh
+
+.PHONY: cd-test
+cd-test:
+	python3 scripts/cd-guard.py
+	bash tests/Scripts/cd-deploy.test.sh
 
 docs-public:
 	cd docs-public && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && node build/build.mjs

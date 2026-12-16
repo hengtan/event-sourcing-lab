@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-16 | platform | A green main can now deploy itself, once the owner turns it on
+
+A new `deploy` workflow runs after a green push run on `main`, from a `production` environment that only `main` can use, and sends the server's hook nothing but `deploy <sha>` and then `status`, over a pinned host key. A CI guard holds it to its gate, read-only permissions, a concurrency group that never cancels a deploy and no expression inside its script, and its script passes 38 scenarios against a fake ssh. It stays inert until the owner finishes a one-time setup, so the automatic deploy is ready, not enabled, and the hook hasn't run on the server yet.
+
+Read [From commit to production](delivery).
+
 ## 2026-12-16 | platform | Every image CI pushes is signed, carries its SBOM and is checked before promotion
 
 Until now a digest proved the server ran what CI tested, but not who pushed it or what it contained. A new CI job, the only one with an OIDC token, now generates an SPDX SBOM for each of the 19 images and the release image, signs every digest keylessly with cosign and attaches the SBOM as a signed attestation, then verifies all of it in the same run. The promote step runs the same check against `ci.yml` on `main` and the pushed commit before it writes `release.json`, and the VPS deploy runs it too when your workstation has cosign, printing loudly when it had to skip. A weekly grouped Dependabot configuration now covers NuGet, npm, base images and actions, and a guard fails when a folder with a manifest isn't watched. Run 49870240253 verified all 20 digests on a pull request, and a hand run showed a signature for another branch or another commit failing the check. Promote's check hasn't run on `main` yet, no CVE scan reads the SBOMs, and Dependabot only starts once the file is on `main`.
