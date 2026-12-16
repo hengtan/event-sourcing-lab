@@ -267,7 +267,7 @@
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
         "docs/en/SAGA-CHECKOUT.md": "caf16892c303474dcf8aeb5c8670fd63c2dd744e189e837df86b03d6e4ac0546",
         "docs/MENSAGERIA.md": "60d0401f2322a02c2b519194e60fff60f7549cba8b5eb1228e3b65ce3ba186ba",
-        "src/Services/Checkout": "1890dbd74f424b3bbb5413c9b365a988322afff82d0c92c752455adc69be0bb3"
+        "src/Services/Checkout": "7a55e5967654cfbe327afc36f24c482b7d428f152bd854f4a82c7516fd8bb452"
       }
     },
     "areas/identity": {
