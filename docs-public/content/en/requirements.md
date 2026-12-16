@@ -20,6 +20,41 @@ links:
 ---
 Start here to see what the platform does, how well it does it and what it leaves out. The page follows the order of a system design conversation, and the full document covers 22 functional and 22 non-functional requirements, each one linked to the file that proves it and the backlog item that moves it forward.
 
+## How the claims are labeled {#evidence}
+
+Every one of the 44 requirements in the full document carries one of four labels, which say what kind of evidence backs what exists today. A label always follows the weakest part of what the requirement asks for, so you can see at a glance how much is built and proven and how much is still a target.
+
+- **Proven**: a named test in the repository checks the claim, and CI runs it.
+- **Simulated**: a test checks it, but against a simulator standing in for the outside party, such as FakeBank, the card network, the checkout payment gateway or the KYC provider.
+- **Measured**: the number comes from one recorded run, such as the load test, the public demo or a live rehearsal, and CI doesn't repeat it.
+- **Not proven**: it doesn't exist today, it exists only as a design, or a part the requirement itself asks for is missing, such as backups.
+
+| Part | Requirements | Proven | Simulated | Measured | Not proven |
+|---|---|---|---|---|---|
+| Functional | 22 | 17 | 5 | 0 | 0 |
+| Non-functional | 22 | 10 | 0 | 7 | 5 |
+| Total | 44 | 27 | 5 | 7 | 5 |
+
+### The reference run
+
+The test numbers come from one named run, [CI run 49742338893](https://github.com/hengtan/event-sourcing-lab/actions/runs/49742338893), from 16 December 2026 on commit `5e6f895`, and they age as `main` moves on. The table counts test executions per CI step, so a test that needs infrastructure shows up as skipped in the step without it and as passed in its integration job.
+
+| CI step | Passed | Skipped | Failed |
+|---|---|---|---|
+| Replay of the recorded corpus | 21 | 1 | 0 |
+| Whole solution without infrastructure | 2,197 | 311 | 0 |
+| Timing parity, alone on the runner | 3 | 0 | 0 |
+| Integration: accounts, ledger, identity and event store | 1,194 | 6 | 0 |
+| Integration: checkout on Kafka and on the simulated Service Bus | 22 | 2 | 0 |
+| Integration: messaging, transfers and BFF | 181 | 3 | 0 |
+| Front: unit tests | 470 | 9 | 0 |
+| Typed TypeScript client | 9 | 0 | 0 |
+| Browser end to end with axe, in three shards | 153 | 2 | 0 |
+| Browser end to end with short sessions | 2 | 0 | 0 |
+| Total | 4,252 | 334 | 0 |
+
+No test failed. Even so, 20 .NET tests ran nowhere in that run: 10 contract tests against provider sandboxes that need keys, 6 alert and log tests and 3 Debezium outbox tests whose infrastructure the runner doesn't start, and the corpus recorder, which only runs by hand. The [failure matrix](failures) shows which failure each proven test covers.
+
 ## Step 1: understand the problem and set the requirements
 
 The lab is an event-sourced, multi-tenant banking core. It exists to show, with tests, the hard parts of moving money: concurrent writes without losing an event, transfers without a double debit, books that always balance, reconciliation with a bank that fails and isolation between partner banks.

@@ -13,18 +13,18 @@
     },
     "requirements": {
       "pages": {
-        "en": "ded9bb21958fc09e",
-        "pt": "b3ee959476ba9165"
+        "en": "db082959f1ae1217",
+        "pt": "b1b71171c2301d75"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "568be1cbf8723f7f97ed5e8fd75b3029d5086b16bcda74799fd19b2963f33ab9",
+        "docs-site/translations/en/requisitos.md": "db91dc59a617ce26e2cff412bc083dc663cd412ebfb03c1b719c784f06708928",
         "docs/CARGA.md": "dc45c6a67d7ce66efa2065a1b130b56f21bf886cbbcf664dac862c09c83c6527",
         "docs/diagramas/fontes/requirements-consistency.json": "59492cf57cf1bab138c80df2f342dc60d3c365b2b9a41aec0aa040cd20e82480",
         "docs/diagramas/fontes/requirements-high-level.json": "6baa89fc11e577af37659c4e408c00eb935c2a3187892750564a72870d064708",
         "docs/diagramas/fontes/requirements-roadmap.json": "7af79e52523cd7e0056f149e3ddbd8c1215e84e36f21e07d72175b8a370542cb",
         "docs/diagramas/fontes/requirements-tenancy.json": "eb57b0b02d6df7c647062904a428b413aa61b02a4aee8c9ad9f3c28b0e53661e",
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
-        "docs/REQUISITOS.md": "265437053fcbc1c7006bba69e28f4c5f5bf26e1e9a0cf19814899378d50c8934",
+        "docs/REQUISITOS.md": "304f6ef708b7e15ef1b0fef1ba17a61ebd350d89ae52b8c1b94735dd224a650e",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
         "README.md": "ba9ad29bbf4d3ffa11543b6d7bf2fddd206dcd5e870f601db4739a45f1499dad"
       }
@@ -106,6 +106,16 @@
         "docs/en/STATEMENT-EXPORT.md": "2893156e2eae511dc255bd27904e71e11a49f1fcbff38576149f9036dbfa3f1b",
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf"
+      }
+    },
+    "failures": {
+      "pages": {
+        "en": "e2b2c35af72f28a3",
+        "pt": "29b960d8c356e1a4"
+      },
+      "sources": {
+        "docs/en/FAILURES.md": "5c80310cee4cf251b0c49660e078da24de2c615caddb19598f9425d1a13e5d10",
+        "docs/FALHAS.md": "462f893965dc03889764c655fbd7d1f894afeaf129eaa811bd3e9e6c1d1f32be"
       }
     },
     "tour/1-what-this-is": {
@@ -207,8 +217,8 @@
     },
     "tour/9-scope-and-limits": {
       "pages": {
-        "en": "2000ad90914e764b",
-        "pt": "b0b96397a0ca4695"
+        "en": "30808dee7f7c7fff",
+        "pt": "a7856af1519971c3"
       },
       "sources": {
         "docs/AGENTES.md": "e906ad03d9a02c0e74bd8d34c2ebcdd8b8663b5b8197cfde49ed8f12e2429b3d",

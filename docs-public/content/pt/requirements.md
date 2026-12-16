@@ -20,6 +20,41 @@ links:
 ---
 Aqui você vê, numa página só, o que a plataforma faz, com que qualidade e o que ficou de fora. A página segue a ordem de uma conversa de desenho de sistema, e o documento completo detalha 22 requisitos funcionais e 22 não funcionais, cada um apontando o arquivo que o prova e o item do backlog que o faz avançar.
 
+## Como as afirmações são rotuladas {#evidence}
+
+Cada um dos 44 requisitos do documento completo traz um de quatro rótulos, que dizem que tipo de evidência sustenta o que existe hoje. O rótulo sempre segue a parte mais fraca do que o requisito pede, por isso dá para ver de relance quanto está construído e provado e quanto ainda é meta.
+
+- **Provado**: um teste nomeado no repositório confere a afirmação e roda no CI.
+- **Simulado**: um teste confere, mas contra um simulador no papel da parte externa, como o FakeBank, a rede de cartão, o gateway de pagamento do checkout ou o provedor de KYC.
+- **Medido**: o número vem de uma execução registrada, como o teste de carga, a demo pública ou um ensaio ao vivo, e o CI não a repete.
+- **Não provado**: não existe hoje, existe só como desenho, ou falta uma parte que o próprio requisito pede, como o backup.
+
+| Parte | Requisitos | Provado | Simulado | Medido | Não provado |
+|---|---|---|---|---|---|
+| Funcionais | 22 | 17 | 5 | 0 | 0 |
+| Não funcionais | 22 | 10 | 0 | 7 | 5 |
+| Total | 44 | 27 | 5 | 7 | 5 |
+
+### A execução de referência
+
+Os números de teste vêm de uma execução nomeada, a [execução 49742338893 do CI](https://github.com/hengtan/event-sourcing-lab/actions/runs/49742338893), de 16 de dezembro de 2026, no commit `5e6f895`, e envelhecem conforme a `main` avança. A tabela conta execuções de teste por etapa do CI, então um teste que precisa de infraestrutura aparece como pulado na etapa sem ela e como aprovado no seu job de integração.
+
+| Etapa do CI | Passaram | Pularam | Falharam |
+|---|---|---|---|
+| Replay do corpus gravado | 21 | 1 | 0 |
+| Solução inteira sem infraestrutura | 2.197 | 311 | 0 |
+| Paridade de tempo, sozinha no runner | 3 | 0 | 0 |
+| Integração: contas, razão, identidade e event store | 1.194 | 6 | 0 |
+| Integração: checkout no Kafka e no Service Bus simulado | 22 | 2 | 0 |
+| Integração: mensageria, transferências e BFF | 181 | 3 | 0 |
+| Front: testes unitários | 470 | 9 | 0 |
+| Cliente TypeScript tipado | 9 | 0 | 0 |
+| Navegador ponta a ponta com axe, em três partes | 153 | 2 | 0 |
+| Navegador ponta a ponta com sessão curta | 2 | 0 | 0 |
+| Total | 4.252 | 334 | 0 |
+
+Nenhum teste falhou. Mesmo assim, 20 testes .NET não rodaram em lugar nenhum dessa execução: 10 de contrato contra sandboxes de provedores, que pedem chaves, 6 de alertas e logs e 3 do outbox com Debezium, cuja infraestrutura o runner não sobe, e o gravador do corpus, que só roda à mão. A [matriz de falhas](failures) mostra qual falha cada teste provado cobre.
+
 ## Etapa 1: entenda o problema e estabeleça os requisitos
 
 O lab é um núcleo bancário orientado a eventos e multi-tenant. Ele existe para mostrar, com testes, as partes difíceis de mover dinheiro: escrita concorrente sem perder evento, transferência sem débito duplo, contabilidade que sempre fecha, conciliação com um banco que falha e isolamento entre bancos parceiros.
