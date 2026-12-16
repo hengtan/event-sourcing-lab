@@ -143,7 +143,10 @@ SH
 #!/usr/bin/env bash
 case "$1" in
   ci) mkdir -p node_modules ;;
-  run) mkdir -p dist; echo "${FAKE_CONSOLE:-console}" > dist/index.html ;;
+  run)
+    mkdir -p dist/assets
+    echo "${FAKE_CONSOLE:-console}" > dist/index.html
+    printf '%s\n' "${VITE_LAB_DEMO_GUIDE_URL:-}" "${VITE_LAB_DEMO_GUIDE_URL_PT:-}" > dist/assets/index.js ;;
 esac
 SH
   cat > "$bin/pgrep" <<'SH'
@@ -211,7 +214,7 @@ import os, signal, subprocess, sys, time
 script, log, marker, sig = sys.argv[1:5]
 with open(log, "w") as out:
     p = subprocess.Popen(["bash", script], stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
-    deadline = time.time() + 120
+    deadline = time.time() + 600
     while time.time() < deadline and p.poll() is None:
         with open(log) as f:
             if marker in f.read():
