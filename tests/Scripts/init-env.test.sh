@@ -104,6 +104,93 @@ if [ -e "$root/empty/.env" ]; then fail "a .env was written"; fi
 expect_eq "$(find "$root/empty" -name '.env.*' | wc -l | tr -d ' ')" "0" "no temporary file is left behind"
 done_scenario
 
+broken_openssl() {
+  local dir="$1" body="$2"
+  mkdir -p "$dir/bin"
+  printf '#!/usr/bin/env bash\n%s\n' "$body" > "$dir/bin/openssl"
+  chmod +x "$dir/bin/openssl"
+}
+
+run_with() {
+  local dir="$1"
+  PATH="$dir/bin:$PATH" LAB_ENV_TEMPLATE="$repo/.env.example" LAB_ENV_FILE="$dir/.env" bash "$script" > "$dir/out" 2> "$dir/err"
+}
+
+leftovers() { find "$1" -maxdepth 1 -name '.env.*' | wc -l | tr -d ' '; }
+
+scenario "when openssl fails it stops, says so and writes no .env" nokeys
+broken_openssl "$root/nokeys" "exit 1"
+if run_with "$root/nokeys"; then fail "expected a failure"; fi
+expect_grep "openssl could not generate PRIVACY_MASTER_KEY, nothing was written" "$root/nokeys/err" "the error names the key it could not generate"
+expect_eq "$(cat "$root/nokeys/out")" "" "nothing is reported as created"
+if [ -e "$root/nokeys/.env" ]; then fail "a .env was written"; fi
+expect_eq "$(leftovers "$root/nokeys")" "0" "no temporary file is left behind"
+done_scenario
+
+scenario "when openssl answers with nothing it stops and writes no .env" silent
+broken_openssl "$root/silent" "exit 0"
+if run_with "$root/silent"; then fail "expected a failure"; fi
+expect_grep "openssl returned a value of the wrong size for PRIVACY_MASTER_KEY, nothing was written" "$root/silent/err" "the error names the key that came back wrong"
+if [ -e "$root/silent/.env" ]; then fail "a .env was written"; fi
+expect_eq "$(leftovers "$root/silent")" "0" "no temporary file is left behind"
+done_scenario
+
+scenario "when openssl fails halfway an existing .env stays byte for byte as it was" halfway
+real_openssl="$(command -v openssl)"
+broken_openssl "$root/halfway" "count=\"\$(cat \"$root/halfway/calls\" 2> /dev/null || echo 0)\"; echo \$((count + 1)) > \"$root/halfway/calls\"; [ \"\$count\" -lt 1 ] || exit 1; exec \"$real_openssl\" \"\$@\""
+{
+  echo "PRIVACY_MASTER_KEY=kept-by-the-owner"
+  echo "AUTH_SIGNING_KEY="
+  echo "BFF_SESSION_KEY="
+} > "$root/halfway/.env"
+chmod 600 "$root/halfway/.env"
+before="$(sum "$root/halfway/.env")"
+if run_with "$root/halfway"; then fail "expected a failure"; fi
+expect_eq "$(cat "$root/halfway/calls")" "2" "openssl was asked for the first missing key and failed on the second"
+expect_grep "openssl could not generate BFF_SESSION_KEY, nothing was written" "$root/halfway/err" "the error names the key it could not generate"
+expect_eq "$(sum "$root/halfway/.env")" "$before" "the file after the failed run"
+expect_eq "$(leftovers "$root/halfway")" "0" "no temporary file is left behind"
+done_scenario
+
+scenario "a key followed only by a comment, or by empty quotes and a comment, counts as empty" commented
+{
+  echo "PRIVACY_MASTER_KEY= # fill me in"
+  echo "AUTH_SIGNING_KEY=\"\" # fill me in"
+  echo "BFF_SESSION_KEY='' # fill me in"
+  echo "PASSWORD_PEPPER=kept#by-the-owner # a note"
+} > "$root/commented/.env"
+run "$root/commented"
+expect_eq "$(bytes "$(value PRIVACY_MASTER_KEY "$root/commented/.env")")" "32" "a key with only a comment is filled"
+expect_eq "$(bytes "$(value AUTH_SIGNING_KEY "$root/commented/.env")")" "48" "a key with empty double quotes and a comment is filled"
+expect_eq "$(bytes "$(value BFF_SESSION_KEY "$root/commented/.env")")" "48" "a key with empty single quotes and a comment is filled"
+expect_eq "$(value PASSWORD_PEPPER "$root/commented/.env")" "kept#by-the-owner # a note" "a value that was set, with its comment"
+expect_grep "kept \.env and added a fresh value for PRIVACY_MASTER_KEY, AUTH_SIGNING_KEY, BFF_SESSION_KEY$" "$root/commented/out" "the output names only what it added"
+done_scenario
+
+scenario "a .env that is complete but readable by others is closed to the owner" open
+run "$root/open"
+chmod 644 "$root/open/.env"
+before="$(sum "$root/open/.env")"
+run "$root/open"
+expect_eq "$(mode "$root/open/.env")" "-rw-------" "only the owner reads the file"
+expect_eq "$(sum "$root/open/.env")" "$before" "the content is untouched"
+expect_grep "already has every key, nothing changed" "$root/open/out" "the output says so"
+done_scenario
+
+scenario "a .env that is a symbolic link stays a link and the file behind it gets the keys" linked
+mkdir -p "$root/linked/store"
+echo "LEDGER_PORT=6001" > "$root/linked/store/real.env"
+ln -s "store/real.env" "$root/linked/.env"
+run "$root/linked"
+if [ ! -L "$root/linked/.env" ]; then fail "the link was replaced by a regular file"; fi
+expect_eq "$(readlink "$root/linked/.env")" "store/real.env" "the link still points at the same file"
+expect_eq "$(value LEDGER_PORT "$root/linked/store/real.env")" "6001" "a line the script does not own"
+expect_eq "$(bytes "$(value BFF_SESSION_KEY "$root/linked/store/real.env")")" "48" "the file behind the link is filled"
+expect_eq "$(mode "$root/linked/store/real.env")" "-rw-------" "only the owner reads the file behind the link"
+expect_grep "kept \.env and added a fresh value for PRIVACY_MASTER_KEY, AUTH_SIGNING_KEY, BFF_SESSION_KEY, PASSWORD_PEPPER$" "$root/linked/out" "the output names the file the reader asked for"
+expect_eq "$(leftovers "$root/linked/store")" "0" "no temporary file is left behind"
+done_scenario
+
 if [ "$failures" -gt 0 ]; then
   echo "init-env: $failures check(s) failed in $((passed)) scenario(s) run" >&2
   exit 1
