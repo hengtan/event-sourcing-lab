@@ -1,0 +1,22 @@
+name: Docker Hub mirror
+description: >
+  Points the runner's Docker daemon at the public Docker Hub mirror on mirror.gcr.io before the job pulls anything. GitHub-hosted runners
+  share their addresses, so anonymous pulls from Docker Hub run into its rate limit (429 on the token endpoint, which Docker reports as
+  "authentication required") whenever many runs start at once. The daemon asks the mirror first and falls back to Docker Hub by itself,
+  so an image the mirror lacks still arrives, and a digest-pinned reference is checked against the same digest either way.
+runs:
+  using: composite
+  steps:
+    - name: Pull Docker Hub images through mirror.gcr.io
+      shell: bash
+      run: |
+        set -euo pipefail
+        conf=/etc/docker/daemon.json
+        current='{}'
+        if [ -s "$conf" ]; then current=$(sudo cat "$conf"); fi
+        echo "$current" | jq '.["registry-mirrors"] = ((.["registry-mirrors"] // []) + ["https://mirror.gcr.io"] | unique)' | sudo tee "$conf" >/dev/null
+        sudo systemctl restart docker
+        for _ in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
+        mirrors=$(docker info --format '{{json .RegistryConfig.Mirrors}}')
+        grep -q 'mirror.gcr.io' <<<"$mirrors"
+        echo "Docker Hub pulls go through mirror.gcr.io first"
