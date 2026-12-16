@@ -124,13 +124,34 @@ test("the default build has no demo hint and no credentials", () => {
   assert.match(readFileSync(join(hinted, "en/reference/index.html"), "utf8"), /class="demo-hint"/);
 });
 
-test("the search index covers guides, decisions and operations in both languages", () => {
+test("the search index covers guides, failures, decisions and operations in both languages", () => {
   for (const loc of ["en", "pt"]) {
     const idx = JSON.parse(readFileSync(join(out, `assets/search-${loc}.json`), "utf8"));
     const groups = new Set(idx.map((e) => e.g));
-    assert.deepEqual([...groups].sort(), ["decisions", "guides", "operations"]);
+    assert.deepEqual([...groups].sort(), ["decisions", "failures", "guides", "operations"]);
     assert.ok(idx.length > 100);
   }
+});
+
+test("every row of the failure matrix is its own search entry that lands on its module", () => {
+  for (const [loc, word] of [["en", "signature"], ["pt", "assinatura"]]) {
+    const idx = JSON.parse(readFileSync(join(out, `assets/search-${loc}.json`), "utf8"));
+    const rows = idx.filter((e) => e.g === "failures");
+    const table = readFileSync(join(PUBLIC, "content", loc, "failures.md"), "utf8").split("\n").filter((l) => /^\| (?!-)/.test(l) && !/^\| (Failure|Falha) \|/.test(l));
+    assert.equal(rows.length, table.length, `${loc}: one search entry per failure row`);
+    const hit = rows.find((e) => e.t.toLowerCase().includes(word));
+    assert.ok(hit, `${loc}: no failure row mentions ${word}`);
+    assert.equal(hit.u, `${loc}/failures/#ledger`);
+  }
+});
+
+test("a markdown table renders as a labelled, scrollable table with inline code", () => {
+  const html = readFileSync(join(out, "en/failures/index.html"), "utf8");
+  const tables = html.match(/<div class="table" role="region" aria-label="Failure, Response, Test" tabindex="0"><table>/g) ?? [];
+  assert.equal(tables.length, 7);
+  assert.match(html, /<th scope="col">Failure<\/th>/);
+  assert.match(html, /<td><code>tests\/Unit\/Lab\.Ledger\.Tests\/JournalTests\.cs<\/code> <code>An_unbalanced_journal_is_refused<\/code><\/td>/);
+  assert.doesNotMatch(html, /<p>\| /, "a table row leaked into a paragraph");
 });
 
 test("no page needs an inline script or event handler, so the CSP stays script-src 'self'", () => {

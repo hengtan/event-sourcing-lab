@@ -1276,9 +1276,121 @@
             "description": "OK"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "429": {
@@ -1479,9 +1591,121 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "409": {
@@ -1761,9 +1985,121 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -2025,9 +2361,121 @@
             "description": "OK"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -2249,9 +2697,121 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -2570,9 +3130,121 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -2854,9 +3526,121 @@
             "description": "OK"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -3041,9 +3825,121 @@
             "description": "OK"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -3246,9 +4142,121 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "429": {
@@ -3441,9 +4449,121 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -3733,9 +4853,121 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -3993,9 +5225,121 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -4223,9 +5567,121 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -4420,9 +5876,121 @@
             "description": "OK"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -4578,9 +6146,121 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -4822,9 +6502,121 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -5107,6 +6899,62 @@
             "description": "Accepted"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Unauthorized"
           },
           "404": {
@@ -5286,6 +7134,62 @@
             "description": "OK"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Unauthorized"
           },
           "404": {
@@ -5493,6 +7397,62 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
@@ -5725,9 +7685,121 @@
             "description": "OK"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -5922,9 +7994,121 @@
             "description": "Accepted"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -6129,9 +8313,121 @@
             "description": "OK"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -6326,9 +8622,121 @@
             "description": "OK"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "404": {
@@ -6547,9 +8955,121 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "The token is valid but may not act on this resource."
           },
           "429": {
@@ -6740,6 +9260,62 @@
             "description": "Bad Request"
           },
           "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "RFC 9457 problem document. title carries the stable error code, for example account.insufficient_funds.",
+                  "properties": {
+                    "detail": {
+                      "description": "Human-readable explanation.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "instance": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "quota": {
+                      "description": "Only on tenant_quota_exceeded: writes the tenant may make per window.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "retryAfterSeconds": {
+                      "description": "Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "status": {
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "tenant": {
+                      "description": "Only on tenant_quota_exceeded: the tenant whose shared write quota is used up.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "Stable, machine-readable error code.",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "type": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "windowSeconds": {
+                      "description": "Only on tenant_quota_exceeded: length of the quota window in seconds.",
+                      "format": "int32",
+                      "nullable": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
             "description": "Missing, expired or invalid access token."
           },
           "403": {

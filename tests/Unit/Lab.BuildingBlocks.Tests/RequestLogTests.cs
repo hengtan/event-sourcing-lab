@@ -70,8 +70,8 @@ public sealed class RequestLogTests
         var capture = new CapturingLoggerProvider();
         var app = ServiceHost.Build([], (_, _) => { }, a =>
             {
-                a.MapGet("/accounts/{id:guid}", (Guid id) => Results.Ok(new { id }));
-                a.MapGet("/boom", IResult () => throw new InvalidOperationException("boom"));
+                a.MapGet("/accounts/{id:guid}", (Guid id) => Results.Ok(new { id })).AllowAnonymous();
+                a.MapGet("/boom", IResult () => throw new InvalidOperationException("boom")).AllowAnonymous();
             },
             new HostOverrides(
                 Config: new Dictionary<string, string?> { ["Auth:SigningKey"] = new string('k', 64) },

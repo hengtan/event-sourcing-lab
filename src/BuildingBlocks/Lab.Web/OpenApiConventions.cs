@@ -28,8 +28,9 @@ public static class OpenApiConventions
     public static TBuilder RequiresIdempotencyKey<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(new IdempotencyKeyRequired());
 
+    /// <summary>The admin key is the credential, so the route skips the bearer fallback and the handler checks the key.</summary>
     public static TBuilder RequiresAdminKey<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
-        builder.WithMetadata(new AdminKeyRequired());
+        builder.WithMetadata(new AdminKeyRequired()).AllowAnonymous();
 
     public const string AdminKeyHeader = "X-Admin-Key";
 
@@ -131,6 +132,28 @@ public static class OpenApiConventions
                 return Task.CompletedTask;
             });
         });
+
+    /// <summary>
+    /// Gives every declared error response that names no body (the 401 and 403 of a bearer route, the 401 of an admin route, a bare
+    /// <c>Produces(404)</c>) the problem document the service now always writes, so a generated client types it. Registered after the
+    /// auth conventions, because those add the 401 and 403 this fills in.
+    /// </summary>
+    public static IServiceCollection AddLabProblemResponses(this IServiceCollection services) =>
+        services.Configure<OpenApiOptions>("v1", o => o.AddOperationTransformer((operation, _, _) =>
+        {
+            foreach (var (code, response) in operation.Responses)
+            {
+                if ((code.StartsWith('4') || code.StartsWith('5')) && response.Content is not { Count: > 0 })
+                {
+                    response.Content = new Dictionary<string, OpenApiMediaType>
+                    {
+                        ["application/problem+json"] = new() { Schema = ProblemSchema() },
+                    };
+                }
+            }
+
+            return Task.CompletedTask;
+        }));
 
     private const string StoreUnansweredDescription =
         "The service is at its write capacity, a dependency is saturated, or the event store stopped answering. Repeat the same request with the same Idempotency-Key after the time in Retry-After. The title is service_saturated, or tenant_quota_unavailable when the tenant quota store cannot answer and the service is set to fail closed: in both cases nothing was done. The title store.unavailable means the event store did not answer a read in time, so the request stopped before it finished. The title store.outcome_unknown means the event store did not confirm a write in time, so it may or may not have been applied.";

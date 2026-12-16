@@ -63,7 +63,7 @@ The quota counts the same operations as the write rule (`IsWrite`), that is, tho
 
 ### Who the tenant is
 
-The tenant is the token's `tenant`. Without a token there's no tenant quota, since the write either gets a 401 first or falls under the per-address limit. With authentication off (tests, `dotnet run` without a key) the tenant is `default`. Tokens with the `service` role are left out, just as with the per-caller limit, so the saga calling Accounts doesn't spend the tenant's quota a second time after `POST /transfers` already did.
+The tenant is the token's `tenant`. Without a token there's no tenant quota, since the write either gets a 401 first or falls under the per-address limit. On a host that runs open (a test host that asked for it, or a `dotnet run` without a key in Development) the tenant is `default`. Tokens with the `service` role are left out, just as with the per-caller limit, so the saga calling Accounts doesn't spend the tenant's quota a second time after `POST /transfers` already did.
 
 ### The algorithm
 

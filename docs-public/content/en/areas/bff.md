@@ -24,7 +24,7 @@ The BFF exports these metrics: `lab.bff.sessions`, `lab.bff.refresh`, `lab.bff.c
 
 ## Errors and troubleshooting
 
-A request without the CSRF header, or from a foreign origin, gets 403 `csrf.rejected`. When the session store is down, the answer is 503 `bff.session_store_unavailable` with `Retry-After`, because the BFF never falls back to memory.
+A request without the CSRF header, or from a foreign origin, gets 403 `csrf.rejected`. When the session store is down, the answer is 503 `bff.session_store_unavailable` with `Retry-After`, because the BFF never falls back to memory. Any other error comes from the service behind it and reaches the console exactly as the service wrote it, status and problem document included, even when the service sent no body at all.
 
 ## Scope and limits
 

@@ -63,7 +63,7 @@ Contam as mesmas operações da regra de escrita (`IsWrite`), ou seja, as que ex
 
 ### Quem é o tenant
 
-O tenant é o `tenant` do token. Sem token não existe cota de tenant: a escrita leva 401 antes ou cai no limite por endereço. Com a autenticação desligada (testes, `dotnet run` sem chave), o tenant é `default`. Tokens com o papel `service` ficam de fora, como no limite por chamador, assim a saga chamando Accounts não gasta a cota do tenant uma segunda vez, já que o `POST /transfers` já gastou.
+O tenant é o `tenant` do token. Sem token não existe cota de tenant: a escrita leva 401 antes ou cai no limite por endereço. Num host que roda aberto (um host de teste que pediu isso, ou um `dotnet run` sem chave em Development), o tenant é `default`. Tokens com o papel `service` ficam de fora, como no limite por chamador, assim a saga chamando Accounts não gasta a cota do tenant uma segunda vez, já que o `POST /transfers` já gastou.
 
 ### O algoritmo
 

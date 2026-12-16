@@ -1,4 +1,4 @@
-.PHONY: deploy-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger up-replica test down logs ps connector clean test-cdc
+.PHONY: deploy-test api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger up-replica test down logs ps connector clean test-cdc
 C=docker compose -f infra/docker-compose.yml --env-file .env
 UP_BUILD?=--build
 
@@ -46,7 +46,7 @@ k8s-check:
 	/bin/bash scripts/k8s-check.sh
 slo-test:
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 check rules /o/slo.yml /o/alerts.yml
-	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 test rules /o/tests/slo_test.yml /o/tests/alerts_test.yml
+	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint promtool prom/prometheus:v3.5.0 test rules /o/tests/slo_test.yml /o/tests/alerts_test.yml /o/tests/alerts_short_outage_test.yml
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint amtool prom/alertmanager:v0.28.1 check-config /o/alertmanager.yml
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint amtool prom/alertmanager:v0.28.1 config routes test --config.file=/o/alertmanager.yml --verify.receivers=sink-page severity=critical alertname=OutboxStuck job=orders
 	docker run --rm -v "$$PWD/infra/observability:/o" --entrypoint amtool prom/alertmanager:v0.28.1 config routes test --config.file=/o/alertmanager.yml --verify.receivers=sink-ticket severity=warning alertname=OutboxBacklogGrowing job=orders
@@ -55,11 +55,31 @@ slo-test:
 	docker run --rm -v "$$PWD/infra/observability:/o" -e LAB_COMPOSE_PROJECT=lab grafana/alloy:v1.9.1 fmt /o/alloy.alloy > /dev/null
 bicep-check:
 	scripts/bicep-check.sh
+.PHONY: fetch-release-test
+fetch-release-test:
+	bash tests/Scripts/fetch-release.test.sh
 hooks:
 	git config core.hooksPath .githooks
 	@echo "pre-commit hook active"
 secret-scan:
 	scripts/secret-scan.sh --all
+
+.PHONY: guardrails guards-test actionlint compose-check docs-check
+guardrails:
+	scripts/secret-scan.sh --all
+	python3 scripts/ci-test-coverage.py
+	scripts/actionlint.sh
+	scripts/compose-check.sh
+	scripts/docs-check.sh
+guards-test:
+	python3 tests/Scripts/ci-guards.test.py
+actionlint:
+	scripts/actionlint.sh
+compose-check:
+	scripts/compose-check.sh
+docs-check:
+	scripts/docs-check.sh
+
 up-agents:
 	$(C) --profile core --profile saga --profile ledger --profile agents up -d $(UP_BUILD) eventstore postgres fakebank ledger agenttools
 up-servicebus:
@@ -122,6 +142,12 @@ web-test:
 
 openapi:
 	./scripts/openapi.sh
+
+api-breaking:
+	python3 scripts/openapi-breaking.py
+
+api-breaking-test:
+	python3 -m unittest discover -s tests/scripts -v
 
 demo:
 	./scripts/demo.sh
