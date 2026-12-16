@@ -36,7 +36,7 @@ An account balance is money, so knowing what it is now is not enough. We also ne
 
 That is why every change is stored as an event in an EventStoreDB stream and the balance is a fold over those events. Reads come from separate MongoDB projections.
 
-The price is that projections lag behind the stream, so reconciliation counts a lagging account as lagging, never as a divergence. Event schemas also have to evolve through tolerant readers and upcasting.
+The price is that projections lag behind the stream, so reconciliation counts a lagging account as lagging, never as a discrepancy. Event schemas also have to evolve through tolerant readers and upcasting.
 
 ## One central coordinator for transfers {#orchestration}
 
@@ -62,19 +62,19 @@ Because delivery is at least once, every consumer has to be idempotent, and the 
 
 Networks time out, and clients retry money operations when they do.
 
-So every edge has its own guard: an `Idempotency-Key` header at the API, a `reference` inside the aggregate and an event id in the consumer. A repeated call returns the result of the first one. The key also reaches the aggregate: an Accounts event is stored under an id derived from the key, and a Ledger payment, payout, deposit or hold takes its id from the tenant and the key. That way a retry still lands on the first attempt's effect when the process died after writing the money but before recording the key. The same goes for a write the event store commits but whose answer times out: Accounts reloads the aggregate, finds its own event and answers once, and if it still can't tell what happened, it answers 503 `store.outcome_unknown` so the client repeats with the same key.
+So every edge has its own guard: an `Idempotency-Key` header at the API, a `reference` inside the aggregate and an event id in the consumer. A repeated call returns the result of the first one. The key also reaches the aggregate: an Accounts event is stored under an id derived from the key, and a Ledger payment, payout, deposit or hold takes its id from the tenant and the key. That way a retry still lands on the first attempt's effect when the process died after writing the money but before recording the key. The same goes for a write the event store commits but whose response times out: Accounts reloads the aggregate, finds its own event and responds once, and if it still can't tell what happened, it returns 503 `store.outcome_unknown` so the client repeats with the same key.
 
-The keys have to be stored and expired. The Ledger keeps its keys in Postgres, in the same transaction as the journals they posted, with the full response for 30 days, and Accounts keeps its results in Mongo for 30 days under a TTL index. In Accounts, a key whose process died keeps answering 409 `idempotency.in_progress` for up to 30 seconds before a retry goes through, and the `Retry-After` header says how much of that wait is left. Keys are also scoped by tenant and by caller, so two clients that happen to pick the same key never share a result.
+The keys have to be stored and expired. The Ledger keeps its keys in Postgres, in the same transaction as the journals they posted, with the full response for 30 days, and Accounts keeps its results in Mongo for 30 days under a TTL index. In Accounts, a key whose process died keeps returning 409 `idempotency.in_progress` for up to 30 seconds before a retry goes through, and the `Retry-After` header says how much of that wait is left. Keys are also scoped by tenant and by caller, so two clients that happen to pick the same key never share a result.
 
 ## A port for the bank {#bank-port}
 
-There is no real bank to test against, and a real bank can time out, answer twice or report out of order.
+There is no real bank to test against, and a real bank can time out, respond twice or report out of order.
 
 So money leaves through `IBankingProvider`, and the adapter talks to FakeBank, which can fail on purpose. Our reference doubles as the provider's idempotency key.
 
 The simulator invents settlement times and file formats. Configuration picks the adapter per tenant, and a tenant without a route fails closed, but that only runs in the tests: the demo still has a single bank.
 
-## Tenant data answers 404 {#tenant-404}
+## Tenant data returns 404 {#tenant-404}
 
 @ruled-out Answering a request for another tenant's data differently from a request for data that doesn't exist, which would confirm that the id is there.
 
@@ -110,7 +110,7 @@ That costs one more hop and a session store that has to be available, because th
 
 An AI agent can help operate the platform, but it must never be able to move money.
 
-So agents get an MCP server with five read-only tools, four `get_` reads plus `explain_divergence`, scoped tokens that last at most 60 minutes, the tenant taken from the token and a hash-chained audit log. An architecture test reads the compiled IL of the divergence path and fails if it reaches any write.
+So agents get an MCP server with five read-only tools, four `get_` reads plus `explain_divergence`, scoped tokens that last at most 60 minutes, the tenant taken from the token and a hash-chained audit log. An architecture test reads the compiled IL of the discrepancy path and fails if it reaches any write.
 
 The chain detects edits but cannot prevent them. Tokens cannot be revoked before they expire, and agents have no rate limit.
 
@@ -130,11 +130,11 @@ Accounts still speaks `decimal` on the wire, in the snapshot and in projections,
 
 A per-caller limit used to live inside each process, so N replicas allowed N times the limit, and many callers from one tenant can still take every write slot away from the others.
 
-So each tenant gets a write quota in Redis: one token bucket per tenant, updated by a single Lua script, with the limit set in the tenant catalog. When Redis does not answer, money writes go ahead anyway. The quota protects fairness and capacity, while idempotency, the expected revision and the zero-sum ledger protect the money, and none of those needs Redis.
+So each tenant gets a write quota in Redis: one token bucket per tenant, updated by a single Lua script, with the limit set in the tenant catalog. When Redis doesn't respond, money writes go ahead anyway. The quota protects fairness and capacity, while idempotency, the expected revision and the zero-sum ledger protect the money, and none of those needs Redis.
 
-During a Redis outage a tenant can therefore exceed its quota, bounded only by the per-caller limits and the write slots of each replica. A service that would rather answer 503 can be set to fail closed.
+During a Redis outage a tenant can therefore exceed its quota, bounded only by the per-caller limits and the write slots of each replica. A service that would rather return 503 can be set to fail closed.
 
-Later, in the local stack, the per-caller limit itself moved to Redis for Accounts and Transfers, in a GCRA script that counts once for every replica. When Redis goes down, each route chooses what to do: payments fall back to the replica's own limit and creating a statement export answers 503. The quota got the same middle ground, a bucket per replica, which stays off by default.
+Later, in the local stack, the per-caller limit itself moved to Redis for Accounts and Transfers, in a GCRA script that counts once for every replica. When Redis goes down, each route chooses what to do: payments fall back to the replica's own limit and creating a statement export returns 503. The quota got the same middle ground, a bucket per replica, which stays off by default.
 
 ## A cell for the large tenant, moved only when the money matches {#ledger-cells}
 
@@ -162,17 +162,17 @@ The price is that expiry lags by up to one polling interval, and a replica whose
 
 An integrator that missed broker deliveries needs to fetch its tenant's events again, in order, without ever seeing another tenant's. Only the opening event names the tenant, so filtering the event store on every request would make a small tenant's page pay for every event the large tenants wrote before it.
 
-So a projection copies each integration event into a Mongo collection keyed by tenant and stream position, with an index on both. A page is one range scan over the caller's tenant, the cursor is that position behind an opaque wrapper that refuses another tenant's cursor, and a rebuild writes the same entries with the same cursors.
+So a projection copies each integration event into a Mongo collection keyed by tenant and stream position, with an index on both. A page is one range scan over the caller's tenant, the cursor is that position behind an opaque wrapper that rejects another tenant's cursor, and a rebuild writes the same entries with the same cursors.
 
 The price is one more write per event and a copy of every event kept with no retention yet. The feed covers Accounts only.
 
 ## A read that arrives too early gets a 409 {#read-your-writes}
 
-@ruled-out Reading the stream on every request, which gives up the cheap reads the projection exists for, and answering 425 or 503 instead of 409.
+@ruled-out Reading the stream on every request, which gives up the cheap reads the projection exists for, and returning 425 or 503 instead of 409.
 
 Right after a deposit, the balance read from the projection can still be the old one, and a client that shows it makes the customer think the money is gone. Reading the stream every time would fix that, but it would give up the cheap reads the projection exists for.
 
-So a read can name the revision its write produced in `X-Min-Revision`. It waits for the change signal the projection already publishes, bounded at about a second and with no polling, and then answers with fresh data or a 409 `projection.behind` with `Retry-After`. We chose 409 because 425 is reserved for TLS early data and a 503 would count a healthy, early read as an outage.
+So a read can name the revision its write produced in `X-Min-Revision`. It waits for the change signal the projection already publishes, bounded at about a second and with no polling, and then responds with fresh data or a 409 `projection.behind` with `Retry-After`. We chose 409 because 425 is reserved for TLS early data and a 503 would count a healthy, early read as an outage.
 
 The price is a stream read and a short wait on reads that ask for it, and a client that has to handle one more status. It was proven in one process; a projection on one replica and a read on another was not tested.
 
@@ -182,9 +182,9 @@ The price is a stream read and a short wait on reads that ask for it, and a clie
 
 A long statement takes a while to build and has to land in an object store that might be down at that moment, so holding the request open for it would tie up a connection and lose the work on a restart. The customer also needs to download the file without the service streaming it.
 
-So the request only stores a job in Mongo and answers 202, and a worker in every replica takes jobs with a lease through one atomic update. The object key comes from the job id and the end of the range is fixed when the job is created, which means a retry after a crash writes the same file over the same key. The customer downloads through a short-lived pre-signed URL, and a bucket lifecycle rule deletes the file once the retention ends.
+So the request only stores a job in Mongo and returns 202, and a worker in every replica takes jobs with a lease through one atomic update. The object key comes from the job id and the end of the range is fixed when the job is created, which means a retry after a crash writes the same file over the same key. The customer downloads through a short-lived pre-signed URL, and a bucket lifecycle rule deletes the file once the retention ends.
 
-The price is one more piece of infrastructure to run, a status to poll instead of an answer, and a delay of up to one lease before a job held by a dead worker is picked up again. The file is built in memory, so it has a size cap.
+The price is one more piece of infrastructure to run, a status to poll instead of a response, and a delay of up to one lease before a job held by a dead worker is picked up again. The file is built in memory, so it has a size cap.
 
 ## A hot account spreads its credits and keeps its debits in one place {#hot-account}
 
