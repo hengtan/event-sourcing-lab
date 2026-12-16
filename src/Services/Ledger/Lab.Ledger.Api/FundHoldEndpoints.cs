@@ -12,7 +12,7 @@ public static partial class LedgerEndpoints
     private static void MapFundHoldEndpoints(IEndpointRouteBuilder app)
     {
         var holds = app.MapGroup("/fund-holds").WithTags("Fund holds").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
-        holds.MapPost("/", PlaceFundHoldAsync).WithName("placeFundHold").RequiresIdempotencyKey()
+        holds.MapPost("/", PlaceFundHoldAsync).WithName("placeFundHold").RequiresIdempotencyKey().WithDurableIdempotency()
             .Produces<FundHoldResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -20,11 +20,11 @@ public static partial class LedgerEndpoints
             .Produces<FundHoldResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         holds.MapPost("/{id:guid}/capture", (Guid id, CaptureFundHoldRequest body, HttpContext http, ICommandHandler<CaptureFundHoldCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
                 FundHoldStepAsync(id, http, q, c, staffOnly: true, key => h.HandleAsync(new CaptureFundHoldCommand(id, body.AmountMinor, key), ct), ct))
-            .WithName("captureFundHold").RequiresIdempotencyKey().Produces<FundHoldResponse>().ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithName("captureFundHold").RequiresIdempotencyKey().WithDurableIdempotency().Produces<FundHoldResponse>().ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         holds.MapPost("/{id:guid}/release", (Guid id, HttpContext http, ICommandHandler<ReleaseFundHoldCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
                 FundHoldStepAsync(id, http, q, c, staffOnly: false, key => h.HandleAsync(new ReleaseFundHoldCommand(id, key), ct), ct))
-            .WithName("releaseFundHold").RequiresIdempotencyKey().Produces<FundHoldResponse>().ProducesProblem(StatusCodes.Status400BadRequest)
+            .WithName("releaseFundHold").RequiresIdempotencyKey().WithDurableIdempotency().Produces<FundHoldResponse>().ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
     }
 

@@ -15,13 +15,13 @@ public static partial class LedgerEndpoints
     private static void MapPayoutEndpoints(IEndpointRouteBuilder app)
     {
         var payouts = app.MapGroup("/payouts").WithTags("Payouts").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
-        payouts.MapPost("/", RequestPayoutAsync).WithName("requestPayout").RequiresIdempotencyKey()
+        payouts.MapPost("/", RequestPayoutAsync).WithName("requestPayout").RequiresIdempotencyKey().WithDurableIdempotency()
             .Produces<PayoutResponse>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status409Conflict);
         payouts.MapGet("/{id:guid}", GetPayoutAsync).WithName("getPayout")
             .Produces<PayoutResponse>().ProducesProblem(StatusCodes.Status404NotFound);
-        payouts.MapPost("/{id:guid}/advance", AdvancePayoutAsync).WithName("advancePayout").RequiresIdempotencyKey()
+        payouts.MapPost("/{id:guid}/advance", AdvancePayoutAsync).WithName("advancePayout").RequiresIdempotencyKey().WithDurableIdempotency()
             .Produces<PayoutResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 

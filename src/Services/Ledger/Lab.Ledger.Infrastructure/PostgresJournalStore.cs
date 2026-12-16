@@ -10,8 +10,10 @@ namespace Lab.Ledger.Infrastructure;
 /// the tables refuse UPDATE and DELETE, a deferred trigger refuses a journal whose lines do not add up to zero,
 /// and a check constraint refuses a negative balance on a wallet, hold, deposit or merchant account.
 /// A fence row per tenant (see <see cref="FreezeAsync"/>) makes the store itself refuse the tenant's writes while it moves between cells.
+/// With <paramref name="recordsIdempotency"/>, a journal posted while a request holds an Idempotency-Key reservation is added to that key in
+/// the journal's own transaction (see <see cref="PostgresLedgerIdempotencyStore"/>), and refused when the reservation is no longer the request's.
 /// </summary>
-public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource) : IJournalStore
+public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource, bool recordsIdempotency = false) : IJournalStore
 {
     public const string Schema = """
         CREATE TABLE IF NOT EXISTS ledger_journals (
@@ -60,6 +62,10 @@ public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource) : 
 
     private const int SchemaLockClass = 7302;
 
+    /// <summary>The request's Idempotency-Key reservation ran out and another request took the key over; that request moves the money.</summary>
+    public static readonly Error ReservationLost = Error.Conflict(
+        "idempotency.in_progress", "A request with this Idempotency-Key is still being processed. Repeat it with the same key after the time in Retry-After.") with { RetryAfter = TimeSpan.FromSeconds(1) };
+
     /// <summary>Runs the schema under a transaction-wide advisory lock, so replicas starting together do not race on the same DDL and fail with "tuple concurrently updated".</summary>
     public static async Task EnsureAsync(NpgsqlDataSource dataSource, CancellationToken ct)
     {
@@ -99,6 +105,13 @@ public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource) : 
             await connection.CloseAsync();
             var existing = await ByReferenceAsync(journal.TenantId, journal.Reference, ct);
             return existing is not null && JournalRules.SameLines(existing, journal) ? PostOutcome.Duplicate : LedgerErrors.ReferenceReused;
+        }
+
+        if (recordsIdempotency && LedgerIdempotencyContext.Current is ({ } owner, var token)
+            && !await PostgresLedgerIdempotencyStore.RecordJournalAsync(connection, transaction, owner, token, journal.Reference, ct))
+        {
+            await transaction.RollbackAsync(ct);
+            return ReservationLost;
         }
 
         var accounts = journal.Postings.Select(p => p.Account).Distinct().Order(StringComparer.Ordinal).ToList();
