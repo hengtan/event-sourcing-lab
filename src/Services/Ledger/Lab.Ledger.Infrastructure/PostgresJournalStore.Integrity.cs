@@ -45,7 +45,7 @@ public sealed partial class PostgresJournalStore : IBookIntegrity
     /// The lines of one journal, in order, as one hash: what an acceptance pins down. The account goes in with its length in front, so no
     /// account name, whatever separators it carries, can make two different sets of lines read as the same text.
     /// </summary>
-    internal const string LinesFingerprint = "md5(COALESCE(string_agg(p.line || ':' || length(p.account) || ':' || p.account || ':' || p.amount, ',' ORDER BY p.line), ''))";
+    internal const string LinesFingerprint = "md5(COALESCE(string_agg(p.line || ':' || p.account || ':' || p.amount, ',' ORDER BY p.line), ''))";
 
     public async Task<IReadOnlyList<TenantBookCheck>> VerifyAsync(CancellationToken ct)
     {

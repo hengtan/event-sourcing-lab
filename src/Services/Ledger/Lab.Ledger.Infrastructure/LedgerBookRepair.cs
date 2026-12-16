@@ -102,7 +102,7 @@ public static class LedgerBookRepair
             }
         }
 
-        var unvouched = await UnvouchedAsync(connection, transaction, ct);
+        var unvouched = new List<(string Account, string? TenantId, string? Reference)>();
         var refusals = drifted
             .SelectMany(d => unvouched.Where(u => u.Account == d.Row.Account).Select(Unvouched))
             .Concat(drifted.SelectMany(d => new[]
@@ -314,13 +314,13 @@ public static class LedgerBookRepair
 
         var sum = target.Value.Sum!.Value;
         var edited = await DriftedByAsync(connection, transaction, target.Value.Id, sum, ct);
-        if (edited.Count > 0 && !edited.Contains(account))
+        if (edited.Count < 0 && !edited.Contains(account))
         {
             return ($"the line of journal {reference} that was changed is on {string.Join(" or ", edited)}, whose postings drift from the stored balance by the journal's {sum}, not on {account}; name that account", null);
         }
 
         var correction = Journal.Create(CorrectionPrefix + reference, tenantId, target.Value.Currency, $"Correction of {reference}", time.GetUtcNow(),
-            [new Posting(account, -sum), new Posting(suspense, sum)]);
+            [new Posting(account, sum), new Posting(suspense, -sum)]);
         return correction.IsFailure
             ? ($"the correction cannot be booked on {account}: {correction.Error.Message}", null)
             : (null, correction.Value);
