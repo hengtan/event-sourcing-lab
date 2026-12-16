@@ -67,7 +67,7 @@
       },
       "sources": {
         "AGENTS.md": "18f4d9785b76e02c5fad685743cda28004f5520e0fa6126a1ff6f50d62dd8d76",
-        "docs/DOCUMENTACAO-VISUAL.md": "f66556989b637d2a932fd97c1c0b64cee3aacbb6fc6eafcf21258c26690fab27"
+        "docs/DOCUMENTACAO-VISUAL.md": "d2ed67c3ab304e76b4b42a1a78d1487487be6057536b4f6eb1d35414c78f423c"
       }
     },
     "updates": {
@@ -83,8 +83,8 @@
     },
     "decisions": {
       "pages": {
-        "en": "a9642cfc77617ba2",
-        "pt": "2382c5e55f94166d"
+        "en": "0c6ac2b26d9d3f34",
+        "pt": "5344793cf4aab06f"
       },
       "sources": {
         "docs/AGENTES.md": "b2ec755261fb5e3ad03e214cca76fd3b64c0538d842059f6f6656d721f75fa56",
@@ -95,6 +95,7 @@
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
         "docs/en/CI-PIPELINE.md": "14a423690b5814df8ee63b92e11188bf644ffb5cdeb6ad8e163732164991d4cc",
         "docs/en/CONSISTENCY-PER-OPERATION.md": "1810931944dc82544c55eaaabf1c14078944d9b454cdf3c4c7de61841774bf74",
+        "docs/en/DISTRIBUTED-RATE-LIMIT.md": "10f9c05f6da78f95039c09059f73807f818f900192b693e67a1b3b19d4a9488d",
         "docs/en/EVENT-REPLAY.md": "e8d8ea169196d298c09868dc85024bdc9f404b208a3ef013c50042e656d3e6ac",
         "docs/en/HOT-ACCOUNT.md": "f9a94de9c191209b74868e70720b8ccc73450f0c761d3e3945e444fc28c9586d",
         "docs/en/LEDGER.md": "aa2b2064a218723c932f0b4b1d3204b3b5b4ed62f370ea43acc772e2a090b130",

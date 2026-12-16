@@ -8,6 +8,7 @@ import { loadFigure, figureCss, sharedFigureStyle, standaloneSvg } from "./lib/f
 import { icon, spriteFor } from "./lib/icons.mjs";
 import { SERVICES, specFor, rowsFor, exampleFor, titleOf, versionOf } from "./lib/api.mjs";
 import { makeShell, I, COPY_ICON } from "./shell.mjs";
+import { toMarkdown, unescape } from "./lib/mdcopy.mjs";
 
 const BASE = (process.env.DOCS_PUBLIC_BASE ?? "/docs/").replace(/\/?$/, "/");
 const TRYIT = process.env.DOCS_PUBLIC_TRYIT ?? "same-origin";
@@ -116,48 +117,6 @@ const llms = Object.fromEntries(LOCALES.map((loc) => [loc, []]));
 const mdFigures = new Set();
 const mdHref = (loc, path) => `${BASE}${loc}/${path}index.md`;
 const figureSvg = (id, loc, th = "light") => `${BASE}assets/diagrams/${id}${loc === "pt" ? ".pt" : ""}.${th}.svg`;
-const unescape = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-
-function htmlBlockToMarkdown(html) {
-  return unescape(html
-    .replace(/<h([2-4])[^>]*>([\s\S]*?)<\/h\1>/g, (_, n, t) => `\n\n${"#".repeat(Number(n))} ${t.trim()}\n\n`)
-    .replace(/<li[^>]*>([\s\S]*?)<\/li>/g, (_, t) => `\n- ${t.trim()}`)
-    .replace(/<code>([\s\S]*?)<\/code>/g, "`$1`")
-    .replace(/<[^>]+>/g, ""))
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-function toMarkdown(loc, resolve, title, lead, body) {
-  const lines = body.replace(/\r\n/g, "\n").split("\n");
-  const out = [];
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const figure = /^@figure ([\w-]+)$/.exec(line);
-    if (figure) {
-      mdFigures.add(figure[1]);
-      out.push(`![${unescape(loadFigure(figure[1], loc).title)}](${figureSvg(figure[1], loc)})`);
-      continue;
-    }
-    const note = /^:::(\w+)\s*(.*)$/.exec(line);
-    if (note) {
-      const inner = [];
-      while (++i < lines.length && lines[i] !== ":::") inner.push(lines[i]);
-      out.push(`> **${note[2]}**`, ">", ...inner.map((l) => (l.trim() ? `> ${l}` : ">")));
-      continue;
-    }
-    if (/^<(div|figure|section|ul|table|nav|aside)[\s>]/.test(line)) {
-      const block = [line];
-      while (i + 1 < lines.length && lines[i + 1].trim()) block.push(lines[++i]);
-      out.push(htmlBlockToMarkdown(block.join("\n")));
-      continue;
-    }
-    out.push(line.replace(/\s+\{#[\w-]+\}$/, ""));
-  }
-  const md = out.join("\n").replace(/\]\(([^)\s]+)\)/g, (m, target) => (/^(#|\/|https?:)/.test(target) ? m : `](${resolve(target).href})`));
-  return `# ${title.replace(/\*\*/g, "")}\n\n${lead}\n\n${md.replace(/\n{3,}/g, "\n\n").trim()}\n`;
-}
-
 function build(loc) {
   const c = content[loc];
   const t = ui[loc];
@@ -167,11 +126,11 @@ function build(loc) {
   const searchEntries = [];
   const addSearch = (title, url, group, text, extra = "") => searchEntries.push({ t: title, u: url, g: group, x: plainText(text).slice(0, 220), k: extra });
 
-  const pageActions = (path) => `<div class="page-acts"><button type="button" class="btn btn-quiet page-copy" data-copy-page="${mdHref(loc, path)}" data-done="${esc(t.copied)}" title="${esc(t.copyPageHint)}">${COPY_ICON}<span data-copy-label>${esc(t.copyPage)}</span></button><details class="page-more" data-page-more><summary aria-label="${esc(t.pageActions)}">${I.chevron}</summary><div class="menu-pop"><a href="${mdHref(loc, path)}">${esc(t.viewMarkdown)}</a><a href="${BASE}llms.txt">${esc(t.llmsIndex)}</a></div></details><span class="sr-only" role="status" aria-live="polite" data-copy-status></span></div>`;
+  const pageActions = (path) => `<div class="page-acts"><button type="button" class="btn btn-quiet page-copy" data-copy-page="${mdHref(loc, path)}" data-done="${esc(t.copied)}" data-failed="${esc(t.copyFailed)}" title="${esc(t.copyPageHint)}">${COPY_ICON}<span data-copy-label>${esc(t.copyPage)}</span></button><details class="page-more" data-page-more><summary aria-label="${esc(t.pageActions)}">${I.chevron}</summary><div class="menu-pop"><a href="${mdHref(loc, path)}">${esc(t.viewMarkdown)}</a><a href="${BASE}llms.txt">${esc(t.llmsIndex)}</a></div></details><span class="sr-only" role="status" aria-live="polite" data-copy-status></span></div>`;
 
   const emit = (page, main, aside = "", { md, ...extra } = {}) => {
     if (typeof md !== "string") throw new Error(`${loc}/${page.path}: every page needs its Markdown copy`);
-    put(`${loc}/${page.path}index.md`, toMarkdown(loc, resolve, page.title, page.lead ?? "", md));
+    put(`${loc}/${page.path}index.md`, toMarkdown({ title: page.title, lead: page.lead ?? "", body: md, resolve, figure: (id) => { mdFigures.add(id); return `![${unescape(loadFigure(id, loc).title)}](${figureSvg(id, loc)})`; } }));
     llms[loc].push(`- [${page.title.replace(/\*\*/g, "")}](${mdHref(loc, page.path)}): ${page.lead ?? ""}`);
     main = main.replace(/<nav class="crumbs"[\s\S]*?<\/nav>/, (crumbsNav) => `<div class="doc-bar">${crumbsNav}${pageActions(page.path)}</div>`);
     extra.extraHead = `<link rel="alternate" type="text/markdown" href="${mdHref(loc, page.path)}">${extra.extraHead ? `\n${extra.extraHead}` : ""}`;

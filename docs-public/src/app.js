@@ -65,18 +65,30 @@
     var status = $("[data-copy-status]", btn.parentNode);
     var idle = label.getAttribute("data-idle") || label.textContent;
     label.setAttribute("data-idle", idle);
-    if (!navigator.clipboard || !window.fetch) return;
-    fetch(btn.getAttribute("data-copy-page")).then(function (r) {
-      if (!r.ok) throw new Error(String(r.status));
-      return r.text();
-    }).then(function (md) { return navigator.clipboard.writeText(md); }).then(function () {
-      var done = btn.getAttribute("data-done");
-      btn.classList.add("is-done");
-      label.textContent = done;
-      if (status) status.textContent = done;
+    var show = function (state, text) {
+      btn.classList.remove("is-done", "is-failed");
+      btn.classList.add(state);
+      label.textContent = text;
+      if (status) status.textContent = text;
       clearTimeout(btn._t);
-      btn._t = setTimeout(function () { btn.classList.remove("is-done"); label.textContent = idle; if (status) status.textContent = ""; }, 1600);
-    }, function () {});
+      btn._t = setTimeout(function () { btn.classList.remove(state); label.textContent = idle; if (status) status.textContent = ""; }, state === "is-done" ? 1600 : 4000);
+    };
+    var markdown = function () {
+      return fetch(btn.getAttribute("data-copy-page")).then(function (r) {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.text();
+      });
+    };
+    var copied;
+    try {
+      if (!navigator.clipboard || !window.fetch) throw new Error("clipboard");
+      copied = window.ClipboardItem && navigator.clipboard.write
+        ? navigator.clipboard.write([new ClipboardItem({ "text/plain": markdown().then(function (md) { return new Blob([md], { type: "text/plain" }); }) })])
+        : markdown().then(function (md) { return navigator.clipboard.writeText(md); });
+    } catch (err) {
+      copied = Promise.reject(err);
+    }
+    copied.then(function () { show("is-done", btn.getAttribute("data-done")); }, function () { show("is-failed", btn.getAttribute("data-failed")); });
   }
 
   function openFigure(fig) {

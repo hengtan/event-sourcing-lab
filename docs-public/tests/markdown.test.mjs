@@ -5,6 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { PUBLIC, buildInto, walk } from "./helpers.mjs";
 import { SERVICES } from "../build/lib/api.mjs";
 import { decisionLog } from "../build/lib/model.mjs";
+import { toMarkdown } from "../build/lib/mdcopy.mjs";
 
 const BASE = "/docs/";
 let out;
@@ -78,7 +79,10 @@ test("the decision log renders what was ruled out and the chain from a supersede
     assert.ok(ruledCount > 10, `${loc}: too few ruled-out lines`);
     assert.equal((html.match(new RegExp(`<span class="adr-k">${ruled}</span>`, "g")) ?? []).length, ruledCount, `${loc}: every ruled-out line renders`);
     assert.equal((md.match(new RegExp(`^${ruled}: `, "gm")) ?? []).length, ruledCount, `${loc}: every ruled-out line reaches the Markdown copy`);
-    for (const m of src.matchAll(/\{#([\w-]+)\}\n\n@superseded-by ([\w-]+)$/gm)) {
+    const chains = [...src.matchAll(/\{#([\w-]+)\}\n\n@superseded-by ([\w-]+)$/gm)];
+    assert.ok(chains.length > 0, `${loc}: the log has no superseded decision, so the chain below checks nothing`);
+    assert.equal(chains.length, (src.match(/^@superseded-by /gm) ?? []).length, `${loc}: a @superseded-by line sits where the chain check does not look`);
+    for (const m of chains) {
       const [, old, next] = m;
       assert.match(html, new RegExp(`<article class="adr anchor-target is-superseded" id="${old}">(?:(?!</article>)[\\s\\S])*?<span class="chip adr-chip">${chip}</span><span>${byShort} <a href="#${next}">`), `${loc}: #${old} does not point to #${next}`);
       assert.match(html, new RegExp(`<article class="adr anchor-target" id="${next}">(?:(?!</article>)[\\s\\S])*?${replaces} <a href="#${old}">`), `${loc}: #${next} does not point back to #${old}`);
@@ -102,4 +106,15 @@ test("a broken decision chain stops the build with a message that names it", () 
     [log(["a"], ["a"]), /two decisions share a slug/],
   ];
   for (const [body, message] of cases) assert.throws(() => decisionLog(body), message);
+});
+
+test("a fenced code block reaches the Markdown copy byte for byte, while the same syntax outside it is rewritten", () => {
+  const fence = ["```html", "<div class=\"x\">", "  <span>kept</span>", "</div>", "@figure flow", ":::note Inside", "[a](decision:b)", "## Heading {#h}", "", "", "", "```"];
+  const body = ["Intro with [a link](decision:b).", "", ...fence, "", "@figure flow", "", ":::note Outside", "Body.", ":::", "", "## Heading {#h}"].join("\n");
+  const md = toMarkdown({ title: "T", lead: "L", body, resolve: (target) => ({ href: `/docs/en/${target.replace(":", "/")}` }), figure: (id) => `![${id}](/f/${id}.svg)` });
+  assert.ok(md.includes(fence.join("\n")), `the fence was changed:\n${md}`);
+  assert.ok(md.includes("Intro with [a link](/docs/en/decision/b)."));
+  assert.ok(md.includes("\n![flow](/f/flow.svg)\n"));
+  assert.ok(md.includes("\n> **Outside**\n>\n> Body.\n"));
+  assert.ok(md.endsWith("\n## Heading\n"));
 });

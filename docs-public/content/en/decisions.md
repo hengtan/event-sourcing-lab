@@ -22,6 +22,7 @@ sources:
   - docs/en/SAGA-VS-TEMPORAL.md
   - docs/en/EVENT-REPLAY.md
   - docs/en/CI-PIPELINE.md
+  - docs/en/DISTRIBUTED-RATE-LIMIT.md
 ---
 Each decision below is short on purpose: what pushed us, what we chose and what we pay for it. The linked pages hold the detail and the tests that check it.
 
@@ -29,7 +30,7 @@ When the topic page names the alternative we turned down, the decision shows it 
 
 ## Event sourcing for accounts {#event-sourcing}
 
-@ruled-out A row that stores only the current balance, which says what the balance is but not why it changed.
+@ruled-out Storing the balance as a number that every change overwrites, which says what the balance is but not why it changed.
 
 An account balance is money, so knowing what it is now is not enough. We also need to know why it changed.
 
@@ -75,7 +76,7 @@ The simulator invents settlement times and file formats. Configuration picks the
 
 ## Tenant data answers 404 {#tenant-404}
 
-@ruled-out A 403 for another tenant's data, which would confirm that the id exists.
+@ruled-out Answering a request for another tenant's data differently from a request for data that doesn't exist, which would confirm that the id is there.
 
 Several partner banks share one platform, and none of them may see another's data.
 
@@ -245,9 +246,9 @@ The price is an approval step whenever a projection is meant to change, and cove
 
 @superseded-by build-once
 
-The public demo runs on a single server, and the first deploy took the shortest path from a commit to a running stack.
+Before images were promoted by digest, the public demo, which runs on a single server, was deployed from its source code.
 
-So the deploy script synced the code to the server and built every image there, one at a time under `nice` and `ionice`. In CI, each job that started the full stack built the same images again on its own runner.
+The deploy script synced the code to the server and built every image there, one at a time under `nice` and `ionice`. In CI, each job that started the full stack built the same images again on its own runner.
 
 The price was an image in production that was never the one the tests had run against, a build that loaded the server, and one commit compiled several times in every run.
 
@@ -258,6 +259,6 @@ The price was an image in production that was never the one the tests had run ag
 
 Several CI jobs and the server each compiled the same commit, so what reached production was never byte for byte what the tests had exercised.
 
-So one job builds every image of the commit once with `docker buildx bake`, pushes it and publishes a map from each name to its digest. Every job that starts the stack pulls those digests, and it fails instead of building when the map is missing. On `main`, a promote step that waits for every other job checks the release record and only then tags the tested digests, and the deploy script reads the digests from that record and pulls them, with nothing built on the server.
+So one job builds every image of the commit once with `docker buildx bake`, pushes it and publishes a map from each name to its digest. Every job that starts the stack pulls those digests, and it fails instead of building when the map is missing, except on a pull request from a fork, which has no registry to push to and builds on the runner. On `main`, a promote step that waits for every other job checks the release record and only then tags the tested digests, and the deploy script reads the digests from that record and pulls them, with nothing built on the server.
 
 The price is a registry the server has to reach. The deploy by digest is written but hasn't run against the server yet, an emergency path can still build there, and the checkout integration group still builds its Service Bus simulator on its own runner. The full path is on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).

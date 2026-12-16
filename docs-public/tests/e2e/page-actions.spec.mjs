@@ -16,6 +16,52 @@ test("Copy page puts the page's Markdown on the clipboard and says so", async ({
   await expect(copy).toHaveText("Copy page", { timeout: 5_000 });
 });
 
+const recordClipboardCalls = () => {
+  window.__clipboardCalls = [];
+  let inClick = false;
+  addEventListener("click", () => { inClick = true; }, true);
+  addEventListener("click", () => { inClick = false; });
+  for (const name of ["write", "writeText"]) {
+    const real = navigator.clipboard[name].bind(navigator.clipboard);
+    navigator.clipboard[name] = (...args) => { window.__clipboardCalls.push({ name, inClick }); return real(...args); };
+  }
+};
+
+test("Copy page asks for the clipboard inside the click, before the Markdown arrives, as WebKit requires", async ({ page }) => {
+  await page.addInitScript(recordClipboardCalls);
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.route("**/decisions/index.md", async (route) => { await held; await route.continue(); });
+  await page.goto("/docs/en/decisions/");
+  await page.locator(".page-copy").click();
+  expect(await page.evaluate(() => window.__clipboardCalls)).toEqual([{ name: "write", inClick: true }]);
+  release();
+  await expect(page.locator(".page-copy")).toHaveText("Copied");
+  expect((await page.evaluate(() => navigator.clipboard.readText())).startsWith("# Decisions\n\n")).toBe(true);
+});
+
+test("without ClipboardItem, Copy page falls back to writing the text once it arrives", async ({ page }) => {
+  await page.addInitScript(() => { delete window.ClipboardItem; });
+  await page.addInitScript(recordClipboardCalls);
+  await page.goto("/docs/pt/decisions/");
+  await page.locator(".page-copy").click();
+  await expect(page.locator(".page-copy")).toHaveText("Copiado");
+  expect(await page.evaluate(() => window.__clipboardCalls.map((c) => c.name))).toEqual(["writeText"]);
+  expect((await page.evaluate(() => navigator.clipboard.readText())).startsWith("# Decisões\n\n")).toBe(true);
+});
+
+test("when the copy cannot be made, Copy page says so instead of staying silent", async ({ page }) => {
+  await page.route("**/decisions/index.md", (route) => route.fulfill({ status: 503, body: "" }));
+  await page.goto("/docs/en/decisions/");
+  const copy = page.locator(".page-copy");
+  await copy.click();
+  await expect(copy).toHaveText("Copy failed");
+  await expect(copy).toHaveClass(/is-failed/);
+  await expect(page.locator("[data-copy-status]")).toHaveText("Copy failed");
+  await expect(copy).toHaveText("Copy page", { timeout: 8_000 });
+  await expect(page.locator("[data-copy-status]")).toHaveText("");
+});
+
 test("the page menu opens the Markdown copy and the llms.txt index", async ({ page, request }) => {
   await page.goto("/docs/pt/architecture/ledger/guide/");
   await page.locator(".page-more summary").click();

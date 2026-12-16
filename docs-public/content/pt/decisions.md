@@ -22,6 +22,7 @@ sources:
   - docs/en/SAGA-VS-TEMPORAL.md
   - docs/en/EVENT-REPLAY.md
   - docs/en/CI-PIPELINE.md
+  - docs/en/DISTRIBUTED-RATE-LIMIT.md
 ---
 Decisão de arquitetura sempre cobra um preço, e cada uma aqui é curta de propósito: diz o problema, a escolha e o que ela custa. O detalhe e os testes que a verificam ficam nas páginas ligadas.
 
@@ -29,7 +30,7 @@ Quando a página do tema nomeia a alternativa recusada, a decisão a mostra em D
 
 ## Event Sourcing nas contas {#event-sourcing}
 
-@ruled-out Uma linha que guarda só o saldo atual, que diz quanto ele vale mas não por que mudou.
+@ruled-out Guardar o saldo como um número que cada mudança sobrescreve, o que diz quanto ele vale mas não por que mudou.
 
 O saldo de uma conta é dinheiro, então não basta saber quanto vale agora: é preciso saber por que ele mudou.
 
@@ -75,7 +76,7 @@ O lado ruim é que o simulador inventa prazos de liquidação e formatos de arqu
 
 ## Dado de outro tenant responde 404 {#tenant-404}
 
-@ruled-out Um 403 para o dado de outro tenant, que confirmaria que o id existe.
+@ruled-out Responder ao pedido de dado de outro tenant de um jeito diferente do pedido de um dado que não existe, o que confirmaria que o id está lá.
 
 Vários bancos parceiros dividem uma única plataforma.
 
@@ -217,7 +218,7 @@ O preço da escolha do lab é ter mais processos, contratos e pontos de falha do
 
 ## Um escritor por conta, mesmo com duas regiões {#multi-region}
 
-@ruled-out Active-active para dinheiro, em que cada região aprovaria um saque do mesmo saldo, e consenso síncrono entre regiões, que faz toda escrita pagar uma ida e volta entre regiões.
+@ruled-out Ativo-ativo para dinheiro, em que cada região aprovaria um saque do mesmo saldo, e consenso síncrono entre regiões, que faz toda escrita pagar uma ida e volta entre regiões.
 
 Perder uma região não pode perder dinheiro, mas duas regiões aceitando débito na mesma conta aprovariam, cada uma, um saque do mesmo saldo.
 
@@ -247,9 +248,9 @@ O preço é um passo de aprovação sempre que uma projeção deve mudar, e uma 
 
 @superseded-by build-once
 
-A demo pública roda num servidor só, e o primeiro deploy seguiu o caminho mais curto entre um commit e a pilha no ar.
+Antes de as imagens serem promovidas pelo digest, a demo pública, que roda num servidor só, subia a partir do código-fonte.
 
-Por isso o script de deploy sincronizava o código com o servidor e construía lá cada imagem, uma por vez, com `nice` e `ionice`. No CI, cada job que subia a pilha completa construía as mesmas imagens de novo no próprio runner.
+O script de deploy sincronizava o código com o servidor e construía lá cada imagem, uma por vez, com `nice` e `ionice`. No CI, cada job que subia a pilha completa construía as mesmas imagens de novo no próprio runner.
 
 O preço era uma imagem em produção que nunca foi a mesma que passou nos testes, um build que pesava no servidor e um mesmo commit compilado várias vezes a cada execução.
 
@@ -260,6 +261,6 @@ O preço era uma imagem em produção que nunca foi a mesma que passou nos teste
 
 Vários jobs do CI e o servidor compilavam o mesmo commit, então o que chegava à produção nunca era, byte a byte, o que os testes tinham exercitado.
 
-Por isso um job constrói uma vez todas as imagens do commit com `docker buildx bake`, empurra tudo e publica um mapa de cada nome para o seu digest. Todo job que sobe a pilha puxa esses digests e falha, em vez de construir, quando o mapa falta. No `main`, um passo de promoção que espera todos os outros jobs confere o registro da release e só então marca os digests testados, e o script de deploy lê os digests desse registro e os puxa, sem construir nada no servidor.
+Por isso um job constrói uma vez todas as imagens do commit com `docker buildx bake`, empurra tudo e publica um mapa de cada nome para o seu digest. Todo job que sobe a pilha puxa esses digests e falha, em vez de construir, quando o mapa falta, exceto num pull request vindo de um fork, que não tem registry para onde empurrar e constrói no runner. No `main`, um passo de promoção que espera todos os outros jobs confere o registro da release e só então marca os digests testados, e o script de deploy lê os digests desse registro e os puxa, sem construir nada no servidor.
 
 O preço é um registro que o servidor precisa alcançar. O deploy pelo digest está escrito, mas ainda não rodou contra o servidor, um caminho de emergência ainda constrói lá, e o grupo de integração do checkout ainda constrói o simulador do Service Bus no próprio runner. O caminho completo está na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).
