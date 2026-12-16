@@ -3,12 +3,43 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/vps/lib.sh
 
-images_file=$(mktemp)
-trap 'rm -f "$images_file"' EXIT
+work=$(mktemp -d)
+images_file="$work/images.env"
+src=""
+cleanup() {
+  release_lock
+  if [ -n "$src" ] && [ "$src" != "$PWD" ]; then
+    git worktree remove --force "$src" >/dev/null 2>&1 || true
+    git worktree prune
+  fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
 if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   say "Resolve the release CI promoted (LAB_RELEASE=${LAB_RELEASE:-latest green main})"
   resolve_release "$images_file"
+  say "Check out the release commit, so the console, the compose file, the Caddyfile and the seed come from it and not from this working tree"
+  release_checkout "$(cat "$images_file.sha")" "$work/src"
+  src="$work/src"
+else
+  say "Emergency path: build on the server from the current HEAD"
+  head=$(git rev-parse HEAD)
+  if [ -z "$(git status --porcelain)" ]; then
+    release_checkout "$head" "$work/src"
+    src="$work/src"
+  elif [ -n "${LAB_ALLOW_DIRTY:-}" ]; then
+    echo "LAB_ALLOW_DIRTY=1: deploying this working tree as it is, uncommitted and untracked files included, on top of $head"
+    src="$PWD"
+  else
+    git status --short >&2
+    echo "the working tree is not clean, so the server would run files that are in no commit. Commit or stash them, or set LAB_ALLOW_DIRTY=1 to deploy the tree as it is." >&2
+    exit 1
+  fi
 fi
+
+say "Take the deploy lock on the server (shared with scripts/deploy-docs-vps.sh)"
+acquire_lock deploy-vps "${LAB_WAIT_MINUTES:-20}"
 
 say "Preflight"
 remote "free -m | awk '/^Mem:/{print \"available MB:\", \$7}'"
@@ -21,12 +52,12 @@ remote "docker network inspect web >/dev/null && mkdir -p $LAB_DIR/web $LAB_DIR/
 
 if [ -z "${LAB_SKIP_WEB:-}" ]; then
   say "Build the console (commerce screens off, the checkout services are not deployed)"
-  scripts/vps/build-console.sh
+  "$src/scripts/vps/build-console.sh"
 fi
 
 say "Sync the sources and the console"
-rsync -az --delete --exclude .git --exclude node_modules --exclude bin --exclude obj --exclude dist --exclude .env --exclude infra/data --exclude test-results --exclude docs-site/build --exclude .docusaurus --exclude .idea --exclude .k8s ./ "$LAB_SSH:$LAB_DIR/app/"
-if [ -z "${LAB_SKIP_WEB:-}" ]; then rsync -az --delete clients/web/dist/ "$LAB_SSH:$LAB_DIR/web/"; fi
+rsync -az --delete --exclude .git --exclude node_modules --exclude bin --exclude obj --exclude dist --exclude .env --exclude infra/data --exclude test-results --exclude docs-site/build --exclude .docusaurus --exclude .idea --exclude .k8s "$src/" "$LAB_SSH:$LAB_DIR/app/"
+if [ -z "${LAB_SKIP_WEB:-}" ]; then rsync -az --delete "$src/clients/web/dist/" "$LAB_SSH:$LAB_DIR/web/"; fi
 
 say "Secrets and settings (generated once on the server, never in git)"
 remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
@@ -44,16 +75,20 @@ REMOTE
 ensure_study_auth
 
 if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
-  say "Pin the images by digest ($LAB_DIR/images.env) and pull them, nothing is built on the server"
-  remote "umask 077; cat > $LAB_DIR/images.env" < "$images_file"
-  pull_images accounts-api identity transfers bff docs study
+  say "Pull the images by digest, nothing is built on the server ($LAB_DIR/images.env changes only after the pull succeeded)"
+  remote "umask 077; cat > $LAB_DIR/images.env.new" < "$images_file"
+  if ! pull_images "$LAB_DIR/images.env.new" accounts-api identity transfers bff docs study; then
+    remote "rm -f $LAB_DIR/images.env.new"
+    exit 1
+  fi
+  remote "mv -f $LAB_DIR/images.env.new $LAB_DIR/images.env"
 
   say "Start the stack"
   compose "up -d --remove-orphans --no-build"
 else
   say "Emergency path: build the images on the server (one at a time, lowest priority, so the other apps are not starved)"
-  remote "rm -f $LAB_DIR/images.env"
   remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab build"
+  remote "rm -f $LAB_DIR/images.env"
 
   say "Start the stack"
   compose "up -d --remove-orphans"
@@ -90,4 +125,4 @@ caddy_apply add
 
 say "Smoke against https://$LAB_HOST"
 password=$(remote "grep '^DEMO_PASSWORD=' $LAB_DIR/.env | cut -d= -f2-")
-LAB_URL="https://$LAB_HOST" DEMO_PASSWORD="$password" scripts/smoke-public.sh
+LAB_URL="https://$LAB_HOST" DEMO_PASSWORD="$password" "$src/scripts/smoke-public.sh"

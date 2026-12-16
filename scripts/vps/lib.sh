@@ -12,12 +12,65 @@ LAB_DEPLOY_IMAGES=(accounts identity transfers bff docs study)
 remote() { ssh -o ConnectTimeout=15 "$LAB_SSH" "$@"; }
 say() { printf '\n== %s\n' "$*"; }
 
-images_env() { printf 'if [ -f %s/images.env ]; then set -a; . %s/images.env; set +a; fi; ' "$LAB_DIR" "$LAB_DIR"; }
+images_env() {
+  local file="${1:-$LAB_DIR/images.env}"
+  printf 'if [ -f %s ]; then set -a; . %s; set +a; fi; ' "$file" "$file"
+}
 
-compose() { remote "$(images_env)cd $LAB_DIR/app/deploy/vps && docker compose --project-directory $LAB_DIR/app/deploy/vps --env-file $LAB_DIR/.env -p lab $*"; }
+compose_with() {
+  local file="$1"; shift
+  remote "$(images_env "$file")cd $LAB_DIR/app/deploy/vps && docker compose --project-directory $LAB_DIR/app/deploy/vps --env-file $LAB_DIR/.env -p lab $*"
+}
+
+compose() { compose_with "$LAB_DIR/images.env" "$@"; }
+
+LAB_LOCK="$LAB_DIR/.deploy.lock"
+LAB_LOCK_HELD=""
+
+acquire_lock() {
+  local who="$1" minutes="${2:-0}" waited=0 state owner
+  owner="$who from $(hostname -s 2>/dev/null || echo unknown) pid $$ since $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  while :; do
+    state=$(remote "mkdir -p $LAB_DIR && if mkdir $LAB_LOCK 2>/dev/null; then echo acquired; else echo busy; fi") || state=""
+    case "$state" in
+      acquired)
+        printf '%s\n' "$owner" | remote "cat > $LAB_LOCK/owner"
+        LAB_LOCK_HELD=1
+        echo "deploy lock taken ($LAB_LOCK)"
+        return 0 ;;
+      busy) ;;
+      *) echo "could not reach $LAB_SSH to take the deploy lock" >&2; return 1 ;;
+    esac
+    if [ "$waited" -ge "$minutes" ]; then
+      echo "another deploy holds $LAB_LOCK: $(remote "cat $LAB_LOCK/owner 2>/dev/null || echo owner unknown")" >&2
+      echo "if no deploy is running, remove the stale lock with: ssh $LAB_SSH rm -rf $LAB_LOCK" >&2
+      return 1
+    fi
+    echo "another deploy holds the lock, waiting a minute: $(remote "cat $LAB_LOCK/owner 2>/dev/null || true")"
+    sleep 60; waited=$((waited + 1))
+  done
+}
+
+release_lock() {
+  if [ -n "$LAB_LOCK_HELD" ]; then
+    remote "rm -rf $LAB_LOCK" || echo "could not remove $LAB_LOCK on $LAB_SSH, remove it by hand" >&2
+    LAB_LOCK_HELD=""
+  fi
+}
+
+release_checkout() {
+  local sha="$1" dir="$2"
+  if ! git cat-file -e "$sha^{commit}" 2>/dev/null; then
+    git fetch --quiet origin "$sha"
+  fi
+  git cat-file -e "$sha^{commit}"
+  git worktree add --detach --quiet "$dir" "$sha"
+  echo "deploying the files of $sha from a clean checkout in $dir"
+}
 
 resolve_release() {
   local out="$1" sha run dir prefix name ref digest
+  rm -f "$out.sha"
   command -v gh >/dev/null || { echo "gh is required to find the release CI promoted (or set LAB_BUILD_ON_VPS=1)" >&2; return 1; }
   if [ -n "${LAB_RELEASE:-}" ]; then
     sha=$(gh api "repos/$LAB_REPO/commits/$LAB_RELEASE" --jq .sha)
@@ -38,8 +91,17 @@ resolve_release() {
       ref=$(jq -r --arg n "$name" '.images[$n] // empty' "$dir/release.json")
       printf 'LAB_IMAGE_%s=%s\n' "$(echo "$name" | tr '[:lower:]' '[:upper:]')" "$ref" >> "$out"
     done
+  elif [ -z "${LAB_ALLOW_TAG_FALLBACK:-}" ]; then
+    rm -rf "$dir"
+    cat >&2 <<MSG
+could not read release.json from CI run $run (expired after the 90 days GitHub keeps artifacts, older than promote, or gh could not
+download it), so the tested digests are unknown. Not deploying. Deploy a newer release, or set LAB_ALLOW_TAG_FALLBACK=1 to read the
+digests the sha-$sha tags point at now: those tags can be moved (a re-run of that CI run rebuilds and pushes them again), so the
+images may not be the ones CI tested.
+MSG
+    return 1
   else
-    echo "run $run has no release.json (expired, or older than promote), reading the digests of the sha-$sha tags instead"
+    echo "LAB_ALLOW_TAG_FALLBACK=1: run $run has no readable release.json, reading the digests the sha-$sha tags point at now (a moved tag is not caught)"
     prefix="ghcr.io/$(echo "$LAB_REPO" | tr '[:upper:]' '[:lower:]')"
     for name in "${LAB_DEPLOY_IMAGES[@]}"; do
       digest=$(docker buildx imagetools inspect "$prefix/$name:sha-$sha" --format '{{json .Manifest}}' | jq -r .digest)
@@ -53,16 +115,12 @@ resolve_release() {
     return 1
   fi
   cat "$out"
-  local head
-  head=$(git rev-parse HEAD 2>/dev/null || true)
-  if [ -n "$head" ] && [ "$head" != "$sha" ]; then
-    echo "note: the compose file, the Caddyfile and the seed come from this checkout ($head), the images from $sha"
-  fi
+  printf '%s\n' "$sha" > "$out.sha"
 }
 
 pull_images() {
-  local log
-  if log=$(compose "pull --quiet ${*}" 2>&1); then return 0; fi
+  local file="$1" log; shift
+  if log=$(compose_with "$file" "pull --quiet ${*}" 2>&1); then return 0; fi
   tail -5 <<<"$log" >&2
   if grep -Eqi 'denied|unauthorized|authentication required|forbidden' <<<"$log"; then
     cat >&2 <<MSG

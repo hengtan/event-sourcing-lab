@@ -12,9 +12,20 @@ codes() {
   for h in "${HOSTS[@]}"; do printf '%s %s\n' "$h" "$(curl -s -o /dev/null -m 15 -w '%{http_code}' "https://$h/" || echo 000)"; done
 }
 
-busy() { remote "pgrep -af 'deploy-vps|docker build|dotnet publish|docker compose.* build' | grep -v pgrep || true"; }
+busy() { remote "pgrep -af 'deploy-vps|docker build|docker pull|dotnet publish|docker compose.* build|docker compose.* pull' | grep -v pgrep || true"; }
 
-say "Is anything else deploying?"
+ROLLBACK_ARMED=""
+on_exit() {
+  local rc=$?
+  if [ "$rc" -ne 0 ] && [ -n "$ROLLBACK_ARMED" ]; then rollback; fi
+  release_lock
+}
+trap on_exit EXIT
+
+say "Take the deploy lock on the server (shared with scripts/deploy-vps.sh, so a digest deploy and this one never overlap)"
+acquire_lock deploy-docs-vps "$WAIT_MINUTES"
+
+say "Is anything else building or pulling on the server?"
 waited=0
 while [ -n "$(busy)" ]; do
   if [ "$waited" -ge "$WAIT_MINUTES" ]; then echo "still busy after $WAIT_MINUTES minutes, not deploying:" >&2; busy >&2; exit 1; fi
@@ -30,15 +41,17 @@ say "Check the public site locally (sources acknowledged, content guard, parity,
 if [ -z "${DOCS_DEPLOY_SKIP_CHECK:-}" ]; then make docs-public-check; else echo "skipped by DOCS_DEPLOY_SKIP_CHECK"; fi
 
 say "Back up the edge Caddyfile and the compose file on the server"
-remote "mkdir -p $BACKUP && cp -p $LAB_DIR/app/deploy/vps/edge/Caddyfile $BACKUP/Caddyfile && cp -p $LAB_DIR/app/deploy/vps/docker-compose.yml $BACKUP/docker-compose.yml && echo backup in $BACKUP"
+remote "mkdir -p $BACKUP && cp -p $LAB_DIR/app/deploy/vps/edge/Caddyfile $BACKUP/Caddyfile && cp -p $LAB_DIR/app/deploy/vps/docker-compose.yml $BACKUP/docker-compose.yml && if [ -f $LAB_DIR/images.env ]; then cp -p $LAB_DIR/images.env $BACKUP/images.env; fi && echo backup in $BACKUP"
 
 rollback() {
   echo "rolling back the edge and the docs containers" >&2
   remote "cp -p $BACKUP/Caddyfile $LAB_DIR/app/deploy/vps/edge/Caddyfile && cp -p $BACKUP/docker-compose.yml $LAB_DIR/app/deploy/vps/docker-compose.yml" || true
-  remote "cd $LAB_DIR/app/deploy/vps && docker compose --env-file $LAB_DIR/.env -p lab up -d --no-deps --remove-orphans edge docs && docker restart lab-edge" || true
+  remote "if [ -f $BACKUP/images.env ]; then cp -p $BACKUP/images.env $LAB_DIR/images.env; fi" || true
+  compose "up -d --no-deps --remove-orphans edge docs study" || true
+  remote "docker restart lab-edge" || true
   codes >&2 || true
 }
-trap 'rc=$?; if [ $rc -ne 0 ]; then rollback; fi' EXIT
+ROLLBACK_ARMED=1
 
 say "Sync only what the docs need"
 sync_dir() {
@@ -96,5 +109,5 @@ check 200 "$base/docs/en/reference/"
 check 401 "$base/estudo/"
 check 401 "$base/estudo/api"
 check 200 "$base/"
-trap - EXIT
+ROLLBACK_ARMED=""
 echo "docs deployed. Backup of the previous edge files: $BACKUP"
