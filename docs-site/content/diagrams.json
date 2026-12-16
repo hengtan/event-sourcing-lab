@@ -226,8 +226,8 @@
       "en": "One deploy, from the runner to the server"
     },
     "text": {
-      "pt-BR": "O job de deploy só pede deploy <sha> e status; o hook do servidor busca a release promovida, implanta pelo digest e volta pelo digest se o smoke falhar.",
-      "en": "The deploy job only asks for deploy <sha> and status; the server hook fetches the promoted release, deploys by digest and rolls back by digest if the smoke fails."
+      "pt-BR": "O job de deploy só pede ao servidor o deploy de um commit e o status; o hook do servidor busca a release promovida, implanta pelo digest e volta pelo digest se o smoke falhar.",
+      "en": "The deploy job only asks the server to deploy one commit and for its status; the server hook fetches the promoted release, deploys by digest and rolls back by digest if the smoke fails."
     }
   }
 }
