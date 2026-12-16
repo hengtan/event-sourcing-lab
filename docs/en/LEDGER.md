@@ -33,9 +33,9 @@ This section shows how `Lab.Ledger` holds money, which guarantees it makes and h
 | Guarantee | Where it lives | How it is proven |
 |---|---|---|
 | An entry sums to zero | Domain (`Journal.Create`) and a deferred trigger in Postgres | a unit test, and a test that bypasses the service and tries to commit a loose line |
-| The book only grows | `BEFORE UPDATE OR DELETE` trigger on both tables | a test that runs `UPDATE` and `DELETE` directly against the database |
+| The book only grows | A `BEFORE UPDATE OR DELETE` trigger on journals and postings, a `BEFORE TRUNCATE` trigger on all three book tables, and a service role (`ledger_app`) that can't touch any of them | a test that runs `UPDATE` and `DELETE` directly against the database, and `LeastPrivilegeTests`, which tries to change, erase, truncate and unprotect the book as `ledger_app` and checks the SQLSTATE of every refusal |
 | Balance never negative | Check at posting time and a `CHECK` on the balances table | 20 concurrent spends of 30 against 100 let exactly 3 through, on real Postgres |
-| Balance = sum of the entries | `BalancesFromPostingsAsync` | a test compares the stored balance with the recomputed one |
+| Balance = sum of the entries | `BalancesFromPostingsAsync`, plus the daily book check, which opens an ops item for every account that drifted | a test compares the stored balance with the recomputed one, and tests that edit the book as a superuser and watch the check point at the account and the journal |
 | Retry does not duplicate | Deterministic reference per step | repeating `open`, `authorize`, `fund` and the transitions never moves money twice |
 | No concurrent write is lost | `SELECT ... FOR UPDATE` on the balance rows, in a fixed account order, under Read Committed | 60 simultaneous fundings of one wallet add up to exactly 60, and 60 transfers in opposite directions finish without a deadlock ([ISOLATION-LEVELS.md](ISOLATION-LEVELS.md)) |
 
@@ -153,6 +153,72 @@ The `IdempotentCommandHandler` with its in-memory record still sits under the fi
 
 Accounts keeps its keys in Mongo (`MongoIdempotencyStore`) with the same retention: a stored result gets an `ExpiresAt` BSON date, and the `ttl_expires_at` TTL index removes it after 30 days (`Idempotency:RetentionDays`). A key in progress has no `ExpiresAt`, so the TTL monitor can never remove it. Documents written before this change don't have one either, and they stay until someone deletes them.
 
+### Least privilege in Postgres and the book check
+
+The triggers protect the book from a bug in the service, but only as long as the service can't turn them off. Until now the Ledger connected as `lab`, the superuser that owns the tables, and a superuser can drop a trigger, truncate a table or swap out the function that refuses the change. Access is now split between two roles:
+
+| Role | Who uses it | What it can do |
+|---|---|---|
+| Migration owner (`lab` in the containers) | the `migrate` job, once per startup | create and alter tables, triggers and functions, and create the service role |
+| `ledger_app` | the `Lab.Ledger` service | `SELECT` and `INSERT` on journals and postings; `SELECT`, `INSERT` and `UPDATE` of the `balance` column only on balances; read the tenant fences; read and write the ops queue, the fund hold schedule and the idempotency keys |
+
+`ledger_app` has no `UPDATE` or `DELETE` on journals and postings, can't change the account or the tenant of a balance, can't truncate any Ledger table, can't create a trigger, owns nothing and can't create any object in the schema. On top of that, the three book tables (`ledger_journals`, `ledger_postings` and `ledger_balances`) now have a `BEFORE TRUNCATE ... FOR EACH STATEMENT` trigger that refuses the command even for the owner, because `TRUNCATE` doesn't fire row triggers.
+
+#### The migration job
+
+`dotnet Lab.Ledger.Api.dll migrate` takes two connections: `Postgres:MigrationConnectionString` is the owner, and `Postgres:ConnectionString` is the service's own, whose user becomes the role and whose password that role gets. Everything runs in a single transaction, under the same advisory lock the service uses to create its schema:
+
+1. It applies the same schema statements the service used to run at startup (`CREATE TABLE IF NOT EXISTS`, with functions and triggers created only when missing), so an existing book keeps every row.
+2. It creates the role with `LOGIN` and nothing else, or takes away from an existing role what it shouldn't have (`CREATEDB`, `CREATEROLE`, `REPLICATION`, `BYPASSRLS`), and sets the password from the configuration.
+3. On every table it revokes everything and grants exactly the list above again, plus `USAGE` on the journals sequence and on the schema. That's why running it again converges to the same privileges, even if someone ran `GRANT ALL` by hand.
+4. Before it commits, it reads from the catalog what the role can actually do (`LedgerPrivileges`) and rolls everything back if the role is a superuser, owns a table, or can truncate, create a trigger, delete or change a line of the book.
+
+The job refuses to run, touching nothing, when the service and the owner are the same user, when the two connections point at different databases, when the service connection has no password, when cells are configured, and when the role already exists as a superuser, because it never demotes a role it didn't create. This is the real output of two runs in a row against Postgres 16, the first on a new database and the second on top of it:
+
+```text
+$ dotnet Lab.Ledger.Api.dll migrate  (exit 0)
+ledger migrate: database ledger, owner lab, application role ledger_app
+schema applied as the owner: journals, postings, balances, fences, ops items, fund hold schedule, idempotency keys, and the append-only and no-truncate triggers
+role ledger_app created: login only, no superuser, createdb, createrole, replication or bypassrls, password set from Postgres:ConnectionString
+grant ledger_journals: SELECT, INSERT
+grant ledger_postings: SELECT, INSERT
+grant ledger_balances: SELECT, INSERT, UPDATE (balance)
+grant ledger_tenant_fences: SELECT
+grant ledger_ops_items: SELECT, INSERT, UPDATE
+grant ledger_fund_hold_due: SELECT, INSERT, UPDATE
+grant ledger_idempotency: SELECT, INSERT, UPDATE, DELETE
+checked: ledger_app is no superuser, owns no ledger table, cannot UPDATE or DELETE a journal or a posting, cannot TRUNCATE or add triggers to any ledger table, and cannot create objects
+outcome: migrated
+```
+
+On the second run, the only line that changes is the role's, which then says `role ledger_app already there`.
+
+#### The book check
+
+The check recomputes, inside a `REPEATABLE READ READ ONLY` transaction, every account's balance from its postings and every journal's sum, across all tenants. A write that commits halfway through shows up whole or not at all, so it never turns into a false drift. The sums are compared as `numeric` inside Postgres and only clamped to 64 bits for the report, so an amount edited to overflow the sum still shows up. A posting whose journal is gone still counts against its account, under the tenant the account name carries, and a journal with no lines left shows up as unbalanced.
+
+Two entry points share the same check:
+
+- `BookIntegrityWorker` runs once a day at 03:00 UTC (`Ledger:Integrity:DailyAtUtc`, as HH:mm; an invalid value stops startup). It opens a `ledger.balance_drift` ops item for every account that drifted and a `ledger.unbalanced_journal` item for every journal that doesn't sum to zero, both with a 4 hour deadline. Running it again while the item is open doesn't open another one, and the item never closes on its own: a book changed from outside is an incident, and someone has to find out how it happened before a correcting journal is booked. `Ledger:Integrity:Worker=false` turns the worker off in a process, and the log carries counts only, never an account or an amount.
+- `make ledger-verify` runs `verify` inside the Ledger container, with the service's own connection, and prints one line per tenant. It only reads and never opens an item. The exit code is 0 when everything matches, 2 when something drifted and 1 when the check couldn't run. The output shows the difference, never the balance.
+
+This is the real output after booking three fundings as `ledger_app` and changing one line as a superuser, with `session_replication_role = replica` so that no trigger fires:
+
+```text
+$ dotnet Lab.Ledger.Api.dll verify  (exit 2)
+tenant uk: 3 accounts, 2 journals, DRIFT
+  account uk:wallet:bia:GBP: the stored balance is off by -10000 from the sum of its postings
+  journal fund-bia (22222222222242228222222222222222): 2 lines that add up to +10000 instead of zero
+tenant us: 2 accounts, 1 journals, clean
+outcome: drift, 1 accounts whose balance does not match their postings and 1 journals that do not add up to zero
+```
+
+#### How it comes up
+
+In Compose, `make up-ledger` runs `ledger-migrate` before the Ledger, and the Ledger only starts once the job has finished successfully (`service_completed_successfully`). The Ledger connects as `ledger_app` with `Postgres__ApplySchemaOnStartup=false`, and with that setting it checks its own role at startup and refuses to start if the role is a superuser or could change the book. The password comes from `LEDGER_APP_PASSWORD`, which `.env.example` sets to `ledger_app` and CI replaces with a random one. The Compose file holds no default password: with an older `.env` that lacks the line, `ledger-migrate` refuses and says what is missing, and the Ledger does not start. On the VPS, the deploy applies the same migration to the Postgres that already exists, without wiping a volume, as the [public demo page](../DEPLOY.md#papéis-do-razão-no-postgres-que-já-existe) (in Portuguese) explains.
+
+Without `Postgres__ApplySchemaOnStartup=false`, the service keeps creating its own schema at startup, as before. That's how the integration tests that aren't about the role, Kubernetes, Bicep and cells run.
+
 ### API
 
 `POST /wallets/fund` (bank only), `GET /wallets/{customer}/{currency}` and `/statement`, `POST /deposits` and `/{id}/advance|redeem|cancel`, `POST /card-payments` and `/{id}/capture|settle|reverse|refund`, `POST /fund-holds`, `GET /fund-holds/{id}` and `/{id}/capture|release`, `POST /payouts` and `/{id}/advance`, `GET /ledger/trial-balance` (staff only) and the bank webhook (see [The simulated bank](PROVIDERS.md#the-simulated-bank)). Every write requires `Idempotency-Key` and answers `Idempotency-Replayed: true` when it's a repeat. The contract lives in `contracts/openapi/ledger.json` and the typed client in `clients/typescript`.
@@ -204,10 +270,18 @@ outcome: moved
 - 4 architecture rules: a pure domain, an application layer without infrastructure, contracts without our own dependencies, and no reference to another service.
 - All 46 API operations go through the TypeScript client, and 15 of them belong to the Ledger.
 - Cells are covered by `LedgerCellTests` (integration, 13 tests against real Postgres, one database per cell) and `CellPlacementTests` (unit, 16 cases). [MULTITENANCY.md](MULTITENANCY.md) explains what each one proves.
+- The least privilege role and the book check are covered by `LeastPrivilegeTests` (integration, 35 cases against real Postgres, with a database and a role of their own on every run). 22 commands run as `ledger_app` are refused with SQLSTATE 42501: `UPDATE` and `DELETE` on journals and postings, `TRUNCATE` on the three book tables, `DELETE` of a balance, changing the account or the tenant of a balance, `DROP` and `DISABLE` of a trigger, `DROP` of a constraint and of a table, `CREATE TABLE`, replacing the trigger function, `SET session_replication_role`, `DELETE` on the ops queue and the fund hold schedule, and a write to the tenant fence. `TRUNCATE` is refused even for the owner, with P0001. The whole service runs as `ledger_app`: through the API (funding and a repeat with the same key) and in every Ledger store. The migration runs twice over a book with data and an unrelated table, keeps the rows, converges a role with `CREATEDB` and `GRANT ALL` to the exact list, rotates the password (the old one then fails with 28P01) and refuses the owner and an existing superuser. Starting up as a superuser is refused. The drift tests edit the book as a superuser: a line, a balance, a deleted balance, a journal with no lines left and an amount that overflows 64 bits. Each edit shows up on the right account and journal, the ops item opens exactly once with a 4 hour deadline, and `verify` prints the account with the difference and exits with 2.
+- `BookIntegrityTests` (unit, 26 cases) covers opening the items per account, per journal and per cell, reopening a resolved item, the check's schedule, the `migrate` refusals and the `verify` output. Every guarantee of the role and of the check was confirmed by breaking the code on purpose (without the `TRUNCATE` trigger, without `REVOKE ALL`, with `UPDATE` on the whole balances table, without the 64 bit clamp, without the startup guard, among others), and the matching test failed every time.
+- In CI, the contracts job brings the Ledger up as `ledger_app`, runs the typed client smoke against it (funding, deposit, card and a repeat), runs the migration again over the book with data and requires a clean `make ledger-verify`.
 - `PostgresJournalStore` and the fund hold schedule also run under races in `LabPathsUnderConcurrencyTests` (integration, 8 tests, each in its own schema). That is where a real defect showed up: when the same reference arrived many times at once, every repeat held one connection and asked the pool for another to read the journal that already existed, so 30 repeats against a pool of 20 exhausted it and failed after 15 seconds. The store now gives the connection back before that read, and the test checks that exactly one of the 30 posts and the other 29 come back as duplicates. [ISOLATION-LEVELS.md](ISOLATION-LEVELS.md) explains why each lock is there.
 
 ### What is not proven
 
+- The role split hasn't run on the VPS yet. The deploy applies it on its next run, and since the VPS doesn't run the Ledger, the job only prepares the tables, the triggers and the role there.
+- The other services (transfers, the Accounts statement search and checkout) still connect as `lab`, a superuser, to the same `ledger` database. A superuser bypasses every privilege and can turn the triggers off, and against that there's only the daily check, which detects but doesn't prevent.
+- A consistent edit, one that changes the line and the balance together and keeps the journal summing to zero (swapping the destination account, for example), doesn't show up in the check. That's phase 2 of this item, with a hash chain per tenant and a chained staff audit trail.
+- Kubernetes, Bicep and cells still create the schema at startup, as the owner, and `migrate` refuses cells. The read replica (`Postgres:ReplicaConnectionString`) uses whatever user is configured.
+- The daily check runs on every replica of the service. The item id prevents duplicates, but the work is repeated, and it has never been measured with a large volume: it reads every line in a single transaction.
 - An orphan entry can be left behind: if the process dies after posting and before the event, and nobody retries, you end up with an entry that has no event. The Phase 16 reconciliation is what will find it.
 - With cells, the `ledger_idempotency` table lives in the control database and the journal in another one, so the key and the journal aren't in the same transaction. Each cell's `PostgresJournalStore` doesn't record the reference on the key, and for cells the journal reference is what protects the money. The demo and the containers run without cells.
 - The process death in the idempotency tests is simulated: the post stops at a chosen point and never returns, and the test starts another process. The overtaken holder is also simulated, by a second process whose clock runs past the lease, not by a real pause or a lost connection. No test repeats a bank webhook after a restart: the webhook still goes through the in-memory `IdempotentCommandHandler`, and only the bank's event id and the journal reference protect it, which the existing webhook tests cover in a single process. No test kills a real process in the middle of the transaction, and the sweep has never run against a large volume or over a real 30 days (the test moves the clock).

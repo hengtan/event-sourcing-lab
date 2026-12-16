@@ -476,6 +476,22 @@ services:
     ports:
       - "127.0.0.1:${ANTIFRAUD_PORT:-5086}:8080"
 
+  ledger-migrate:
+    profiles: [ledger]
+    image: ${LAB_IMAGE_LEDGER:-event-sourcing-lab-ledger}
+    build:
+      context: ..
+      dockerfile: src/Services/Dockerfile
+      target: ledger
+    command: ["migrate"]
+    restart: "no"
+    environment:
+      Postgres__MigrationConnectionString: Host=postgres;Port=5432;Username=${POSTGRES_USER:-lab};Password=${POSTGRES_PASSWORD};Database=${POSTGRES_DB:-ledger}
+      Postgres__ConnectionString: Host=postgres;Port=5432;Username=ledger_app;Database=${POSTGRES_DB:-ledger};Password=${LEDGER_APP_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   ledger:
     profiles: [ledger]
     image: ${LAB_IMAGE_LEDGER:-event-sourcing-lab-ledger}
@@ -486,7 +502,8 @@ services:
     environment:
       EventStore__Provider: EventStoreDb
       EventStore__ConnectionString: esdb://eventstore:2113?tls=false
-      Postgres__ConnectionString: Host=postgres;Port=5432;Username=${POSTGRES_USER:-lab};Password=${POSTGRES_PASSWORD:-lab};Database=${POSTGRES_DB:-ledger}
+      Postgres__ConnectionString: Host=postgres;Port=5432;Username=ledger_app;Database=${POSTGRES_DB:-ledger};Password=${LEDGER_APP_PASSWORD:-}
+      Postgres__ApplySchemaOnStartup: "false"
       Postgres__ReplicaConnectionString: ${LEDGER_REPLICA_CONNECTION_STRING:-}
       Bank__BaseUrl: http://fakebank:8080
       Bank__ApiKey: ${BANK_API_KEY:-dev-bank-key}
@@ -515,6 +532,8 @@ services:
         condition: service_started
       postgres:
         condition: service_healthy
+      ledger-migrate:
+        condition: service_completed_successfully
       fakebank:
         condition: service_started
     ports:

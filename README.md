@@ -9,7 +9,7 @@ Looking for Portuguese? See [README.pt-BR.md](README.pt-BR.md). English technica
 ## What it is, in three lines
 
 1. Customers hold accounts, and every change to an account is stored as an **event** (event sourcing). The balance is the sum of those events, never a column someone edits.
-2. Money lives in a **double-entry ledger** in Postgres: every journal sums to zero, tables refuse UPDATE and DELETE, and a reconciliation job compares our books with the bank.
+2. Money lives in a **double-entry ledger** in Postgres: every journal sums to zero, tables refuse UPDATE, DELETE and TRUNCATE, the service connects as a role that cannot change those rules, and a reconciliation job compares our books with the bank.
 3. Everything external (core bank, card network, service bus, KYC) is **simulated behind ports**, and the matrix below shows exactly where the simulation stops being true.
 
 ## Where to start
@@ -31,7 +31,7 @@ Looking for Portuguese? See [README.pt-BR.md](README.pt-BR.md). English technica
 | Event sourcing and CQRS | Append with expected revision, snapshot, replay, upcasting, projections rebuilt from the stream, against real EventStoreDB and MongoDB | | |
 | Sagas | Orchestrated transfer with compensation and a pivot, restart mid-saga without a double debit. Six-service choreography over Kafka | | Behaviour under sustained load: measured once locally, the saga executor completes about 30 per second while `POST /transfers` accepts about 750 per second, and there is no backpressure yet ([docs/CARGA.md](docs/CARGA.md)) |
 | Messaging | Outbox, inbox, dead letter, correlation id and trace propagation, against real Postgres and Kafka | Azure Service Bus (an in-process simulator behind the same contract suite) | The real Service Bus |
-| Double-entry ledger | Balanced journals, trial balance sums to zero, term deposits and card payments as state machines. Idempotency keys kept in Postgres with the journals they posted, so a retry on a new process gets the original response byte for byte, against real EventStoreDB and Postgres | | Production volumes. With ledger cells, the key and the journal are not in one transaction |
+| Double-entry ledger | Balanced journals, trial balance sums to zero, term deposits and card payments as state machines. Idempotency keys kept in Postgres with the journals they posted, so a retry on a new process gets the original response byte for byte, against real EventStoreDB and Postgres. In containers the service runs as a least-privilege role that Postgres refuses (SQLSTATE 42501) when it tries to update, delete, truncate or unprotect the book, and a daily check that recomputes every balance from its postings opens an ops item for each drifted account | | Production volumes. With ledger cells, the key and the journal are not in one transaction. Other services still reach the ledger database as a superuser, an edit that keeps a journal balanced is not caught (hash chain is phase 2), and the role split has not run on the VPS yet |
 | Reconciliation | Bank lines against books, divergences become ops items, idempotent webhooks | The core bank (FakeBank, with programmable faults) | A real BaaS provider |
 | Card network | Authorization, clearing, settlement and reversal messages, orphan and duplicate clearings | The network itself | Real scheme rules and timings |
 | Multi-tenancy and access | Tenant from the token on every command, event and query. Roles. Tenant isolation tests | Identity (an internal issuer) | Keycloak tests need a running realm and skip without it |

@@ -85,6 +85,8 @@ public class OpsItemTests
     [InlineData(nameof(DivergenceKind.MissingAtBank), 4)]
     [InlineData(nameof(DivergenceKind.UnknownAtLedger), 8)]
     [InlineData(OpsItem.DeadLetterKind, 24)]
+    [InlineData(BookIntegrityKinds.BalanceDrift, 4)]
+    [InlineData(BookIntegrityKinds.UnbalancedJournal, 4)]
     public void Every_kind_has_a_deadline_from_the_moment_it_opens(string kind, int hours) =>
         Fresh(kind).DueAt.ShouldBe(T0.AddHours(hours));
 

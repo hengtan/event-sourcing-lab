@@ -121,14 +121,28 @@ public static class BankOpsKinds
     public const string EventUnapplied = "bank.event_unapplied";
 }
 
+/// <summary>
+/// The kinds the book integrity check opens when the book no longer agrees with itself. Neither closes on its own: a book changed outside the
+/// service is an incident, and someone has to find out how it happened before a correcting journal is booked.
+/// </summary>
+public static class BookIntegrityKinds
+{
+    /// <summary>The balance table says one thing and the postings of the account add up to another.</summary>
+    public const string BalanceDrift = "ledger.balance_drift";
+
+    /// <summary>A journal whose lines no longer add up to zero, or that has no lines at all.</summary>
+    public const string UnbalancedJournal = "ledger.unbalanced_journal";
+}
+
 public static class OpsPolicy
 {
-    /// <summary>Money that may be in the wrong place gets four hours. A message that failed, a day.</summary>
+    /// <summary>Money that may be in the wrong place, or a book that no longer adds up, gets four hours. A message that failed, a day.</summary>
     public static TimeSpan SlaFor(string kind) =>
         kind switch
         {
             nameof(DivergenceKind.StatusMismatch) or nameof(DivergenceKind.MissingAtBank) or nameof(DivergenceKind.AmountMismatch)
-                or BankOpsKinds.OutcomeUnknown or BankOpsKinds.EventUnapplied => TimeSpan.FromHours(4),
+                or BankOpsKinds.OutcomeUnknown or BankOpsKinds.EventUnapplied
+                or BookIntegrityKinds.BalanceDrift or BookIntegrityKinds.UnbalancedJournal => TimeSpan.FromHours(4),
             nameof(DivergenceKind.UnknownAtLedger) => TimeSpan.FromHours(8),
             _ => TimeSpan.FromHours(24),
         };

@@ -270,6 +270,18 @@ jobs:
           export LAB_ADMIN_KEY="$(grep '^ADMIN_API_KEY=' ../../.env | cut -d= -f2-)"
           npm run test:live
           npm run build
+      - name: The ledger served the smoke as ledger_app, a second migration on a book with data changes nothing, and every balance matches its postings
+        run: |
+          set -o pipefail
+          C="docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile ledger"
+          $C logs --no-log-prefix ledger-migrate | tee /tmp/ledger-migrate.log
+          grep -qx "outcome: migrated" /tmp/ledger-migrate.log
+          $C run --rm -T --no-deps ledger-migrate | tee /tmp/ledger-migrate-again.log
+          grep -q "^role ledger_app already there" /tmp/ledger-migrate-again.log
+          test "$($C exec -T postgres psql -U lab -d ledger -Atc "SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls FROM pg_roles WHERE rolname = 'ledger_app'")" = f
+          make ledger-verify | tee /tmp/ledger-verify.log
+          grep -q "^tenant .*, clean$" /tmp/ledger-verify.log
+          grep -q "^outcome: clean" /tmp/ledger-verify.log
       - name: Browser end to end with one minute access tokens (silent renewal, reuse, logout), last because it restarts identity
         run: make web-e2e-refresh
       - if: failure()

@@ -2,7 +2,7 @@
 
 > Este é o razão que **vale**: o serviço `Lab.Ledger` em Postgres, a fonte da verdade do dinheiro. O [RAZAO.md](RAZAO.md) descreve o razão derivado que veio antes (a projeção `accounts-journal` no Mongo), por isso, na dúvida, siga este documento. Versão em inglês: [en/LEDGER.md](en/LEDGER.md).
 >
-> Última verificação contra o código: 13 de dezembro de 2026. Os testes de Postgres são pulados quando a infraestrutura não está de pé.
+> Última verificação contra o código: 16 de dezembro de 2026. Os testes de Postgres são pulados quando a infraestrutura não está de pé.
 
 Aqui você entende como o `Lab.Ledger` guarda o dinheiro, que garantias ele dá e como cada uma é provada. A ideia central é simples: o saldo de uma pessoa nunca é um campo que alguém atualiza, e sim a soma dos lançamentos que tocam a conta dela.
 
@@ -19,9 +19,9 @@ Aqui você entende como o `Lab.Ledger` guarda o dinheiro, que garantias ele dá 
 | Garantia | Onde mora | Como se prova |
 |---|---|---|
 | Lançamento soma zero | Domínio (`Journal.Create`) e gatilho deferido no Postgres | teste unitário e um teste que contorna o serviço e tenta commitar uma linha solta |
-| Livro só cresce | Gatilho `BEFORE UPDATE OR DELETE` nas duas tabelas | teste que tenta `UPDATE` e `DELETE` direto no banco |
+| Livro só cresce | Gatilho `BEFORE UPDATE OR DELETE` em lançamentos e linhas, gatilho `BEFORE TRUNCATE` nas três tabelas do livro e um papel de serviço (`ledger_app`) que não pode mexer em nenhum deles | teste que tenta `UPDATE` e `DELETE` direto no banco, e `LeastPrivilegeTests`, que tenta mudar, apagar, truncar e desproteger o livro como `ledger_app` e confere o SQLSTATE de cada recusa |
 | Saldo nunca negativo | Verificação ao postar e `CHECK` na tabela de saldos | 20 gastos concorrentes de 30 sobre 100 deixam passar exatamente 3, no Postgres real |
-| Saldo = soma dos lançamentos | `BalancesFromPostingsAsync` | teste que compara o saldo guardado com o recalculado |
+| Saldo = soma dos lançamentos | `BalancesFromPostingsAsync` e a conferência diária, que abre um item de operação para cada conta divergente | teste que compara o saldo guardado com o recalculado, e testes que editam o livro como superusuário e veem a conferência apontar a conta e o lançamento |
 | Retry não duplica | Referência determinística por passo | repetir `open`, `authorize`, `fund` e as transições não move dinheiro duas vezes |
 | Nenhuma escrita concorrente se perde | `SELECT ... FOR UPDATE` nas linhas de saldo, em ordem fixa de conta, sob Read Committed | 60 créditos simultâneos na mesma carteira somam exatamente 60, e 60 transferências em sentidos opostos terminam sem deadlock ([NIVEIS-DE-ISOLAMENTO.md](NIVEIS-DE-ISOLAMENTO.md)) |
 
@@ -139,6 +139,72 @@ O `IdempotentCommandHandler` com o registro em memória continua por baixo do fi
 
 O Accounts guarda as chaves no Mongo (`MongoIdempotencyStore`) com a mesma retenção: o resultado ganha um `ExpiresAt` em data BSON quando é gravado, e o índice TTL `ttl_expires_at` o remove depois de 30 dias (`Idempotency:RetentionDays`). Uma chave em andamento não tem `ExpiresAt`, então o TTL nunca a remove. Os documentos gravados antes dessa mudança também não têm, e ficam até alguém apagá-los.
 
+## Papel mínimo no Postgres e conferência do livro
+
+Os gatilhos protegem o livro de um bug no serviço, mas só enquanto o serviço não consegue desligá-los. Até aqui o razão conectava como `lab`, o superusuário dono das tabelas, e um superusuário pode apagar um gatilho, truncar uma tabela ou trocar a função que recusa a mudança. Agora o acesso fica dividido em dois papéis:
+
+| Papel | Quem usa | O que pode |
+|---|---|---|
+| Dono da migração (`lab` nos contêineres) | o job `migrate`, uma vez a cada subida | criar e alterar tabelas, gatilhos e funções, e criar o papel do serviço |
+| `ledger_app` | o serviço `Lab.Ledger` | `SELECT` e `INSERT` em lançamentos e linhas; `SELECT`, `INSERT` e `UPDATE` só da coluna `balance` em saldos; leitura das cercas de tenant; leitura e escrita da fila de operações, da agenda de reservas e das chaves de idempotência |
+
+O `ledger_app` não tem `UPDATE` nem `DELETE` em lançamentos e linhas, não consegue trocar a conta nem o tenant de um saldo, não trunca nenhuma tabela do razão, não cria gatilho, não é dono de nada e não cria objeto nenhum no schema. Além disso, as três tabelas do livro (`ledger_journals`, `ledger_postings` e `ledger_balances`) ganharam um gatilho `BEFORE TRUNCATE ... FOR EACH STATEMENT` que recusa o comando até para o dono, já que `TRUNCATE` não dispara os gatilhos de linha.
+
+### O job de migração
+
+`dotnet Lab.Ledger.Api.dll migrate` usa duas conexões: `Postgres:MigrationConnectionString` é o dono, e `Postgres:ConnectionString` é a do próprio serviço, cujo usuário vira o papel e cuja senha ele recebe. Tudo acontece numa transação só, sob o mesmo advisory lock que o serviço usa para criar o schema:
+
+1. Aplica os mesmos comandos de schema que o serviço rodava na subida (`CREATE TABLE IF NOT EXISTS`, e funções e gatilhos criados só quando faltam), então um livro que já existe guarda todas as linhas.
+2. Cria o papel só com `LOGIN`, ou tira de um papel que já existe o que ele não deveria ter (`CREATEDB`, `CREATEROLE`, `REPLICATION`, `BYPASSRLS`), e define a senha a partir da configuração.
+3. Em cada tabela, revoga tudo e concede de novo exatamente a lista acima, mais `USAGE` na sequência dos lançamentos e no schema. Por isso rodar de novo converge para as mesmas permissões, mesmo que alguém tenha dado `GRANT ALL` à mão.
+4. Antes do commit, lê no catálogo o que o papel consegue fazer (`LedgerPrivileges`) e desfaz tudo se ele for superusuário, dono de alguma tabela, ou se puder truncar, criar gatilho, apagar ou alterar uma linha do livro.
+
+O job se recusa a rodar, sem tocar em nada, quando o serviço e o dono são o mesmo usuário, quando as duas conexões apontam para bancos diferentes, quando a conexão do serviço não tem senha, quando há células configuradas e quando o papel já existe como superusuário, porque ele nunca rebaixa um papel que não criou. Esta é a saída real de duas execuções seguidas contra o Postgres 16, a primeira num banco novo e a segunda sobre ele:
+
+```text
+$ dotnet Lab.Ledger.Api.dll migrate  (exit 0)
+ledger migrate: database ledger, owner lab, application role ledger_app
+schema applied as the owner: journals, postings, balances, fences, ops items, fund hold schedule, idempotency keys, and the append-only and no-truncate triggers
+role ledger_app created: login only, no superuser, createdb, createrole, replication or bypassrls, password set from Postgres:ConnectionString
+grant ledger_journals: SELECT, INSERT
+grant ledger_postings: SELECT, INSERT
+grant ledger_balances: SELECT, INSERT, UPDATE (balance)
+grant ledger_tenant_fences: SELECT
+grant ledger_ops_items: SELECT, INSERT, UPDATE
+grant ledger_fund_hold_due: SELECT, INSERT, UPDATE
+grant ledger_idempotency: SELECT, INSERT, UPDATE, DELETE
+checked: ledger_app is no superuser, owns no ledger table, cannot UPDATE or DELETE a journal or a posting, cannot TRUNCATE or add triggers to any ledger table, and cannot create objects
+outcome: migrated
+```
+
+Na segunda execução, a única linha que muda é a do papel, que passa a dizer `role ledger_app already there`.
+
+### A conferência do livro
+
+A conferência recalcula, numa transação `REPEATABLE READ READ ONLY`, o saldo de cada conta a partir das linhas e a soma de cada lançamento, em todos os tenants. Uma escrita que confirma no meio aparece inteira ou não aparece, então nunca vira uma divergência falsa. As somas são comparadas como `numeric` dentro do Postgres e só depois limitadas a 64 bits para o relatório, por isso um valor editado para estourar a soma continua aparecendo. Uma linha cujo lançamento sumiu ainda conta para a conta dela, com o tenant tirado do nome da conta, e um lançamento sem nenhuma linha aparece como desbalanceado.
+
+Duas portas usam a mesma conferência:
+
+- O `BookIntegrityWorker` roda uma vez por dia às 03:00 UTC (`Ledger:Integrity:DailyAtUtc`, no formato HH:mm, e um valor inválido impede a subida). Ele abre um item de operação `ledger.balance_drift` para cada conta divergente e um `ledger.unbalanced_journal` para cada lançamento que não soma zero, os dois com prazo de 4 horas. Rodar de novo com o item aberto não abre outro, e o item nunca fecha sozinho: um livro mudado por fora é um incidente, e alguém precisa descobrir como isso aconteceu antes de lançar a correção. `Ledger:Integrity:Worker=false` desliga o worker num processo, e o log leva só contagens, nunca conta nem valor.
+- `make ledger-verify` executa `verify` dentro do contêiner do razão, com a conexão do próprio serviço, e imprime uma linha por tenant. Ele só lê e não abre item. O código de saída é 0 quando tudo bate, 2 quando há divergência e 1 quando a conferência não conseguiu rodar. A saída mostra a diferença, nunca o saldo.
+
+Esta é a saída real depois de lançar três créditos como `ledger_app` e de mudar uma linha como superusuário, com `session_replication_role = replica` para que nenhum gatilho dispare:
+
+```text
+$ dotnet Lab.Ledger.Api.dll verify  (exit 2)
+tenant uk: 3 accounts, 2 journals, DRIFT
+  account uk:wallet:bia:GBP: the stored balance is off by -10000 from the sum of its postings
+  journal fund-bia (22222222222242228222222222222222): 2 lines that add up to +10000 instead of zero
+tenant us: 2 accounts, 1 journals, clean
+outcome: drift, 1 accounts whose balance does not match their postings and 1 journals that do not add up to zero
+```
+
+### Como sobe
+
+No Compose, `make up-ledger` roda o `ledger-migrate` antes do razão, e o razão só começa depois que o job termina com sucesso (`service_completed_successfully`). O razão conecta como `ledger_app` com `Postgres__ApplySchemaOnStartup=false` e, nessa configuração, confere o próprio papel na subida e se recusa a subir se ele for superusuário ou puder mudar o livro. A senha vem de `LEDGER_APP_PASSWORD`, que o `.env.example` traz como `ledger_app` e o CI troca por uma aleatória. O arquivo do Compose não guarda senha padrão nenhuma: num `.env` antigo, sem essa linha, o `ledger-migrate` recusa e explica o que falta, e o razão não sobe. Na VPS, o deploy aplica a mesma migração no Postgres que já existe, sem apagar volume, como explica o [DEPLOY.md](DEPLOY.md#papéis-do-razão-no-postgres-que-já-existe).
+
+Sem `Postgres__ApplySchemaOnStartup=false`, o serviço continua criando o próprio schema na subida, como antes. É assim que rodam os testes de integração que não tratam do papel, o Kubernetes, o Bicep e as células.
+
 ## API
 
 `POST /wallets/fund` (só banco), `GET /wallets/{cliente}/{moeda}` e `/statement`, `POST /deposits` e `/{id}/advance|redeem|cancel`, `POST /card-payments` e `/{id}/capture|settle|reverse|refund`, `POST /fund-holds`, `GET /fund-holds/{id}` e `/{id}/capture|release`, `POST /payouts` e `/{id}/advance`, `GET /ledger/trial-balance` (só equipe) e o webhook do banco (ver [BANCO-SIMULADO](BANCO-SIMULADO.md)). Toda escrita exige `Idempotency-Key` e, quando é repetição, responde `Idempotency-Replayed: true`. O contrato está em `contracts/openapi/ledger.json` e o client tipado em `clients/typescript`.
@@ -190,10 +256,18 @@ outcome: moved
 - 4 regras de arquitetura: domínio puro, aplicação sem infraestrutura, contratos sem dependências nossas e nenhuma referência a outro serviço.
 - As 46 operações da API passam pelo client TypeScript, e 15 delas são do Ledger.
 - As células são cobertas por `LedgerCellTests` (integração, 13 testes contra o Postgres real, um banco por célula) e `CellPlacementTests` (unitário, 16 casos). O que cada um prova está em [MULTITENANCY.md](MULTITENANCY.md).
+- O papel mínimo e a conferência são cobertos por `LeastPrivilegeTests` (integração, 35 casos contra o Postgres real, com banco e papel próprios em cada execução). São 22 comandos como `ledger_app` recusados com SQLSTATE 42501: `UPDATE` e `DELETE` em lançamentos e linhas, `TRUNCATE` nas três tabelas do livro, `DELETE` de saldo, troca da conta ou do tenant de um saldo, `DROP` e `DISABLE` de gatilho, `DROP` de constraint e de tabela, `CREATE TABLE`, troca da função do gatilho, `SET session_replication_role`, `DELETE` na fila de operações e na agenda de reservas e escrita na cerca de tenant. O `TRUNCATE` é recusado até para o dono, com P0001. O serviço inteiro roda como `ledger_app`: pela API (crédito e repetição com a mesma chave) e em cada armazenamento do razão. A migração roda duas vezes sobre um livro com dados e uma tabela alheia, mantém as linhas, converge um papel com `CREATEDB` e `GRANT ALL` para a lista exata, troca a senha (a antiga passa a falhar com 28P01) e recusa o dono e um superusuário existente. Uma subida como superusuário é recusada. Os testes de deriva editam o livro como superusuário: uma linha, um saldo, um saldo apagado, um lançamento sem linhas e um valor que estoura 64 bits. Cada edição aparece na conta e no lançamento certos, o item de operação abre uma vez só com prazo de 4 horas e o `verify` imprime a conta com a diferença e sai com 2.
+- `BookIntegrityTests` (unitário, 26 casos) cobre a abertura dos itens por conta, por lançamento e por célula, a reabertura de um item resolvido, o horário da conferência, as recusas do `migrate` e a saída do `verify`. Cada garantia do papel e da conferência foi conferida quebrando o código de propósito (sem o gatilho de `TRUNCATE`, sem o `REVOKE ALL`, com `UPDATE` na tabela inteira de saldos, sem o limite de 64 bits, sem a trava da subida, entre outras), e o teste correspondente falhou em cada caso.
+- No CI, o job de contratos sobe o razão como `ledger_app`, roda contra ele o smoke do client tipado (crédito, depósito, cartão e repetição), roda a migração de novo sobre o livro com dados e exige um `make ledger-verify` limpo.
 - O `PostgresJournalStore` e a agenda de reservas também rodam sob corrida em `LabPathsUnderConcurrencyTests` (integração, 8 testes, cada um num schema próprio). Foi ali que apareceu um defeito real: quando a mesma referência chegava muitas vezes ao mesmo tempo, cada chamada repetida segurava uma conexão e pedia outra para ler o lançamento que já existia, por isso 30 repetições com um pool de 20 esgotavam o pool e falhavam depois de 15 segundos. Agora a conexão é devolvida antes da leitura, e o teste confere que exatamente uma das 30 grava e as outras 29 voltam como duplicata. O porquê de cada trava está em [NIVEIS-DE-ISOLAMENTO.md](NIVEIS-DE-ISOLAMENTO.md).
 
 ## O que não está provado
 
+- A divisão de papéis ainda não rodou na VPS. O deploy a aplica na próxima execução, e como a VPS não roda o razão, lá o job só prepara as tabelas, os gatilhos e o papel.
+- Os outros serviços (transferências, a busca de extrato do Accounts e o checkout) continuam conectando como `lab`, superusuário, no mesmo banco `ledger`. Um superusuário passa por cima de qualquer permissão e pode desligar os gatilhos, e contra isso só existe a conferência diária, que detecta mas não impede.
+- Uma edição coerente, que muda a linha e o saldo juntos e mantém o lançamento somando zero (trocar a conta de destino, por exemplo), não aparece na conferência. Isso fica para a fase 2 do item, com encadeamento por hash por tenant e auditoria encadeada da equipe.
+- O Kubernetes, o Bicep e as células continuam criando o schema na subida, como dono, e o `migrate` recusa células. A réplica de leitura (`Postgres:ReplicaConnectionString`) usa o usuário que for configurado.
+- A conferência diária roda em toda réplica do serviço. O id do item evita duplicata, mas o trabalho se repete, e ela nunca foi medida com volume grande: lê todas as linhas numa transação só.
 - Pode sobrar um lançamento órfão: se o processo cai depois de postar e antes do evento, e ninguém tenta de novo, fica um lançamento sem evento. Quem vai encontrá-lo é a conciliação da Fase 16.
 - Com células, a tabela `ledger_idempotency` fica no banco de controle e o lançamento em outro banco, então a chave e o lançamento não estão na mesma transação. O `PostgresJournalStore` de cada célula não grava a referência na chave, e o que vale para elas é a referência do lançamento. A demo e os contêineres rodam sem células.
 - A morte do processo nos testes de idempotência é simulada: o lançamento para num ponto escolhido e nunca volta, e o teste sobe outro processo. O dono ultrapassado também é simulado, por um segundo processo com o relógio além do prazo, e não por uma pausa real nem por uma conexão perdida. Nenhum teste repete um webhook do banco depois de um reinício: o webhook ainda passa pelo `IdempotentCommandHandler` em memória e se protege só pelo id do evento do banco e pela referência do lançamento, o que os testes de webhook cobrem num processo só. Nenhum teste mata um processo de verdade no meio da transação, e a varredura nunca rodou com volume grande nem por 30 dias de verdade (o teste muda o relógio).

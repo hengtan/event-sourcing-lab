@@ -7,8 +7,9 @@ namespace Lab.Ledger.Infrastructure;
 
 /// <summary>
 /// The book in Postgres. Three guarantees live in the database itself, so a bug in the service cannot break them:
-/// the tables refuse UPDATE and DELETE, a deferred trigger refuses a journal whose lines do not add up to zero,
-/// and a check constraint refuses a negative balance on a wallet, hold, deposit or merchant account.
+/// journals and postings refuse UPDATE and DELETE (and none of the three book tables can be truncated), a deferred trigger refuses a journal
+/// whose lines do not add up to zero, and a check constraint refuses a negative balance on a wallet, hold, deposit or merchant account.
+/// See <see cref="LedgerMigration"/> for the role split that keeps the service itself from changing those rules.
 /// A fence row per tenant (see <see cref="FreezeAsync"/>) makes the store itself refuse the tenant's writes while it moves between cells.
 /// With <paramref name="recordsIdempotency"/>, a journal posted while a request holds an Idempotency-Key reservation is added to that key in
 /// the journal's own transaction (see <see cref="PostgresLedgerIdempotencyStore"/>), and refused when the reservation is no longer the request's.
@@ -56,6 +57,15 @@ public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource, bo
                 CREATE TRIGGER ledger_journals_append_only BEFORE UPDATE OR DELETE ON ledger_journals FOR EACH ROW EXECUTE FUNCTION ledger_forbid_change();
                 CREATE TRIGGER ledger_postings_append_only BEFORE UPDATE OR DELETE ON ledger_postings FOR EACH ROW EXECUTE FUNCTION ledger_forbid_change();
                 CREATE CONSTRAINT TRIGGER ledger_postings_balanced AFTER INSERT ON ledger_postings DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION ledger_check_balanced();
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'ledger_journals_no_truncate' AND tgrelid = 'ledger_journals'::regclass) THEN
+                CREATE TRIGGER ledger_journals_no_truncate BEFORE TRUNCATE ON ledger_journals FOR EACH STATEMENT EXECUTE FUNCTION ledger_forbid_change();
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'ledger_postings_no_truncate' AND tgrelid = 'ledger_postings'::regclass) THEN
+                CREATE TRIGGER ledger_postings_no_truncate BEFORE TRUNCATE ON ledger_postings FOR EACH STATEMENT EXECUTE FUNCTION ledger_forbid_change();
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'ledger_balances_no_truncate' AND tgrelid = 'ledger_balances'::regclass) THEN
+                CREATE TRIGGER ledger_balances_no_truncate BEFORE TRUNCATE ON ledger_balances FOR EACH STATEMENT EXECUTE FUNCTION ledger_forbid_change();
             END IF;
         END $$;
         """;

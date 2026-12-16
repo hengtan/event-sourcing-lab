@@ -28,7 +28,7 @@ O lab é um núcleo bancário orientado a eventos e multi-tenant. Ele existe par
 1. **Cadastro e login:** O cliente confirma o e-mail antes de entrar, usa refresh token rotativo e pode ligar o TOTP.
 2. **Contas na moeda do tenant:** O cliente abre contas, deposita, saca e acompanha o saldo em tempo real.
 3. **Transferência entre contas:** A transferência roda como saga, saldo insuficiente para no primeiro passo, reiniciar no meio nunca debita duas vezes, e o comprovante traz um código curto que só o dono consegue consultar.
-4. **Razão em partidas dobradas:** Carteiras, depósitos a prazo, pagamentos com cartão e payouts geram lançamentos balanceados, e o balancete sempre soma zero. Quando captura e estorno do mesmo cartão disputam, os dois lançam na mesma referência de fechamento, então só um vence e o outro recebe 409 `card.already_closed`.
+4. **Razão em partidas dobradas:** Carteiras, depósitos a prazo, pagamentos com cartão e payouts geram lançamentos balanceados, e o balancete sempre soma zero. Quando captura e estorno do mesmo cartão disputam, os dois lançam na mesma referência de fechamento, então só um vence e o outro recebe 409 `card.already_closed`. O serviço grava por um papel do Postgres que só consegue acrescentar ao livro, e uma conferência diária abre um item de operação para todo saldo que não bate mais com as linhas.
 5. **Conciliação:** O operador concilia com o banco e trabalha uma fila de itens com dono e prazo.
 6. **Agentes de IA só leem:** O agente lê saldos e conciliação por MCP com um token de escopo, e toda chamada fica numa trilha de auditoria com cadeia de hash.
 :::
