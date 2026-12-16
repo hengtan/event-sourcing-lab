@@ -7,8 +7,8 @@ LAB_DIR="${LAB_DIR:-/srv/lab}"
 LAB_PROXY_DIR="${LAB_PROXY_DIR:-/srv/proxy}"
 LAB_MIN_AVAILABLE_MB="${LAB_MIN_AVAILABLE_MB:-7000}"
 LAB_REPO="${LAB_REPO:-hengtan/event-sourcing-lab}"
-LAB_DEPLOY_IMAGES=(accounts identity transfers bff docs study)
 LAB_SMOKE_IMAGE="${LAB_SMOKE_IMAGE:-python:3.12-alpine}"
+LAB_DEPLOY_IMAGES=(accounts identity transfers bff docs study ledger)
 
 remote() {
   if [ "$LAB_SSH" = local ]; then bash -c "$*"; else ssh -o ConnectTimeout=15 "$LAB_SSH" "$@"; fi
@@ -313,9 +313,11 @@ fingerprint() {
   printf 'release=%s\n' "$(cat "$1/release.sha" 2>/dev/null || true)"
 }
 pinned() {
-  local name
+  local name names="$LAB_IMAGE_NAMES" compose="$1/deploy-vps/docker-compose.yml"
   [ -f "$1/images.env" ] || return 1
-  for name in $LAB_IMAGE_NAMES; do
+  if [ -f "$compose" ]; then names=$(grep -o 'LAB_IMAGE_[A-Z]*' "$compose" | sed 's/^LAB_IMAGE_//' | sort -u); fi
+  [ -n "$names" ] || return 1
+  for name in $names; do
     grep -Eq "^LAB_IMAGE_$name=[^[:space:]]+@sha256:[0-9a-f]{64}\$" "$1/images.env" || return 1
   done
 }
@@ -651,4 +653,89 @@ hook_status() {
   if [ "$installed" != "$local_sum" ]; then
     echo "HOOK DRIFT: the hook on the server (sha256 $installed) is not scripts/vps/deploy-hook of this tree ($local_sum). If this tree is main, reinstall it with: scripts/deploy-vps.sh install-hook" >&2
   fi
+}
+ensure_secrets() {
+  remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
+set -euo pipefail
+env_file="$LAB_DIR/.env"
+touch "$env_file"; chmod 600 "$env_file"
+ensure() { grep -q "^$1=" "$env_file" || printf '%s=%s\n' "$1" "$2" >> "$env_file"; }
+ensure AUTH_SIGNING_KEY "$(openssl rand -base64 48 | tr -d '\n')"
+ensure BFF_SESSION_KEY "$(openssl rand -base64 48 | tr -d '\n')"
+ensure PASSWORD_PEPPER "$(openssl rand -base64 32 | tr -d '\n')"
+ensure ADMIN_API_KEY "$(openssl rand -hex 24)"
+ensure POSTGRES_PASSWORD "$(openssl rand -hex 24)"
+ensure LEDGER_APP_PASSWORD "$(openssl rand -hex 24)"
+ensure DEMO_PASSWORD "lab-$(openssl rand -hex 6)"
+REMOTE
+}
+
+seed_demo() {
+  if [ -z "$(remote "test -f $LAB_DIR/.seeded && echo yes || true")" ]; then
+    echo "Accounts and Identity go into seed mode (internal network only, relaxed limits) for the length of the seed"
+    local seed_env="LAB_SEED_CLOCK=true ACCOUNTS_WRITE_PERMIT=5000 ACCOUNTS_GLOBAL_PERMIT=20000 IDENTITY_REGISTER_PERMIT=50 IDENTITY_LOGIN_PERMIT=200 IDENTITY_GLOBAL_PERMIT=2000 IDENTITY_CONFIRM_PERMIT=100"
+    remote "$(images_env)cd $LAB_DIR/app/deploy/vps && $seed_env docker compose --env-file $LAB_DIR/.env -p lab up -d --no-build --force-recreate accounts-api identity"
+    wait_healthy
+    remote "set -a; . $LAB_DIR/.env; set +a; ${SEED_DAYS:+SEED_DAYS=$SEED_DAYS }docker run --rm --network lab_internal -e DEMO_PASSWORD -e AUTH_SIGNING_KEY -e SEED_DAYS -v $LAB_DIR/app/scripts/seed-demo.py:/seed.py:ro python:3.12-alpine python -u /seed.py"
+    echo "Back to normal mode: seed clock off, production limits"
+    compose "up -d --force-recreate accounts-api identity"
+    wait_healthy
+    remote "set -a; . $LAB_DIR/.env; set +a; docker run --rm --network lab_internal -e DEMO_PASSWORD -e SEED_VERIFY=1 -v $LAB_DIR/app/scripts/seed-demo.py:/seed.py:ro python:3.12-alpine python -u /seed.py"
+    remote "touch $LAB_DIR/.seeded"
+  else
+    echo "already seeded"
+  fi
+}
+
+hardening_check() {
+  remote "ONLY='$*' bash -s" <<'REMOTE'
+set -euo pipefail
+ids=$(docker ps -q --filter label=com.docker.compose.project=lab)
+if [ -z "$ids" ]; then echo "no container of the lab project is running" >&2; exit 1; fi
+bad=0
+seen=""
+for id in $ids; do
+  name=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$id")
+  if [ -n "$ONLY" ] && ! printf '%s\n' $ONLY | grep -qx "$name"; then continue; fi
+  seen="$seen $name"
+  read -r readonly capdrop capadd nnp pids memory privileged < <(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.CapAdd}} {{json .HostConfig.SecurityOpt}} {{.HostConfig.PidsLimit}} {{.HostConfig.Memory}} {{.HostConfig.Privileged}}' "$id")
+  uids=$(docker top "$id" -eo pid,uid | awk 'NR > 1 { print $2 }' | sort -u | tr '\n' ' ' | sed 's/ $//')
+  problems=""
+  [ "$readonly" = true ] || problems="$problems writable-root"
+  [ "$capdrop" = '["ALL"]' ] || problems="$problems capabilities"
+  case "$capadd" in null|'[]') kept=none ;; '["NET_BIND_SERVICE"]'|'["CAP_NET_BIND_SERVICE"]') kept=NET_BIND_SERVICE ;; *) kept="$capadd"; problems="$problems cap-add" ;; esac
+  case "$nnp" in *no-new-privileges:true*) ;; *) problems="$problems new-privileges" ;; esac
+  [ "${pids:-0}" -gt 0 ] 2>/dev/null || problems="$problems no-pids-limit"
+  [ "${memory:-0}" -gt 0 ] 2>/dev/null || problems="$problems no-memory-limit"
+  [ "$privileged" = false ] || problems="$problems privileged"
+  if [ -z "$uids" ] || printf '%s\n' $uids | grep -qx 0; then problems="$problems root-process"; fi
+  if [ -n "$problems" ]; then
+    echo "FAIL $name:$problems (cap_add: $capadd, uids: ${uids:-none})" >&2
+    bad=1
+  else
+    echo "ok   $name read-only, cap_drop ALL, cap_add $kept, no-new-privileges, pids $pids, memory $((memory / 1048576)) MB, uids $uids"
+  fi
+done
+for want in $ONLY; do
+  case " $seen " in *" $want "*) ;; *) echo "FAIL $want: no running container" >&2; bad=1 ;; esac
+done
+exit "$bad"
+REMOTE
+}
+
+edge_mounts_readable() {
+  remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
+set -euo pipefail
+web="$LAB_DIR/web"
+caddyfile="$LAB_DIR/app/deploy/vps/edge/Caddyfile"
+mkdir -p "$web"
+chmod -R o+rX "$web"
+chmod o+r "$caddyfile"
+left=$(find "$web" "$caddyfile" \( -type f ! -perm -o+r \) -o \( -type d ! -perm -o+rx \) | head -5)
+if [ -n "$left" ]; then
+  echo "the edge runs as uid 65534 and cannot read: $left" >&2
+  exit 1
+fi
+echo "the console and the edge Caddyfile are readable by the edge user (uid 65534)"
+REMOTE
 }

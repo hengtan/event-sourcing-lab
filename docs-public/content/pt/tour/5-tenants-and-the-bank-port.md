@@ -17,7 +17,7 @@ links:
 ---
 Cada banco parceiro é um tenant, com moeda, fuso horário e idioma próprios. O tenant é lido do token e acompanha todo comando, evento, linha do modelo de leitura e conta do razão.
 
-Pedir um dado de outro tenant devolve 404, a mesma resposta de um dado que não existe. Ou seja, adivinhar um id não confirma nada.
+Pedir um dado de outro tenant devolve 404, a mesma resposta de um dado que não existe. Ou seja, adivinhar um id não confirma nada. No razão, essa separação também mora no banco: com row level security, o Postgres só devolve as linhas do tenant que a transação declarou e recusa uma escrita para outro tenant, então uma consulta sem filtro não vaza nada.
 
 O catálogo de tenants também é uma porta. O razão recusa, em toda rota, um token de tenant que o catálogo não conhece ou que está desligado, e só aceita lançamento numa moeda que o tenant permite.
 

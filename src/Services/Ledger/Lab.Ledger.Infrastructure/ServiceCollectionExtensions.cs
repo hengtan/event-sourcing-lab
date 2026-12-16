@@ -10,6 +10,7 @@ using Lab.Tenancy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Lab.Ledger.Infrastructure;
@@ -19,6 +20,10 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// EventStore:Provider = InMemory (default) | EventStoreDb for the deposit and card aggregates.
     /// Postgres:ConnectionString puts the book in Postgres. Without it the book lives in memory.
+    /// Postgres:ApplySchemaOnStartup (true by default) has the service create its own tables, which makes it their owner. Set it to false
+    /// when the <c>migrate</c> job owns the schema: the service then connects as the least-privilege role the job granted and refuses to
+    /// start if that role could change the book (see <see cref="LedgerMigration"/>).
+    /// With Postgres, <see cref="BookIntegrityWorker"/> compares every balance with its postings once a day.
     /// </summary>
     public static IServiceCollection AddLedgerInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
@@ -56,7 +61,28 @@ public static class ServiceCollectionExtensions
             services.AddSingleton<PostgresFundHoldSchedule>();
             services.AddSingleton<IFundHoldSchedule>(sp => sp.GetRequiredService<PostgresFundHoldSchedule>());
             services.AddLedgerIdempotency(configuration, postgres: true);
-            services.AddHostedService(sp => new LedgerSchemaInitializer(sp.GetRequiredService<NpgsqlDataSource>(), sp.GetService<LedgerCells>(), sp.GetService<ITenantPlacementDirectory>()));
+            if (configuration.GetValue("Postgres:ApplySchemaOnStartup", true))
+            {
+                services.AddHostedService(sp => new LedgerSchemaInitializer(sp.GetRequiredService<NpgsqlDataSource>(), sp.GetService<LedgerCells>(), sp.GetService<ITenantPlacementDirectory>()));
+            }
+            else if (cells is not null)
+            {
+                throw new InvalidOperationException(
+                    "Postgres:ApplySchemaOnStartup = false needs the single journal store: the migrate job does not cover Ledger:Cells, whose schema is still applied on startup.");
+            }
+            else
+            {
+                services.AddHostedService(sp => new LedgerPrivilegeGuard(sp.GetRequiredService<NpgsqlDataSource>()));
+            }
+
+            services.AddSingleton<IBookIntegrity>(sp => cells is null
+                ? new PostgresJournalStore(sp.GetRequiredService<NpgsqlDataSource>())
+                : new CellsBookIntegrity(sp.GetRequiredService<LedgerCells>()));
+            services.AddScoped<BookIntegrityCheck>();
+            var dailyAtUtc = BookIntegrityWorker.ReadDailyAtUtc(configuration);
+            services.AddHostedService(sp => new BookIntegrityWorker(
+                sp.GetRequiredService<IServiceScopeFactory>(), dailyAtUtc, sp.GetService<TimeProvider>() ?? TimeProvider.System,
+                sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ILogger<BookIntegrityWorker>>()));
         }
         else
         {
@@ -226,6 +252,30 @@ internal sealed class LedgerSchemaInitializer(NpgsqlDataSource dataSource, Ledge
         await PostgresTenantPlacementDirectory.EnsureAsync(dataSource, cancellationToken);
         await cells.EnsureAsync(cancellationToken);
         cells.Topology.Validate(await placements.AllAsync(cancellationToken));
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>
+/// With a migrated schema the service applies no DDL. Before it serves anything it reads, from the catalog, what its own role may do, and
+/// stops when that role is a superuser, owns a ledger table, is a member of another role, holds a table privilege the migration does not
+/// grant, or can create objects, temporary tables included. It also stops when the schema is not there yet, which means the migrate job has
+/// not run.
+/// </summary>
+internal sealed class LedgerPrivilegeGuard(NpgsqlDataSource dataSource) : IHostedService
+{
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var who = new NpgsqlCommand("SELECT current_user::text", connection);
+        var role = (string)(await who.ExecuteScalarAsync(cancellationToken))!;
+        var violations = await LedgerPrivileges.ViolationsAsync(connection, null, role, cancellationToken);
+        if (violations.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"The Ledger will not start: Postgres:ApplySchemaOnStartup is false, so it must connect as the least-privilege role the migrate job grants, but {string.Join("; ", violations)}.");
+        }
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

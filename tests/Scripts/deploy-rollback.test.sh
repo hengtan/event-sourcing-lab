@@ -125,7 +125,21 @@ case "$1" in
         echo "smoke ok"; exit 0 ;;
     esac
     if [ -n "${FAKE_DOCKER_RUN_FAIL:-}" ]; then echo "fake docker run failed" >&2; exit 1; fi ;;
-  ps) echo "abc123" ;;
+  ps)
+    case "$*" in
+      *com.docker.compose.project=lab*) printf 'svc-%s\n' accounts-api identity transfers bff docs study edge ;;
+      *) echo "abc123" ;;
+    esac ;;
+  inspect)
+    case "$*" in
+      *com.docker.compose.service*) echo "${*: -1}" | sed 's/^svc-//' ;;
+      *ReadonlyRootfs*)
+        readonly=true
+        if [ -n "${FAKE_UNHARDENED:-}" ]; then case "$(running)" in *"$FAKE_UNHARDENED"*) readonly=false ;; esac; fi
+        echo "$readonly [\"ALL\"] null [\"no-new-privileges:true\"] 256 268435456 false" ;;
+      *) echo "fake docker: unexpected $*" >&2; exit 1 ;;
+    esac ;;
+  top) printf 'PID UID\n1 1000\n' ;;
   pull)
     ref="${*: -1}"
     key=$(printf '%s' "${ref##*/}" | tr ':@' '__')
@@ -221,7 +235,7 @@ release_json() {
   local version="$1" out="$2" sha="$3" first=1
   {
     printf '{"commit":"%s","images":{' "$sha"
-    for name in accounts identity transfers bff docs study; do
+    for name in accounts identity transfers bff docs study ledger; do
       [ "$first" = 1 ] || printf ','
       first=0
       printf '"%s":"ghcr.io/hengtan/event-sourcing-lab/%s@sha256:%s"' "$name" "$name" "$(digest "$name-$version")"
@@ -385,6 +399,33 @@ expect_eq "$(cat "$dir/srv/prev/release.sha" 2>/dev/null || echo missing)" "$sha
 expect_eq "$(test -f "$dir/srv/prev/deploy-vps/docker-compose.yml" && echo yes || echo no)" yes "the target keeps the compose file of A"
 expect_eq "$(test -e "$dir/srv/running" && echo yes || echo no)" no "the working snapshot is gone"
 expect_grep "rollback target: $sha" "$dir/out.log" "message"
+finish "$before"
+
+scenario "a release that runs a container that is not hardened fails the deploy and rolls back"
+before=$failures
+deploy "$dir" A >/dev/null
+rc=$(deploy "$dir" B FAKE_UNHARDENED="$b")
+expect_eq "$rc" 2 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live again"
+expect_grep "FAIL accounts-api: writable-root" "$dir/out.log" "the hardening check names the container and the gap"
+expect_grep "result=failed-hardening	smoke=fail	images=.*$b" "$dir/srv/releases.log" "failed line"
+expect_grep "result=rolled-back	smoke=pass	images=.*$a" "$dir/srv/releases.log" "rolled-back line"
+finish "$before"
+
+scenario "a proven release from before the ledger image still becomes the rollback target"
+before=$failures
+deploy "$dir" A >/dev/null
+grep -v '^LAB_IMAGE_LEDGER=' "$dir/srv/images.env" > "$dir/state/images.env" && mv "$dir/state/images.env" "$dir/srv/images.env"
+grep -v 'LAB_IMAGE_LEDGER' "$dir/srv/app/deploy/vps/docker-compose.yml" > "$dir/state/compose.yml" && mv "$dir/state/compose.yml" "$dir/srv/app/deploy/vps/docker-compose.yml"
+{ cat "$dir/srv/images.env"; printf 'release=%s\n' "$(cat "$dir/srv/release.sha")"; } > "$dir/srv/release.proven"
+rc=$(deploy "$dir" B)
+expect_eq "$rc" 0 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "B is live"
+expect_eq "$(target_of "$dir")" "$a" "A, which pins every image its own compose file names, is the rollback target"
+expect_no_grep "^LAB_IMAGE_LEDGER=" "$dir/srv/prev/images.env" "the target is the release from before the ledger image"
+rc=$(deploy "$dir" A LAB_ROLLBACK=1)
+expect_eq "$rc" 0 "LAB_ROLLBACK=1 goes back to it"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live again"
 finish "$before"
 
 scenario "a deploy that fails before the swap keeps the rollback target, so LAB_ROLLBACK=1 still brings A back"
@@ -964,7 +1005,7 @@ publish() {
   cp -p "$repo/scripts/seed-demo.py" "$repo/scripts/smoke-public.py" "$repo/scripts/smoke-public.sh" "$at/scripts/"
   {
     printf '{"commit":"%s","run_id":4242,"images":{' "$commit"
-    for name in accounts identity transfers bff docs study console; do
+    for name in accounts identity transfers bff docs study ledger console; do
       [ "$first" = 1 ] || printf ','
       first=0
       printf '"%s":"%s/%s@sha256:%s"' "$name" "${FAKE_PREFIX:-ghcr.io/hengtan/event-sourcing-lab}" "$name" "$(digest "$name-$version")"
