@@ -5,7 +5,7 @@ sources:
   - AGENTS.md
   - docs/DOCUMENTACAO-VISUAL.md
 ---
-Cada página lista os arquivos do repositório que serviram de base para ela, e um script guarda uma impressão digital desses arquivos. Quando algum deles muda, o build falha até que alguém leia a página e confirme que ela continua certa ou a corrija.
+Cada página lista os arquivos do repositório que serviram de base para ela, e um script guarda uma impressão digital desses arquivos. Quando algum deles muda, o gancho de pré-commit recusa o commit e o build falha até que alguém leia a página e confirme que ela continua certa ou a corrija.
 
 Quem contribui segue a mesma regra: se uma mudança de comportamento ou de arquitetura mexe nas fontes de uma página, essa página é atualizada nos dois idiomas, na mesma série de commits.
 
