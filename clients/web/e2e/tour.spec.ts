@@ -24,11 +24,11 @@ test("the five stops of the 12-minute tour, recorded in the console against the 
     await page.goto(`/#/accounts/${account}`);
     await expect(page.getByRole("heading", { name: "Your balance" })).toBeVisible();
     await page.getByLabel("Amount", { exact: true }).fill("150.00");
-    await page.getByRole("button", { name: "Confirm" }).click();
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(page.getByTestId("balance")).toContainText("150.00");
-    await page.getByRole("button", { name: "Withdraw" }).click();
+    await page.getByRole("button", { name: "Withdraw", exact: true }).click();
     await page.getByLabel("Amount", { exact: true }).fill("40.00");
-    await page.getByRole("button", { name: "Confirm" }).click();
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(page.getByTestId("balance")).toContainText("110.00");
     const events = page.getByRole("list", { name: "Account events" });
     await expect(events).toContainText("Deposit");
@@ -70,8 +70,8 @@ test("the five stops of the 12-minute tour, recorded in the console against the 
 
   await test.step("4. Break it on purpose", async () => {
     await page.getByLabel("Amount", { exact: true }).fill("9999.00");
-    await page.getByRole("button", { name: "Withdraw" }).click();
-    await page.getByRole("button", { name: "Confirm" }).click();
+    await page.getByRole("button", { name: "Withdraw", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Insufficient funds for this operation.");
     await expect(page.getByTestId("balance")).toContainText("120.00");
     await pause(page);
