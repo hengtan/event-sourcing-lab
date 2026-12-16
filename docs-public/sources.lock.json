@@ -294,9 +294,9 @@
         "docs/en/CACHE-STAMPEDE.md": "01d0c0d1f4304aa161027538e9db882455a8d7414398898d02e219fa5ef02e19",
         "docs/en/FAIL-CLOSED.md": "ae5ea690051401468a099eb43b6dd263619cfd12d429e8cb4972aea49981b79f",
         "docs/en/LEDGER.md": "7b7e415d04defc846730f2da2b514cfc8022e36ce312be4e03b5a4fc8afef169",
-        "docs/en/READ-REPLICA.md": "37e5fd8191c1c22d78054fcd42ab05229bac518c01755ea88ecb9c6261e6c5a1",
+        "docs/en/READ-REPLICA.md": "0a98ff17bdb688788adfba6cdd049208530a799b72314349c12c6e51c1376966",
         "docs/RAZAO.md": "3d4b7d3346033cf91ccc07f0a678e6e06760e0fb452440278e3208d56a032c3b",
-        "src/Services/Ledger": "b3b9a0cfa078891213340b04b5d65c491a76d10baf791b518ad414e291242a85"
+        "src/Services/Ledger": "af43393a97193b356277f339b731265d1a65c3ffdc18286da2757e5fcb753381"
       }
     },
     "areas/fakebank": {

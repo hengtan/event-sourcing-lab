@@ -126,6 +126,37 @@ public sealed class ReplicaReadsTests
         positions.Asked.ShouldBe(1);
     }
 
+    /// <summary>The system clock with timers that fire early, at nine tenths of their due time, the way a real timer may by a fraction of a millisecond.</summary>
+    private sealed class EarlyTimers : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            System.CreateTimer(callback, state, dueTime == Timeout.InfiniteTimeSpan ? dueTime : dueTime * 0.9, period);
+    }
+
+    public static TheoryData<bool, string> TimeoutsThatFallBack() => new()
+    {
+        { false, ReadReasons.ReplicaBehind },
+        { true, ReadReasons.ReplicaUnavailable },
+    };
+
+    /// <summary>
+    /// A timer that fires before the clock says the wait is over must not cut the wait short: a timeout is only reported once the whole
+    /// wait has passed on the clock, both for a replica that answered behind and for one that hangs from the first question.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TimeoutsThatFallBack))]
+    public async Task A_timer_that_fires_early_still_falls_back_only_after_the_whole_wait(bool hangs, string reason)
+    {
+        var positions = new ScriptedPositions { Replayed = At("0/100"), Hang = hangs, HangAfter = 2 };
+        var route = await new ReadYourWritesRouter(positions, Short, new EarlyTimers()).RouteAsync(At("0/200"), default)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+
+        route.Source.ShouldBe(ReadSource.Primary);
+        route.Reason.ShouldBe(reason);
+        route.Waited.ShouldBeGreaterThanOrEqualTo(Short.MaxWait);
+        route.Waited.ShouldBeLessThan(TimeSpan.FromSeconds(2));
+    }
+
     [Fact]
     public async Task A_copy_that_is_not_replaying_is_never_trusted_with_a_token()
     {
