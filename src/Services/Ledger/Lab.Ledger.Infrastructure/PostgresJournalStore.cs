@@ -21,7 +21,7 @@ namespace Lab.Ledger.Infrastructure;
 /// current one. The cell move calls (export, import, journal ids, the fence, and the journal and line counts of the checksum) do not name one: cells create their own schema and
 /// never turn row level security on, and on a book where it is on they would read nothing and must not be used.
 /// </summary>
-public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource, bool recordsIdempotency = false) : IJournalStore
+public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource, bool recordsIdempotency = false) : IJournalStore, IJournalCatalog
 {
     public const string Schema = """
         CREATE TABLE IF NOT EXISTS ledger_journals (
@@ -223,6 +223,37 @@ public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource, bo
     /// <summary>Recomputes every balance of a tenant from the postings alone. A healthy book gives exactly what the balance table says.</summary>
     public Task<IReadOnlyDictionary<string, long>> BalancesFromPostingsAsync(string tenantId, CancellationToken ct) =>
         SumsAsync(tenantId, "SELECT p.account, SUM(p.amount) FROM ledger_postings p JOIN ledger_journals j ON j.id = p.journal_id WHERE j.tenant_id = @t GROUP BY p.account", ct);
+
+    /// <summary>One query for the journals and their lines. The prefix is matched as text, so a reference holding % or _ is not a pattern.</summary>
+    public Task<IReadOnlyList<Journal>> ByPrefixAsync(string tenantId, string prefix, CancellationToken ct) =>
+        LedgerTenantSession.RunAsync<IReadOnlyList<Journal>>(dataSource, tenantId, async (connection, transaction) =>
+        {
+            await using var command = new NpgsqlCommand(
+                """
+                SELECT j.id, j.reference, j.tenant_id, j.currency, j.memo, j.at, p.account, p.amount
+                  FROM ledger_journals j JOIN ledger_postings p ON p.journal_id = j.id
+                 WHERE j.tenant_id = @t AND left(j.reference, length(@p)) = @p
+                 ORDER BY j.seq, p.line
+                """, connection, transaction);
+            command.Parameters.AddWithValue("t", tenantId);
+            command.Parameters.AddWithValue("p", prefix);
+            var journals = new List<Journal>();
+            List<Posting> lines = [];
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var id = reader.GetGuid(0);
+                if (journals.Count == 0 || journals[^1].Id != id)
+                {
+                    lines = [];
+                    journals.Add(new Journal(id, reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetFieldValue<DateTimeOffset>(5), lines));
+                }
+
+                lines.Add(new Posting(reader.GetString(6), reader.GetInt64(7)));
+            }
+
+            return journals;
+        }, ct);
 
     public Task<Journal?> ByReferenceAsync(string tenantId, string reference, CancellationToken ct) =>
         LedgerTenantSession.RunAsync(dataSource, tenantId,
