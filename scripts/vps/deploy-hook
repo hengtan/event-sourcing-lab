@@ -51,6 +51,8 @@ status() {
   echo "hook sha256: $(sha256_of "$self")"
 }
 
+case "$request" in *$'\n'* | *$'\r'*) usage ;; esac
+
 case "$verb" in
   status) [ -z "$sha" ] || usage; status; exit 0 ;;
   deploy) ;;
@@ -58,10 +60,15 @@ case "$verb" in
 esac
 if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || [ -n "$extra" ]; then usage; fi
 
-if [ -e "$LAB_DIR/HOLD" ]; then
-  echo "on hold: $LAB_DIR/HOLD exists ($(head -n 1 "$LAB_DIR/HOLD" 2>/dev/null || true)), so $sha is not deployed. Remove the file on the server to let deploys through again." >&2
-  exit 78
-fi
+refuse_on_hold() {
+  if [ -e "$LAB_DIR/HOLD" ]; then
+    if [ -n "${1:-}" ]; then rm -rf "$1" "$1.release"; fi
+    echo "on hold: $LAB_DIR/HOLD exists ($(head -n 1 "$LAB_DIR/HOLD" 2>/dev/null || true)), so $sha is not deployed. Nothing changed. Remove the file on the server to let deploys through again." >&2
+    exit 78
+  fi
+}
+
+refuse_on_hold
 
 mkdir -p "$LAB_DIR/logs" "$LAB_DIR/src"
 exec 9>>"$LAB_DIR/deploy.flock"
@@ -69,6 +76,7 @@ if ! flock -w "$LAB_FLOCK_SECONDS" 9; then
   echo "lock busy: another deploy held $LAB_DIR/deploy.flock for ${LAB_FLOCK_SECONDS} s, so $sha is not deployed. Ask 'status' for what runs, and run this again once it finishes." >&2
   exit 75
 fi
+refuse_on_hold
 
 if [ ! -d "$git_dir" ]; then git init --quiet --bare "$git_dir"; fi
 if ! git --git-dir="$git_dir" fetch --quiet --prune "$LAB_GIT_URL" '+refs/heads/main:refs/heads/main'; then
@@ -108,6 +116,8 @@ if [ "$fetched" -ne 0 ]; then
   echo "could not fetch the promoted release of $sha (exit $fetched), so it is not deployed. Nothing changed." >&2
   exit 1
 fi
+
+refuse_on_hold "$tree"
 
 log="$LAB_DIR/logs/deploy-$(date -u +%Y%m%dT%H%M%SZ)-${sha:0:12}.log"
 : > "$log"

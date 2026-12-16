@@ -132,6 +132,7 @@ case "$1" in
     if [ -n "${FAKE_REGISTRY_DOWN:-}" ]; then echo 'Error response from daemon: Get "https://ghcr.io/v2/": dial tcp: lookup ghcr.io: no such host' >&2; exit 1; fi
     if [ ! -d "$state/registry/$key" ]; then echo "Error response from daemon: manifest unknown" >&2; exit 1; fi
     echo "$ref" >> "$state/pulled"
+    if [ -n "${FAKE_HOLD_ON_PULL:-}" ]; then echo "$FAKE_HOLD_ON_PULL" > "$FAKE_HOLD_FILE"; fi
     echo "$ref" ;;
   create)
     key=$(printf '%s' "${2##*/}" | tr ':@' '__')
@@ -1058,7 +1059,7 @@ finish "$before"
 hook_scenario "the hook refuses anything but deploy with one full sha, or status, with exit 64"
 before=$failures
 publish "$dir" "$main_sha" A
-for request in "" "id" "sh -c id" "deploy" "deploy ${main_sha:0:12}" "deploy $(printf '%s' "$main_sha" | tr 'a-f' 'A-F')" "deploy $main_sha extra" "deploy $main_sha;id" "status now" "rollback $main_sha"; do
+for request in "" "id" "sh -c id" "deploy" "deploy ${main_sha:0:12}" "deploy $(printf '%s' "$main_sha" | tr 'a-f' 'A-F')" "deploy $main_sha extra" "deploy $main_sha;id" "status now" "rollback $main_sha" "deploy $main_sha"$'\n'"id" "status"$'\n'"id" "deploy $main_sha"$'\r'; do
   rc=$(forced "$dir" "$request")
   expect_eq "$rc" 64 "exit code for [$request]"
 done
@@ -1126,6 +1127,40 @@ rc=$(ship "$dir" "$main_sha" A)
 expect_eq "$rc" 78 "exit code"
 expect_grep "on hold: .*HOLD exists \(investigating\)" "$dir/out.log" "message"
 untouched none
+finish "$before"
+
+hook_scenario "a HOLD placed while a deploy waits for the kernel lock or fetches its release stops it with exit 78"
+before=$failures
+echo "LAB_FLOCK_SECONDS=30" >> "$dir/srv/bin/deploy-hook.conf"
+publish "$dir" "$main_sha" A
+"$real_python" -c '
+import fcntl, sys, time
+f = open(sys.argv[1], "a")
+fcntl.flock(f, fcntl.LOCK_EX)
+open(sys.argv[2], "w").close()
+time.sleep(30)
+' "$dir/srv/deploy.flock" "$dir/state/locked" &
+holder=$!
+for _ in $(seq 1 50); do [ -e "$dir/state/locked" ] && break; /bin/sleep 0.1; done
+rc=0
+env PATH="$dir/bin:$PATH" FAKE_STATE="$dir/state" SSH_ORIGINAL_COMMAND="deploy $main_sha" \
+  bash "$dir/srv/bin/deploy-hook" > "$dir/out.log" 2>&1 < /dev/null &
+waiter=$!
+/bin/sleep 1
+echo "investigating the queued run" > "$dir/srv/HOLD"
+kill "$holder" 2>/dev/null || true
+wait "$holder" 2>/dev/null || true
+wait "$waiter" || rc=$?
+expect_eq "$rc" 78 "exit code for a HOLD placed while the deploy waited for the lock"
+expect_grep "on hold: .*HOLD exists \(investigating the queued run\)" "$dir/out.log" "message"
+expect_eq "$(test -e "$dir/state/pulled" && echo yes || echo no)" no "nothing was pulled"
+untouched none
+rm -f "$dir/srv/HOLD"
+rc=$(forced "$dir" "deploy $main_sha" FAKE_HOLD_ON_PULL="pulled, then held" FAKE_HOLD_FILE="$dir/srv/HOLD")
+expect_eq "$rc" 78 "exit code for a HOLD placed while the hook fetched the release"
+expect_grep "on hold: .*HOLD exists \(pulled, then held\)" "$dir/out.log" "message"
+untouched none
+expect_eq "$(ls "$dir/srv/src" | wc -l | tr -d ' ')" 0 "nothing is left in the export directory"
 finish "$before"
 
 hook_scenario "a deploy waits for the kernel lock and gives up with exit 75 while another one holds it"
