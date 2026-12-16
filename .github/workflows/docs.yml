@@ -85,8 +85,21 @@ jobs:
         with:
           path: docs-public/dist
 
-  deploy:
+  docs-ok:
+    name: docs-ok
+    if: always()
     needs: [study, public]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Both editions built and passed their checks (a skipped or cancelled job counts as a failure)
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci-ok.py
+
+  deploy:
+    needs: [study, public, docs-ok]
     if: github.ref == 'refs/heads/main' && vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment:

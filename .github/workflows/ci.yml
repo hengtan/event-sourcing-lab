@@ -4,18 +4,26 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
-# On a pull request branch a newer push makes the older run pointless, so it is cancelled. On main every commit keeps its full run.
+# On a pull request branch a newer push makes the older run pointless, so it is cancelled. On main a run that started is never cancelled,
+# but GitHub keeps one pending run per group, so a commit whose run is still waiting can be replaced by a newer one. The event is part of
+# the group, so a manual run on main never takes the place of a pending push run, which is the one that promotes.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-# The images job builds every image once, in one bake that shares the compile, and pushes it to GHCR tagged with the commit. The jobs that
-# run the services wait for it and pull those exact digests; every other job starts at once and brings up its own infrastructure. On a
-# push to main, promote runs after everything passed, moves the main tag and records the digests in release.json, which is what the VPS
-# deploy pulls. A fork pull request gets no package write token, so there the images job pushes nothing, flags the run as a fork and each
-# stack job builds its own; anywhere else an empty image map fails the stack job.
-# No check was dropped: scripts/ci-test-coverage.py fails the run if a test project stops being run by some job.
+# The guardrails job runs the checks that take seconds (secret scan, pipeline shape, workflow lint, compose files, docs fingerprints) and
+# only the images job waits for it, so nothing is built or published before the secret scan passed. The images job builds every image
+# once, in one bake that shares the compile, and pushes it to GHCR tagged with the commit. The jobs that run the services wait for it and
+# pull those exact digests; every other job starts at once and brings up its own infrastructure. ci-ok runs last on every run, even after
+# a failure, and is green only when every job before it succeeded: it is the one check a branch rule has to require. On a push to main,
+# promote runs after everything passed, ci-ok included, moves the main tag and records the digests in release.json, which is what the
+# VPS deploy pulls. A fork pull request gets no package write token, so there the images job pushes nothing, flags the run as a fork and
+# each stack job builds its own; anywhere else an empty image map fails the stack job. A manual run (workflow_dispatch) builds and tests
+# like a pull request and never promotes.
+# No check was dropped: scripts/ci-test-coverage.py fails the run if a test project stops being run by some job, or if one of these
+# gates is loosened.
 
 permissions:
   contents: read
@@ -26,8 +34,26 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
 
 jobs:
+  guardrails:
+    name: Guardrails (secrets, pipeline shape, workflow lint, compose files, docs fingerprints)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: No secret in the repository
+        run: scripts/secret-scan.sh --all
+      - name: Every test project is run by some CI job, and the gates of the job graph hold
+        run: python3 scripts/ci-test-coverage.py
+      - name: Workflows pass actionlint, and every script in them and in the composite actions passes shellcheck
+        run: scripts/actionlint.sh
+      - name: The lab compose file and the one the VPS runs both resolve
+        run: scripts/compose-check.sh
+      - name: Every public page was reviewed after its sources changed
+        run: scripts/docs-check.sh
+
   images:
     name: Build every image once and push it by commit
+    needs: guardrails
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -95,14 +121,10 @@ jobs:
           path: images.json
 
   checks:
-    name: Repository checks (secrets, seed, visuals, SLO, Kubernetes, Bicep, docs portal)
+    name: Repository checks (seed, visuals, SLO, Kubernetes, Bicep, docs portal, guardrail tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: No secret in the repository
-        run: scripts/secret-scan.sh --all
-      - name: Every test project is run by some CI job
-        run: python3 scripts/ci-test-coverage.py
       - name: Demo seed timeline meets its targets
         run: make seed-check
       - uses: actions/setup-node@v4
@@ -141,6 +163,8 @@ jobs:
           npm run build
           npm run test:static
           npm run test:links
+      - name: The guardrails fail when they should (aggregate verdict, graph rules, workflow lint, compose files, docs fingerprints)
+        run: make guards-test
 
   build-and-unit:
     name: Build and unit tests
@@ -268,7 +292,8 @@ jobs:
           npm ci
           npm run check
           npm test
-          export LAB_ADMIN_KEY="$(grep '^ADMIN_API_KEY=' ../../.env | cut -d= -f2-)"
+          LAB_ADMIN_KEY="$(grep '^ADMIN_API_KEY=' ../../.env | cut -d= -f2-)"
+          export LAB_ADMIN_KEY
           npm run test:live
           npm run build
       - name: The ledger served the smoke as ledger_app, a second migration on a book with data changes nothing, and every balance matches its postings
@@ -409,9 +434,10 @@ jobs:
           DOCS: ${{ fromJSON(needs.images.outputs.images || '{}').docs }}
           FORK: ${{ needs.images.outputs.fork }}
           GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
         run: |
           if [ -n "$STUDY" ] && [ -n "$DOCS" ]; then
-            echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             docker pull --quiet "$STUDY"
             docker pull --quiet "$DOCS"
           elif [ "$FORK" != true ]; then
@@ -451,10 +477,23 @@ jobs:
           path: /tmp/pw-docs-*
           if-no-files-found: ignore
 
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every job this run had to pass succeeded (a skipped or cancelled job counts as a failure)
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci-ok.py
+
   promote:
     name: Promote the tested images (main tag and release.json)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image]
+    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, ci-ok]
     runs-on: ubuntu-latest
     permissions:
       contents: read
