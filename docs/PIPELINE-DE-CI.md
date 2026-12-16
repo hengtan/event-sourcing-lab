@@ -1,17 +1,20 @@
 # Pipeline de CI: construir uma vez e promover pelo digest
 
-Com esta página você entende o que cada job do `.github/workflows/ci.yml` faz, por que ele existe, quanto o pipeline leva e como ele foi desenhado para que a imagem que passou nos testes seja exatamente a que chega à VPS. Ela também explica o caminho de pull request vindo de fork, o script que impede o CI de perder testes e o caminho de emergência que constrói na própria VPS.
+Com esta página você entende o que cada job do `.github/workflows/ci.yml` faz, por que ele existe, quanto o pipeline leva e como ele foi desenhado para que a imagem que passou nos testes seja exatamente a que chega à VPS. Ela também explica as checagens baratas que rodam antes de qualquer imagem ser publicada, o check único que resume cada workflow e que a regra do `main` deve exigir, o caminho de pull request vindo de fork, o script que impede o CI de perder testes e o caminho de emergência que constrói na própria VPS.
 
 Versão em inglês: [en/CI-PIPELINE.md](en/CI-PIPELINE.md).
 
 ## O que já rodou e o que só está escrito
 
-Parte do pipeline só dispara num push no `main`, numa tag `v*`, num pull request de fork ou num deploy feito à mão, e nenhum desses eventos aconteceu desde que ele foi escrito. Por isso vale separar o que foi provado do que ainda espera a primeira execução:
+Parte do pipeline só dispara num push no `main`, numa tag `v*`, num pull request de fork ou num deploy feito à mão, e nem todos esses eventos aconteceram desde que ele foi escrito. Por isso vale separar o que foi provado do que ainda espera a primeira execução:
 
 | Parte | Estado |
 |---|---|
 | `images`, os jobs de pilha puxando pelo digest e o `docs-image` contra a imagem `study` | rodou em pull request do próprio repositório, com os digests conferidos no log |
-| `promote` (tag `main` e `release.json`) | escrito, ainda não rodou: só dispara num push no `main` |
+| `guardrails` barrando o `images` | rodou: no run 49733812216, disparado à mão num branch de prova em que uma fonte de página pública mudou sem a página ser reconhecida, o `guardrails` falhou em 21 s, o `images` e os jobs de pilha foram pulados e nada foi construído nem publicado |
+| `ci-ok` e `docs-ok` | rodaram verdes e vermelhos: verdes nos runs 49733699928 e 49733699927; `ci-ok` vermelho no run 49731809062, em que só o `checks` falhou, e no 49733812216, em que os jobs pulados e cancelados contaram como falha; `docs-ok` vermelho no run 49733816420 |
+| Regra do `main` exigindo `ci-ok` e `docs-ok` | não existe: o ruleset `main` do repositório impede apagar o branch e forçar push e exige pull request, mas não exige nenhum check, então um pull request vermelho ainda pode ser mesclado |
+| `promote` (tag `main` e `release.json`) | rodou no `main`, nos runs 49692027374, 49693799292 e 49712617424. Dependendo também do `ci-ok` ele ainda não rodou, porque isso só acontece no primeiro push no `main` depois desta mudança |
 | Tag de versão pelo `images.yml` | escrito, ainda não rodou: só dispara numa tag `v*` |
 | Caminho de pull request de fork | escrito, ainda não rodou: nenhum fork abriu pull request |
 | Deploy da VPS pelo digest (`scripts/deploy-vps.sh`) | escrito, ainda não rodou contra o servidor |
@@ -21,28 +24,78 @@ Quando cada um rodar pela primeira vez, esta tabela muda junto com o número do 
 ## O grafo de jobs
 
 ```text
-images ──────────────┬─> contracts-and-front ─┐
-                     ├─> e2e (3 partes) ──────┤
-                     ├─> docs-live ───────────┤
-                     └─> docs-image ──────────┤
-checks ───────────────────────────────────────┤
-build-and-unit ───────────────────────────────┼─> promote (só em push no main)
-integration (3 grupos) ───────────────────────┘
+guardrails ─> images ─┬─> contracts-and-front ─┐
+                      ├─> e2e (3 partes) ──────┤
+                      ├─> docs-live ───────────┤
+                      └─> docs-image ──────────┤
+checks ────────────────────────────────────────┤
+build-and-unit ────────────────────────────────┼─> ci-ok (sempre roda) ─> promote (só em push no main)
+integration (3 grupos) ────────────────────────┘
 ```
 
 | Job | Por que existe | Espera por |
 |---|---|---|
-| `images` | Constrói as 16 imagens de serviço, o site público (`docs`) e a edição de estudo (`study`) numa única execução do `docker buildx bake`, empurra tudo para o GHCR com a tag `sha-<commit>` e publica o mapa nome para digest | nada |
-| `checks` | Varredura de segredo, o guarda de cobertura dos testes, o seed da demo, docs visuais, regras de alerta e SLO, manifestos do Kubernetes e do KEDA, Bicep e o build do portal de docs | nada |
+| `guardrails` | As checagens que levam segundos e não sobem nada: varredura de segredo, o guarda do pipeline, lint dos workflows, os dois arquivos do compose e as impressões digitais dos docs públicos | nada |
+| `images` | Constrói as 16 imagens de serviço, o site público (`docs`) e a edição de estudo (`study`) numa única execução do `docker buildx bake`, empurra tudo para o GHCR com a tag `sha-<commit>` e publica o mapa nome para digest | `guardrails` |
+| `checks` | O seed da demo, docs visuais, regras de alerta e SLO, manifestos do Kubernetes e do KEDA, Bicep, o build do portal de docs e os testes dos próprios guardrails | nada |
 | `build-and-unit` | Compila a solução com aviso tratado como erro, roda o replay contra os arquivos aprovados, os testes unitários e, sozinhos no runner, os de paridade de tempo | nada |
 | `integration` | Três grupos de testes de integração contra a infraestrutura real (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO e, num grupo, Keycloak), sem imagem de serviço, a não ser o simulador de Service Bus (veja a exceção abaixo) | nada |
 | `contracts-and-front` | Contratos OpenAPI em dia, client tipado, front e o e2e de sessão curta contra os serviços rodando | `images` |
 | `e2e` | O e2e de navegador com acessibilidade, dividido em três pilhas | `images` |
 | `docs-live` | Portal de docs contra os serviços (Schemathesis, exemplos, snippets, Try it) | `images` |
 | `docs-image` | Sobe a imagem `study` que a VPS roda, em `/estudo`, e passa nela os testes de navegação, troca de idioma, política de segurança e axe; sobe também a imagem `docs` e confere as rotas que o health check da VPS usa | `images` |
-| `promote` | Só num push no `main`, depois de todos os outros jobs passarem: põe a tag `main` em cada digest testado e grava o `release.json` | todos |
+| `ci-ok` | Roda sempre, mesmo depois de uma falha ou de um cancelamento, e só fica verde quando todos os jobs acima terminaram com sucesso. É o check que a regra do `main` deve exigir | todos, menos o `promote` |
+| `promote` | Só num push no `main`, depois de todos os outros jobs passarem: põe a tag `main` em cada digest testado e grava o `release.json` | todos, o `ci-ok` incluído |
 
-Só os jobs que precisam dos serviços esperam pelo `images`. Os que usam apenas infraestrutura (`checks`, `build-and-unit` e a matriz de integração) começam no primeiro segundo, então o tempo total é o do caminho `images` mais o job de pilha mais lento.
+Só o `images` espera pelo `guardrails`, e só os jobs que precisam dos serviços esperam pelo `images`. Os que usam apenas infraestrutura (`checks`, `build-and-unit` e a matriz de integração) começam no primeiro segundo, então o tempo total é o do caminho `guardrails`, `images` e o job de pilha mais lento, mais os segundos do `ci-ok`.
+
+## Guardrails antes de publicar
+
+O `images` é o único job que escreve no registro num pull request, e ele começava no primeiro segundo, ao lado da varredura de segredo. Um commit com uma chave no código tinha as 18 imagens construídas e publicadas no GHCR, que é público, enquanto o `checks` ainda procurava a chave. Agora o `images` espera pelo `guardrails`, um job que não sobe nenhum container de serviço e termina em cerca de 20 s (18 s no run 49733699928, e 21 s quando falhou no run 49733812216), e os jobs que não publicam continuam sem esperar por ninguém.
+
+O job roda cinco passos, e o `make guardrails` roda os mesmos cinco, na mesma ordem, na sua máquina:
+
+| Passo | O que ele barra |
+|---|---|
+| `scripts/secret-scan.sh --all` | um segredo em qualquer arquivo versionado |
+| `python3 scripts/ci-test-coverage.py` | um projeto de teste que nenhum job roda, ou uma das travas do grafo afrouxada (veja "O guarda do pipeline") |
+| `scripts/actionlint.sh` | um workflow inválido ou um script de shell com erro, nos workflows e nas actions compostas |
+| `scripts/compose-check.sh` | um arquivo do compose que não resolve, o do laboratório (`infra/docker-compose.yml`) ou o da VPS (`deploy/vps/docker-compose.yml`) |
+| `scripts/docs-check.sh` | uma fonte de página pública que mudou sem a página ter sido relida |
+
+O que o `guardrails` garante é que nada é publicado a partir de um commit que falha numa dessas cinco checagens. Ele não espera pelos testes: uma imagem `sha-<commit>` continua sendo publicada antes de os testes terminarem, e é por isso que só o `promote`, depois de tudo verde, põe a tag `main`.
+
+Para caber antes do `images`, a varredura de segredo precisou ficar mais rápida. Ela abria um `grep` por padrão para cada arquivo, 14 processos para cada um dos cerca de 1.500 arquivos versionados, e levava 48 s no runner (run 49712617424) e 222 s num laptop. Agora um único `grep` com os 14 padrões decide se o arquivo tem alguma ocorrência, e só o arquivo suspeito passa pelos padrões um a um para achar a linha, o que dá 7 s no runner (run 49731809062) e 16 s no mesmo laptop. A reescrita também fechou um defeito que deixava passar um arquivo com milhares de ocorrências, descrito em [AGENTES.md](AGENTES.md).
+
+O `scripts/compose-check.sh` roda `docker compose config --quiet` nos dois arquivos com todos os perfis ligados. Uma variável obrigatória (`${NOME:?}`) recebe um valor de enfeite só para a checagem, porque o que interessa é a forma do arquivo, e uma variável sem padrão que ninguém declarou reprova, porque ela subiria vazia. No arquivo do laboratório, declarar é estar no `.env.example`.
+
+Os testes dos próprios guardrails ficam em `tests/Scripts/ci-guards.test.py`. São 49 testes, e a maioria quebra uma regra por vez numa cópia e espera a recusa. Eles rodam com `make guards-test` e, no CI, ficam no fim do `checks`, fora do caminho que leva ao `images`.
+
+## Um check por workflow: `ci-ok` e `docs-ok`
+
+Uma regra de branch exige checks pelo nome, e o `ci.yml` tem nove jobs antes do agregado, dois deles matrizes cujos nomes mudam quando um grupo entra ou sai. Exigir cada nome é frágil, e existe uma armadilha pior: o GitHub trata como aprovado um check exigido que foi pulado, então um job que deixa de rodar porque a dependência dele falhou não impede o merge. Por isso cada workflow termina num job agregado, `ci-ok` no `ci.yml` e `docs-ok` no `docs.yml`, e são esses dois nomes que a regra do `main` deve exigir.
+
+O agregado depende de todos os jobs do workflow, menos o que publica (`promote` num, `deploy` no outro), e roda com `if: always()`, de modo que nunca é pulado. O único passo dele entrega o `toJSON(needs)` ao `scripts/ci-ok.py`, que imprime o resultado de cada job, grava a mesma tabela no resumo do run e só termina com zero quando todos os resultados são `success`. Os resultados `failure`, `cancelled` e `skipped` contam como vermelho, e uma lista vazia ou ilegível também, para que um erro de configuração não vire verde. Não existe lista de jobs que podem ser pulados, porque nenhum job desse grafo é pulado num run saudável: no pull request de fork o `images` termina com sucesso e com o mapa vazio, em vez de ser pulado.
+
+O `promote` passou a depender também do `ci-ok`, e o `deploy` dos docs, do `docs-ok`. Como o `if:` deles continua sem função de status, um agregado vermelho impede a publicação.
+
+Três runs mostram o comportamento. No 49731809062 só o `checks` falhou, o `ci-ok` terminou com `ci-ok: not green: checks` e o `promote` foi pulado. No 49733812216 o `guardrails` falhou, o `images` e os jobs de pilha foram pulados, os outros foram cancelados à mão, e mesmo assim o `ci-ok` rodou e listou os nove jobs como não verdes. No 49733699928, com tudo verde, ele passou em 6 s.
+
+A regra do `main` ainda não exige esses checks, e criá-la é uma decisão do dono do repositório. O ruleset `main` que existe hoje impede apagar o branch e forçar push e exige pull request. Falta acrescentar a ele a regra de status checks obrigatórios com os contextos `ci-ok` e `docs-ok`, vindos do GitHub Actions, sem exigir que o branch esteja atualizado com o `main`, para que pull requests paralelos não fiquem um na fila do outro. Nenhum check de workflow filtrado por caminho deve entrar nessa lista, porque um check exigido que nunca é reportado deixa o pull request esperando para sempre.
+
+## Lint dos workflows
+
+O `scripts/actionlint.sh` roda o actionlint 1.7.12 a partir da imagem `rhysd/actionlint`, fixada pelo digest, que já traz o shellcheck 0.11.0. O container roda sem rede, com o repositório montado só para leitura e com o usuário de quem chamou o script, porque o usuário padrão da imagem não consegue entrar num checkout com modo 0700 (foi assim que cinco testes do lint falharam no run 49731809062). O actionlint confere a sintaxe dos workflows e as expressões `${{ }}` e passa cada bloco `run:` pelo shellcheck.
+
+Ele não olha o `run:` das actions compostas, e é lá que a `lab-stack` e a `lab-env` guardam boa parte do shell do pipeline. O `scripts/action-scripts.py` extrai cada script dessas actions para um arquivo cujas linhas coincidem com as do `action.yml`, de modo que o aviso do shellcheck aponta a linha certa, e recusa três coisas: uma expressão `${{ }}` dentro do script (o valor tem de chegar por `env:`, senão o texto de um input vira código), um `shell:` que não seja bash e um bloco dobrado (`>`), cujas linhas seriam unidas.
+
+Na primeira execução o lint achou seis problemas, todos corrigidos junto com ele. No `ci.yml`, um `export VAR="$(...)"` escondia o código de saída do comando (SC2155). Na `lab-stack`, duas expressões eram interpoladas direto no script (SC2296, e o SC2193 que vinha junto na comparação do tipo de pilha) e hoje chegam por `env:`, e a lista de serviços e o comando do compose, que eram expandidos sem aspas (SC2086), viraram arrays.
+
+## Impressões digitais dos docs no gancho
+
+Cada página pública declara as fontes de que depende, e o `docs-public/sources.lock.json` guarda a impressão digital de cada uma. Essa conferência já rodava no job `public` do `docs.yml`, depois de instalar as dependências e antes dos testes e do build. O `scripts/docs-check.sh` roda só a conferência (`node docs-public/build/sources.mjs check`, que usa apenas módulos nativos do Node) em cerca de 1 s num laptop e 2 s no runner, e por isso ela entrou em mais dois lugares: no `guardrails` e, com `--staged`, no gancho de pré-commit.
+
+No gancho o que importa é o que vai entrar no commit, não o que está na árvore de trabalho. O `--staged` exporta o índice para uma pasta temporária com `git checkout-index` e roda a conferência lá, então um commit que leva a fonte sem o `sources.lock.json` reconhecido é recusado, e um que leva o lock sem a fonte também. O script segue o `GIT_INDEX_FILE` que o git entrega ao gancho, inclusive quando o caminho é relativo, num commit simples, ou aponta para um índice temporário, num `git commit -a` ou num commit com caminhos. O gancho só existe onde alguém rodou `make hooks`, e por isso o `guardrails` repete a checagem.
 
 ## Construir uma vez
 
@@ -68,7 +121,7 @@ O `docs-image` faz o mesmo com o `study` e o `docs`. Antes ele construía o port
 
 ## Promover
 
-O `promote` só roda num push no `main` e depende de todos os outros jobs. Como o `if:` dele não usa nenhuma função de status, vale o `success()` implícito, então uma falha, um cancelamento ou um pulo em qualquer job impede a promoção. Para cada imagem, ele roda `docker buildx imagetools create --prefer-index=false --tag <repo>:main <repo>@<digest>`, que só adiciona a tag ao mesmo manifesto, e confere com `imagetools inspect` que `main` aponta para o digest testado. Depois grava o `release.json`:
+O `promote` só roda num push no `main` e depende de todos os outros jobs, o `ci-ok` incluído. Como o `if:` dele não usa nenhuma função de status, vale o `success()` implícito, então uma falha, um cancelamento ou um pulo em qualquer job impede a promoção. Para cada imagem, ele roda `docker buildx imagetools create --prefer-index=false --tag <repo>:main <repo>@<digest>`, que só adiciona a tag ao mesmo manifesto, e confere com `imagetools inspect` que `main` aponta para o digest testado. Depois grava o `release.json`:
 
 ```json
 {
@@ -83,7 +136,7 @@ O `release.json` fica como artefato `release` do run e no resumo do run. O artef
 
 A tag `sha-<commit>` de cada imagem continua no GHCR depois que o artefato expira, mas ela não é um registro durável do que foi testado, porque pode mudar de lugar: um "Re-run all jobs" daquele run reconstrói as imagens e empurra a tag de novo, e qualquer job com `packages: write` pode sobrescrevê-la. Por isso o deploy não confia nela por padrão, como explica a seção do deploy.
 
-As permissões seguem o mínimo. O workflow inteiro tem `contents: read` e `packages: read`, e só o `images` e o `promote` recebem `packages: write`, porque são os dois que escrevem no registro.
+As permissões seguem o mínimo. O workflow inteiro tem `contents: read` e `packages: read`, e só o `images` e o `promote` recebem `packages: write`, porque são os dois que escrevem no registro. O guarda do pipeline recusa essa permissão no nível do workflow e em qualquer job que não espere pelo `guardrails`.
 
 ## Tags de versão
 
@@ -95,7 +148,20 @@ Um pull request vindo de um fork recebe um token sem escrita em pacotes, então 
 
 ## O guarda do pipeline
 
-O `scripts/ci-test-coverage.py` roda no `checks` e falha o run em dois casos. O primeiro já existia: um projeto de teste que precisa de infraestrutura e não é rodado por nenhum passo de integração. O segundo veio com esta mudança: um job que sobe a pilha completa sem esperar pelo `images` ou sem passar à `lab-stack` os digests e a marca de fork (ele voltaria a compilar escondido), um `promote` que não espera por todos os outros jobs e um `promote` cujo `if:` não é exatamente `github.event_name == 'push' && github.ref == 'refs/heads/main'`. Essa última regra existe porque um `always()`, `failure()` ou `!cancelled()` no `if:` faria o `promote` rodar depois de um job vermelho e pôr a tag `main` numa imagem que não passou. Numa cópia descartável do repositório, trocar o `if:` por `always() && ...` fez o guarda acusar o problema, e o arquivo real passa com zero problemas.
+O `scripts/ci-test-coverage.py` roda no `guardrails` e falha o run quando uma destas travas deixa de valer:
+
+- um projeto de teste que precisa de infraestrutura não é rodado por nenhum passo de integração;
+- um job que sobe a pilha completa não espera pelo `images` ou não passa à `lab-stack` os digests e a marca de fork, e por isso voltaria a compilar escondido;
+- o job `guardrails` some ou deixa de rodar a varredura de segredo;
+- `packages: write` aparece no nível do workflow, ou num job que não espera pelo `guardrails`, direto ou por meio de outro job;
+- o `ci-ok` (ou o `docs-ok`) não espera por algum job que não seja o que publica, espera pelo próprio job que publica, tem um `if:` diferente de `always()`, não recebe o `toJSON(needs)` ou roda outra coisa além do `scripts/ci-ok.py`;
+- qualquer outro job usa `always()`, `failure()`, `cancelled()` ou `success()` no próprio `if:`;
+- o `promote` (ou o `deploy` dos docs) não espera por todos os outros jobs, o agregado incluído, ou o `if:` do `promote` não é exatamente `github.event_name == 'push' && github.ref == 'refs/heads/main'`;
+- algum job ou passo usa `continue-on-error`.
+
+A regra das funções de status existe porque um `always()`, `failure()` ou `!cancelled()` no `if:` faria o `promote` rodar depois de um job vermelho e pôr a tag `main` numa imagem que não passou. O `ci-ok` é a única exceção, e ele não publica nada. Já o `continue-on-error` deixaria um job vermelho chegar ao `ci-ok` como `success`.
+
+Cada trava tem um teste em `tests/Scripts/ci-guards.test.py` que a quebra numa cópia do workflow e espera a mensagem certa, e outro teste afrouxa o `ci.yml` e o `docs.yml` reais, uma trava por vez, e espera a recusa. O guarda lê o YAML com expressões regulares e só entende um `needs:` escrito numa linha, que é como os dois workflows são escritos; um `needs:` em várias linhas seria lido como vazio e acusado como dependência faltando, nunca aceito em silêncio.
 
 ## Deploy na VPS
 
@@ -121,6 +187,10 @@ O `scripts/deploy-docs-vps.sh`, que publica só as duas edições de docs constr
 - As actions de terceiros (`docker/setup-buildx-action@v3`, `docker/login-action@v3`, `docker/bake-action@v6`) estão presas pela tag de versão maior, não pelo SHA do commit, em jobs que têm `packages: write`. Uma tag movida no repositório da action mudaria o código que roda com esse token. O `images.yml` do `main` já seguia o mesmo padrão.
 - Cada push num pull request do próprio repositório publica 18 imagens `sha-<commit de merge>` no GHCR, públicas, e nada as apaga. Falta uma limpeza periódica das versões que não viraram `main` nem tag de versão.
 - O `fakeservicebus` é construído duas vezes por run, como explicado em "Construir uma vez".
+- A regra do `main` não exige `ci-ok` nem `docs-ok`. Enquanto o dono do repositório não acrescentar os dois ao ruleset, os agregados informam, mas não impedem o merge de um pull request vermelho.
+- O `guardrails` baixa a imagem do actionlint do Docker Hub a cada run. Ela é fixada pelo digest, então o conteúdo não muda, mas, se o Docker Hub recusar o pull, o job falha e nada é construído. A falha é fechada, e ainda assim é uma dependência externa no caminho de todo run.
+- O shellcheck cobre o shell dos workflows e das actions compostas. Os arquivos de `scripts/*.sh` ainda não passam por ele.
+- O caminho de `workflow_dispatch` do `ci.yml` só rodou no run de prova 49733812216, que terminou vermelho de propósito. Um run manual verde ainda não aconteceu.
 
 ## Tempos medidos
 
@@ -132,5 +202,10 @@ Todos os números desta seção saem do `gh run view` e usam um método só. O t
 | Paralelo, cada job de pilha construindo as suas imagens | 49672632812 no `main` | 468 s | o `contracts-and-front`, com 463 s, era o caminho mais longo |
 | Construir uma vez e promover | 49677801736 no pull request | 505 s | `images` em 126 s, `contracts-and-front` em 355 s depois dele |
 | Construir uma vez e promover | 49679478785 no pull request | 495 s | `images` em 155 s, `contracts-and-front` em 333 s depois dele |
+| Construir uma vez e promover, último run do `main` antes dos guardrails | 49712617424 no `main` | 819 s | `images` em 363 s, num commit que mexia em `src/`, `docs-live` em 383 s depois dele e `promote` em 63 s |
+| Guardrails antes do `images` e check agregado | 49733699928 no pull request | 560 s | `guardrails` em 18 s, `images` em 125 s a partir do segundo 24, `contracts-and-front` em 398 s depois dele e `ci-ok` em 6 s |
+| O mesmo grafo, com o `checks` vermelho | 49731809062 no pull request | 755 s | `guardrails` em 24 s depois de esperar 42 s por um runner, `images` em 178 s a partir do segundo 107 e `ci-ok` vermelho em 6 s |
 
 O tempo do run piorou um pouco, de 468 s para 495 a 505 s, e isso é esperado: o caminho mais longo agora é o `images` seguido do job de pilha mais lento, e a compilação que saiu dos jobs de pilha voltou, uma vez só, no `images`. O ganho está em outro lugar. Os jobs de pilha encurtaram (no run 49679478785, `contracts-and-front` de 463 s para 333 s, `docs-live` de 358 s para 259 s, as partes do `e2e` de 299 a 388 s para 245 a 263 s e o `docs-image` de 139 s para 85 s), a soma de todos os jobs caiu de 3.154 s para 2.965 s no run 49677801736 e 2.884 s no run 49679478785 e, principalmente, existe agora um único artefato por commit, testado pelo mesmo digest que o deploy vai puxar. Com o cache frio, no primeiro run deste pipeline (49676913767, cancelado depois que o passo seguinte falhou), o passo do bake levou 228 s, então um commit que muda `src/` paga cerca de 4 min no `images` antes de os jobs de pilha começarem.
+
+O `guardrails` põe no caminho mais longo os seus cerca de 20 s e a espera por mais um runner, porque o `images` deixou de começar no primeiro segundo. Com runners livres isso custou 21 s: no run 49733699928 o `images` começou no segundo 24, contra o segundo 3 no run 49712617424. Com a fila cheia custa mais: no run 49731809062 o `guardrails` esperou 42 s por um runner e o `images` esperou outros 41 s depois dele. O `ci-ok` roda em 6 s e também precisa de um runner, e no run de docs 49733699927 o `docs-ok` ficou 128 s na fila antes de rodar os seus 6 s. Os 560 s do run 49733699928 não se comparam direto com os 819 s do 49712617424, porque nele o bake reaproveitou a compilação (o commit não mexia em `src/`) e não houve `promote`.
