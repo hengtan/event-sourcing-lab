@@ -8,8 +8,13 @@ LAB_PROXY_DIR="${LAB_PROXY_DIR:-/srv/proxy}"
 LAB_MIN_AVAILABLE_MB="${LAB_MIN_AVAILABLE_MB:-7000}"
 LAB_REPO="${LAB_REPO:-hengtan/event-sourcing-lab}"
 LAB_DEPLOY_IMAGES=(accounts identity transfers bff docs study)
+LAB_SMOKE_IMAGE="${LAB_SMOKE_IMAGE:-python:3.12-alpine}"
+LAB_NODE_IMAGE="${LAB_NODE_IMAGE:-node:22-bookworm-slim}"
 
-remote() { ssh -o ConnectTimeout=15 "$LAB_SSH" "$@"; }
+remote() {
+  if [ "$LAB_SSH" = local ]; then bash -c "$*"; else ssh -o ConnectTimeout=15 "$LAB_SSH" "$@"; fi
+}
+on_host() { if [ "$LAB_SSH" = local ]; then printf '%s' "$1"; else printf '%s:%s' "$LAB_SSH" "$1"; fi; }
 say() { printf '\n== %s\n' "$*"; }
 
 images_env() {
@@ -26,6 +31,7 @@ compose() { compose_with "$LAB_DIR/images.env" "$@"; }
 
 LAB_LOCK="$LAB_DIR/.deploy.lock"
 LAB_LOCK_HELD=""
+LAB_STALE_OWNER=""
 
 acquire_lock() {
   local who="$1" minutes="${2:-0}" waited=0 state owner
@@ -38,7 +44,11 @@ acquire_lock() {
         LAB_LOCK_HELD=1
         echo "deploy lock taken ($LAB_LOCK)"
         return 0 ;;
-      busy) ;;
+      busy)
+        if lock_is_stale; then
+          echo "removed a stale deploy lock: its owner ran on this server and its process is gone ($LAB_STALE_OWNER)"
+          continue
+        fi ;;
       *) echo "could not reach $LAB_SSH to take the deploy lock" >&2; return 1 ;;
     esac
     if [ "$waited" -ge "$minutes" ]; then
@@ -49,6 +59,23 @@ acquire_lock() {
     echo "another deploy holds the lock, waiting a minute: $(remote "cat $LAB_LOCK/owner 2>/dev/null || true")"
     sleep 60; waited=$((waited + 1))
   done
+}
+
+lock_is_stale() {
+  local state
+  state=$(remote "LAB_LOCK=$LAB_LOCK bash -s" <<'REMOTE'
+owner=$(cat "$LAB_LOCK/owner" 2>/dev/null || true)
+host=$(printf '%s\n' "$owner" | sed -n 's/.* from \([^ ]*\) pid \([0-9][0-9]*\) since .*/\1/p')
+pid=$(printf '%s\n' "$owner" | sed -n 's/.* from \([^ ]*\) pid \([0-9][0-9]*\) since .*/\2/p')
+if [ -n "$host" ] && [ -n "$pid" ] && [ "$host" = "$(hostname -s 2>/dev/null || echo unknown)" ] && ! kill -0 "$pid" 2>/dev/null && [ ! -d "/proc/$pid" ]; then
+  rm -rf "$LAB_LOCK" && printf 'stale %s\n' "$owner"
+fi
+REMOTE
+) || state=""
+  case "$state" in
+    stale*) LAB_STALE_OWNER=${state#stale }; return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 release_lock() {
@@ -68,9 +95,58 @@ release_checkout() {
   echo "deploying the files of $sha from a clean checkout in $dir"
 }
 
+release_images_from_json() {
+  local json="$1" sha="$2" out="$3"
+  python3 - "$json" "$sha" "$out" "${LAB_DEPLOY_IMAGES[@]}" <<'PY' || return 1
+import json, sys
+path, sha, out, names = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+try:
+    data = json.load(open(path))
+except (OSError, ValueError) as error:
+    sys.exit(f"release.json could not be read: {error}")
+if not isinstance(data, dict) or data.get("commit") != sha:
+    sys.exit(f"release.json is not for {sha}")
+images = data.get("images") if isinstance(data.get("images"), dict) else {}
+with open(out, "w") as f:
+    for name in names:
+        ref = images.get(name, "")
+        f.write(f"LAB_IMAGE_{name.upper()}={ref if isinstance(ref, str) else ''}\n")
+PY
+}
+
+release_json_from_images() {
+  local file="$1" sha="$2" name ref first=1
+  printf '{"commit":"%s","images":{' "$sha"
+  for name in "${LAB_DEPLOY_IMAGES[@]}"; do
+    ref=$(sed -n "s/^LAB_IMAGE_$(echo "$name" | tr '[:lower:]' '[:upper:]')=//p" "$file")
+    [ "$first" = 1 ] || printf ','
+    first=0
+    printf '"%s":"%s"' "$name" "$ref"
+  done
+  printf '}}\n'
+}
+
+release_pinned_check() {
+  local out="$1" sha="$2"
+  if grep -Evq '^LAB_IMAGE_[A-Z]+=ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$' "$out" || [ "$(wc -l < "$out")" -ne "${#LAB_DEPLOY_IMAGES[@]}" ]; then
+    echo "could not pin every image of release $sha by digest:" >&2
+    cat "$out" >&2
+    return 1
+  fi
+}
+
 resolve_release() {
-  local out="$1" sha run dir prefix name ref digest
+  local out="$1" sha run dir prefix name digest
   rm -f "$out.sha"
+  if [ -n "${LAB_RELEASE_JSON:-}" ]; then
+    sha="${LAB_RELEASE:-}"
+    echo "release $sha from the release.json the deploy hook checked"
+    release_images_from_json "$LAB_RELEASE_JSON" "$sha" "$out" || return 1
+    release_pinned_check "$out" "$sha" || return 1
+    cat "$out"
+    printf '%s\n' "$sha" > "$out.sha"
+    return 0
+  fi
   command -v gh >/dev/null || { echo "gh is required to find the release CI promoted (or set LAB_BUILD_ON_VPS=1)" >&2; return 1; }
   if [ -n "${LAB_RELEASE:-}" ]; then
     sha=$(gh api "repos/$LAB_REPO/commits/$LAB_RELEASE" --jq .sha)
@@ -86,11 +162,7 @@ resolve_release() {
   dir=$(mktemp -d)
   : > "$out"
   if gh run download "$run" -R "$LAB_REPO" -n release -D "$dir" >/dev/null 2>&1; then
-    jq -e --arg sha "$sha" '.commit == $sha' "$dir/release.json" >/dev/null || { echo "release.json of run $run is not for $sha" >&2; return 1; }
-    for name in "${LAB_DEPLOY_IMAGES[@]}"; do
-      ref=$(jq -r --arg n "$name" '.images[$n] // empty' "$dir/release.json")
-      printf 'LAB_IMAGE_%s=%s\n' "$(echo "$name" | tr '[:lower:]' '[:upper:]')" "$ref" >> "$out"
-    done
+    release_images_from_json "$dir/release.json" "$sha" "$out" || { echo "release.json of run $run is not for $sha" >&2; return 1; }
   elif [ -z "${LAB_ALLOW_TAG_FALLBACK:-}" ]; then
     rm -rf "$dir"
     cat >&2 <<MSG
@@ -109,11 +181,7 @@ MSG
     done
   fi
   rm -rf "$dir"
-  if grep -Evq '^LAB_IMAGE_[A-Z]+=ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$' "$out" || [ "$(wc -l < "$out")" -ne "${#LAB_DEPLOY_IMAGES[@]}" ]; then
-    echo "could not pin every image of release $sha by digest:" >&2
-    cat "$out" >&2
-    return 1
-  fi
+  release_pinned_check "$out" "$sha" || return 1
   cat "$out"
   printf '%s\n' "$sha" > "$out.sha"
 }
@@ -447,6 +515,11 @@ previous_smoke() {
 release_smoke() {
   local script="$1" password
   password=$(remote "grep '^DEMO_PASSWORD=' $LAB_DIR/.env | cut -d= -f2-") || return 1
+  if [ "$LAB_SSH" = local ]; then
+    LAB_URL="https://$LAB_HOST" DEMO_PASSWORD="$password" docker run --rm --network host -e LAB_URL -e DEMO_PASSWORD \
+      -v "$(cd "$(dirname "$script")" && pwd):/smoke:ro" "$LAB_SMOKE_IMAGE" python -u /smoke/smoke-public.py
+    return
+  fi
   LAB_URL="https://$LAB_HOST" DEMO_PASSWORD="$password" "$script"
 }
 
@@ -546,4 +619,41 @@ rollback_target_ready() {
       echo "LAB_ROLLBACK=1: could not read the rollback target on $LAB_SSH" >&2 ;;
   esac
   return 1
+}
+
+build_console_in_container() {
+  local src="$1"
+  mkdir -p "$LAB_DIR/cache/npm"
+  docker run --rm --cpus 1 --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/npm-cache \
+    -v "$src:/src" -v "$LAB_DIR/cache/npm:/npm-cache" -w /src "$LAB_NODE_IMAGE" bash scripts/vps/build-console.sh
+}
+
+file_sha256() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
+install_hook() {
+  local hook="scripts/vps/deploy-hook"
+  say "Install the deploy hook in $LAB_DIR/bin on $LAB_SSH (only a workstation does this, never a deploy)"
+  remote "mkdir -p $LAB_DIR/bin $LAB_DIR/logs && cat > $LAB_DIR/bin/deploy-hook.new && chmod 755 $LAB_DIR/bin/deploy-hook.new" < "$hook"
+  printf 'LAB_DIR=%q\nLAB_REPO=%q\nLAB_HOST=%q\nLAB_PROXY_DIR=%q\n' "$LAB_DIR" "$LAB_REPO" "$LAB_HOST" "$LAB_PROXY_DIR" \
+    | remote "cat > $LAB_DIR/bin/deploy-hook.conf.new && chmod 644 $LAB_DIR/bin/deploy-hook.conf.new"
+  remote "mv -f $LAB_DIR/bin/deploy-hook.conf.new $LAB_DIR/bin/deploy-hook.conf && mv -f $LAB_DIR/bin/deploy-hook.new $LAB_DIR/bin/deploy-hook"
+  echo "deploy hook installed: $LAB_DIR/bin/deploy-hook (sha256 $(file_sha256 "$hook"))"
+  echo "the Actions key goes into the deploy user's authorized_keys with exactly this prefix, or it gets a shell:"
+  echo "  restrict,command=\"$LAB_DIR/bin/deploy-hook\" ssh-ed25519 AAAA... lab-deploy"
+}
+
+hook_status() {
+  local out installed local_sum
+  if ! out=$(remote "$LAB_DIR/bin/deploy-hook status"); then
+    echo "could not ask the deploy hook on $LAB_SSH for its status. Is it installed? scripts/deploy-vps.sh install-hook" >&2
+    return 1
+  fi
+  printf '%s\n' "$out"
+  installed=$(printf '%s\n' "$out" | sed -n 's/^hook sha256: //p')
+  local_sum=$(file_sha256 scripts/vps/deploy-hook)
+  if [ "$installed" != "$local_sum" ]; then
+    echo "HOOK DRIFT: the hook on the server (sha256 $installed) is not scripts/vps/deploy-hook of this tree ($local_sum). If this tree is main, reinstall it with: scripts/deploy-vps.sh install-hook" >&2
+  fi
 }

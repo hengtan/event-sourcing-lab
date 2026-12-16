@@ -269,7 +269,7 @@ Esforço: P (poucos dias), M (cerca de uma semana), G (mais de uma semana), no m
 
 | Dívida | Onde está documentada | Esforço | Estado |
 |---|---|---|---|
-| Os serviços da demo pública são publicados à mão por `scripts/deploy-vps.sh`; não há pipeline que leve uma mudança dos serviços à VPS, então a demo pode ficar atrás do `main` | [DEPLOY.md](DEPLOY.md) | M | Em parte |
+| Os serviços da demo pública são publicados à mão por `scripts/deploy-vps.sh`. O lado do servidor da entrega automática está escrito e testado contra um servidor falso (um hook que só aceita `deploy <sha>` de um commit do `main` promovido pelo CI, e `status`), mas ele não está instalado na VPS e nenhum workflow o chama, então a demo pode ficar atrás do `main` | [DEPLOY.md](DEPLOY.md) | M | Em parte |
 | `POST /transfers` sem `Idempotency-Key` responde 401 (a autenticação roda antes) em vez do erro de cabeçalho que o contrato declara | `docs-site/CONTRACT-FINDINGS.md` | P | Em parte |
 | O teto de e-mails por endereço é por processo e em memória; com N réplicas vale N vezes | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | P | Em parte |
 | Contas pendentes nunca expiravam; agora uma varredura apaga as mais velhas que `Auth:PendingAccountDays` e libera o e-mail | [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md) | P | Feito |

@@ -114,7 +114,23 @@ case "$1" in
     if [ "$2" = lab-edge ]; then if broken; then exit 1; fi; fi
     exit 0 ;;
   restart) echo "restart $2" >> "$state/docker.log" ;;
-  run) if [ -n "${FAKE_DOCKER_RUN_FAIL:-}" ]; then echo "fake docker run failed" >&2; exit 1; fi ;;
+  run)
+    mounted() { local want="$1" prev=""; for a in "$@"; do if [ "$prev" = -v ]; then case "$a" in *":$want"|*":$want:ro") echo "${a%%:$want*}" ;; esac; fi; prev="$a"; done; }
+    case "$*" in
+      *build-console.sh*)
+        src=$(mounted /src "$@")
+        echo "console built in a container" >> "$state/docker.log"
+        mkdir -p "$src/clients/web/dist"
+        echo "${FAKE_CONSOLE:-console}" > "$src/clients/web/dist/index.html"
+        exit 0 ;;
+      */smoke/smoke-public.py*)
+        smoke=$(mounted /smoke "$@")
+        echo "smoke $smoke/smoke-public.py in a container" >> "$state/smoke.log"
+        r="$(running)"
+        if [ -n "${FAKE_BROKEN_SMOKE:-}" ]; then case "$r" in *"$FAKE_BROKEN_SMOKE"*) echo "FAIL smoke" >&2; exit 1 ;; esac; fi
+        echo "smoke ok"; exit 0 ;;
+    esac
+    if [ -n "${FAKE_DOCKER_RUN_FAIL:-}" ]; then echo "fake docker run failed" >&2; exit 1; fi ;;
   ps) echo "abc123" ;;
   network) exit 0 ;;
   *) echo "fake docker: unexpected $*" >&2; exit 1 ;;
@@ -135,6 +151,15 @@ SH
 #!/usr/bin/env bash
 url="${*: -1}"
 case "$url" in
+  */actions/workflows/ci.yml/runs*)
+    echo "$url" >> "$FAKE_STATE/github.log"
+    head=$(printf '%s' "$url" | sed -n 's/.*head_sha=\([0-9a-f]*\).*/\1/p')
+    if [ -n "${FAKE_GITHUB_DOWN:-}" ]; then echo "curl: (6) Could not resolve host" >&2; exit 6; fi
+    case " ${FAKE_PROMOTED:-} " in
+      *" $head "*) printf '{"total_count":1,"workflow_runs":[{"head_sha":"%s","conclusion":"success"}]}\n' "$head" ;;
+      *) printf '{"total_count":0,"workflow_runs":[]}\n' ;;
+    esac
+    exit 0 ;;
   */estudo/*|*/estudo/api) printf 401 ;;
   *) printf 200 ;;
 esac
@@ -163,6 +188,26 @@ SH
 if [ "\${1:-}" = -i ] && ! "$real_sed" --version >/dev/null 2>&1; then shift; exec "$real_sed" -i '' "\$@"; fi
 exec "$real_sed" "\$@"
 SH
+  if ! command -v flock >/dev/null; then
+    cat > "$bin/flock" <<SH
+#!/usr/bin/env bash
+wait=0; nonblock=0
+while [ "\$#" -gt 1 ]; do case "\$1" in -w) wait="\$2"; shift 2 ;; -n) nonblock=1; shift ;; *) shift ;; esac; done
+exec "$real_python" -c '
+import fcntl, sys, time
+fd, wait, nonblock = int(sys.argv[1]), float(sys.argv[2]), sys.argv[3] == "1"
+deadline = time.time() + wait
+while True:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        sys.exit(0)
+    except OSError:
+        if nonblock or time.time() >= deadline:
+            sys.exit(1)
+        time.sleep(0.2)
+' "\$1" "\$wait" "\$nonblock"
+SH
+  fi
   chmod +x "$bin"/*
 }
 
@@ -191,7 +236,7 @@ deploy() {
   local dir="$1" version="$2"; shift 2
   release_json "$version" "$dir/state/release.json" "$sha"
   local rc=0
-  env PATH="$dir/bin:$PATH" LAB_DIR="$dir/srv" LAB_PROXY_DIR="$dir/proxy" LAB_SKIP_WEB=1 LAB_HEALTH_TRIES=2 LAB_WAIT_MINUTES=0 \
+  env PATH="$dir/bin:$PATH" LAB_DIR="$dir/srv" LAB_PROXY_DIR="$dir/proxy" LAB_SKIP_WEB=1 LAB_HEALTH_TRIES=2 LAB_WAIT_MINUTES=0 LAB_DIRECT=1 \
     FAKE_STATE="$dir/state" FAKE_RELEASE_SHA="$sha" "$@" bash "$repo/scripts/deploy-vps.sh" > "$dir/out.log" 2>&1 || rc=$?
   echo "$rc"
 }
@@ -207,7 +252,7 @@ docs_deploy() {
 signal_run() {
   local dir="$1" script="$2" version="$3" marker="$4" sig="$5"; shift 5
   release_json "$version" "$dir/state/release.json" "$sha"
-  env PATH="$dir/bin:$PATH" LAB_DIR="$dir/srv" LAB_PROXY_DIR="$dir/proxy" LAB_SKIP_WEB=1 LAB_HEALTH_TRIES=2 LAB_WAIT_MINUTES=0 \
+  env PATH="$dir/bin:$PATH" LAB_DIR="$dir/srv" LAB_PROXY_DIR="$dir/proxy" LAB_SKIP_WEB=1 LAB_HEALTH_TRIES=2 LAB_WAIT_MINUTES=0 LAB_DIRECT=1 \
     FAKE_STATE="$dir/state" FAKE_RELEASE_SHA="$sha" DOCS_DEPLOY_SKIP_CHECK=1 "$@" \
     "$real_python" - "$repo/scripts/$script" "$dir/out.log" "$marker" "$sig" <<'PY'
 import os, signal, subprocess, sys, time
@@ -890,6 +935,282 @@ rc=$(deploy "$dir" B FAKE_SSH_FAIL_STDIN="mv running prev" FAKE_SSH_FAIL_MATCH="
 expect_eq "$rc" 0 "exit code"
 expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "B is live"
 expect_grep "do not run LAB_RESTORE_KEPT=1, which would put that older release back over this good one" "$dir/out.log" "message"
+finish "$before"
+
+up="$root/upstream.git"
+up_git() { env GIT_DIR="$up" GIT_INDEX_FILE="$root/upstream.index" GIT_AUTHOR_NAME=lab GIT_AUTHOR_EMAIL=lab@example.test GIT_COMMITTER_NAME=lab GIT_COMMITTER_EMAIL=lab@example.test "$real_git" "$@"; }
+"$real_git" init --quiet --bare "$up"
+GIT_WORK_TREE="$repo" up_git add -A
+up_tree="$(up_git write-tree)"
+old_sha="$(up_git commit-tree "$up_tree" -m "an older release")"
+main_sha="$(up_git commit-tree "$up_tree" -p "$old_sha" -m "the release under test")"
+side_sha="$(up_git commit-tree "$up_tree" -p "$old_sha" -m "a commit that never reached main")"
+up_git update-ref refs/heads/main "$main_sha"
+up_git update-ref refs/heads/side "$side_sha"
+hook_sum="$(shasum -a 256 "$repo/scripts/vps/deploy-hook" | cut -d' ' -f1)"
+
+hook_scenario() {
+  scenario "$1"
+  env PATH="$dir/bin:$PATH" LAB_DIR="$dir/srv" LAB_PROXY_DIR="$dir/proxy" FAKE_STATE="$dir/state" \
+    bash "$repo/scripts/deploy-vps.sh" install-hook > "$dir/install.log" 2>&1 || fail "install-hook failed"
+  printf 'LAB_GIT_URL=%s\nLAB_FLOCK_SECONDS=1\nLAB_HEALTH_TRIES=2\nLAB_WAIT_MINUTES=0\n' "$up" >> "$dir/srv/bin/deploy-hook.conf"
+  "$real_git" clone --quiet --bare --local "$up" "$dir/srv/repo.git"
+  : > "$dir/state/docker.log"
+}
+
+manual_deploy() {
+  local dir="$1" version="$2"; shift 2
+  release_json "$version" "$dir/state/release.json" "$main_sha"
+  local rc=0
+  env PATH="$dir/bin:$PATH" LAB_DIR="$dir/srv" LAB_PROXY_DIR="$dir/proxy" FAKE_STATE="$dir/state" FAKE_RELEASE_SHA="$main_sha" \
+    FAKE_PROMOTED="$main_sha $old_sha" "$@" bash "$repo/scripts/deploy-vps.sh" > "$dir/out.log" 2>&1 || rc=$?
+  echo "$rc"
+}
+
+forced() {
+  local dir="$1" request="$2" version="$3" json_sha="$4"; shift 4
+  release_json "$version" "$dir/state/release.json" "$json_sha"
+  local rc=0
+  env PATH="$dir/bin:$PATH" FAKE_STATE="$dir/state" FAKE_PROMOTED="$main_sha $old_sha $side_sha" SSH_ORIGINAL_COMMAND="$request" "$@" \
+    bash "$dir/srv/bin/deploy-hook" < "$dir/state/release.json" > "$dir/out.log" 2>&1 || rc=$?
+  echo "$rc"
+}
+
+untouched() {
+  expect_no_grep "compose up" "$dir/state/docker.log" "no container was started"
+  expect_eq "$(cat "$dir/srv/release.sha" 2>/dev/null || echo none)" "$1" "the running release did not change"
+}
+
+hook_scenario "the manual path hands the promoted release to the hook, which runs deploy-vps.sh of that exact commit on the server"
+before=$failures
+rc=$(manual_deploy "$dir" A)
+expect_eq "$rc" 0 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "live digest"
+expect_eq "$(cat "$dir/srv/release.sha")" "$main_sha" "release.sha"
+expect_eq "$(proven_marker "$dir")" yes "the live release is marked as proven"
+expect_eq "$(cat "$dir/srv/app/.lab-release-commit")" "$main_sha" "app/ holds the export of the release commit"
+expect_grep "^console built in a container$" "$dir/state/docker.log" "the console is built on the server from that commit"
+expect_grep "smoke .*/scripts/smoke-public.py in a container" "$dir/state/smoke.log" "the public smoke runs on the server as part of the deploy"
+expect_grep "deploying the files of $main_sha from the tree the deploy hook exported" "$dir/out.log" "the deploy output streams back to the caller"
+expect_grep "^commit: $main_sha$" "$dir/out.log" "the manual path ends with the hook status"
+expect_grep "^hook sha256: $hook_sum$" "$dir/out.log" "status shows the checksum of the installed hook"
+expect_no_grep "HOOK DRIFT" "$dir/out.log" "no drift right after install-hook"
+expect_eq "$(test -e "$dir/srv/src/$main_sha" && echo yes || echo no)" no "the exported tree is removed"
+expect_eq "$(cat "$dir"/srv/logs/*.rc)" 0 "the server keeps the exit code next to the log"
+finish "$before"
+
+hook_scenario "through the forced command a release that fails its health checks rolls back by digest and exits 2"
+before=$failures
+rc=$(forced "$dir" "deploy $main_sha" A "$main_sha")
+expect_eq "$rc" 0 "A goes live"
+rc=$(forced "$dir" "deploy $main_sha" B "$main_sha" FAKE_BROKEN_HEALTH="$b")
+expect_eq "$rc" 2 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live again"
+expect_grep "ROLLED BACK" "$dir/out.log" "rollback message"
+expect_grep "exit 2 \(1 failed before the swap, 2 rolled back, 3 needs a person" "$dir/out.log" "the hook says what the code means"
+finish "$before"
+
+hook_scenario "a smoke that fails inside the deploy fails it and rolls back, running the smoke of the previous release"
+before=$failures
+forced "$dir" "deploy $main_sha" A "$main_sha" >/dev/null
+: > "$dir/state/smoke.log"
+rc=$(forced "$dir" "deploy $main_sha" B "$main_sha" FAKE_BROKEN_SMOKE="$b")
+expect_eq "$rc" 2 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live again"
+expect_grep "prev-smoke/smoke-public.py in a container" "$dir/state/smoke.log" "the rollback smoke is the one of the previous release"
+expect_grep "failed-smoke" "$dir/srv/releases.log" "the failed smoke is in the release log"
+finish "$before"
+
+hook_scenario "the hook refuses anything but deploy with one full sha, or status, with exit 64"
+before=$failures
+for request in "" "id" "sh -c id" "deploy" "deploy ${main_sha:0:12}" "deploy $(printf '%s' "$main_sha" | tr 'a-f' 'A-F')" "deploy $main_sha extra" "deploy $main_sha;id" "status now" "rollback $main_sha"; do
+  rc=$(forced "$dir" "$request" A "$main_sha")
+  expect_eq "$rc" 64 "exit code for [$request]"
+done
+expect_grep "refused: this key runs only 'deploy <full 40-character commit sha>'" "$dir/out.log" "message"
+untouched none
+expect_eq "$(test -e "$dir/state/github.log" && echo yes || echo no)" no "nothing was asked of GitHub"
+finish "$before"
+
+hook_scenario "the hook refuses a commit that is not on main with exit 65"
+before=$failures
+rc=$(forced "$dir" "deploy $side_sha" A "$side_sha")
+expect_eq "$rc" 65 "exit code for a commit off main"
+expect_grep "not on main: $side_sha" "$dir/out.log" "message"
+rc=$(forced "$dir" "deploy $(digest nowhere | cut -c1-40)" A "$(digest nowhere | cut -c1-40)")
+expect_eq "$rc" 65 "exit code for a commit that does not exist"
+untouched none
+finish "$before"
+
+hook_scenario "the hook refuses a commit CI never promoted, or a release.json that is not its promoted release, with exit 66"
+before=$failures
+rc=$(forced "$dir" "deploy $main_sha" A "$main_sha" FAKE_PROMOTED="")
+expect_eq "$rc" 66 "exit code without a green ci run on a push to main"
+expect_grep "not promoted: GitHub shows no successful ci run" "$dir/out.log" "message"
+expect_grep "head_sha=$main_sha&branch=main&event=push&status=success" "$dir/state/github.log" "the question asked of GitHub"
+rc=$(forced "$dir" "deploy $main_sha" A "$main_sha" FAKE_GITHUB_DOWN=1)
+expect_eq "$rc" 66 "exit code when GitHub cannot be asked"
+rc=$(forced "$dir" "deploy $main_sha" A "$old_sha")
+expect_eq "$rc" 66 "exit code for a release.json of another commit"
+release_json A "$dir/state/release.json" "$main_sha"
+"$real_sed" "s#ghcr.io/hengtan/event-sourcing-lab/transfers@#ghcr.io/someone-else/transfers@#" "$dir/state/release.json" > "$dir/state/foreign.json"
+rc=0
+env PATH="$dir/bin:$PATH" FAKE_STATE="$dir/state" FAKE_PROMOTED="$main_sha" SSH_ORIGINAL_COMMAND="deploy $main_sha" \
+  bash "$dir/srv/bin/deploy-hook" < "$dir/state/foreign.json" > "$dir/out.log" 2>&1 || rc=$?
+expect_eq "$rc" 66 "exit code for an image outside the lab's registry"
+expect_grep "does not pin transfers by digest" "$dir/out.log" "message"
+rc=0
+env PATH="$dir/bin:$PATH" FAKE_STATE="$dir/state" FAKE_PROMOTED="$main_sha" SSH_ORIGINAL_COMMAND="deploy $main_sha" \
+  bash "$dir/srv/bin/deploy-hook" < /dev/null > "$dir/out.log" 2>&1 || rc=$?
+expect_eq "$rc" 66 "exit code without release.json"
+untouched none
+finish "$before"
+
+hook_scenario "the hook skips a commit older than the running one with exit 0 and changes nothing"
+before=$failures
+rc=$(forced "$dir" "deploy $main_sha" A "$main_sha")
+expect_eq "$rc" 0 "the newer release goes live"
+: > "$dir/state/docker.log"
+rc=$(forced "$dir" "deploy $old_sha" B "$old_sha")
+expect_eq "$rc" 0 "exit code"
+expect_grep "older than the running release: $old_sha is an ancestor of $main_sha" "$dir/out.log" "message"
+untouched "$main_sha"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is still live"
+echo "$main_sha-built-on-server" > "$dir/srv/release.sha"
+rc=$(forced "$dir" "deploy $old_sha" B "$old_sha")
+expect_eq "$rc" 0 "exit code over a stack built on the server from a newer commit"
+expect_grep "older than the running release" "$dir/out.log" "the -built-on-server suffix is understood"
+untouched "$main_sha-built-on-server"
+finish "$before"
+
+hook_scenario "the hook refuses while the server is on hold with exit 78"
+before=$failures
+echo "investigating" > "$dir/srv/HOLD"
+rc=$(forced "$dir" "deploy $main_sha" A "$main_sha")
+expect_eq "$rc" 78 "exit code"
+expect_grep "on hold: .*HOLD exists \(investigating\)" "$dir/out.log" "message"
+untouched none
+finish "$before"
+
+hook_scenario "a deploy waits for the kernel lock and gives up with exit 75 while another one holds it"
+before=$failures
+"$real_python" -c '
+import fcntl, sys, time
+f = open(sys.argv[1], "a")
+fcntl.flock(f, fcntl.LOCK_EX)
+open(sys.argv[2], "w").close()
+time.sleep(20)
+' "$dir/srv/deploy.flock" "$dir/state/locked" &
+holder=$!
+for _ in $(seq 1 50); do [ -e "$dir/state/locked" ] && break; /bin/sleep 0.1; done
+rc=$(forced "$dir" "deploy $main_sha" A "$main_sha")
+expect_eq "$rc" 75 "exit code"
+expect_grep "lock busy: another deploy held .*deploy.flock" "$dir/out.log" "message"
+rc=$(forced "$dir" "status" A "$main_sha")
+expect_grep "^deploy running: yes$" "$dir/out.log" "status sees the deploy that holds the lock"
+kill "$holder" 2>/dev/null || true
+wait "$holder" 2>/dev/null || true
+untouched none
+rc=$(forced "$dir" "deploy $main_sha" A "$main_sha")
+expect_eq "$rc" 0 "the next deploy takes the lock once it is free"
+finish "$before"
+
+hook_scenario "the forced command ignores the operator switches, so the key can only deploy a promoted release"
+before=$failures
+rc=$(forced "$dir" "deploy $main_sha" A "$main_sha" LAB_ROLLBACK=1 LAB_RESTORE_KEPT=1 LAB_BUILD_ON_VPS=1 LAB_REHEARSE_BROKEN=1 LAB_SKIP_WEB=1 LAB_ALLOW_TAG_FALLBACK=1 LAB_DIR=/nowhere LAB_SSH=elsewhere)
+expect_eq "$rc" 0 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "the promoted digests went live"
+expect_grep "^console built in a container$" "$dir/state/docker.log" "LAB_SKIP_WEB was ignored"
+expect_no_grep "compose build" "$dir/state/docker.log" "LAB_BUILD_ON_VPS was ignored"
+expect_no_grep "Roll back to the rollback target" "$dir/out.log" "LAB_ROLLBACK was ignored"
+finish "$before"
+
+hook_scenario "status reports the running commit, its proof, the last release line and the installed hook, and shows drift"
+before=$failures
+rc=$(forced "$dir" "status" A "$main_sha")
+expect_eq "$rc" 0 "exit code before any deploy"
+expect_grep "^commit: none$" "$dir/out.log" "no commit yet"
+forced "$dir" "deploy $main_sha" A "$main_sha" >/dev/null
+rc=$(forced "$dir" "status" A "$main_sha")
+expect_grep "^commit: $main_sha$" "$dir/out.log" "running commit"
+expect_grep "^proven: yes$" "$dir/out.log" "proof"
+expect_grep "^hold: no$" "$dir/out.log" "hold"
+expect_grep "^deploy running: no$" "$dir/out.log" "no deploy running"
+expect_grep "^last release: .*commit=$main_sha.*result=ok" "$dir/out.log" "last line of releases.log"
+expect_grep "^hook sha256: $hook_sum$" "$dir/out.log" "hook checksum"
+echo "# changed by hand" >> "$dir/srv/bin/deploy-hook"
+env PATH="$dir/bin:$PATH" LAB_DIR="$dir/srv" FAKE_STATE="$dir/state" bash "$repo/scripts/deploy-vps.sh" status > "$dir/out.log" 2>&1 || true
+expect_grep "HOOK DRIFT: the hook on the server" "$dir/out.log" "a hook that differs from the tree is called out"
+finish "$before"
+
+hook_scenario "the manual path refuses when no hook is installed, and the server mode refuses a release the hook did not check"
+before=$failures
+rm -f "$dir/srv/bin/deploy-hook"
+rc=$(manual_deploy "$dir" A)
+expect_eq "$rc" 1 "exit code without a hook"
+expect_grep "scripts/deploy-vps.sh install-hook" "$dir/out.log" "message"
+rc=0
+env PATH="$dir/bin:$PATH" LAB_SSH=local LAB_DIR="$dir/srv" FAKE_STATE="$dir/state" LAB_RELEASE="$main_sha" \
+  bash "$repo/scripts/deploy-vps.sh" > "$dir/out.log" 2>&1 || rc=$?
+expect_eq "$rc" 1 "exit code on the server without a checked release.json"
+expect_grep "on the server this script deploys only a release the deploy hook checked" "$dir/out.log" "message without release.json"
+rc=0
+release_json A "$dir/state/release.json" "$main_sha"
+env PATH="$dir/bin:$PATH" LAB_SSH=local LAB_DIR="$dir/srv" FAKE_STATE="$dir/state" LAB_RELEASE="$main_sha" LAB_RELEASE_JSON="$dir/state/release.json" LAB_BUILD_ON_VPS=1 \
+  bash "$repo/scripts/deploy-vps.sh" > "$dir/out.log" 2>&1 || rc=$?
+expect_eq "$rc" 1 "exit code for a build on the server in server mode"
+expect_grep "LAB_BUILD_ON_VPS runs from a workstation" "$dir/out.log" "message for a build on the server"
+rc=0
+release_json A "$dir/state/release.json" "$main_sha"
+env PATH="$dir/bin:$PATH" LAB_SSH=local LAB_DIR="$dir/srv" FAKE_STATE="$dir/state" LAB_RELEASE="$main_sha" LAB_RELEASE_JSON="$dir/state/release.json" \
+  bash "$repo/scripts/deploy-vps.sh" > "$dir/out.log" 2>&1 || rc=$?
+expect_eq "$rc" 1 "exit code from a tree that is not the hook's export"
+expect_grep "is not the export of $main_sha" "$dir/out.log" "message"
+untouched none
+finish "$before"
+
+hook_scenario "a deploy lock left by a process that is gone from this server is cleared, a live one is not"
+before=$failures
+mkdir -p "$dir/srv/.deploy.lock"
+echo "deploy-hook $old_sha from $(hostname -s) pid 999999 since 2026-01-01T00:00:00Z" > "$dir/srv/.deploy.lock/owner"
+rc=$(forced "$dir" "deploy $main_sha" A "$main_sha")
+expect_eq "$rc" 0 "exit code"
+expect_grep "removed a stale deploy lock: its owner ran on this server and its process is gone" "$dir/out.log" "message"
+mkdir -p "$dir/srv/.deploy.lock"
+echo "deploy-vps from $(hostname -s) pid $$ since 2026-01-01T00:00:00Z" > "$dir/srv/.deploy.lock/owner"
+rc=$(forced "$dir" "deploy $main_sha" B "$main_sha")
+expect_eq "$rc" 1 "exit code while a live process holds it"
+expect_grep "another deploy holds" "$dir/out.log" "message"
+mkdir -p "$dir/srv/.deploy.lock"
+echo "deploy-vps from another-workstation pid 999999 since 2026-01-01T00:00:00Z" > "$dir/srv/.deploy.lock/owner"
+rc=$(forced "$dir" "deploy $main_sha" B "$main_sha")
+expect_eq "$rc" 1 "exit code while a workstation holds it"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is still live"
+rm -rf "$dir/srv/.deploy.lock"
+finish "$before"
+
+hook_scenario "a deploy keeps running and records its exit code when the SSH session that started it hangs up"
+before=$failures
+release_json A "$dir/state/release.json" "$main_sha"
+env PATH="$dir/bin:$PATH" FAKE_STATE="$dir/state" FAKE_PROMOTED="$main_sha" SSH_ORIGINAL_COMMAND="deploy $main_sha" \
+  "$real_python" - "$dir/srv/bin/deploy-hook" "$dir/state/release.json" "$dir/out.log" <<'PY'
+import os, signal, subprocess, sys, time
+hook, release, log = sys.argv[1:4]
+with open(log, "w") as out, open(release) as stdin:
+    p = subprocess.Popen(["bash", hook], stdout=out, stderr=subprocess.STDOUT, stdin=stdin, start_new_session=True)
+    deadline = time.time() + 120
+    while time.time() < deadline and p.poll() is None:
+        with open(log) as f:
+            if "Preflight" in f.read():
+                break
+        time.sleep(0.1)
+    os.killpg(p.pid, signal.SIGHUP)
+    p.wait()
+PY
+for _ in $(seq 1 600); do ls "$dir"/srv/logs/*.rc >/dev/null 2>&1 && break; /bin/sleep 0.2; done
+expect_eq "$(cat "$dir"/srv/logs/*.rc 2>/dev/null || echo missing)" 0 "the detached deploy finished with exit 0"
+expect_eq "$(cat "$dir/srv/release.sha" 2>/dev/null || echo none)" "$main_sha" "the release went live"
+expect_eq "$(proven_marker "$dir")" yes "and passed its health checks and smoke"
 finish "$before"
 
 echo

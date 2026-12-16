@@ -3,6 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/vps/lib.sh
 
+case "${1:-}" in
+  install-hook) install_hook; exit 0 ;;
+  status) hook_status; exit $? ;;
+  "") ;;
+  *) echo "usage: scripts/deploy-vps.sh [install-hook | status]" >&2; exit 64 ;;
+esac
+
 work=$(mktemp -d)
 images_file="$work/images.env"
 src=""
@@ -165,13 +172,44 @@ if [ -n "$rehearse" ] && [ -n "${LAB_BUILD_ON_VPS:-}" ]; then
   exit 1
 fi
 
+if [ "$LAB_SSH" = local ] && { [ -n "${LAB_BUILD_ON_VPS:-}" ] || [ -z "${LAB_RELEASE_JSON:-}" ]; }; then
+  echo "on the server this script deploys only a release the deploy hook checked (LAB_RELEASE and LAB_RELEASE_JSON from scripts/vps/deploy-hook); LAB_BUILD_ON_VPS runs from a workstation" >&2
+  exit 1
+fi
+
+if [ "$LAB_SSH" != local ] && [ -z "${LAB_DIRECT:-}" ] && [ -z "$rehearse" ] && [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
+  say "Resolve the release CI promoted (LAB_RELEASE=${LAB_RELEASE:-latest green main})"
+  resolve_release "$images_file"
+  commit=$(cat "$images_file.sha")
+  release_json_from_images "$images_file" "$commit" > "$work/release.json"
+  say "Hand $commit to the deploy hook on $LAB_SSH, which checks it and runs scripts/deploy-vps.sh of that commit on the server"
+  if [ -z "$(remote "test -x $LAB_DIR/bin/deploy-hook && echo yes || true")" ]; then
+    echo "there is no deploy hook at $LAB_DIR/bin/deploy-hook on $LAB_SSH. Install it once with: scripts/deploy-vps.sh install-hook" >&2
+    exit 1
+  fi
+  rc=0
+  remote "$LAB_DIR/bin/deploy-hook deploy $commit" < "$work/release.json" || rc=$?
+  say "What the server runs now"
+  hook_status || true
+  exit "$rc"
+fi
+
 if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   say "Resolve the release CI promoted (LAB_RELEASE=${LAB_RELEASE:-latest green main})"
   resolve_release "$images_file"
-  say "Check out the release commit, so the console, the compose file, the Caddyfile and the seed come from it and not from this working tree"
   commit=$(cat "$images_file.sha")
-  release_checkout "$commit" "$work/src"
-  src="$work/src"
+  if [ "$LAB_SSH" = local ]; then
+    if [ "$(cat .lab-release-commit 2>/dev/null || true)" != "$commit" ]; then
+      echo "this tree is not the export of $commit the deploy hook makes, so it does not deploy it" >&2
+      exit 1
+    fi
+    echo "deploying the files of $commit from the tree the deploy hook exported"
+    src="$PWD"
+  else
+    say "Check out the release commit, so the console, the compose file, the Caddyfile and the seed come from it and not from this working tree"
+    release_checkout "$commit" "$work/src"
+    src="$work/src"
+  fi
 else
   say "Emergency path: build on the server from the current HEAD"
   head=$(git rev-parse HEAD)
@@ -190,7 +228,8 @@ else
 fi
 
 say "Take the deploy lock on the server (shared with scripts/deploy-docs-vps.sh)"
-acquire_lock deploy-vps "${LAB_WAIT_MINUTES:-20}"
+if [ "$LAB_SSH" = local ]; then lock_owner="deploy-hook $commit"; else lock_owner=deploy-vps; fi
+acquire_lock "$lock_owner" "${LAB_WAIT_MINUTES:-20}"
 
 if [ -n "$rehearse" ]; then
   say "Rehearsal: the release must be the one already live, so nothing but the broken override changes"
@@ -226,11 +265,15 @@ release_unprove
 
 if [ -z "${LAB_SKIP_WEB:-}" ]; then
   say "Build the console (commerce screens off, the checkout services are not deployed)"
-  "$src/scripts/vps/build-console.sh"
+  if [ "$LAB_SSH" = local ]; then
+    build_console_in_container "$src"
+  else
+    "$src/scripts/vps/build-console.sh"
+  fi
 fi
 
 say "Sync the sources (the console follows only after the stack is swapped)"
-rsync -az --delete --exclude .git --exclude node_modules --exclude bin --exclude obj --exclude dist --exclude .env --exclude infra/data --exclude test-results --exclude docs-site/build --exclude .docusaurus --exclude .idea --exclude .k8s "$src/" "$LAB_SSH:$LAB_DIR/app/"
+rsync -az --delete --exclude .git --exclude node_modules --exclude bin --exclude obj --exclude dist --exclude .env --exclude infra/data --exclude test-results --exclude docs-site/build --exclude .docusaurus --exclude .idea --exclude .k8s "$src/" "$(on_host "$LAB_DIR/app/")"
 
 say "Secrets and settings (generated once on the server, never in git)"
 remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
@@ -271,7 +314,7 @@ fi
 
 if [ -z "${LAB_SKIP_WEB:-}" ]; then
   say "Sync the console of this release"
-  rsync -az --delete "$src/clients/web/dist/" "$LAB_SSH:$LAB_DIR/web/"
+  rsync -az --delete "$src/clients/web/dist/" "$(on_host "$LAB_DIR/web/")"
 fi
 
 if [ -n "$rehearse" ]; then

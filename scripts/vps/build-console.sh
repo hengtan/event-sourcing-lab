@@ -2,7 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-lock_hash() { shasum -a 256 "$1/package-lock.json" | cut -d' ' -f1; }
+lock_hash() {
+  if command -v shasum >/dev/null; then shasum -a 256 "$1/package-lock.json" | cut -d' ' -f1; else sha256sum "$1/package-lock.json" | cut -d' ' -f1; fi
+}
 
 ensure_deps() {
   local dir="$1" stamp="$1/node_modules/.lab-lock-sha256" want

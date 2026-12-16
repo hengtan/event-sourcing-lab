@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 027
+
+here="$(cd "$(dirname "$0")" && pwd)"
+self="$here/$(basename "$0")"
+
+unset LAB_ROLLBACK LAB_RESTORE_KEPT LAB_REHEARSE_BROKEN LAB_BUILD_ON_VPS LAB_ALLOW_DIRTY LAB_ALLOW_TAG_FALLBACK LAB_SKIP_WEB \
+  LAB_DIRECT LAB_RELEASE LAB_RELEASE_JSON LAB_SSH LAB_HEALTH_TRIES LAB_WAIT_MINUTES LAB_MIN_AVAILABLE_MB LAB_SMOKE_IMAGE LAB_NODE_IMAGE
+
+LAB_DIR=/srv/lab
+LAB_REPO=hengtan/event-sourcing-lab
+LAB_HOST=lab.mocktstudio.com
+LAB_PROXY_DIR=/srv/proxy
+LAB_GIT_URL=""
+LAB_GITHUB_API=https://api.github.com
+LAB_FLOCK_SECONDS=1200
+if [ -f "$here/deploy-hook.conf" ]; then set -a; . "$here/deploy-hook.conf"; set +a; fi
+LAB_GIT_URL="${LAB_GIT_URL:-https://github.com/$LAB_REPO.git}"
+git_dir="$LAB_DIR/repo.git"
+
+if [ -n "${SSH_ORIGINAL_COMMAND+set}" ]; then request="$SSH_ORIGINAL_COMMAND"; else request="$*"; fi
+verb="" sha="" extra=""
+read -r verb sha extra <<<"$request" || true
+
+usage() {
+  echo "refused: this key runs only 'deploy <full 40-character commit sha>' (release.json on stdin) or 'status'" >&2
+  exit 64
+}
+
+git() { command git -c gc.auto=0 -c maintenance.auto=false "$@" 9>&-; }
+
+sha256_of() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
+running_commit() {
+  local commit
+  commit=$(cat "$LAB_DIR/release.sha" 2>/dev/null || true)
+  printf '%s' "${commit%-built-on-server}"
+}
+
+status() {
+  local busy=no
+  if [ -e "$LAB_DIR/deploy.flock" ] && ! ( exec 8<"$LAB_DIR/deploy.flock"; flock -n 8 ); then busy=yes; fi
+  echo "commit: $(cat "$LAB_DIR/release.sha" 2>/dev/null || echo none)"
+  if [ -f "$LAB_DIR/release.proven" ]; then echo "proven: yes"; else echo "proven: no"; fi
+  echo "rollback target: $(cat "$LAB_DIR/prev/release.sha" 2>/dev/null || echo none)"
+  if [ -e "$LAB_DIR/HOLD" ]; then echo "hold: yes"; else echo "hold: no"; fi
+  echo "deploy running: $busy"
+  echo "last release: $(tail -n 1 "$LAB_DIR/releases.log" 2>/dev/null || echo none)"
+  echo "hook sha256: $(sha256_of "$self")"
+}
+
+case "$verb" in
+  status) [ -z "$sha" ] || usage; status; exit 0 ;;
+  deploy) ;;
+  *) usage ;;
+esac
+if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || [ -n "$extra" ]; then usage; fi
+
+if [ -e "$LAB_DIR/HOLD" ]; then
+  echo "on hold: $LAB_DIR/HOLD exists ($(head -n 1 "$LAB_DIR/HOLD" 2>/dev/null || true)), so $sha is not deployed. Remove the file on the server to let deploys through again." >&2
+  exit 78
+fi
+
+mkdir -p "$LAB_DIR/logs" "$LAB_DIR/src"
+work=$(mktemp -d "$LAB_DIR/src/request.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+head -c 65536 > "$work/release.json" || true
+
+exec 9>>"$LAB_DIR/deploy.flock"
+if ! flock -w "$LAB_FLOCK_SECONDS" 9; then
+  echo "lock busy: another deploy held $LAB_DIR/deploy.flock for ${LAB_FLOCK_SECONDS} s, so $sha is not deployed. Ask 'status' for what runs, and run this again once it finishes." >&2
+  exit 75
+fi
+
+if [ ! -d "$git_dir" ]; then git init --quiet --bare "$git_dir"; fi
+if ! git --git-dir="$git_dir" fetch --quiet --prune "$LAB_GIT_URL" '+refs/heads/main:refs/heads/main'; then
+  echo "could not fetch main from $LAB_GIT_URL, so $sha is not deployed. Nothing changed." >&2
+  exit 1
+fi
+if ! git --git-dir="$git_dir" cat-file -e "$sha^{commit}" 2>/dev/null || ! git --git-dir="$git_dir" merge-base --is-ancestor "$sha" main; then
+  echo "not on main: $sha is not in the history of main, so it is not deployed. Nothing changed." >&2
+  exit 65
+fi
+
+if ! python3 - "$work/release.json" "$sha" "$(printf '%s' "$LAB_REPO" | tr '[:upper:]' '[:lower:]')" <<'PY'
+import json, re, sys
+path, sha, repo = sys.argv[1:4]
+names = ["accounts", "identity", "transfers", "bff", "docs", "study"]
+try:
+    data = json.load(open(path))
+except (OSError, ValueError):
+    sys.exit("release.json on stdin is missing or is not JSON")
+if not isinstance(data, dict) or data.get("commit") != sha:
+    sys.exit(f"release.json on stdin is not for {sha}")
+images = data.get("images")
+if not isinstance(images, dict) or sorted(images) != sorted(names):
+    sys.exit("release.json on stdin does not list exactly the six images of the lab")
+for name in names:
+    ref = images[name]
+    if not isinstance(ref, str) or not re.fullmatch(rf"ghcr\.io/{re.escape(repo)}/{name}@sha256:[0-9a-f]{{64}}", ref):
+        sys.exit(f"release.json on stdin does not pin {name} by digest in ghcr.io/{repo}")
+PY
+then
+  echo "not promoted: the release.json sent with $sha is not a promoted release of this repository, so it is not deployed. Nothing changed." >&2
+  exit 66
+fi
+runs=$(curl -fsS --max-time 20 -H 'Accept: application/vnd.github+json' \
+  "$LAB_GITHUB_API/repos/$LAB_REPO/actions/workflows/ci.yml/runs?head_sha=$sha&branch=main&event=push&status=success&per_page=1" 2>/dev/null || true)
+if ! printf '%s' "$runs" | python3 -c '
+import json, sys
+try:
+    runs = json.load(sys.stdin).get("workflow_runs") or []
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if any(r.get("head_sha") == sys.argv[1] and r.get("conclusion") == "success" for r in runs) else 1)
+' "$sha"; then
+  echo "not promoted: GitHub shows no successful ci run on a push to main for $sha (or could not be asked), so CI never promoted it and it is not deployed. Nothing changed." >&2
+  exit 66
+fi
+
+current=$(running_commit)
+if [ -n "$current" ] && [ "$current" != "$sha" ] && git --git-dir="$git_dir" cat-file -e "$current^{commit}" 2>/dev/null \
+  && git --git-dir="$git_dir" merge-base --is-ancestor "$sha" "$current"; then
+  echo "older than the running release: $sha is an ancestor of $current, which runs now, so it is not deployed. Nothing changed. To go back on purpose, use LAB_ROLLBACK=1 from a workstation."
+  exit 0
+fi
+
+tree="$LAB_DIR/src/$sha"
+rm -rf "$tree"
+mkdir -p "$tree"
+git --git-dir="$git_dir" archive "$sha" | tar -x -C "$tree"
+printf '%s\n' "$sha" > "$tree/.lab-release-commit"
+cp "$work/release.json" "$tree.release.json"
+
+log="$LAB_DIR/logs/deploy-$(date -u +%Y%m%dT%H%M%SZ)-${sha:0:12}.log"
+: > "$log"
+detach=()
+if command -v setsid >/dev/null; then detach=(setsid); fi
+echo "deploying $sha on the server, detached from this session (log: $log)"
+nohup ${detach[@]+"${detach[@]}"} env LAB_SSH=local LAB_DIR="$LAB_DIR" LAB_REPO="$LAB_REPO" LAB_HOST="$LAB_HOST" \
+  LAB_PROXY_DIR="$LAB_PROXY_DIR" LAB_RELEASE="$sha" LAB_RELEASE_JSON="$tree.release.json" \
+  bash -c 'rc=0; bash "$1/scripts/deploy-vps.sh" || rc=$?; printf "%s\n" "$rc" > "$2.rc"; rm -rf "$1" "$1.release.json"' \
+  deploy "$tree" "$log" >> "$log" 2>&1 < /dev/null &
+pid=$!
+
+shown=0
+while :; do
+  alive=no
+  if kill -0 "$pid" 2>/dev/null; then alive=yes; fi
+  size=$(wc -c < "$log" | tr -d ' ')
+  if [ "$size" -gt "$shown" ]; then
+    tail -c "+$((shown + 1))" "$log" | head -c "$((size - shown))"
+    shown=$size
+  fi
+  [ "$alive" = yes ] || break
+  sleep 1
+done
+wait "$pid" 2>/dev/null || true
+rc=$(cat "$log.rc" 2>/dev/null || echo 3)
+case "$rc" in
+  0) echo "deploy of $sha finished: exit 0" ;;
+  *) echo "deploy of $sha finished: exit $rc (1 failed before the swap, 2 rolled back, 3 needs a person; see $log)" >&2 ;;
+esac
+exit "$rc"
