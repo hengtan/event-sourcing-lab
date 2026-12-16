@@ -38,6 +38,9 @@ else
   fi
 fi
 
+ledger_migrate=""
+if grep -q '^  ledger-migrate:' "$src/deploy/vps/docker-compose.yml"; then ledger_migrate=ledger-migrate; fi
+
 say "Take the deploy lock on the server (shared with scripts/deploy-docs-vps.sh)"
 acquire_lock deploy-vps "${LAB_WAIT_MINUTES:-20}"
 
@@ -60,24 +63,16 @@ rsync -az --delete --exclude .git --exclude node_modules --exclude bin --exclude
 if [ -z "${LAB_SKIP_WEB:-}" ]; then rsync -az --delete "$src/clients/web/dist/" "$LAB_SSH:$LAB_DIR/web/"; fi
 
 say "Secrets and settings (generated once on the server, never in git)"
-remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
-set -euo pipefail
-env_file="$LAB_DIR/.env"
-touch "$env_file"; chmod 600 "$env_file"
-ensure() { grep -q "^$1=" "$env_file" || printf '%s=%s\n' "$1" "$2" >> "$env_file"; }
-ensure AUTH_SIGNING_KEY "$(openssl rand -base64 48 | tr -d '\n')"
-ensure BFF_SESSION_KEY "$(openssl rand -base64 48 | tr -d '\n')"
-ensure PASSWORD_PEPPER "$(openssl rand -base64 32 | tr -d '\n')"
-ensure ADMIN_API_KEY "$(openssl rand -hex 24)"
-ensure POSTGRES_PASSWORD "$(openssl rand -hex 24)"
-ensure DEMO_PASSWORD "lab-$(openssl rand -hex 6)"
-REMOTE
+ensure_secrets
 ensure_study_auth
+
+say "The edge runs as uid 65534, so the console and its Caddyfile must be readable by others"
+edge_mounts_readable
 
 if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   say "Pull the images by digest, nothing is built on the server ($LAB_DIR/images.env changes only after the pull succeeded)"
   remote "umask 077; cat > $LAB_DIR/images.env.new" < "$images_file"
-  if ! pull_images "$LAB_DIR/images.env.new" accounts-api identity transfers bff docs study; then
+  if ! pull_images "$LAB_DIR/images.env.new" accounts-api identity transfers bff docs study $ledger_migrate; then
     remote "rm -f $LAB_DIR/images.env.new"
     exit 1
   fi
@@ -87,7 +82,7 @@ if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   compose "up -d --remove-orphans --no-build"
 else
   say "Emergency path: build the images on the server (one at a time, lowest priority, so the other apps are not starved)"
-  remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab build"
+  remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab --profile migrate build"
   remote "rm -f $LAB_DIR/images.env"
 
   say "Start the stack"
@@ -104,21 +99,18 @@ fi
 REMOTE
 wait_healthy
 
-say "Seed the demo customers (first deploy or after a reset)"
-if [ -z "$(remote "test -f $LAB_DIR/.seeded && echo yes || true")" ]; then
-  echo "Accounts and Identity go into seed mode (internal network only, relaxed limits) for the length of the seed"
-  seed_env="LAB_SEED_CLOCK=true ACCOUNTS_WRITE_PERMIT=5000 ACCOUNTS_GLOBAL_PERMIT=20000 IDENTITY_REGISTER_PERMIT=50 IDENTITY_LOGIN_PERMIT=200 IDENTITY_GLOBAL_PERMIT=2000 IDENTITY_CONFIRM_PERMIT=100"
-  remote "$(images_env)cd $LAB_DIR/app/deploy/vps && $seed_env docker compose --env-file $LAB_DIR/.env -p lab up -d --no-build --force-recreate accounts-api identity"
-  wait_healthy
-  remote "set -a; . $LAB_DIR/.env; set +a; docker run --rm --network lab_internal -e DEMO_PASSWORD -e AUTH_SIGNING_KEY -v $LAB_DIR/app/scripts/seed-demo.py:/seed.py:ro python:3.12-alpine python -u /seed.py"
-  echo "Back to normal mode: seed clock off, production limits"
-  compose "up -d --force-recreate accounts-api identity"
-  wait_healthy
-  remote "set -a; . $LAB_DIR/.env; set +a; docker run --rm --network lab_internal -e DEMO_PASSWORD -e SEED_VERIFY=1 -v $LAB_DIR/app/scripts/seed-demo.py:/seed.py:ro python:3.12-alpine python -u /seed.py"
-  remote "touch $LAB_DIR/.seeded"
-else
-  echo "already seeded"
+say "Every container runs hardened: read-only root, every capability dropped (only NET_BIND_SERVICE kept, in the three Caddy), no new privileges, limits, no root process"
+hardening_check
+
+if [ -n "$ledger_migrate" ]; then
+  say "Split the ledger database roles: the migration owner keeps the tables and triggers, ledger_app gets only what the Ledger uses (one transaction, idempotent, every row kept)"
+  compose "--profile migrate run --rm -T ledger-migrate"
+  say "Compare every ledger balance with the sum of its postings, per tenant (read only, as ledger_app)"
+  compose "--profile migrate run --rm -T ledger-migrate verify" || echo "ledger verify did not come back clean (exit 2 is drift, 1 is a failed run): read the lines above before trusting the book" >&2
 fi
+
+say "Seed the demo customers (first deploy or after a reset)"
+seed_demo
 
 say "Route the public host through the existing proxy (backup, validate, reload, rollback on failure)"
 caddy_apply add

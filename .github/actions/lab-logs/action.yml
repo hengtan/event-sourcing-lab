@@ -11,6 +11,10 @@ inputs:
     description: Compose profiles the job started, space separated
     required: false
     default: core saga checkout services transfers ledger
+  compose-args:
+    description: The docker compose arguments that name the project, space separated (the VPS stack passes its own file, env file and project)
+    required: false
+    default: -f infra/docker-compose.yml --env-file .env
 runs:
   using: composite
   steps:
@@ -18,10 +22,12 @@ runs:
       shell: bash
       env:
         PROFILES: ${{ inputs.profiles }}
+        COMPOSE_ARGS: ${{ inputs.compose-args }}
       run: |
         dir="$RUNNER_TEMP/compose-logs"
         mkdir -p "$dir"
-        compose=(docker compose -f infra/docker-compose.yml --env-file .env)
+        read -r -a args <<< "$COMPOSE_ARGS"
+        compose=(docker compose "${args[@]}")
         read -r -a names <<< "$PROFILES"
         for profile in "${names[@]}"; do
           compose+=(--profile "$profile")

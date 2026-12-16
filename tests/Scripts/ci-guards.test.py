@@ -140,10 +140,10 @@ class PipelineGraph(unittest.TestCase):
         self.assertIn("problems found: 0", done.stdout)
 
     def test_ci_ok_has_to_wait_for_every_job_except_promote(self):
-        for job in ("guardrails", "images", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "dependency-review"):
+        for job in ("guardrails", "images", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot", "dependency-review"):
             with self.subTest(job=job):
-                names = [name for name in ("guardrails", "images", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "dependency-review") if name != job]
-                broken = swap(CI, "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, dependency-review]\n", f"    needs: [{', '.join(names)}]\n")
+                names = [name for name in ("guardrails", "images", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot", "dependency-review") if name != job]
+                broken = swap(CI, "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review]\n", f"    needs: [{', '.join(names)}]\n")
 
                 self.assertOneProblem(self.ci(broken), f"ci-ok does not wait for {job}")
 
@@ -261,7 +261,7 @@ class PipelineGraph(unittest.TestCase):
         self.assertOneProblem(self.ci(broken), "job images can write packages but does not wait for guardrails")
 
     def test_waiting_for_the_guardrails_through_another_job_counts(self):
-        through = swap(CI, "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, dependency-review, ci-ok]\n", "    needs: [images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, dependency-review, ci-ok]\n")
+        through = swap(CI, "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n", "    needs: [images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n")
 
         self.assertEqual(guard.guardrail_problems(through), [])
         self.assertIn("guardrails", guard.waits_for(guard.jobs(through), "promote"))
@@ -532,7 +532,7 @@ class CiInvariants(unittest.TestCase):
 
     def test_every_stack_job_keeps_its_full_logs_as_an_artifact_and_none_prints_a_tail(self):
         self.assertNotIn("logs --tail", CI)
-        for job in ("integration", "contracts-and-front", "e2e", "docs-live"):
+        for job in ("integration", "contracts-and-front", "e2e", "docs-live", "vps-boot"):
             with self.subTest(job=job):
                 self.assertIn("uses: ./.github/actions/lab-logs", guard.jobs(CI)[job])
 
