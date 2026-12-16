@@ -179,6 +179,28 @@ public sealed class DistributedRateLimitTests
     }
 
     [RequiresInfraFact(6379)]
+    public async Task The_script_reports_for_every_rule_the_calls_left_and_the_time_until_the_permit_is_back()
+    {
+        var store = Store(TimeProvider.System);
+        var caller = NewCaller();
+        var global = new ScopedRule("all", new RateLimitRule(10, TimeSpan.FromHours(1)));
+        var write = new ScopedRule("write", new RateLimitRule(2, TimeSpan.FromHours(1)));
+
+        var first = (await store.TryAcquireAsync(caller, [global, write], default))!.Value;
+        var second = (await store.TryAcquireAsync(caller, [global, write], default))!.Value;
+        var refused = (await store.TryAcquireAsync(caller, [global, write], default))!.Value;
+
+        first.Quotas!.Select(q => (q.Scope, q.Rule, q.Remaining)).ShouldBe([("all", global.Rule, 9L), ("write", write.Rule, 1L)]);
+        first.Quotas![0].Reset.ShouldBeInRange(TimeSpan.FromSeconds(359), TimeSpan.FromSeconds(360));
+        first.Quotas![1].Reset.ShouldBeInRange(TimeSpan.FromSeconds(1799), TimeSpan.FromSeconds(1800));
+        second.Quotas!.Select(q => q.Remaining).ShouldBe([8L, 0L]);
+        second.Quotas![1].Reset.ShouldBeInRange(TimeSpan.FromSeconds(3599), TimeSpan.FromSeconds(3600));
+        refused.Allowed.ShouldBeFalse();
+        refused.Quotas!.Select(q => q.Remaining).ShouldBe([8L, 0L]);
+        refused.Quotas![0].Reset.ShouldBeInRange(TimeSpan.FromSeconds(719), TimeSpan.FromSeconds(720));
+    }
+
+    [RequiresInfraFact(6379)]
     public async Task Each_service_keeps_its_own_budget_for_the_same_caller_in_the_shared_redis()
     {
         var accounts = Store(TimeProvider.System, "lab.accounts.api");

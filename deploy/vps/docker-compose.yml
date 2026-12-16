@@ -150,6 +150,10 @@ services:
       RateLimit__Global__WindowSeconds: "60"
       RateLimit__Write__Permit: ${ACCOUNTS_WRITE_PERMIT:-60}
       RateLimit__Write__WindowSeconds: "60"
+      RateLimit__Distributed__Enabled: "true"
+      RateLimit__Distributed__Redis: redis:6379
+      RateLimit__Distributed__WhenStoreUnavailable: local
+      RateLimit__Distributed__Replicas: "1"
       Capacity__WriteConcurrency: "32"
       Capacity__QueueWaitMs: "1000"
       Streams__MaxPerCustomer: "3"
@@ -194,6 +198,10 @@ services:
       RateLimit__Refresh__Permit: "20"
       RateLimit__Confirm__Permit: ${IDENTITY_CONFIRM_PERMIT:-5}
       RateLimit__Resend__Permit: "2"
+      RateLimit__Distributed__Enabled: "true"
+      RateLimit__Distributed__Redis: redis:6379
+      RateLimit__Distributed__WhenStoreUnavailable: local
+      RateLimit__Distributed__Replicas: "1"
       Email__Provider: smtp
       Email__From: no-reply@lab.mocktstudio.com
       Email__Smtp__Host: mailpit
@@ -206,6 +214,7 @@ services:
     depends_on:
       mongo: {condition: service_healthy}
       mailpit: {condition: service_started}
+      redis: {condition: service_healthy}
 
   transfers:
     <<: *dotnet
@@ -230,6 +239,10 @@ services:
       RateLimit__Global__WindowSeconds: "60"
       RateLimit__Write__Permit: "60"
       RateLimit__Write__WindowSeconds: "60"
+      RateLimit__Distributed__Enabled: "true"
+      RateLimit__Distributed__Redis: redis:6379
+      RateLimit__Distributed__WhenStoreUnavailable: local
+      RateLimit__Distributed__Replicas: "1"
       Capacity__WriteConcurrency: "32"
       Capacity__QueueWaitMs: "1000"
       Transfers__RunnerConcurrency: "8"
@@ -241,6 +254,7 @@ services:
       mongo: {condition: service_healthy}
       postgres: {condition: service_healthy}
       accounts-api: {condition: service_started}
+      redis: {condition: service_healthy}
 
   ledger-migrate:
     profiles: [migrate]
@@ -296,6 +310,10 @@ services:
       RateLimit__Global__WindowSeconds: "60"
       RateLimit__Write__Permit: "60"
       RateLimit__Write__WindowSeconds: "60"
+      RateLimit__Distributed__Enabled: "true"
+      RateLimit__Distributed__Redis: redis:6379
+      RateLimit__Distributed__WhenStoreUnavailable: local
+      RateLimit__Distributed__Replicas: "1"
       Capacity__WriteConcurrency: "32"
       Capacity__QueueWaitMs: "1000"
       Proxy__TrustedNetworks__0: 10.77.77.0/24
