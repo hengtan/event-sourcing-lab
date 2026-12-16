@@ -104,7 +104,7 @@ public static class LabWebExtensions
         LabRateLimiting.UseLabRateLimiting(app);
         LabTenantQuota.UseLabTenantQuota(app);
         WriteCapacity.UseLabWriteCapacity(app);
-        app.MapOpenApi();
+        app.MapOpenApi().AllowAnonymous();
         app.MapHealthEndpoints();
         return app;
     }

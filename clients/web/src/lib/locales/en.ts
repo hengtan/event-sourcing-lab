@@ -232,6 +232,7 @@ export const en: Record<Key, string> = {
   "order.badPrice": "Enter a price greater than zero.",
   "order.needSkuRestock": "Enter the SKU before restocking.",
   "order.restockFailed": "We could not restock.",
+  "order.restockStaffOnly": "Only the operations team can restock.",
   "order.fetching": "Fetching the order…",
   "order.cardLabel": "Order",
   "order.reactionsLabel": "Choreography",

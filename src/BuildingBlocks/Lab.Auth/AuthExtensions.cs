@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Lab.SharedKernel;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.OpenApi;
@@ -49,7 +51,11 @@ public static class AuthExtensions
         return new AuthSettings(key, configuration["Auth:Issuer"] ?? "lab-identity", configuration["Auth:Audience"] ?? "lab");
     }
 
-    /// <summary>With a signing key the service validates bearer tokens on the endpoints that ask for them. Without one nothing is enforced, which only suits tests and a bare dev run.</summary>
+    /// <summary>
+    /// With a signing key the service validates bearer tokens and denies by default: an endpoint without a policy of its own falls back to
+    /// requiring an authenticated caller, so only a route marked <c>AllowAnonymous</c> is open. Without a key nothing is enforced, which only
+    /// suits tests and a bare dev run.
+    /// </summary>
     public static IServiceCollection AddLabAuth(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<OpenApiOptions>("v1", o =>
@@ -145,8 +151,10 @@ public static class AuthExtensions
             });
         }
 
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, UnmatchedPathPassesThrough>();
         services.AddAuthorization(o =>
         {
+            o.FallbackPolicy = new AuthorizationPolicyBuilder(Scheme).RequireAuthenticatedUser().Build();
             o.AddPolicy(LabPolicies.Authenticated, p => p
                 .AddAuthenticationSchemes(Scheme)
                 .RequireAuthenticatedUser()
@@ -353,7 +361,7 @@ public static class AuthExtensions
         {
             http.Response.Headers.CacheControl = "public, max-age=300";
             return Results.Text(ring.JwksJson(), "application/json");
-        }).ExcludeFromDescription();
+        }).AllowAnonymous().ExcludeFromDescription();
 
     public static WebApplication UseLabAuth(this WebApplication app)
     {
@@ -403,4 +411,16 @@ public static class AuthExtensions
     /// <summary>True when the caller may act for this customer: a service always, a customer only for itself, anyone when auth is off.</summary>
     public static bool MayActFor(this ClaimsPrincipal user, IConfiguration configuration, Guid customerId) =>
         !configuration.IsEnabled() || user.IsService() || string.Equals(user.Subject(), customerId.ToString(), StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// The fallback policy also reaches a request that matched no endpoint. Such a request runs no handler, so it is let through to the plain 404
+/// instead of a 401 that would only tell a scanner which paths exist. Every request that matched a route is decided by its policy as usual.
+/// </summary>
+internal sealed class UnmatchedPathPassesThrough : IAuthorizationMiddlewareResultHandler
+{
+    private readonly AuthorizationMiddlewareResultHandler _default = new();
+
+    public Task HandleAsync(RequestDelegate next, HttpContext context, AuthorizationPolicy policy, PolicyAuthorizationResult authorizeResult) =>
+        context.GetEndpoint() is null ? next(context) : _default.HandleAsync(next, context, policy, authorizeResult);
 }

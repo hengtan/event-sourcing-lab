@@ -230,6 +230,7 @@ export const pt = {
   "order.badPrice": "Informe um preço maior que zero.",
   "order.needSkuRestock": "Informe o SKU antes de repor o estoque.",
   "order.restockFailed": "Não foi possível repor o estoque.",
+  "order.restockStaffOnly": "Só a equipe de operação pode repor o estoque.",
   "order.fetching": "Buscando o pedido…",
   "order.cardLabel": "Pedido",
   "order.reactionsLabel": "Coreografia",

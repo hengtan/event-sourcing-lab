@@ -81,11 +81,21 @@ Nas chamadas seguintes (`/api/{serviço}/...`), o BFF coloca o `Authorization: B
 | `POST /orders`, `GET /orders/{id}`, `DELETE /customers/{id}/personal-data` | token, e o cliente do pedido tem de ser o do token |
 | `/admin/**` | `X-Admin-Key` |
 | `/tenant-admin/**` | token com papel `admin` e claim `tenant`; o tenant da resposta é o do token |
-| `/health`, `/openapi/v1.json`, cadastro e login | nada |
+| `PUT /stock/{sku}` | token de equipe (`operator` ou `admin`); cliente recebe 403 |
+| `GET /stock/{sku}`, `GET /payments/{orderId}`, `GET /invoices/{orderId}`, `GET /notifications/{orderId}`, `GET /flags/{orderId}` | token |
+| `POST /webhooks/bank` e `/webhooks/bank/{provider}` | a assinatura do banco ou do provedor, conferida no handler |
+| `/health`, `/health/ready`, `/openapi/v1.json`, `/.well-known/jwks.json`, cadastro, confirmação, recuperação de senha, login e refresh | nada |
+| qualquer rota nova que não diga o que exige | token, pela política de fallback |
 
 A titularidade de uma conta vem do próprio agregado (`HolderId`), então não existe tabela de permissões para manter em sincronia. Tentar abrir uma conta para outro titular dá 403.
 
 A saga de transferência fala com o Accounts usando um token de curta duração (5 minutos) com papel `service`, nunca com a identidade do cliente. Antes de iniciar a saga, porém, o Transfers confere a titularidade da conta de origem chamando o Accounts com o token do próprio cliente.
+
+### Negado por padrão
+
+Com a chave de assinatura configurada, o `AddLabAuth` registra `RequireAuthenticatedUser` como `FallbackPolicy`. Assim, uma rota que esqueceu de pedir política continua fechada: sem token, ela responde 401. Fica aberto só o que está marcado com `AllowAnonymous`, ou seja, os health checks, o contrato OpenAPI, o JWKS, as rotas públicas do Identity, os webhooks assinados, as rotas do BFF (que resolvem o próprio cookie e repassam o token) e as duas rotas de `/admin` (que conferem o `X-Admin-Key`). Um caminho que não casa com rota nenhuma continua respondendo 404, já que não executa handler e um 401 só contaria a quem varre quais caminhos existem.
+
+O teste `tests/Architecture/Lab.ArchitectureTests/EndpointAuthorizationRules.cs` sobe cada host com a autenticação ligada, percorre o `EndpointDataSource` e falha quando uma rota não tem metadado de autorização, quando uma rota anônima não está na lista revisada `ReviewedAnonymous` (cada entrada com o motivo) e quando uma entrada da lista já não corresponde a uma rota anônima. Ele cobre os doze hosts que usam o `Lab.Web` ou o `Lab.Auth`: Accounts, Ledger, AgentTools, Identity, Transfers, os seis do checkout e o BFF. Os simuladores e o gateway (FakeBank, FakeServiceBus, AlertSink, LegacyMonolith, Movements e Gateway) não usam esse empilhamento e ficam fora. O comportamento em si está em `tests/Unit/Lab.BuildingBlocks.Tests/DenyByDefaultTests.cs`, e o caminho completo do navegador, em `tests/Integration/Lab.Bff.IntegrationTests/StaffOnlyWriteTests.cs`: um cliente de verdade entra pelo BFF, tenta `PUT /api/inventory/stock/x` e recebe 403 do Inventory.
 
 ## Configuração
 
@@ -98,6 +108,6 @@ O pepper das senhas fica em `PASSWORD_PEPPER` (base64 de no mínimo 32 bytes, `m
 - Sem ES256 a chave é simétrica e compartilhada, ou seja, quem valida também poderia assinar. Com ES256 ligado, o token de cliente sai da chave privada do Identity, mas o token de serviço continua HS256 com a chave compartilhada, e quem a tem ainda emite um token `service` e, no Ledger, também um de operador, que o `Lab.AgentTools` usa para ler. Veja [ROTACAO-DE-CHAVES-JWT.md](ROTACAO-DE-CHAVES-JWT.md).
 - Existe revogação por token de acesso (logout) e por família de refresh token, mas a lista de revogação só alcança quem a compartilha. Um logout feito só com o bearer não encontra a família do refresh token, que continua viva até `Auth:RefreshHours` ou até alguém apresentar o token. Veja `docs/SEGURANCA-IDENTIDADE.md`.
 - Além do bloqueio por conta, o Identity tem limite de taxa por IP, mas não há CAPTCHA. Veja `docs/SEGURANCA-IDENTIDADE.md`.
-- Os serviços do checkout que só leem (estoque, pagamentos, notas, notificações, antifraude) continuam abertos. Eles são internos e não deveriam ficar expostos fora de uma rede privada.
+- As leituras do checkout (estoque, pagamento, nota, notificação e antifraude) exigem token, mas não conferem se o pedido é de quem pergunta: qualquer cliente autenticado que conheça o id de um pedido lê o que esses serviços guardam dele, inclusive o e-mail na notificação. Fechar isso é trabalho da matriz de isolamento por operação.
 - A recuperação de senha existe pela API, mas o console web ainda não tem a tela que abre o link do e-mail. Veja o que mais falta provar em [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md).
 - Contas pendentes que nunca confirmam são apagadas depois de `Auth:PendingAccountDays` (padrão 7), o que libera o e-mail. Até lá, o e-mail fica reservado, e o cadastro seguinte substitui a senha da conta pendente.

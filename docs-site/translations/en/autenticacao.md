@@ -81,11 +81,21 @@ On later calls (`/api/{service}/...`), the BFF sets the `Authorization: Bearer` 
 | `POST /orders`, `GET /orders/{id}`, `DELETE /customers/{id}/personal-data` | token, and the order's customer must be the token's customer |
 | `/admin/**` | `X-Admin-Key` |
 | `/tenant-admin/**` | a token with the `admin` role and a `tenant` claim; the answer is always about the token's tenant |
-| `/health`, `/openapi/v1.json`, signup and login | nothing |
+| `PUT /stock/{sku}` | a staff token (`operator` or `admin`); a customer gets 403 |
+| `GET /stock/{sku}`, `GET /payments/{orderId}`, `GET /invoices/{orderId}`, `GET /notifications/{orderId}`, `GET /flags/{orderId}` | token |
+| `POST /webhooks/bank` and `/webhooks/bank/{provider}` | the bank's or the provider's signature, checked in the handler |
+| `/health`, `/health/ready`, `/openapi/v1.json`, `/.well-known/jwks.json`, signup, confirmation, password reset, login and refresh | nothing |
+| any new route that doesn't say what it requires | token, through the fallback policy |
 
 Account ownership comes from the aggregate itself (`HolderId`), so there's no permissions table to keep in sync. Trying to open an account for another holder returns 403.
 
 The transfer saga talks to Accounts with a short-lived token (5 minutes) carrying the `service` role, never with the customer's identity. Before it starts the saga, though, Transfers checks that the customer owns the source account by calling Accounts with the customer's own token.
+
+### Deny by default
+
+When the signing key is set, `AddLabAuth` registers `RequireAuthenticatedUser` as the `FallbackPolicy`. That way a route that forgot to ask for a policy stays closed and answers 401 without a token. Only what is marked `AllowAnonymous` is open: the health checks, the OpenAPI contract, JWKS, Identity's public routes, the signed webhooks, the BFF routes (which resolve their own cookie and forward the token) and the two `/admin` routes (which check `X-Admin-Key`). A path that matches no route still answers 404, since it runs no handler and a 401 would only tell a scanner which paths exist.
+
+`tests/Architecture/Lab.ArchitectureTests/EndpointAuthorizationRules.cs` boots each host with authentication on, walks its `EndpointDataSource` and fails when a route has no authorization metadata, when an anonymous route is missing from the reviewed `ReviewedAnonymous` list (each entry carries its reason), and when a list entry no longer matches an anonymous route. It covers the twelve hosts built on `Lab.Web` or `Lab.Auth`: Accounts, Ledger, AgentTools, Identity, Transfers, the six checkout services and the BFF. The simulators and the gateway (FakeBank, FakeServiceBus, AlertSink, LegacyMonolith, Movements and Gateway) don't use that stack and stay out of scope. The behaviour itself is in `tests/Unit/Lab.BuildingBlocks.Tests/DenyByDefaultTests.cs`, and the whole browser path is in `tests/Integration/Lab.Bff.IntegrationTests/StaffOnlyWriteTests.cs`: a real customer signs in through the BFF, tries `PUT /api/inventory/stock/x` and gets 403 from Inventory.
 
 ## Configuration
 
@@ -98,6 +108,6 @@ The password pepper lives in `PASSWORD_PEPPER` (base64 of at least 32 bytes, `ma
 - Without ES256 the key is symmetric and shared, which means whoever validates a token could also sign one. With ES256 on, customer tokens come from Identity's private key, but service tokens are still HS256 with the shared key, so whoever holds it can still mint a `service` token and, on the Ledger, an operator token too, which `Lab.AgentTools` uses to read. See [ROTACAO-DE-CHAVES-JWT.md](ROTACAO-DE-CHAVES-JWT.md).
 - Revocation exists per access token (logout) and per refresh token family, but the revocation list only reaches the services that share it. A logout with only the bearer can't find the refresh token's family, which stays alive until `Auth:RefreshHours` or until someone presents the token. See `docs/SEGURANCA-IDENTIDADE.md`.
 - Besides the per-account lockout, Identity has a per-IP rate limit, but there's no CAPTCHA. See `docs/SEGURANCA-IDENTIDADE.md`.
-- The read-only checkout services (inventory, payments, invoices, notifications, antifraud) are still open. They're internal and shouldn't be exposed outside a private network.
+- The checkout reads (stock, payment, invoice, notification and antifraud) require a token, but they don't check that the order belongs to the caller: any signed-in customer who knows an order id can read what those services keep about it, including the email in the notification. Closing that is work for the per-operation isolation matrix.
 - Password recovery works through the API, but the web console doesn't have the screen that opens the link from the email yet. [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md) lists what else is not proven.
 - Pending accounts that never confirm are deleted after `Auth:PendingAccountDays` (7 by default), which frees the email. Until then the email stays reserved, and the next signup replaces the pending account's password.
