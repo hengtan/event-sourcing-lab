@@ -42,6 +42,75 @@ export function postingTotals(postings: readonly PostingView[]): { debitCents: n
   return { debitCents, creditCents };
 }
 
+export type JournalProblem = "postings" | "amount" | "difference" | "line";
+
+export interface JournalCheck {
+  debit: number;
+  credit: number;
+  difference: number;
+  problem?: JournalProblem;
+}
+
+export interface JournalSummary {
+  total: number;
+  balanced: number;
+  first?: { revision: number; problem: JournalProblem; difference: number };
+}
+
+const FINE = 10_000;
+
+const fine = (value: number): number => Math.round(value * FINE);
+
+const oneSided = (p: PostingView): boolean =>
+  Number.isFinite(p.debit) && Number.isFinite(p.credit) && p.debit >= 0 && p.credit >= 0 && (fine(p.debit) > 0) !== (fine(p.credit) > 0);
+
+/**
+ * Checks in the browser what a journal entry has to satisfy and names the first rule that fails, in a fixed order:
+ * at least two postings, every posting with exactly one positive side, debits equal to credits, and the movement on
+ * this account equal to the statement line. The order belongs to this screen, so a structural fault is named before
+ * a difference in the sums; the server builds these entries balanced and does not report a reason. Sums are compared
+ * in ten-thousandths of the unit, the smallest step any currency of the platform has, so two postings of 0.005
+ * against one of 0.010 close in a three-decimal currency and a remainder below one cent still counts as a
+ * difference in a two-decimal one. The comparison with the line is skipped when no posting names the account.
+ */
+export function checkJournal(entry: Pick<JournalView, "postings">, against?: { accountId: string; amount: number }): JournalCheck {
+  let debit = 0;
+  let credit = 0;
+  let own = 0;
+  let named = false;
+  for (const p of entry.postings) {
+    debit += fine(p.debit);
+    credit += fine(p.credit);
+    if (against && p.accountId === against.accountId) {
+      named = true;
+      own += fine(p.credit) - fine(p.debit);
+    }
+  }
+  const totals = { debit: debit / FINE, credit: credit / FINE, difference: (debit - credit) / FINE };
+  if (entry.postings.length < 2) return { ...totals, problem: "postings" };
+  if (!entry.postings.every(oneSided)) return { ...totals, problem: "amount" };
+  if (debit !== credit) return { ...totals, problem: "difference" };
+  if (against && named && own !== fine(against.amount)) return { ...totals, problem: "line" };
+  return totals;
+}
+
+/**
+ * Checks every journal entry of the account. An entry is compared with its statement line only when the two share
+ * the same id, so an entry the statement has not caught up with is never reported as a mismatch.
+ */
+export function summarizeJournals(lines: readonly Line[], entries: readonly JournalView[], accountId: string): JournalSummary {
+  const amounts = new Map(lines.map((line) => [line.id, line.amount]));
+  let balanced = 0;
+  let first: JournalSummary["first"];
+  for (const entry of [...entries].sort((a, b) => a.revision - b.revision)) {
+    const amount = amounts.get(entry.id);
+    const { problem, difference } = checkJournal(entry, amount === undefined ? undefined : { accountId, amount });
+    if (!problem) balanced++;
+    else first ??= { revision: entry.revision, problem, difference };
+  }
+  return { total: entries.length, balanced, first };
+}
+
 export function useJournal(api: Pick<AccountsApi, "accounts">, id: string, enabled: boolean, version: number) {
   const [entries, setEntries] = useState<JournalView[]>();
   const [failed, setFailed] = useState(false);

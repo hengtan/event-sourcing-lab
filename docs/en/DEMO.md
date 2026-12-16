@@ -160,6 +160,8 @@ Kafka, Debezium, the six checkout services (orders, inventory, payments, invoice
 
 Real e-mail delivery wasn't proven, and confirming an account requires opening the link you receive. That's why open sign-up is **closed** in the demo: `edge` answers 403 (`demo.registration_closed`) to any `/api/identity/customers*` route. You get in through pre-registered users, which `scripts/seed-demo.py` creates through the real flow (sign-up, reading the token from the Mailpit inbox, confirmation, login). The password is the server's `DEMO_PASSWORD` value, and whoever publishes the demo shares it together with the address. It isn't written in the repository documents.
 
+In the demo, the console's sign-in screen says that sign-up is closed and points to the table below, and both that screen and the sidebar carry a link back to the documentation at `/docs/`. The note and the links come from three build variables (`VITE_LAB_DOCS_URL`, `VITE_LAB_DEMO_GUIDE_URL` and `VITE_LAB_DEMO_GUIDE_URL_PT`) that `scripts/vps/build-console.sh` sets, and the script fails if the address of the list doesn't reach the bundle. A local build without those variables shows neither the note nor the links. The list link points at this section's heading on GitHub, so renaming the heading means adjusting the script. The option to create an account is still on the screen, and anyone who uses it gets the refusal from `edge`.
+
 | User | Tenant and currency | What it has |
 |---|---|---|
 | `ana@uk.demo.test` | uk, GBP | current account and savings |

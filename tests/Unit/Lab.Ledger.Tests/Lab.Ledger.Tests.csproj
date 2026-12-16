@@ -6,6 +6,7 @@
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Lab.Banking\Lab.Banking.csproj" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="CsCheck" />
     <ProjectReference Include="..\..\Support\Lab.TestSupport\Lab.TestSupport.csproj" />
   </ItemGroup>
 </Project>

@@ -22,7 +22,7 @@ export function PageGrid({ children, aside, className }: { children: ReactNode; 
   );
 }
 
-export function Section({ title, actions, first, children, label }: { title?: string; actions?: ReactNode; first?: boolean; children: ReactNode; label?: string }) {
+export function Section({ title, actions, first, children, label, lead }: { title?: string; actions?: ReactNode; first?: boolean; children: ReactNode; label?: string; lead?: ReactNode }) {
   return (
     <section className={cn("sec", first && "sec-first")} aria-label={label ?? title}>
       {(title || actions) && (
@@ -31,6 +31,7 @@ export function Section({ title, actions, first, children, label }: { title?: st
           {actions}
         </div>
       )}
+      {lead && <p className="sec-lead">{lead}</p>}
       {children}
     </section>
   );

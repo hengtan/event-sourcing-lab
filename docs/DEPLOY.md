@@ -66,6 +66,8 @@ Alguns pontos importam aqui:
 
 A entrega real de e-mail não foi provada, e confirmar a conta exige abrir o link recebido. Por isso o cadastro aberto está **fechado** na demo: o `edge` responde 403 (`demo.registration_closed`) a qualquer rota `/api/identity/customers*`. Você entra com usuários pré-cadastrados, que o `scripts/seed-demo.py` cria pelo fluxo real (cadastro, leitura do token na caixa do Mailpit, confirmação, login). A senha é o valor de `DEMO_PASSWORD` do servidor, e quem publica a demo a divulga junto com o endereço.
 
+Na demo, a tela de entrada do console avisa que o cadastro está fechado e aponta para a tabela abaixo, e tanto ela quanto a barra lateral têm um link de volta para a documentação em `/docs/`. O aviso e os links vêm de três variáveis de build (`VITE_LAB_DOCS_URL`, `VITE_LAB_DEMO_GUIDE_URL` e `VITE_LAB_DEMO_GUIDE_URL_PT`) que o `scripts/vps/build-console.sh` define, e o script falha se o endereço da lista não chegar ao bundle. Um build local sem essas variáveis não mostra nem o aviso nem os links. O link da lista aponta para o título desta seção no GitHub, então renomear o título exige ajustar o script. A opção de criar conta continua na tela, e quem a usa recebe a recusa do `edge`.
+
 | Usuário | Tenant e moeda | O que tem |
 |---|---|---|
 | `ana@uk.demo.test` | uk, GBP | conta corrente e poupança |
