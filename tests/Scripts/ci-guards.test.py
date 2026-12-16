@@ -146,6 +146,56 @@ class PipelineGraph(unittest.TestCase):
         self.assertIn("ci-ok does not wait for licenses", problems[0])
         self.assertIn("promote does not wait for licenses", problems[1])
 
+    def test_a_job_id_the_guard_cannot_read_is_refused_instead_of_joining_the_job_above(self):
+        for key in ("web_bundle:", "Licenses:", "extra: # note", "'quoted':"):
+            with self.subTest(key=key):
+                broken = swap(CI, "\n  ci-ok:\n", f"\n  {key}\n    runs-on: ubuntu-latest\n    steps:\n      - run: exit 1\n\n  ci-ok:\n")
+
+                self.assertOneProblem(self.ci(broken), f"ci.yml has `{key}` under jobs, which the guard cannot read as a job")
+
+    def test_an_unreadable_job_that_writes_packages_is_refused(self):
+        broken = swap(CI, "\n  ci-ok:\n", "\n  push_more:\n    runs-on: ubuntu-latest\n    permissions:\n      packages: write\n    steps:\n      - run: docker push example\n\n  ci-ok:\n")
+
+        self.assertOneProblem(self.ci(broken), "ci.yml has `push_more:` under jobs")
+
+    def test_a_job_level_condition_over_more_than_one_line_is_refused(self):
+        for condition in ("    if: >-\n      always()\n", "    if: |\n      always()\n", "    if: github.event_name != 'schedule' &&\n      always()\n", "    if: *gate\n"):
+            with self.subTest(condition=condition):
+                broken = swap(CI, "  images:\n    name: Build every image once and push it by commit\n", f"  images:\n{condition}    name: Build every image once and push it by commit\n")
+
+                self.assertOneProblem(self.ci(broken), "job images in ci.yml writes its `if:` over more than one plain line")
+
+    def test_a_job_level_needs_over_more_than_one_line_is_refused(self):
+        for dependencies in ("    needs:\n      - guardrails\n", "    needs: [guardrails,\n      checks]\n"):
+            with self.subTest(dependencies=dependencies):
+                broken = swap(CI, "    needs: guardrails\n    runs-on: ubuntu-latest\n    permissions:\n", f"{dependencies}    runs-on: ubuntu-latest\n    permissions:\n")
+
+                problems = self.ci(broken)
+
+                self.assertTrue(any("job images in ci.yml writes its `needs:` over more than one plain line" in p for p in problems), problems)
+
+    def test_a_docs_job_the_guard_cannot_read_is_refused_too(self):
+        broken = swap(DOCS, "\n  docs-ok:\n", "\n  Extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: exit 1\n\n  docs-ok:\n")
+
+        self.assertOneProblem(self.docs(broken), "docs.yml has `Extra:` under jobs")
+
+    def test_write_all_counts_as_package_write(self):
+        broken = swap(CI, "    name: Repository checks (seed, visuals, SLO, Kubernetes, Bicep, docs portal, guardrail tests)\n", "    name: Repository checks (seed, visuals, SLO, Kubernetes, Bicep, docs portal, guardrail tests)\n    permissions: write-all\n")
+
+        self.assertOneProblem(self.ci(broken), "job checks can write packages but does not wait for guardrails")
+
+    def test_package_write_is_found_however_it_is_spaced_or_quoted(self):
+        for grant in ("    permissions:\n      packages:   write\n", "    permissions: { packages: write }\n", "    permissions:\n      'packages': 'write'\n"):
+            with self.subTest(grant=grant):
+                broken = swap(CI, "    name: Repository checks (seed, visuals, SLO, Kubernetes, Bicep, docs portal, guardrail tests)\n", f"    name: Repository checks (seed, visuals, SLO, Kubernetes, Bicep, docs portal, guardrail tests)\n{grant}")
+
+                self.assertOneProblem(self.ci(broken), "job checks can write packages but does not wait for guardrails")
+
+    def test_write_all_for_the_whole_workflow_is_refused(self):
+        broken = swap(CI, "permissions:\n  contents: read\n  packages: read\n", "permissions: write-all\n")
+
+        self.assertOneProblem(self.ci(broken), "grants packages: write to every job")
+
     def test_ci_ok_cannot_wait_for_promote(self):
         broken = swap(CI, "docs-image]\n    runs-on: ubuntu-latest\n    timeout-minutes: 5", "docs-image, promote]\n    runs-on: ubuntu-latest\n    timeout-minutes: 5")
 
@@ -180,6 +230,11 @@ class PipelineGraph(unittest.TestCase):
         broken = swap(CI, "docs-image, ci-ok]\n", "docs-image]\n")
 
         self.assertOneProblem(self.ci(broken), "promote does not wait for ci-ok")
+
+    def test_a_manual_run_cannot_share_the_group_of_the_push_runs(self):
+        broken = swap(CI, "  group: ci-${{ github.event_name }}-${{ github.ref }}\n", "  group: ci-${{ github.ref }}\n")
+
+        self.assertOneProblem(self.ci(broken), "the concurrency group must carry `${{ github.event_name }}`")
 
     def test_promote_keeps_its_exact_condition(self):
         broken = swap(CI, "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'\n", "    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'\n")

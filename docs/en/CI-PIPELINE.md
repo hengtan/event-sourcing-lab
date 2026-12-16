@@ -79,7 +79,7 @@ The aggregate depends on every job in the workflow except the one that publishes
 
 `promote` now depends on `ci-ok` as well, and the docs `deploy` on `docs-ok`. Because their `if:` still uses no status function, a red aggregate blocks the publication.
 
-Three runs show the behavior. In 49731809062 only `checks` failed, `ci-ok` ended with `ci-ok: not green: checks` and `promote` was skipped. In 49733812216 `guardrails` failed, `images` and the stack jobs were skipped, the rest were cancelled by hand, and `ci-ok` still ran and listed all nine jobs as not green. In 49733699928, with everything green, it passed in 6 s.
+Three runs show the behavior. In 49731809062 only `checks` failed and `ci-ok` ended with `ci-ok: not green: checks`. `promote` was skipped there too, but that doesn't prove the gate, because the run was a pull request, where `promote` is skipped by its event condition even when everything passes. In 49733812216 `guardrails` failed, `images` and the stack jobs were skipped, the rest were cancelled by hand, and `ci-ok` still ran and listed all nine jobs as not green. In 49733699928, with everything green, it passed in 6 s.
 
 The rule on `main` doesn't require these checks yet, and creating it is a decision for the repository owner. The `main` ruleset that exists today blocks branch deletion and force pushes and requires a pull request. What is missing is a required status checks rule with the contexts `ci-ok` and `docs-ok`, coming from GitHub Actions, without requiring the branch to be up to date with `main`, so that parallel pull requests don't queue behind each other. No check from a path-filtered workflow belongs on that list, because a required check that is never reported leaves the pull request waiting forever.
 
@@ -157,11 +157,13 @@ A pull request from a fork gets a token that can't write packages, so `images` w
 - `ci-ok` (or `docs-ok`) doesn't wait for some job other than the one that publishes, waits for the publishing job itself, has an `if:` other than `always()`, doesn't receive `toJSON(needs)` or runs anything besides `scripts/ci-ok.py`;
 - any other job uses `always()`, `failure()`, `cancelled()` or `success()` in its own `if:`;
 - `promote` (or the docs `deploy`) doesn't wait for every other job, the aggregate included, or the `if:` of `promote` isn't exactly `github.event_name == 'push' && github.ref == 'refs/heads/main'`;
-- a job or a step uses `continue-on-error`.
+- a job or a step uses `continue-on-error`;
+- the `concurrency` group of `ci.yml` doesn't include `${{ github.event_name }}`;
+- a key under `jobs:` isn't one the guard can read as a job, or a job's `if:` or `needs:` takes more than one plain line.
 
 The rule about status functions exists because an `always()`, `failure()` or `!cancelled()` in the `if:` would let `promote` run after a red job and tag an image that didn't pass as `main`. `ci-ok` is the only exception, and it publishes nothing. `continue-on-error`, in turn, would let a red job reach `ci-ok` as `success`.
 
-Each gate has a test in `tests/Scripts/ci-guards.test.py` that breaks it in a copy of the workflow and expects the right message, and another test loosens the real `ci.yml` and `docs.yml`, one gate at a time, and expects the refusal. The guard reads the YAML with regular expressions and only understands a `needs:` written on one line, which is how both workflows are written; a `needs:` spread over several lines would be read as empty and reported as a missing dependency, never accepted in silence.
+Each gate has a test in `tests/Scripts/ci-guards.test.py` that breaks it in a copy of the workflow and expects the right message, and another test loosens the real `ci.yml` and `docs.yml`, one gate at a time, and expects the refusal. The guard reads the YAML with regular expressions, so it refuses whatever it can't read instead of guessing. A job id with a capital letter, an underscore or a comment after the colon (`web_bundle:`, `Licenses:`, `extra: # note`) wouldn't open a job of its own for the guard: its lines would be read as part of the job above, and no rule would see that `ci-ok` and `promote` don't wait for it. In the same way, an `if: >-` or an `if:` that carries on to the next line would hide an `always()` from the line the rule reads, and a `needs:` over several lines would hide the dependency. That's why every job key has to be lower case letters, digits and hyphens only, and each job keeps its `if:` and its `needs:` on a single line, which is how both workflows are already written. Package write is matched with any spacing or quoting, and `write-all` counts as package write, because it grants every scope.
 
 ## Deploying to the VPS
 
@@ -190,6 +192,8 @@ The emergency path is still there. With `LAB_BUILD_ON_VPS=1`, the deploy uses th
 - The rule on `main` requires neither `ci-ok` nor `docs-ok`. Until the repository owner adds both to the ruleset, the aggregates report, but they don't stop a red pull request from being merged.
 - `guardrails` pulls the actionlint image from Docker Hub on every run. It is pinned by digest, so its content can't change, but if Docker Hub refuses the pull the job fails and nothing is built. It fails closed, and it is still an external dependency on the path of every run.
 - shellcheck covers the shell in the workflows and in the composite actions. The files in `scripts/*.sh` don't go through it yet.
+- A required check is matched by its context name. Any workflow in the repository with a job called `ci-ok` or `docs-ok` would satisfy the rule, so a new workflow must not reuse those names; today only review stops that.
+- GitHub keeps a single pending run per `concurrency` group. On `main`, when pushes arrive faster than runs finish, the waiting run of an intermediate commit is replaced by the run of the newest one, and that intermediate commit is never promoted on its own (the newest one, which contains it, is). The event is part of the group, so a manual run never takes the place of a push run.
 - The `workflow_dispatch` path of `ci.yml` has only run in the proof run 49733812216, which ended red on purpose. A green manual run hasn't happened yet.
 
 ## Measured timings

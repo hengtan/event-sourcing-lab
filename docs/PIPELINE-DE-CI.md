@@ -79,7 +79,7 @@ O agregado depende de todos os jobs do workflow, menos o que publica (`promote` 
 
 O `promote` passou a depender também do `ci-ok`, e o `deploy` dos docs, do `docs-ok`. Como o `if:` deles continua sem função de status, um agregado vermelho impede a publicação.
 
-Três runs mostram o comportamento. No 49731809062 só o `checks` falhou, o `ci-ok` terminou com `ci-ok: not green: checks` e o `promote` foi pulado. No 49733812216 o `guardrails` falhou, o `images` e os jobs de pilha foram pulados, os outros foram cancelados à mão, e mesmo assim o `ci-ok` rodou e listou os nove jobs como não verdes. No 49733699928, com tudo verde, ele passou em 6 s.
+Três runs mostram o comportamento. No 49731809062 só o `checks` falhou e o `ci-ok` terminou com `ci-ok: not green: checks`. O `promote` também foi pulado ali, mas isso não prova a trava, porque o run era de pull request, e num pull request o `promote` é pulado pela condição de evento mesmo quando tudo passa. No 49733812216 o `guardrails` falhou, o `images` e os jobs de pilha foram pulados, os outros foram cancelados à mão, e mesmo assim o `ci-ok` rodou e listou os nove jobs como não verdes. No 49733699928, com tudo verde, ele passou em 6 s.
 
 A regra do `main` ainda não exige esses checks, e criá-la é uma decisão do dono do repositório. O ruleset `main` que existe hoje impede apagar o branch e forçar push e exige pull request. Falta acrescentar a ele a regra de status checks obrigatórios com os contextos `ci-ok` e `docs-ok`, vindos do GitHub Actions, sem exigir que o branch esteja atualizado com o `main`, para que pull requests paralelos não fiquem um na fila do outro. Nenhum check de workflow filtrado por caminho deve entrar nessa lista, porque um check exigido que nunca é reportado deixa o pull request esperando para sempre.
 
@@ -157,11 +157,13 @@ O `scripts/ci-test-coverage.py` roda no `guardrails` e falha o run quando uma de
 - o `ci-ok` (ou o `docs-ok`) não espera por algum job que não seja o que publica, espera pelo próprio job que publica, tem um `if:` diferente de `always()`, não recebe o `toJSON(needs)` ou roda outra coisa além do `scripts/ci-ok.py`;
 - qualquer outro job usa `always()`, `failure()`, `cancelled()` ou `success()` no próprio `if:`;
 - o `promote` (ou o `deploy` dos docs) não espera por todos os outros jobs, o agregado incluído, ou o `if:` do `promote` não é exatamente `github.event_name == 'push' && github.ref == 'refs/heads/main'`;
-- algum job ou passo usa `continue-on-error`.
+- algum job ou passo usa `continue-on-error`;
+- o grupo de `concurrency` do `ci.yml` não inclui `${{ github.event_name }}`;
+- aparece debaixo de `jobs:` uma chave que o guarda não sabe ler como job, ou o `if:` ou o `needs:` de um job ocupa mais de uma linha simples.
 
 A regra das funções de status existe porque um `always()`, `failure()` ou `!cancelled()` no `if:` faria o `promote` rodar depois de um job vermelho e pôr a tag `main` numa imagem que não passou. O `ci-ok` é a única exceção, e ele não publica nada. Já o `continue-on-error` deixaria um job vermelho chegar ao `ci-ok` como `success`.
 
-Cada trava tem um teste em `tests/Scripts/ci-guards.test.py` que a quebra numa cópia do workflow e espera a mensagem certa, e outro teste afrouxa o `ci.yml` e o `docs.yml` reais, uma trava por vez, e espera a recusa. O guarda lê o YAML com expressões regulares e só entende um `needs:` escrito numa linha, que é como os dois workflows são escritos; um `needs:` em várias linhas seria lido como vazio e acusado como dependência faltando, nunca aceito em silêncio.
+Cada trava tem um teste em `tests/Scripts/ci-guards.test.py` que a quebra numa cópia do workflow e espera a mensagem certa, e outro teste afrouxa o `ci.yml` e o `docs.yml` reais, uma trava por vez, e espera a recusa. O guarda lê o YAML com expressões regulares, por isso recusa tudo o que não sabe ler em vez de adivinhar. Um id de job com maiúscula, sublinhado ou comentário depois dos dois pontos (`web_bundle:`, `Licenses:`, `extra: # nota`) não abriria um job próprio para o guarda: as linhas dele seriam lidas como parte do job de cima, e nenhuma regra veria que o `ci-ok` e o `promote` não esperam por ele. Do mesmo jeito, um `if: >-` ou um `if:` que continua na linha seguinte esconderia um `always()` da linha que a regra lê, e um `needs:` em várias linhas esconderia a dependência. Por isso a chave de cada job tem de ser só letras minúsculas, dígitos e hífens, e o `if:` e o `needs:` de cada job ficam numa linha só, que é como os dois workflows já são escritos. A permissão de escrita em pacotes é procurada com qualquer espaçamento ou aspas, e um `write-all` conta como ela, porque concede todos os escopos.
 
 ## Deploy na VPS
 
@@ -190,6 +192,8 @@ O `scripts/deploy-docs-vps.sh`, que publica só as duas edições de docs constr
 - A regra do `main` não exige `ci-ok` nem `docs-ok`. Enquanto o dono do repositório não acrescentar os dois ao ruleset, os agregados informam, mas não impedem o merge de um pull request vermelho.
 - O `guardrails` baixa a imagem do actionlint do Docker Hub a cada run. Ela é fixada pelo digest, então o conteúdo não muda, mas, se o Docker Hub recusar o pull, o job falha e nada é construído. A falha é fechada, e ainda assim é uma dependência externa no caminho de todo run.
 - O shellcheck cobre o shell dos workflows e das actions compostas. Os arquivos de `scripts/*.sh` ainda não passam por ele.
+- Um check exigido é casado pelo nome do contexto. Qualquer workflow do repositório com um job chamado `ci-ok` ou `docs-ok` satisfaria a regra, então um workflow novo não pode reusar esses nomes; nada além da revisão impede isso hoje.
+- O GitHub guarda um só run pendente por grupo de `concurrency`. No `main`, quando chegam pushes mais rápido do que os runs terminam, o run de um commit intermediário que ainda espera é substituído pelo do commit mais novo, e esse commit intermediário nunca é promovido sozinho (o mais novo, que o contém, é). O evento faz parte do grupo para que um run manual nunca tome o lugar de um run de push.
 - O caminho de `workflow_dispatch` do `ci.yml` só rodou no run de prova 49733812216, que terminou vermelho de propósito. Um run manual verde ainda não aconteceu.
 
 ## Tempos medidos

@@ -6,9 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
-# On a pull request branch a newer push makes the older run pointless, so it is cancelled. On main every commit keeps its full run.
+# On a pull request branch a newer push makes the older run pointless, so it is cancelled. On main a run that started is never cancelled,
+# but GitHub keeps one pending run per group, so a commit whose run is still waiting can be replaced by a newer one. The event is part of
+# the group, so a manual run on main never takes the place of a pending push run, which is the one that promotes.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # The guardrails job runs the checks that take seconds (secret scan, pipeline shape, workflow lint, compose files, docs fingerprints) and
