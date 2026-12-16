@@ -235,7 +235,7 @@ Os testes de navegador e o smoke do client tipado conferem o que cada requisiç�
 
 O token é assinado com a `AUTH_SIGNING_KEY` do `.env`, como no `scripts/demo-product.sh`, vale cinco minutos e nunca é impresso. Um trial balance que não responde também reprova, para que um 403 ou um serviço fora do ar não passe por verde. Nenhuma suíte desses jobs envenena mensagem de propósito e cada job sobe uma pilha nova, então uma mensagem morta ali é um defeito. As suítes que injetam falha de propósito rodam no `integration`, que não passa por este passo.
 
-Quando um job de pilha falha, a action `.github/actions/lab-logs` grava o `docker compose ps` e o log inteiro de cada contêiner, com horário, um arquivo gzip por serviço, e sobe tudo como artefato por sete dias, com o nome do job e da parte (`compose-logs-e2e-2`, `compose-logs-integration-checkout` e assim por diante). Antes o job imprimia as últimas 80 linhas de cada serviço no log, o que muitas vezes cortava o começo da falha. O log do job agora mostra só o estado dos contêineres, e o resto fica no artefato.
+Quando um job de pilha falha, a action `.github/actions/lab-logs` grava o `docker compose ps` e o log inteiro de cada contêiner, com horário, um arquivo gzip por serviço, e sobe tudo como artefato por sete dias, com o nome do job e da parte (`compose-logs-e2e-2`, `compose-logs-integration-checkout` e assim por diante). O `vps-boot` usa a mesma action e passa, em `compose-args`, o arquivo, o env e o projeto da stack da VPS. Antes o job imprimia as últimas 80 linhas de cada serviço no log, o que muitas vezes cortava o começo da falha. O log do job agora mostra só o estado dos contêineres, e o resto fica no artefato.
 
 ## Modelo de pull request
 

@@ -235,7 +235,7 @@ The browser tests and the typed client smoke check what each request answered, b
 
 The token is signed with the `AUTH_SIGNING_KEY` from `.env`, as `scripts/demo-product.sh` does, lasts five minutes and is never printed. A trial balance that doesn't answer fails too, so a 403 or a service that's down can't pass as green. None of the suites in these jobs poisons a message on purpose, and each job starts a fresh stack, so a dead letter there is a defect. The suites that inject faults on purpose run in `integration`, which doesn't go through this step.
 
-When a stack job fails, the `.github/actions/lab-logs` action writes `docker compose ps` and the full log of every container, with timestamps, one gzip file per service, and uploads them as an artifact kept for seven days, named after the job and the part (`compose-logs-e2e-2`, `compose-logs-integration-checkout` and so on). The job used to print the last 80 lines of each service into its log, which often cut off the start of the failure. The job log now shows only the container states, and the rest lives in the artifact.
+When a stack job fails, the `.github/actions/lab-logs` action writes `docker compose ps` and the full log of every container, with timestamps, one gzip file per service, and uploads them as an artifact kept for seven days, named after the job and the part (`compose-logs-e2e-2`, `compose-logs-integration-checkout` and so on). The `vps-boot` job uses the same action and passes the VPS stack's file, env file and project in `compose-args`. The job used to print the last 80 lines of each service into its log, which often cut off the start of the failure. The job log now shows only the container states, and the rest lives in the artifact.
 
 ## Pull request template
 

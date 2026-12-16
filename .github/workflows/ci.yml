@@ -647,9 +647,11 @@ jobs:
           SEED_DAYS: "30"
         run: scripts/vps/ci-boot.sh
       - if: failure()
-        run: |
-          docker ps -a
-          docker compose --project-directory deploy/vps -f deploy/vps/docker-compose.yml --env-file /srv/lab/.env -p lab logs --tail 80
+        uses: ./.github/actions/lab-logs
+        with:
+          name: compose-logs-vps-boot
+          profiles: ""
+          compose-args: --project-directory deploy/vps -f deploy/vps/docker-compose.yml --env-file /srv/lab/.env -p lab
 
   ci-ok:
     name: ci-ok

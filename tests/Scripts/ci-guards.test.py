@@ -530,7 +530,7 @@ class CiInvariants(unittest.TestCase):
 
     def test_every_stack_job_keeps_its_full_logs_as_an_artifact_and_none_prints_a_tail(self):
         self.assertNotIn("logs --tail", CI)
-        for job in ("integration", "contracts-and-front", "e2e", "docs-live"):
+        for job in ("integration", "contracts-and-front", "e2e", "docs-live", "vps-boot"):
             with self.subTest(job=job):
                 self.assertIn("uses: ./.github/actions/lab-logs", guard.jobs(CI)[job])
 
