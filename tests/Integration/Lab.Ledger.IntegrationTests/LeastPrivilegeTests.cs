@@ -670,7 +670,7 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
         await TamperAsync(book.Owner, "UPDATE ledger_balances SET balance = balance + 1 WHERE account = @a", ("a", wallet));
 
         await using var writer = await book.App.OpenConnectionAsync();
-        await using var inFlight = await writer.BeginTransactionAsync();
+        await using var inFlight = await LedgerTenantSession.BeginAsync(writer, tenant, default);
         await using (var post = new NpgsqlCommand("""
             INSERT INTO ledger_journals (id, reference, tenant_id, currency, memo, at) VALUES (@id, 'in-flight', @t, 'GBP', 'spend', now());
             INSERT INTO ledger_postings (journal_id, line, account, amount) VALUES (@id, 1, @w, -500), (@id, 2, @c, 500);
