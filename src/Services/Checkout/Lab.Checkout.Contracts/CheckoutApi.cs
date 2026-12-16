@@ -4,7 +4,8 @@ public sealed record PlaceOrderRequest(Guid CustomerId, string CustomerEmail, IR
 
 public sealed record OrderResponse(Guid OrderId, string Status, string? Reason, decimal Total);
 
-public sealed record SetStockRequest(int Available);
+/// <summary>The stock to set. <c>available</c> is required on the wire: a body without it is a 400, never a silent reset to zero.</summary>
+public sealed record SetStockRequest([property: System.Text.Json.Serialization.JsonRequired] int Available);
 
 public sealed record StockResponse(string Sku, int Available);
 
