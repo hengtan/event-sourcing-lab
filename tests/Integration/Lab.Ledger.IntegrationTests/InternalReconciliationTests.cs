@@ -142,13 +142,14 @@ public sealed class InternalReconciliationTests
     {
         using var metrics = new MetricRecorder();
         await using var writer = Start();
+        await using var scope = writer.Services.CreateAsyncScope();
+        var payments = scope.ServiceProvider.GetRequiredService<IAggregateRepository<CardPayment, Guid>>();
         var customer = Guid.NewGuid();
         var orphan = CardPayment.Authorize(Guid.NewGuid(), customer, _tenant, Ccy, 30_00, "ghost", DateTimeOffset.UtcNow).Value;
-        await writer.Services.GetRequiredService<IAggregateRepository<CardPayment, Guid>>().SaveAsync(orphan, EventMetadata.Empty, default);
+        await payments.SaveAsync(orphan, EventMetadata.Empty, default);
 
         var settled = await AuthorizedAsync(writer.Services, customer, 40_00);
         (await SendAsync<CaptureCardCommand, Unit>(writer.Services, new(settled, 25_00, Guid.NewGuid().ToString()))).IsSuccess.ShouldBeTrue();
-        var payments = writer.Services.GetRequiredService<IAggregateRepository<CardPayment, Guid>>();
         var payment = (await payments.LoadAsync(settled, default))!;
         payment.Settle(DateTimeOffset.UtcNow).IsSuccess.ShouldBeTrue();
         await payments.SaveAsync(payment, EventMetadata.Empty, default);
