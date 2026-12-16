@@ -109,17 +109,27 @@ public sealed class Harness
     public const string Tenant = "uk";
     public const string Ccy = "GBP";
 
-    public FakeTime Time { get; } = new(new DateTimeOffset(2026, 1, 5, 9, 0, 0, TimeSpan.Zero));
+    public static readonly DateTimeOffset Start = new(2026, 1, 5, 9, 0, 0, TimeSpan.Zero);
+
+    public FakeTime Time { get; }
+
+    public IFundHoldSchedule Schedule { get; }
 
     public ServiceProvider Sp { get; }
 
     public IJournalStore Journals => Sp.GetRequiredService<IJournalStore>();
 
+    /// <summary>
+    /// A process of the Ledger. The book, the event store, the bank, the clock and the hold schedule are durable, so a test that wants a second
+    /// process over the same state hands them in; the idempotency cache always starts empty.
+    /// </summary>
     public Harness(
         IJournalStore? store = null, IBankingProviderRegistry? banks = null, Lab.Tenancy.TenantCatalog? tenants = null,
-        InMemoryEventStore? events = null, ScriptedBank? bank = null)
+        InMemoryEventStore? events = null, ScriptedBank? bank = null, FakeTime? time = null, IFundHoldSchedule? schedule = null)
     {
         Bank = bank ?? new ScriptedBank();
+        Time = time ?? new FakeTime(Start);
+        Schedule = schedule ?? new Lab.Ledger.Infrastructure.InMemoryFundHoldSchedule();
         var services = new ServiceCollection();
         services.AddSingleton<TimeProvider>(Time);
         services.AddInMemoryEventStore().AddInMemoryIdempotency();
@@ -131,8 +141,12 @@ public sealed class Harness
         services.AddSingleton(store ?? new Lab.Ledger.Infrastructure.InMemoryJournalStore());
         services.AddSingleton<IBankingProvider>(Bank);
         services.AddSingleton<IOpsStore, Lab.Ledger.Infrastructure.InMemoryOpsStore>();
-        services.AddSingleton<Lab.Ledger.Infrastructure.InMemoryFundHoldSchedule>();
-        services.AddSingleton<IFundHoldSchedule>(sp => sp.GetRequiredService<Lab.Ledger.Infrastructure.InMemoryFundHoldSchedule>());
+        if (Schedule is Lab.Ledger.Infrastructure.InMemoryFundHoldSchedule inMemorySchedule)
+        {
+            services.AddSingleton(inMemorySchedule);
+        }
+
+        services.AddSingleton(Schedule);
         if (banks is not null)
         {
             services.AddSingleton(banks);
@@ -147,8 +161,8 @@ public sealed class Harness
         Sp = services.BuildServiceProvider();
     }
 
-    /// <summary>A new process over the same event store, book and bank, with an empty idempotency cache, as after a crash and a restart.</summary>
-    public Harness Restart() => new(Journals, events: Sp.GetRequiredService<InMemoryEventStore>(), bank: Bank);
+    /// <summary>A new process over the same event store, book, bank, clock and hold schedule, with an empty idempotency cache, as after a crash and a restart.</summary>
+    public Harness Restart() => new(Journals, events: Sp.GetRequiredService<InMemoryEventStore>(), bank: Bank, time: Time, schedule: Schedule);
 
     public Task<Result<TResult>> Send<TCommand, TResult>(TCommand command)
         where TCommand : ICommand<TResult> =>
