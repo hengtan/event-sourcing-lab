@@ -42,6 +42,7 @@ echo "Mem:          16000        2000       10000           0        4000       
 SH
   cat > "$bin/sleep" <<'SH'
 #!/usr/bin/env bash
+if [ -n "${FAKE_REAL_SLEEP:-}" ]; then exec /bin/sleep 1; fi
 exit 0
 SH
   cat > "$bin/gh" <<'SH'
@@ -272,6 +273,88 @@ rc=$(deploy "$dir" B LAB_REHEARSE_BROKEN=1)
 expect_eq "$rc" 1 "exit code"
 expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "nothing changed"
 expect_grep "redeploys only the release that is live now" "$dir/out.log" "message"
+finish "$before"
+
+scenario "a rehearsal keeps the real rollback target, so LAB_ROLLBACK=1 afterwards still brings the release before it back"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+rc=$(deploy "$dir" B LAB_REHEARSE_BROKEN=1)
+expect_eq "$rc" 2 "rehearsal exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "B is live again after the rehearsal"
+expect_eq "$(transfers_of "$dir/srv/images.env.prev")" "$a" "images.env.prev still holds A"
+expect_eq "$(cat "$dir/srv/prev/release.sha" 2>/dev/null || echo missing)" "$sha" "prev keeps the files of A"
+expect_eq "$(test -e "$dir/srv/rehearsal" -o -e "$dir/srv/images.env.rehearsal" && echo yes || echo no)" no "the rehearsal snapshot is gone"
+rc=$(deploy "$dir" B LAB_ROLLBACK=1)
+expect_eq "$rc" 0 "rollback exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live after LAB_ROLLBACK=1"
+expect_grep "result=manual-rollback	smoke=pass	images=.*$a" "$dir/srv/releases.log" "manual rollback line"
+finish "$before"
+
+scenario "LAB_ROLLBACK=1 after an automatic rollback refuses, because the previous release is the live one"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B FAKE_BROKEN_HEALTH="$b" >/dev/null
+lines_before=$(wc -l < "$dir/srv/releases.log" | tr -d ' ')
+rc=$(deploy "$dir" B LAB_ROLLBACK=1)
+expect_eq "$rc" 1 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is still live"
+expect_grep "a rollback would change nothing" "$dir/out.log" "message"
+expect_no_grep "rolled back on demand" "$dir/out.log" "no success claimed"
+expect_eq "$(wc -l < "$dir/srv/releases.log" | tr -d ' ')" "$lines_before" "nothing recorded"
+finish "$before"
+
+scenario "a second LAB_ROLLBACK=1 refuses instead of reporting a rollback that changed nothing"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+deploy "$dir" B LAB_ROLLBACK=1 >/dev/null
+rc=$(deploy "$dir" B LAB_ROLLBACK=1)
+expect_eq "$rc" 1 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is still live"
+expect_grep "a rollback would change nothing" "$dir/out.log" "message"
+expect_eq "$(grep -c 'result=manual-rollback' "$dir/srv/releases.log")" 1 "one manual rollback recorded"
+finish "$before"
+
+scenario "the recovery message counts from the swap of images.env, not from the start of the rollback"
+before=$failures
+deploy "$dir" A >/dev/null
+rc=$(deploy "$dir" B FAKE_BROKEN_HEALTH="$b" FAKE_REAL_SLEEP=1)
+expect_eq "$rc" 2 "exit code"
+expect_grep "ran the failed release for [0-9]+ s, from the swap of images.env" "$dir/out.log" "message"
+outage=$(sed -nE 's/.*ran the failed release for ([0-9]+) s.*/\1/p' "$dir/out.log")
+rollback=$(sed -nE 's/.*the rollback itself took ([0-9]+) s.*/\1/p' "$dir/out.log")
+if [ -z "$outage" ] || [ -z "$rollback" ] || [ "$outage" -lt 2 ] || [ "$outage" -le "$rollback" ]; then
+  fail "outage [$outage] must cover the two failed health waits (2 s) and exceed the rollback [$rollback]"
+fi
+finish "$before"
+
+scenario "the rollback runs the smoke wrapper of the previous release, not the one in the operator's tree"
+before=$failures
+deploy "$dir" A >/dev/null
+printf '#!/usr/bin/env bash\necho "kept wrapper" >> "$FAKE_STATE/smoke.log"\nexec python3 "$(dirname "$0")/smoke-public.py" "$@"\n' > "$dir/srv/app/scripts/smoke-public.sh"
+rc=$(deploy "$dir" B FAKE_BROKEN_SMOKE="$b")
+expect_eq "$rc" 2 "exit code"
+expect_grep "^kept wrapper$" "$dir/state/smoke.log" "wrapper of the previous release"
+finish "$before"
+
+scenario "a failed pull on a stack built on the server still puts the previous files back"
+before=$failures
+mkdir -p "$dir/srv/app/deploy/vps"
+echo "# compose file of the stack built on the server" > "$dir/srv/app/deploy/vps/docker-compose.yml"
+rc=$(deploy "$dir" B FAKE_PULL_FAIL=1)
+expect_eq "$rc" 1 "exit code"
+expect_eq "$(test -f "$dir/srv/images.env" && echo yes || echo no)" no "images.env still absent"
+expect_eq "$(cat "$dir/srv/app/deploy/vps/docker-compose.yml")" "# compose file of the stack built on the server" "previous compose file back"
+finish "$before"
+
+scenario "a healthy release whose log line cannot be written still exits 0 and says so"
+before=$failures
+mkdir -p "$dir/srv/releases.log"
+rc=$(deploy "$dir" A)
+expect_eq "$rc" 0 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live"
+expect_grep "could not be appended to .*releases.log" "$dir/out.log" "message"
 finish "$before"
 
 echo

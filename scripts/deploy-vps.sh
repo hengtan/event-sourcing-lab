@@ -10,6 +10,8 @@ commit=""
 phase=""
 gate=""
 rehearse="${LAB_REHEARSE_BROKEN:-}"
+swapped_at=""
+if [ -n "$rehearse" ]; then LAB_SNAPSHOT=rehearsal; fi
 
 on_exit() {
   local rc=$?
@@ -17,17 +19,20 @@ on_exit() {
     case "$phase" in
       synced)
         echo "the deploy stopped before the stack was touched, putting the previous compose file, Caddyfile and console back" >&2
-        release_restore >&2 || true ;;
+        release_restore files >&2 || true ;;
       started)
         rc=0
-        rollback_release "$gate" "$commit" "$(previous_smoke "$work/prev-smoke" "$PWD/scripts/smoke-public.sh")" || rc=$?
+        rollback_release "$gate" "$commit" "$(previous_smoke "$work/prev-smoke" "$PWD/scripts/smoke-public.sh")" "$swapped_at" || rc=$?
         if [ "$gate" = rehearsal-not-broken ] && [ "$rc" -eq 2 ]; then
           echo "the rehearsal override did not break the release, so the rehearsal proved nothing. The previous release is back." >&2
           rc=1
         fi ;;
     esac
   fi
-  if [ -n "$rehearse" ] && [ -n "$LAB_LOCK_HELD" ]; then remote "rm -f $LAB_REHEARSAL_OVERRIDE" || true; fi
+  if [ -n "$rehearse" ] && [ -n "$LAB_LOCK_HELD" ]; then
+    remote "rm -f $LAB_REHEARSAL_OVERRIDE" || true
+    if [ -n "$phase" ] && [ "$rc" -ne 3 ]; then remote "rm -rf $LAB_DIR/$LAB_SNAPSHOT $LAB_DIR/images.env.$LAB_SNAPSHOT" || true; fi
+  fi
   release_lock
   if [ -n "$src" ] && [ "$src" != "$PWD" ]; then
     git worktree remove --force "$src" >/dev/null 2>&1 || true
@@ -101,7 +106,7 @@ if [ "$available" -lt "$LAB_MIN_AVAILABLE_MB" ] && [ -z "$(remote "docker ps -q 
 fi
 remote "docker network inspect web >/dev/null && mkdir -p $LAB_DIR/web $LAB_DIR/app"
 
-say "Keep the running release, so a failed one rolls back by digest ($LAB_DIR/images.env.prev and $LAB_DIR/prev)"
+say "Keep the running release, so a failed one rolls back by digest ($LAB_DIR/images.env.$LAB_SNAPSHOT and $LAB_DIR/$LAB_SNAPSHOT)"
 release_snapshot
 phase=synced
 
@@ -138,6 +143,7 @@ if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   fi
   phase=started
   gate=start
+  swapped_at=$SECONDS
   remote "mv -f $LAB_DIR/images.env.new $LAB_DIR/images.env && printf '%s\\n' $commit > $LAB_DIR/release.sha"
 
   if [ -n "$rehearse" ]; then
@@ -158,6 +164,7 @@ else
   remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab build"
   phase=started
   gate=start
+  swapped_at=$SECONDS
   remote "rm -f $LAB_DIR/images.env && printf '%s\\n' $commit > $LAB_DIR/release.sha"
 
   say "Start the stack"
@@ -198,4 +205,6 @@ if [ -n "$rehearse" ]; then
 fi
 phase=done
 say "Record the release on the server ($LAB_DIR/releases.log, append only)"
-release_log ok pass "$commit"
+if ! release_log ok pass "$commit"; then
+  echo "release $commit is live and its smoke passed, but its line could not be appended to $LAB_DIR/releases.log. Add it by hand; the release itself is fine." >&2
+fi

@@ -231,40 +231,53 @@ REMOTE
 }
 
 LAB_REHEARSAL_OVERRIDE="$LAB_DIR/rehearse-broken.yml"
+LAB_SNAPSHOT=prev
 
 release_snapshot() {
-  remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
+  remote "LAB_DIR=$LAB_DIR SLOT=$LAB_SNAPSHOT bash -s" <<'REMOTE'
 set -euo pipefail
 cd "$LAB_DIR"
+rm -rf "$SLOT.tmp"
+mkdir -p "$SLOT.tmp"
+if [ -f release.sha ]; then cp -p release.sha "$SLOT.tmp/release.sha"; fi
+if [ -d app/deploy/vps ]; then mkdir -p "$SLOT.tmp/deploy-vps"; rsync -a app/deploy/vps/ "$SLOT.tmp/deploy-vps/"; fi
+if [ -d web ]; then mkdir -p "$SLOT.tmp/web"; rsync -a web/ "$SLOT.tmp/web/"; fi
+for f in smoke-public.py smoke-public.sh; do
+  if [ -f "app/scripts/$f" ]; then mkdir -p "$SLOT.tmp/smoke"; cp -p "app/scripts/$f" "$SLOT.tmp/smoke/$f"; fi
+done
+rm -rf "$SLOT"
+mv "$SLOT.tmp" "$SLOT"
 if [ ! -f images.env ]; then
-  rm -rf prev images.env.prev
-  echo "no images.env on the server (first deploy, or the running stack was built on the server), so this release has nothing to roll back to"
+  rm -f "images.env.$SLOT"
+  echo "no images.env on the server (first deploy, or the running stack was built on the server), so this release has no digests to roll back to. Its compose file, Caddyfile and console are kept in $LAB_DIR/$SLOT, in case the deploy stops before the stack changes"
   exit 0
 fi
-rm -rf prev.tmp
-mkdir -p prev.tmp/deploy-vps prev.tmp/web
-if [ -f release.sha ]; then cp -p release.sha prev.tmp/release.sha; fi
-if [ -d app/deploy/vps ]; then rsync -a app/deploy/vps/ prev.tmp/deploy-vps/; fi
-if [ -d web ]; then rsync -a web/ prev.tmp/web/; fi
-if [ -f app/scripts/smoke-public.py ]; then mkdir -p prev.tmp/smoke; cp -p app/scripts/smoke-public.py prev.tmp/smoke/smoke-public.py; fi
-rm -rf prev
-mv prev.tmp prev
-cp -p images.env images.env.prev
-echo "previous release kept: images.env.prev ($(cat prev/release.sha 2>/dev/null || echo commit unknown)), with its compose file, Caddyfile and console in $LAB_DIR/prev"
+cp -p images.env "images.env.$SLOT"
+echo "previous release kept: images.env.$SLOT ($(cat "$SLOT/release.sha" 2>/dev/null || echo commit unknown)), with its compose file, Caddyfile, console and smoke in $LAB_DIR/$SLOT"
 REMOTE
 }
 
 release_restore() {
-  remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
+  local what="${1:-all}"
+  remote "LAB_DIR=$LAB_DIR SLOT=$LAB_SNAPSHOT WHAT=$what bash -s" <<'REMOTE'
 set -euo pipefail
 cd "$LAB_DIR"
-if [ ! -f images.env.prev ]; then echo "there is no images.env.prev on the server, so there is no previous release to restore" >&2; exit 1; fi
-cp -p images.env.prev images.env
-if [ -f prev/release.sha ]; then cp -p prev/release.sha release.sha; else rm -f release.sha; fi
-if [ -d prev/deploy-vps ]; then mkdir -p app/deploy/vps; rsync -a --delete prev/deploy-vps/ app/deploy/vps/; fi
-if [ -d prev/web ]; then mkdir -p web; rsync -a --delete prev/web/ web/; fi
+if [ "$WHAT" = all ]; then
+  if [ ! -f "images.env.$SLOT" ]; then echo "there is no images.env.$SLOT on the server, so there is no previous release to restore" >&2; exit 1; fi
+  cp -p "images.env.$SLOT" images.env
+  if [ -f "$SLOT/release.sha" ]; then cp -p "$SLOT/release.sha" release.sha; else rm -f release.sha; fi
+elif [ ! -d "$SLOT" ]; then
+  echo "there is no $LAB_DIR/$SLOT on the server, so there are no files of the previous release to put back" >&2
+  exit 1
+fi
+if [ -d "$SLOT/deploy-vps" ]; then mkdir -p app/deploy/vps; rsync -a --delete "$SLOT/deploy-vps/" app/deploy/vps/; fi
+if [ -d "$SLOT/web" ]; then mkdir -p web; rsync -a --delete "$SLOT/web/" web/; fi
 rm -f rehearse-broken.yml
-echo "restored the digests of $(cat release.sha 2>/dev/null || echo 'the previous release') and its compose file, Caddyfile and console"
+if [ "$WHAT" = all ]; then
+  echo "restored the digests of $(cat release.sha 2>/dev/null || echo 'the previous release') and its compose file, Caddyfile and console"
+else
+  echo "put back the compose file, Caddyfile and console of the running release"
+fi
 REMOTE
 }
 
@@ -280,10 +293,12 @@ REMOTE
 }
 
 previous_smoke() {
-  local dir="$1" fallback="$2"
+  local dir="$1" fallback="$2" kept="$LAB_DIR/$LAB_SNAPSHOT/smoke"
   mkdir -p "$dir"
-  if [ -n "$(remote "test -f $LAB_DIR/prev/smoke/smoke-public.py && echo yes || true")" ] && remote "cat $LAB_DIR/prev/smoke/smoke-public.py" > "$dir/smoke-public.py"; then
-    cp "$(dirname "$fallback")/smoke-public.sh" "$dir/smoke-public.sh"
+  if [ -n "$(remote "test -f $kept/smoke-public.py && echo yes || true")" ] && remote "cat $kept/smoke-public.py" > "$dir/smoke-public.py"; then
+    if [ -z "$(remote "test -f $kept/smoke-public.sh && echo yes || true")" ] || ! remote "cat $kept/smoke-public.sh" > "$dir/smoke-public.sh"; then
+      cp "$(dirname "$fallback")/smoke-public.sh" "$dir/smoke-public.sh"
+    fi
     chmod +x "$dir/smoke-public.sh"
     echo "$dir/smoke-public.sh"
   else
@@ -319,17 +334,17 @@ restore_previous_release() {
 }
 
 rollback_release() {
-  local gate="$1" commit="$2" smoke="$3" started=$SECONDS outcome=fail
+  local gate="$1" commit="$2" smoke="$3" swapped_at="${4:-$SECONDS}" started=$SECONDS outcome=fail
   if [ "$gate" = health ]; then outcome=skipped; fi
   if [ "$gate" = rehearsal-not-broken ]; then outcome=pass; fi
   release_log "failed-$gate" "$outcome" "$commit" || true
-  if [ -z "$(remote "test -f $LAB_DIR/images.env.prev && echo yes || true")" ]; then
+  if [ -z "$(remote "test -f $LAB_DIR/images.env.$LAB_SNAPSHOT && echo yes || true")" ]; then
     echo "release $commit failed at the $gate gate and there is no previous release on the server to roll back to. It is still running, broken." >&2
     return 3
   fi
   echo "release $commit failed at the $gate gate, rolling back to the previous digests" >&2
   if restore_previous_release "$smoke" rolled-back rollback-failed; then
-    echo "ROLLED BACK: release $commit failed at the $gate gate, the previous release $(remote "cat $LAB_DIR/release.sha 2>/dev/null || echo '(commit unknown)'") is live again and its smoke passed. Recovered in $((SECONDS - started)) s." >&2
+    echo "ROLLED BACK: release $commit failed at the $gate gate, the previous release $(remote "cat $LAB_DIR/release.sha 2>/dev/null || echo '(commit unknown)'") is live again and its smoke passed. The lab ran the failed release for $((SECONDS - swapped_at)) s, from the swap of images.env to the passing smoke of the previous release; the rollback itself took $((SECONDS - started)) s." >&2
     return 2
   fi
   echo "ROLLBACK FAILED: release $commit failed at the $gate gate and the previous release did not come back healthy either. The lab needs a person now." >&2
@@ -340,6 +355,10 @@ rollback_on_demand() {
   local smoke="$1" current
   if [ -z "$(remote "test -f $LAB_DIR/images.env.prev && echo yes || true")" ]; then
     echo "LAB_ROLLBACK=1: there is no images.env.prev on the server, so there is nothing to roll back to" >&2
+    return 1
+  fi
+  if [ -n "$(remote "cmp -s $LAB_DIR/images.env.prev $LAB_DIR/images.env && echo same || true")" ]; then
+    echo "LAB_ROLLBACK=1: images.env.prev holds the same digests as the live images.env (an automatic or on-demand rollback already went back, or the previous release is the one running), so a rollback would change nothing. Deploy the release you want with LAB_RELEASE=<commit> instead." >&2
     return 1
   fi
   current=$(remote "cat $LAB_DIR/release.sha 2>/dev/null || echo unknown")
