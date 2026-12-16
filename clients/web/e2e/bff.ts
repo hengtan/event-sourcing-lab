@@ -69,6 +69,17 @@ export function operatorToken(signingKey: string, tenant = "uk", minutes = 25): 
   return `${head}.${body}.${createHmac("sha256", signingKey).update(`${head}.${body}`).digest("base64url")}`;
 }
 
+export async function restockAsStaff(http: APIRequestContext, sku: string, available: number): Promise<void> {
+  const signingKey = setting("AUTH_SIGNING_KEY");
+  if (!signingKey) throw new Error("AUTH_SIGNING_KEY is needed to restock as staff (it is in .env)");
+  const port = setting("INVENTORY_PORT") ?? "5082";
+  const set = await http.put(`http://localhost:${port}/stock/${encodeURIComponent(sku)}`, {
+    headers: { Authorization: `Bearer ${operatorToken(signingKey)}` },
+    data: { available },
+  });
+  if (set.status() !== 200) throw new Error(`restocking ${sku} as staff answered ${set.status()}`);
+}
+
 const redisContainer = process.env.BFF_REDIS_CONTAINER ?? "event-sourcing-lab-redis-1";
 
 export async function seedStaffSession(context: BrowserContext, options: { roles: string[]; tenant?: string; email?: string }): Promise<string> {

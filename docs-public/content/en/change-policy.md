@@ -5,7 +5,7 @@ sources:
   - AGENTS.md
   - docs/DOCUMENTACAO-VISUAL.md
 ---
-Every page here lists the repository files it was written from, and a script records a fingerprint of those files. When one of them changes, the build fails until someone reads the page and either confirms it is still right or edits it.
+Every page here lists the repository files it was written from, and a script records a fingerprint of those files. When one of them changes, the pre-commit hook refuses the commit and the build fails until someone reads the page and either confirms it is still right or edits it.
 
 Contributors follow the same rule. A change to behavior or architecture updates every page whose sources changed, in both languages, within the same series of commits.
 

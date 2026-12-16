@@ -229,6 +229,7 @@ internal sealed class CheckoutHarness : IAsyncDisposable
             ["Privacy:Database"] = $"privacy_{_suffix}",
             ["Privacy:MasterKey"] = _masterKey,
             ["Payments:Limit"] = _paymentLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            [Lab.Auth.AuthExtensions.OpenWhenUnconfiguredSetting] = "true",
         };
         if (LabBroker.IsServiceBus)
         {
