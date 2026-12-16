@@ -31,13 +31,13 @@ Every one of the 44 requirements in the full document carries one of four labels
 
 | Part | Requirements | Proven | Simulated | Measured | Not proven |
 |---|---|---|---|---|---|
-| Functional | 22 | 17 | 5 | 0 | 0 |
-| Non-functional | 22 | 10 | 0 | 7 | 5 |
-| Total | 44 | 27 | 5 | 7 | 5 |
+| Functional | 22 | 16 | 5 | 1 | 0 |
+| Non-functional | 22 | 7 | 0 | 8 | 7 |
+| Total | 44 | 23 | 5 | 9 | 7 |
 
 ### The reference run
 
-The test numbers come from one named run, [CI run 49742338893](https://github.com/hengtan/event-sourcing-lab/actions/runs/49742338893), from 16 December 2026 on commit `5e6f895`, and they age as `main` moves on. The table counts test executions per CI step, so a test that needs infrastructure shows up as skipped in the step without it and as passed in its integration job.
+The test numbers come from one named run, [CI run 49742338893](https://github.com/hengtan/event-sourcing-lab/actions/runs/49742338893), from 16 December 2026 on commit `5e6f895`, and they age as `main` moves on. The table counts the test executions of every step in the CI workflow that reports tests one by one, so a test that needs infrastructure shows up as skipped in the step without it and as passed in its integration job.
 
 | CI step | Passed | Skipped | Failed |
 |---|---|---|---|
@@ -51,9 +51,12 @@ The test numbers come from one named run, [CI run 49742338893](https://github.co
 | Typed TypeScript client | 9 | 0 | 0 |
 | Browser end to end with axe, in three shards | 153 | 2 | 0 |
 | Browser end to end with short sessions | 2 | 0 | 0 |
-| Total | 4,252 | 334 | 0 |
+| Repository checks: diagram and guide site tests | 29 | 0 | 0 |
+| Published guide site image, in the browser with axe | 15 | 0 | 0 |
+| Docs portal against the running services: contract, examples and Try it | 6 | 0 | 0 |
+| Total | 4,302 | 334 | 0 |
 
-No test failed. Even so, 20 .NET tests ran nowhere in that run: 10 contract tests against provider sandboxes that need keys, 6 alert and log tests and 3 Debezium outbox tests whose infrastructure the runner doesn't start, and the corpus recorder, which only runs by hand. The [failure matrix](failures) shows which failure each proven test covers.
+No counted test failed. The docs portal's Schemathesis stage stays out of the table, because it compares classes of finding with a baseline instead of reporting tests: its log shows dozens of "failures", and the step passed because every class was already known. The Prometheus rule tests and the checks that aren't tests, such as the secret scan, stay out for the same reason. Even so, 20 .NET tests ran nowhere in that run: 10 contract tests against provider sandboxes that need keys, 6 alert and log tests and 3 Debezium outbox tests whose infrastructure the runner doesn't start, and the corpus recorder, which only runs by hand. The [failure matrix](failures) shows which failure each proven test covers.
 
 ## Step 1: understand the problem and set the requirements
 

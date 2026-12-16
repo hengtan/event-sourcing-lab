@@ -6,7 +6,7 @@ Portuguese version: [../FALHAS.md](../FALHAS.md).
 
 ## How this page stays true
 
-Every test named here ran and passed in the reference run, CI run 49742338893 on 16 December 2026, and none of them is among the tests that skip on the runner. The table can't rot quietly either: `docs-public/tests/evidence.test.mjs` reads it in both languages and in both editions, and fails when a quoted file or method no longer exists, or when the lists of tests drift apart. So renaming or deleting a test without fixing this page turns the docs check red.
+Every test named here ran and passed in the reference run, CI run 49742338893 on 16 December 2026, and none of them is among the tests that skip on the runner. The table can't rot quietly either: `docs-public/tests/evidence.test.mjs` reads it in both languages and in both editions, and fails when a quoted file or method no longer exists, when the method stops being a test because it lost its `[Fact]` or `[Theory]` or gained a `Skip`, or when the lists of tests drift apart. So renaming or deleting a test without fixing this page turns the docs check red.
 
 ## Accounts
 
@@ -45,7 +45,7 @@ Every test named here ran and passed in the reference run, CI run 49742338893 on
 | The bank times out, duplicates and reorders, all at once | No money vanishes and nothing is paid twice | `tests/Integration/Lab.Ledger.IntegrationTests/BankChaosTests.cs` `With_every_fault_on_no_money_vanishes_and_none_is_paid_twice` |
 | The bank times out after it already did the work | The retry finds the bank transfer and never creates a second one | `tests/Integration/Lab.Ledger.IntegrationTests/BankChaosTests.cs` `A_timeout_after_the_bank_did_the_work_never_creates_a_second_transfer` |
 | The bank answers with something that isn't a definite outcome | The money stays held and an ops item is opened, never a success or a refusal | `tests/Unit/Lab.Ledger.Tests/FailClosedTests.cs` `An_answer_that_is_not_a_definite_outcome_keeps_the_money_held_and_opens_an_ops_item` |
-| A webhook arrives without a valid signature | It's refused and moves no money | `tests/Integration/Lab.Ledger.IntegrationTests/BankChaosTests.cs` `A_webhook_without_a_valid_signature_is_refused` |
+| A webhook arrives without a valid signature | It's refused and moves no money | `tests/Integration/Lab.Ledger.IntegrationTests/BankChaosTests.cs` `A_webhook_without_a_valid_signature_is_refused`, `A_forged_settlement_moves_no_money` |
 | The bank is down | The breaker opens, the ledger stops calling it and recovers once the bank is back | `tests/Integration/Lab.Ledger.IntegrationTests/BankChaosTests.cs` `A_bank_that_is_down_opens_the_breaker_and_the_ledger_stops_calling_it_then_recovers` |
 | The bank of one tenant fails | Only that tenant's breaker opens, and the other tenant keeps paying out | `tests/Integration/Lab.Ledger.IntegrationTests/TenantBankTests.cs` `A_failing_bank_for_tenant_uk_opens_only_its_own_breaker_and_tenant_us_keeps_paying_out` |
 | A settlement webhook is lost | Reconciliation opens an item with an owner, and it closes itself when the webhook finally arrives | `tests/Integration/Lab.Ledger.IntegrationTests/ReconciliationApiTests.cs` `A_lost_webhook_is_found_worked_by_a_person_and_heals_when_the_webhook_finally_arrives` |
@@ -101,7 +101,7 @@ Every test named here ran and passed in the reference run, CI run 49742338893 on
 | A message lands in a dead letter topic | It becomes an ops item that never exposes its payload | `tests/Integration/Lab.Ledger.IntegrationTests/OpsInfraTests.cs` `A_message_that_landed_in_a_dead_letter_topic_becomes_an_item_and_never_exposes_its_payload` |
 | Consumers join, leave and are killed with SIGKILL during a backlog | Every effect is applied once and in revision order per account | `tests/Integration/Lab.Messaging.IntegrationTests/KafkaOrderingAndRebalanceTests.cs` `A_backlog_survives_members_joining_leaving_and_being_killed_with_every_effect_applied_once_and_in_revision_order` |
 | The event store commits an append but the answer is lost | The reload finds the event and the command is saved once | `tests/Unit/Lab.BuildingBlocks.Tests/AppendOutcomeUnknownTests.cs` `With_the_keyed_policy_an_append_committed_but_unanswered_is_found_on_reload_and_saved_once` |
-| A replica is killed under load behind the gateway | No read and no keyed write fails | `tests/Integration/Lab.Gateway.IntegrationTests/GatewayTests.cs` `Killing_a_replica_under_load_fails_no_read_and_no_keyed_write` |
+| A stand-in replica is killed under load behind the gateway | No read and no keyed write fails | `tests/Integration/Lab.Gateway.IntegrationTests/GatewayTests.cs` `Killing_a_replica_under_load_fails_no_read_and_no_keyed_write` |
 | The shared rate limit store is down | A closed route answers 503 without doing anything, and a local route falls back to the per-replica limit | `tests/Unit/Lab.BuildingBlocks.Tests/DistributedRateLimitTests.cs` `With_the_store_down_a_closed_route_is_a_503_that_did_nothing_while_a_local_write_still_runs`, `With_the_store_down_a_local_route_falls_back_to_the_per_replica_limit` |
 | An AI agent tries to write through the ledger tools | The reader refuses, and the tools only ever issue GET | `tests/Integration/Lab.AgentTools.IntegrationTests/AgentToolsApiTests.cs` `The_reader_refuses_to_write_even_if_asked`, `The_tools_only_ever_issue_GET_requests_to_the_ledger` |
 

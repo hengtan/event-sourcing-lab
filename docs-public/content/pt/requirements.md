@@ -31,13 +31,13 @@ Cada um dos 44 requisitos do documento completo traz um de quatro rótulos, que 
 
 | Parte | Requisitos | Provado | Simulado | Medido | Não provado |
 |---|---|---|---|---|---|
-| Funcionais | 22 | 17 | 5 | 0 | 0 |
-| Não funcionais | 22 | 10 | 0 | 7 | 5 |
-| Total | 44 | 27 | 5 | 7 | 5 |
+| Funcionais | 22 | 16 | 5 | 1 | 0 |
+| Não funcionais | 22 | 7 | 0 | 8 | 7 |
+| Total | 44 | 23 | 5 | 9 | 7 |
 
 ### A execução de referência
 
-Os números de teste vêm de uma execução nomeada, a [execução 49742338893 do CI](https://github.com/hengtan/event-sourcing-lab/actions/runs/49742338893), de 16 de dezembro de 2026, no commit `5e6f895`, e envelhecem conforme a `main` avança. A tabela conta execuções de teste por etapa do CI, então um teste que precisa de infraestrutura aparece como pulado na etapa sem ela e como aprovado no seu job de integração.
+Os números de teste vêm de uma execução nomeada, a [execução 49742338893 do CI](https://github.com/hengtan/event-sourcing-lab/actions/runs/49742338893), de 16 de dezembro de 2026, no commit `5e6f895`, e envelhecem conforme a `main` avança. A tabela conta as execuções de teste de todas as etapas do workflow de CI que relatam testes um a um, então um teste que precisa de infraestrutura aparece como pulado na etapa sem ela e como aprovado no seu job de integração.
 
 | Etapa do CI | Passaram | Pularam | Falharam |
 |---|---|---|---|
@@ -51,9 +51,12 @@ Os números de teste vêm de uma execução nomeada, a [execução 49742338893 d
 | Cliente TypeScript tipado | 9 | 0 | 0 |
 | Navegador ponta a ponta com axe, em três partes | 153 | 2 | 0 |
 | Navegador ponta a ponta com sessão curta | 2 | 0 | 0 |
-| Total | 4.252 | 334 | 0 |
+| Checagens do repositório: testes dos diagramas e do site de guias | 29 | 0 | 0 |
+| Imagem publicada do site de guias, no navegador com axe | 15 | 0 | 0 |
+| Portal de docs contra os serviços: contrato, exemplos e Try it | 6 | 0 | 0 |
+| Total | 4.302 | 334 | 0 |
 
-Nenhum teste falhou. Mesmo assim, 20 testes .NET não rodaram em lugar nenhum dessa execução: 10 de contrato contra sandboxes de provedores, que pedem chaves, 6 de alertas e logs e 3 do outbox com Debezium, cuja infraestrutura o runner não sobe, e o gravador do corpus, que só roda à mão. A [matriz de falhas](failures) mostra qual falha cada teste provado cobre.
+Nenhum teste contado falhou. O Schemathesis do portal de docs fica fora da tabela, porque compara as classes de achado com uma linha de base em vez de relatar testes: o log dele mostra dezenas de "failures", e a etapa passou porque todas as classes eram conhecidas. Pelo mesmo motivo ficam de fora os testes de regra do Prometheus e as checagens que não são testes, como a varredura de segredos. Mesmo assim, 20 testes .NET não rodaram em lugar nenhum dessa execução: 10 de contrato contra sandboxes de provedores, que pedem chaves, 6 de alertas e logs e 3 do outbox com Debezium, cuja infraestrutura o runner não sobe, e o gravador do corpus, que só roda à mão. A [matriz de falhas](failures) mostra qual falha cada teste provado cobre.
 
 ## Etapa 1: entenda o problema e estabeleça os requisitos
 
