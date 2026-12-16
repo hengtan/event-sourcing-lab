@@ -23,6 +23,7 @@ Quando cada um rodar pela primeira vez, esta tabela muda junto com o número do 
 ```text
 images ──────────────┬─> contracts-and-front ─┐
                      ├─> e2e (3 partes) ──────┤
+                     ├─> onboarding ──────────┤
                      ├─> docs-live ───────────┤
                      └─> docs-image ──────────┤
 checks ───────────────────────────────────────┤
@@ -38,6 +39,7 @@ integration (3 grupos) ───────────────────
 | `integration` | Três grupos de testes de integração contra a infraestrutura real (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO e, num grupo, Keycloak), sem imagem de serviço, a não ser o simulador de Service Bus (veja a exceção abaixo) | nada |
 | `contracts-and-front` | Contratos OpenAPI em dia, client tipado, front e o e2e de sessão curta contra os serviços rodando | `images` |
 | `e2e` | O e2e de navegador com acessibilidade, dividido em três pilhas | `images` |
+| `onboarding` | Roda o `make lab` num checkout limpo, sem `.env`, sem `node_modules` e sem contêiner, até um usuário semeado entrar pelo console; registra o tempo no resumo do run e roda de novo para mostrar que nada muda (veja "Onboarding em um comando") | `images` |
 | `docs-live` | Portal de docs contra os serviços (Schemathesis, exemplos, snippets, Try it) | `images` |
 | `docs-image` | Sobe a imagem `study` que a VPS roda, em `/estudo`, e passa nela os testes de navegação, troca de idioma, política de segurança e axe; sobe também a imagem `docs` e confere as rotas que o health check da VPS usa | `images` |
 | `promote` | Só num push no `main`, depois de todos os outros jobs passarem: põe a tag `main` em cada digest testado e grava o `release.json` | todos |
@@ -93,9 +95,29 @@ O `images.yml` não constrói mais nada. Numa tag `v*`, ele procura o run de CI 
 
 Um pull request vindo de um fork recebe um token sem escrita em pacotes, então o `images` não teria como empurrar. O primeiro passo do job compara `github.event.pull_request.head.repo.full_name` com `github.repository` e, quando são diferentes, encerra sem construir, com o mapa vazio e o output `fork` igual a `true`. Só com essa marca a `lab-stack` aceita o mapa vazio e volta ao comportamento antigo, com o build paralelo no próprio runner, e o `docs-image` constrói `study` e `docs` com o mesmo `docker-bake.hcl`. A intenção é que o run de um fork fique mais lento sem falhar por falta de permissão, mas esse caminho ainda não rodou, já que nenhum fork abriu pull request.
 
+## Onboarding em um comando
+
+Quem acabou de clonar o repositório roda `make lab` e recebe o lab de pé, com três bancos de demonstração e o console aberto em http://localhost:5173. O comando encadeia quatro coisas, e cada uma também existe sozinha:
+
+1. `make bootstrap` (`scripts/onboarding.py bootstrap`) cria o `.env` a partir do `.env.example` e preenche os segredos que o compose exige com `${NOME:?}`: `PRIVACY_MASTER_KEY`, `AUTH_SIGNING_KEY`, `BFF_SESSION_KEY` e `PASSWORD_PEPPER`. Um segredo que já tem valor nunca é trocado, e uma linha que falta num `.env` antigo é acrescentada no fim. Quando não falta nada, o arquivo nem é regravado, por isso rodar duas vezes deixa o `.env` byte a byte igual. Nenhum valor aparece na saída, e o arquivo nasce com modo 600.
+2. `make doctor` confere curl, openssl, npm, Node 20 ou mais novo, o plugin `docker compose` v2 e o daemon do Docker, avisa quando o Docker tem menos de 6 GiB e cobra de cada segredo a mesma regra que o serviço aplica: a chave mestra decodifica para exatamente 32 bytes, o pepper para pelo menos 32, e a chave de assinatura e a de sessão do BFF têm pelo menos 32 bytes de texto. Quando algo falha, ele diz o que é e como resolver.
+3. `scripts/lab.sh` sobe a infraestrutura e todos os serviços que o console chama (os mesmos alvos `up-checkout`, `up-transfers` e `up-ledger` que o CI usa), espera o `/health` de cada um e o Mailpit, instala o console e o client tipado se faltar `node_modules` e sobe o Vite em segundo plano, com o pid em `.lab/web.pid` e o log em `.lab/web.log`.
+4. Por fim, ele faz login como `ana@uk.demo.test` pelo próprio console, ou seja, pelo proxy do Vite até o BFF e o Identity, com a origem e o cabeçalho de CSRF que o navegador manda. Se a resposta é 401, os bancos ainda não existem: ele roda o `scripts/seed-demo.sh` uma vez e tenta de novo. Só um 200 encerra o comando, que então grava o tempo em `.lab/ready-seconds`, abre o navegador (fora do CI) e mostra as credenciais. `make lab-stop` para o console e `make down`, os contêineres.
+
+Os testes em `tests/Scripts/test_onboarding.py` rodam no `checks` e cobrem o `bootstrap` e o `doctor`: o clone novo recebe todos os segredos válidos, a segunda execução não muda um byte, um valor do desenvolvedor sobrevive, a linha que faltava é acrescentada uma vez só, a saída nunca traz um segredo e cada regra de tamanho recusa o valor errado. Um teste de deriva lê o `infra/docker-compose.yml` e falha se aparecer um `${NOME:?}` que o `bootstrap` não conhece, e assim o README não volta a esquecer uma chave nova. Cada um desses testes foi visto falhando com o código quebrado de propósito.
+
+O job `onboarding` prova o comando inteiro a cada push. Ele começa de um checkout limpo, confere que não há `.env`, `node_modules` nem contêiner rodando, roda `make lab` e escreve o tempo no resumo do run. Depois roda `make bootstrap` e `make lab` de novo e confere que o hash do `.env` não mudou, que a saída diz que os bancos já tinham dados (nada foi semeado duas vezes) e que o console em execução foi reaproveitado.
+
+O CI não prova tudo, e vale dizer o quê:
+
+- No CI, as imagens dos serviços são puxadas pelo digest que o job `images` publicou (a `lab-stack` com `stack: images` só fixa os digests e não sobe nada). Num notebook, a primeira execução constrói essas imagens, então o tempo do CI não é o tempo de quem clona pela primeira vez.
+- O runner do GitHub tem mais memória e rede melhor que uma máquina de 8 GB comum, e o tempo foi medido uma vez por run, sem repetição.
+- Nenhum navegador abre no CI. O login pelo proxy do console prova a cadeia Vite, BFF, Identity e seed, mas não a tela; a tela é coberta pelos jobs `e2e`.
+- O comando pressupõe as portas padrão livres. Se outra coisa ocupa a 5173, ou o `.env` muda as portas, o `make lab` espera nas portas padrão e falha com a mensagem de qual serviço não respondeu.
+
 ## O guarda do pipeline
 
-O `scripts/ci-test-coverage.py` roda no `checks` e falha o run em dois casos. O primeiro já existia: um projeto de teste que precisa de infraestrutura e não é rodado por nenhum passo de integração. O segundo veio com esta mudança: um job que sobe a pilha completa sem esperar pelo `images` ou sem passar à `lab-stack` os digests e a marca de fork (ele voltaria a compilar escondido), um `promote` que não espera por todos os outros jobs e um `promote` cujo `if:` não é exatamente `github.event_name == 'push' && github.ref == 'refs/heads/main'`. Essa última regra existe porque um `always()`, `failure()` ou `!cancelled()` no `if:` faria o `promote` rodar depois de um job vermelho e pôr a tag `main` numa imagem que não passou. Numa cópia descartável do repositório, trocar o `if:` por `always() && ...` fez o guarda acusar o problema, e o arquivo real passa com zero problemas.
+O `scripts/ci-test-coverage.py` roda no `checks` e falha o run em dois casos. O primeiro já existia: um projeto de teste que precisa de infraestrutura e não é rodado por nenhum passo de integração. O segundo veio com esta mudança: um job que sobe a pilha completa, ou só fixa as imagens com `stack: images`, sem esperar pelo `images` ou sem passar à `lab-stack` os digests e a marca de fork (ele voltaria a compilar escondido), um `promote` que não espera por todos os outros jobs e um `promote` cujo `if:` não é exatamente `github.event_name == 'push' && github.ref == 'refs/heads/main'`. Essa última regra existe porque um `always()`, `failure()` ou `!cancelled()` no `if:` faria o `promote` rodar depois de um job vermelho e pôr a tag `main` numa imagem que não passou. Numa cópia descartável do repositório, trocar o `if:` por `always() && ...` fez o guarda acusar o problema, e o arquivo real passa com zero problemas.
 
 ## Deploy na VPS
 

@@ -37,7 +37,7 @@ English version: [README.md](README.md). Os documentos técnicos em inglês fica
 | Multi-tenant e acesso | Tenant vindo do token em todo comando, evento e consulta. Papéis. Testes de isolamento | Identidade (emissor interno) | Os testes de Keycloak precisam de um realm no ar e são pulados sem ele |
 | Ferramentas para agentes | MCP sobre HTTP, tokens curtos com escopo, leitura somente GET, trilha com cadeia de hash, ao vivo em container | | Um cliente MCP de terceiros |
 | Observabilidade | Traces em 6 serviços em containers, métricas, alertas de queima de SLO que chegaram ao Alertmanager e resolveram, testes de promtool. Rota, agrupamento, inibição e aviso de resolução testados contra o Alertmanager em execução, e uma requisição achada no Loki pelo correlation id | O plantão (um receptor de webhook de teste) | Paging real, retenção de logs além de 72 horas num disco local |
-| Entrega | CI a cada push, varredura de segredo no hook e no CI, Kubernetes local (k3s) com segurança restrita e políticas de rede, Bicep do Azure compilado e verificado pelo linter no CI, cada imagem construída uma vez por commit e testada pelo digest nos pull requests ([pipeline de CI](docs/PIPELINE-DE-CI.md)) | | O desenho Bicep do Azure nunca foi implantado (sem assinatura, então sem `what-if`). A promoção no `main`, a tag de versão, o caminho de pull request de fork e o deploy da VPS pelo digest estão escritos, mas ainda não rodaram |
+| Entrega | CI a cada push, varredura de segredo no hook e no CI, Kubernetes local (k3s) com segurança restrita e políticas de rede, Bicep do Azure compilado e verificado pelo linter no CI, cada imagem construída uma vez por commit e testada pelo digest nos pull requests ([pipeline de CI](docs/PIPELINE-DE-CI.md)). Um comando, `make lab`, leva um checkout limpo até o console com dados e um login de verdade, a cada push, e uma segunda execução mostra que nada muda | | O desenho Bicep do Azure nunca foi implantado (sem assinatura, então sem `what-if`). A promoção no `main`, a tag de versão, o caminho de pull request de fork e o deploy da VPS pelo digest estão escritos, mas ainda não rodaram. O tempo do `make lab` num notebook: o CI puxa as imagens pelo digest, enquanto a primeira execução na sua máquina as constrói, e nenhum navegador abre no CI |
 | Open banking, PSP, KYC | A suíte de contrato roda contra os simuladores | Adaptadores no estilo Plaid, Stripe e KYC | Os adaptadores de sandbox nunca rodaram, precisam das suas chaves |
 | Desempenho e escala | Script de carga reproduzível e uma execução local: leitura, depósito e transferência em degraus de concorrência, com e sem o limitador. Números, pontos de saturação e ressalvas em [docs/CARGA.md](docs/CARGA.md) | | Capacidade. É uma máquina, um nó, Docker, degraus de 10 s, uma execução por modo. Vários nós e carga de produção não foram medidos |
 | Conformidade | | | O lab mostra a forma dos controles, não uma certificação |
@@ -51,10 +51,15 @@ Na última execução completa, cerca de 600 testes passaram e 17 foram pulados 
 ## Comece rápido
 
 ```bash
-cp .env.example .env
-make key              # cole em PRIVACY_MASTER_KEY
-openssl rand -base64 48   # cole em AUTH_SIGNING_KEY
-make key              # cole em PASSWORD_PEPPER
+make lab
+```
+
+Esse único comando leva um clone novo até o lab de pé, com dados e o console aberto. Ele grava o `.env` com segredos novos (`make bootstrap`), confere suas ferramentas e esses segredos (`make doctor`), sobe a infraestrutura e todos os serviços que o console chama, cria três bancos de demonstração, sobe o console em segundo plano, faz login de um usuário semeado através dele e abre http://localhost:5173. Entre como `ana@uk.demo.test`, `bruno@us.demo.test` ou `carla@br.demo.test`, com a senha `demo-password-123`. Rodar de novo não estraga nada: ele nunca troca um segredo que você já tem, não semeia duas vezes e reaproveita o console que já está rodando. O `make lab-stop` para o console e o `make down` para os contêineres. O [pipeline de CI](docs/PIPELINE-DE-CI.md#onboarding-em-um-comando) roda esse comando num checkout limpo a cada push e registra quanto ele leva.
+
+Se você prefere ir passo a passo, a demo do ciclo do dinheiro precisa de uma pilha menor:
+
+```bash
+make bootstrap        # .env com todos os segredos obrigatórios; um valor que já existe nunca é trocado
 make up-agents        # EventStoreDB, Postgres, FakeBank, Ledger, AgentTools
 make demo-product     # carga, depósito a prazo, cartão, conciliação, leitura do agente
 make web              # o console em http://localhost:5173

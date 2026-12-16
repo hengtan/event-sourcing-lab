@@ -7,10 +7,12 @@ This script lets you present the lab in ten minutes, from event sourcing to the 
 ## Setup, before you start
 
 ```bash
-make key                 # cole o valor em PRIVACY_MASTER_KEY no .env, uma vez
-make up-checkout up-transfers   # sobe também o BFF; precisa de BFF_SESSION_KEY no .env (openssl rand -base64 48)
-make demo                # confirma que está tudo de pé; leva cerca de 9 segundos
+make bootstrap           # writes .env with every required secret; running it again changes nothing
+make up-checkout up-transfers   # also starts the BFF
+make demo                # confirms everything is up; takes about 9 seconds
 ```
+
+`make bootstrap` never replaces a secret that's already set, so it also fixes an older `.env` that's missing a newer key. If you want the whole lab instead, with the console open and three seeded banks, `make lab` does it in one command, and `make doctor` tells you what's missing when something refuses to start.
 
 Keep EventStoreDB open at http://localhost:2113 (Stream Browser tab) and, if you ran `make up-all`, the Kafka UI at http://localhost:8080.
 

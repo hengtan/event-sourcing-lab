@@ -37,7 +37,7 @@ Looking for Portuguese? See [README.pt-BR.md](README.pt-BR.md). English technica
 | Multi-tenancy and access | Tenant from the token on every command, event and query. Roles. Tenant isolation tests | Identity (an internal issuer) | Keycloak tests need a running realm and skip without it |
 | Agent tooling | MCP over HTTP, scoped short-lived agent tokens, read-only ledger access, hash-chained audit log, live in a container | | A third-party MCP client |
 | Observability | Traces across 6 services in containers, metrics, SLO burn-rate alerts that reached Alertmanager and resolved, promtool tests. Alert routing, grouping, inhibition and resolved notices tested against a running Alertmanager, and a request found in Loki by its correlation id | The pager (a test webhook receiver) | Real paging, log retention beyond 72 hours on one local disk |
-| Delivery | CI on every push, secret scan in a pre-commit hook and in CI, local Kubernetes (k3s) with restricted pod security and network policies, the Azure Bicep compiled and linted in CI, every image built once per commit and tested by digest on pull requests ([CI pipeline](docs/en/CI-PIPELINE.md)) | | The Azure Bicep design was never deployed (no subscription, so no `what-if`). Promotion on `main`, the version tag retag, the fork pull request path and the VPS deploy by digest are written but have not run yet |
+| Delivery | CI on every push, secret scan in a pre-commit hook and in CI, local Kubernetes (k3s) with restricted pod security and network policies, the Azure Bicep compiled and linted in CI, every image built once per commit and tested by digest on pull requests ([CI pipeline](docs/en/CI-PIPELINE.md)). One command, `make lab`, takes a fresh checkout to a seeded console and a real sign-in on every push, and a second run shows it changes nothing | | The Azure Bicep design was never deployed (no subscription, so no `what-if`). Promotion on `main`, the version tag retag, the fork pull request path and the VPS deploy by digest are written but have not run yet. How long `make lab` takes on a laptop: CI pulls the service images by digest, while your first run builds them, and no browser opens in CI |
 | Open banking, PSP, KYC | Provider contract suite runs against the simulators | Plaid-style, Stripe-style and KYC adapters | Sandbox adapters never ran, they need your keys |
 | Performance and scale | A reproducible load script and one local run: reads, deposits and transfers at stepped concurrency, with and without the limiter. Numbers, saturation points and caveats in [docs/CARGA.md](docs/CARGA.md) | | Capacity. The run is one machine, one node, Docker, 10 s steps, one execution per mode. Multi-node behaviour and production load were not measured |
 | Compliance | | | The lab shows the shape of controls, not a certification |
@@ -79,10 +79,15 @@ flowchart LR
 ## Quick start
 
 ```bash
-cp .env.example .env
-make key              # paste the value into PRIVACY_MASTER_KEY
-openssl rand -base64 48   # paste into AUTH_SIGNING_KEY
-make key              # paste the value into PASSWORD_PEPPER
+make lab
+```
+
+That one command takes a fresh clone to a running, seeded lab with the console open. It writes `.env` with fresh secrets (`make bootstrap`), checks your tools and those secrets (`make doctor`), starts the infrastructure and every service the console calls, seeds three demo banks, starts the console in the background, signs a seeded user in through it and opens http://localhost:5173. Sign in as `ana@uk.demo.test`, `bruno@us.demo.test` or `carla@br.demo.test` with the password `demo-password-123`. Running it again is safe: it never replaces a secret you already have, doesn't seed twice and reuses a console that's already running. `make lab-stop` stops the console and `make down` stops the containers. The [CI pipeline](docs/en/CI-PIPELINE.md#onboarding-in-one-command) runs it on a fresh checkout on every push and records how long it takes.
+
+If you'd rather go step by step, the money lifecycle demo needs a smaller stack:
+
+```bash
+make bootstrap        # .env with every required secret; an existing value is never replaced
 make up-agents        # EventStoreDB, Postgres, FakeBank, Ledger, AgentTools
 make demo-product     # fund, term deposit, card payment, reconcile, agent read
 make web              # the console at http://localhost:5173

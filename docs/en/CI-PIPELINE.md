@@ -23,6 +23,7 @@ When each of these runs for the first time, this table changes along with the nu
 ```text
 images ──────────────┬─> contracts-and-front ─┐
                      ├─> e2e (3 shards) ──────┤
+                     ├─> onboarding ──────────┤
                      ├─> docs-live ───────────┤
                      └─> docs-image ──────────┤
 checks ───────────────────────────────────────┤
@@ -38,6 +39,7 @@ integration (3 groups) ───────────────────
 | `integration` | Three groups of integration tests against real infrastructure (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO and, in one group, Keycloak), with no service image, except the Service Bus simulator (see the exception below) | nothing |
 | `contracts-and-front` | OpenAPI contracts up to date, the typed client, the front and the short session e2e against the running services | `images` |
 | `e2e` | The browser end to end suite with accessibility checks, dealt out to three stacks | `images` |
+| `onboarding` | Runs `make lab` on a fresh checkout, with no `.env`, no `node_modules` and no container, until a seeded user signs in through the console; records the time in the run summary and runs it again to show nothing changes (see "Onboarding in one command") | `images` |
 | `docs-live` | The docs portal against the services (Schemathesis, examples, snippets, Try it) | `images` |
 | `docs-image` | Serves the `study` image the VPS runs at `/estudo` and runs the navigation, language switch, security policy and axe tests on it; it also serves the `docs` image and checks the routes the VPS health check uses | `images` |
 | `promote` | Only on a push to `main`, after every other job passed: tags each tested digest as `main` and writes `release.json` | all of them |
@@ -93,9 +95,29 @@ Permissions stay minimal. The whole workflow has `contents: read` and `packages:
 
 A pull request from a fork gets a token that can't write packages, so `images` would have nowhere to push. The job's first step compares `github.event.pull_request.head.repo.full_name` with `github.repository` and, when they differ, ends without building, with an empty map and its `fork` output set to `true`. Only with that flag does `lab-stack` accept the empty map and fall back to the old behavior with the parallel build on the runner, and `docs-image` builds `study` and `docs` from the same `docker-bake.hcl`. The intent is that a fork's run is slower without failing on permissions, but this path hasn't run yet, because no fork has opened a pull request.
 
+## Onboarding in one command
+
+If you've just cloned the repository, `make lab` gets you a running lab with three demo banks and the console open at http://localhost:5173. It chains four steps, and each one also works on its own:
+
+1. `make bootstrap` (`scripts/onboarding.py bootstrap`) creates `.env` from `.env.example` and fills the secrets the compose file requires with `${NAME:?}`: `PRIVACY_MASTER_KEY`, `AUTH_SIGNING_KEY`, `BFF_SESSION_KEY` and `PASSWORD_PEPPER`. A secret that already has a value is never replaced, and a line that's missing from an older `.env` is appended at the end. When nothing is missing the file isn't even rewritten, so running it twice leaves `.env` byte for byte the same. No value is ever printed, and the file is created with mode 600.
+2. `make doctor` checks curl, openssl, npm, Node 20 or newer, the `docker compose` v2 plugin and the Docker daemon, warns when Docker has less than 6 GiB, and holds each secret to the rule its service applies: the master key must decode to exactly 32 bytes, the pepper to at least 32, and the signing key and the BFF session key must be at least 32 bytes of text. When something fails, it tells you what and how to fix it.
+3. `scripts/lab.sh` starts the infrastructure and every service the console calls (the same `up-checkout`, `up-transfers` and `up-ledger` targets CI uses), waits for each `/health` and for Mailpit, installs the console and the typed client when `node_modules` is missing, and starts Vite in the background, with its pid in `.lab/web.pid` and its log in `.lab/web.log`.
+4. Finally, it signs in as `ana@uk.demo.test` through the console itself, which means through the Vite proxy to the BFF and Identity, with the origin and the CSRF header a browser sends. A 401 means the banks don't exist yet, so it runs `scripts/seed-demo.sh` once and tries again. Only a 200 ends the command, which then writes the time to `.lab/ready-seconds`, opens the browser (outside CI) and prints the credentials. `make lab-stop` stops the console and `make down` stops the containers.
+
+The tests in `tests/Scripts/test_onboarding.py` run in `checks` and cover `bootstrap` and `doctor`: a fresh clone gets every secret in a valid shape, a second run doesn't change a byte, a developer's own value survives, a missing line is appended exactly once, the output never carries a secret, and each length rule refuses the wrong value. A drift test reads `infra/docker-compose.yml` and fails when a `${NAME:?}` shows up that `bootstrap` doesn't know, so the README can't fall behind a new key again. Each of these tests was seen failing against deliberately broken code.
+
+The `onboarding` job proves the whole command on every push. It starts from a fresh checkout, checks that there's no `.env`, no `node_modules` and no running container, runs `make lab` and writes the time to the run summary. Then it runs `make bootstrap` and `make lab` again and checks that the hash of `.env` didn't change, that the output says the banks were already seeded (nothing was seeded twice) and that the running console was reused.
+
+CI doesn't prove everything, and here's what it leaves out:
+
+- In CI the service images are pulled by the digest the `images` job published (`lab-stack` with `stack: images` only pins the digests and starts nothing). On a laptop the first run builds those images, so the CI time isn't what a first-time clone takes.
+- A GitHub runner has more memory and a faster network than a typical 8 GB machine, and the time is measured once per run, with no repetition.
+- No browser opens in CI. Signing in through the console's proxy proves the chain from Vite to the BFF, Identity and the seed, but not the screen; the `e2e` jobs cover the screen.
+- The command assumes the default ports are free. If something else holds 5173, or `.env` changes the ports, `make lab` waits on the defaults and fails naming the service that didn't answer.
+
 ## The pipeline guard
 
-`scripts/ci-test-coverage.py` runs in `checks` and fails the run in two cases. The first one was already there: a test project that needs infrastructure and isn't run by any integration step. The second came with this change: a job that starts the full stack without waiting for `images` or without passing the digests and the fork flag to `lab-stack` (it would quietly go back to compiling), a `promote` that doesn't wait for every other job, and a `promote` whose `if:` isn't exactly `github.event_name == 'push' && github.ref == 'refs/heads/main'`. That last rule exists because an `always()`, `failure()` or `!cancelled()` in the `if:` would let `promote` run after a red job and tag an image that didn't pass as `main`. In a throwaway copy of the repository, changing the `if:` to `always() && ...` made the guard report it, and the real file passes with zero problems.
+`scripts/ci-test-coverage.py` runs in `checks` and fails the run in two cases. The first one was already there: a test project that needs infrastructure and isn't run by any integration step. The second came with this change: a job that starts the full stack, or only pins the images with `stack: images`, without waiting for `images` or without passing the digests and the fork flag to `lab-stack` (it would quietly go back to compiling), a `promote` that doesn't wait for every other job, and a `promote` whose `if:` isn't exactly `github.event_name == 'push' && github.ref == 'refs/heads/main'`. That last rule exists because an `always()`, `failure()` or `!cancelled()` in the `if:` would let `promote` run after a red job and tag an image that didn't pass as `main`. In a throwaway copy of the repository, changing the `if:` to `always() && ...` made the guard report it, and the real file passes with zero problems.
 
 ## Deploying to the VPS
 

@@ -18,14 +18,12 @@ Every command below was run against the stack in this repository, and the output
 ### Before you start
 
 ```bash
-cp .env.example .env
-make key                 # paste the value into PRIVACY_MASTER_KEY in .env
-openssl rand -base64 48  # paste into AUTH_SIGNING_KEY in .env
-openssl rand -base64 48  # paste into BFF_SESSION_KEY in .env (the BFF refuses to start without it)
-make key                 # paste into PASSWORD_PEPPER in .env (Identity refuses to start without it)
+make bootstrap           # writes .env and fills PRIVACY_MASTER_KEY, AUTH_SIGNING_KEY, BFF_SESSION_KEY and PASSWORD_PEPPER
 make up-agents           # EventStoreDB, Postgres, FakeBank, Ledger and AgentTools
 make demo-product        # the money lifecycle in about 2 seconds
 ```
+
+`make bootstrap` never replaces a secret that's already set, so you can run it on an existing `.env` too. If you want the whole lab with the console open and three seeded banks instead, `make lab` does all of it in one command (see the [quick start](../../README.md#quick-start)).
 
 Keep the Jaeger UI open at http://localhost:16687 (`make up-tracing`) and the console at http://localhost:5173 (`make web`, always through `localhost`).
 
@@ -57,7 +55,8 @@ Keep the Jaeger UI open at http://localhost:16687 (`make up-tracing`) and the co
 | Step 6 fails | AgentTools isn't up | `make up-agents` |
 | The screen says the service is unreachable | It was opened through `127.0.0.1` | Use `http://localhost:5173` |
 | The console signs out right after sign in, or every call is 403 `csrf.rejected` | The page was opened from an origin that isn't in `Bff:AllowedOrigins` (`FRONT_ORIGIN`) | Use `http://localhost:5173`, or set `FRONT_ORIGIN` and recreate the BFF |
-| A `BFF_SESSION_KEY` error when the stack starts | The key is missing from `.env` | Generate one and run `make up-bff` |
+| A `BFF_SESSION_KEY` error when the stack starts | The key is missing from `.env` | Run `make bootstrap`, which fills only the missing secrets, then `make up-bff` |
+| Something else refuses to start | A tool or a secret is missing | `make doctor` names what's missing and how to fix it |
 
 ### What this demo does not prove
 
@@ -73,8 +72,8 @@ Everything here was actually run, and the output shown comes from `make demo`.
 ### Before you start
 
 ```bash
-make key                 # paste the value into PRIVACY_MASTER_KEY in .env, once
-make up-checkout up-transfers   # also starts the BFF; needs BFF_SESSION_KEY in .env (openssl rand -base64 48)
+make bootstrap           # writes .env with every required secret; running it again changes nothing
+make up-checkout up-transfers   # also starts the BFF
 make demo                # confirms everything is up; takes about 9 seconds
 ```
 
