@@ -156,7 +156,7 @@ The scope fits in two short lists, and the assumptions right after them explain 
 - One region and one node of each thing. The public demo is a single VPS, with part of the stack ([DEPLOY.md](DEPLOY.md)).
 - Everything external is simulated behind ports: FakeBank, the card network, Service Bus, KYC and the Plaid-style and Stripe-style adapters.
 - The numbers come from a local machine, one run per mode ([CARGA.md](CARGA.md)).
-- What is proven, simulated and not proven is the README matrix, which this document does not contradict: [README.md](../README.md).
+- What is proven, simulated and not proven is the proof matrix, which this document does not contradict: [en/PROOF-MATRIX.md](en/PROOF-MATRIX.md). The README carries its three-line summary.
 
 ## Step 2: back-of-the-envelope estimates
 

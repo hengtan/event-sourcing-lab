@@ -156,7 +156,7 @@ O escopo cabe em duas listas curtas, e as premissas logo abaixo explicam por que
 - Uma região e um nó de cada coisa. A demo pública é uma VPS própria, com parte da pilha ([DEPLOY.md](DEPLOY.md)).
 - Tudo o que é externo é simulado atrás de portas: FakeBank, rede de cartão, Service Bus, KYC e os adaptadores no estilo Plaid e Stripe.
 - Os números são de uma máquina local, uma execução por modo ([CARGA.md](CARGA.md)).
-- O que está provado, simulado e não provado é a matriz do README, que este documento não contradiz: [README.pt-BR.md](../README.pt-BR.md).
+- O que está provado, simulado e não provado é a matriz de prova, que este documento não contradiz: [MATRIZ-DE-PROVA.md](MATRIZ-DE-PROVA.md). O README traz o resumo dela em três linhas.
 
 ## Etapa 2: estimativas de guardanapo
 

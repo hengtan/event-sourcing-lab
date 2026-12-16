@@ -1,97 +1,69 @@
-<p align="center"><img src="assets/icon-app.svg" width="120" alt="Event Sourcing Lab"></p>
+<p align="center"><img src="assets/icon-app.svg" width="96" alt=""></p>
 
-# Event Sourcing Lab
+<h1 align="center">Event Sourcing Lab</h1>
 
-A multi-tenant, event-sourced money platform on .NET 9 that you can run, read and break on purpose. It's built to study and demonstrate **event sourcing, CQRS, sagas, the outbox, a double-entry ledger, reconciliation and agent-safe tooling**. Everything external (core bank, card network, service bus, KYC) is simulated behind ports, and this README tells you exactly where that stops being true.
+<p align="center">A multi-tenant, event-sourced money platform on .NET 9 that you can run, read and break on purpose.</p>
 
-Looking for Portuguese? See [README.pt-BR.md](README.pt-BR.md). English technical docs live in [docs/en/](docs/en/) and there's a PT/EN glossary in [docs/en/GLOSSARY.md](docs/en/GLOSSARY.md), though most of the deep docs in `docs/` are written in Portuguese.
+<p align="center"><a href="https://github.com/hengtan/event-sourcing-lab/actions/workflows/ci.yml"><img src="https://github.com/hengtan/event-sourcing-lab/actions/workflows/ci.yml/badge.svg?branch=main" alt="ci"></a> <a href="https://github.com/hengtan/event-sourcing-lab/actions/workflows/docs.yml"><img src="https://github.com/hengtan/event-sourcing-lab/actions/workflows/docs.yml/badge.svg?branch=main" alt="docs"></a></p>
 
-## What it is, in three lines
+<p align="center"><a href="https://lab.mocktstudio.com/docs/">Docs</a> &nbsp;·&nbsp; <a href="https://lab.mocktstudio.com">Live demo</a> &nbsp;·&nbsp; <a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="docs/en/ARCHITECTURE.md">Architecture</a> &nbsp;·&nbsp; <a href="docs/en/PROOF-MATRIX.md">Proof matrix</a> &nbsp;·&nbsp; <a href="README.pt-BR.md">Português</a></p>
 
-1. Customers hold accounts, and every change to an account is stored as an **event** (event sourcing). The balance is the sum of those events, never a column someone edits.
-2. Money lives in a **double-entry ledger** in Postgres: every journal sums to zero, tables refuse UPDATE and DELETE, and a reconciliation job compares our books with the bank.
-3. Everything external (core bank, card network, service bus, KYC) is **simulated behind ports**, and the matrix below shows exactly where the simulation stops being true.
+<br>
 
-## Where to start
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/live-console-dark.png">
+    <img src="docs/imagens/live-console-light.png" alt="The accounts page of the web console: a total balance, two current accounts with their trend, and the Transfer and Deposit actions" width="820">
+  </picture>
+</p>
 
-| You have | Read, in this order |
-|---|---|
-| **First** | [Requirements](docs-site/translations/en/requisitos.md) ([PT](docs/REQUISITOS.md)): functional and non-functional requirements, scope and the evolution backlog, each with its proof or marked as a target |
-| **5 minutes** | The proof matrix below, then the overview diagram |
-| **30 minutes** | [Architecture](docs/en/ARCHITECTURE.md), [Ledger](docs/en/LEDGER.md), [Saga of a transfer](docs/en/SAGA-CHECKOUT.md), [Multi-tenancy](docs/en/MULTITENANCY.md), then run `make demo-product` ([Demo](docs/en/DEMO.md)) |
-| **A deep dive** | [Ten-minute demo](docs/DEMO-EN.md), then the Portuguese docs by theme in the index below, and the tests named in each doc |
-| **Beginner terms** | [Glossary PT/EN](docs/en/GLOSSARY.md) and the two beginner flowcharts: [a deposit step by step](docs/imagens/diagramas/a-deposit-step-by-step.png) and [a transfer and what happens when it fails](docs/imagens/diagramas/a-transfer-and-what-happens-when-it-fails.png) |
+<p align="center"><sub>The accounts page of the web console, as it runs on the live demo with demo data. <a href="https://lab.mocktstudio.com">Open the demo</a> or <a href="https://lab.mocktstudio.com/docs/">read the docs</a>.</sub></p>
 
-![A deposit, step by step](docs/imagens/diagramas/a-deposit-step-by-step.png)
+<br>
 
-## What is proven, simulated and not proven
+Event Sourcing Lab is one running system for studying and demonstrating event sourcing, CQRS, sagas, the outbox, a double-entry ledger, reconciliation and agent-safe tooling. Customers hold accounts, money moves through a ledger, and everything external (core bank, card network, service bus, KYC) is simulated behind ports, so you can exercise every path on your machine, including the ones where the bank misbehaves. The [proof matrix](docs/en/PROOF-MATRIX.md) says exactly where the simulation stops being true.
 
-| Area | Proven by tests or a live run | Simulated | Not proven |
-|---|---|---|---|
-| Event sourcing and CQRS | Append with expected revision, snapshot, replay, upcasting, projections rebuilt from the stream, against real EventStoreDB and MongoDB | | |
-| Sagas | Orchestrated transfer with compensation and a pivot, restart mid-saga without a double debit. Six-service choreography over Kafka | | Behaviour under sustained load: measured once locally, the saga executor completes about 30 per second while `POST /transfers` accepts about 750 per second, and there is no backpressure yet ([docs/CARGA.md](docs/CARGA.md)) |
-| Messaging | Outbox, inbox, dead letter, correlation id and trace propagation, against real Postgres and Kafka | Azure Service Bus (an in-process simulator behind the same contract suite) | The real Service Bus |
-| Double-entry ledger | Balanced journals, trial balance sums to zero, term deposits and card payments as state machines. Idempotency keys kept in Postgres with the journals they posted, so a retry on a new process gets the original response byte for byte, against real EventStoreDB and Postgres | | Production volumes. With ledger cells, the key and the journal are not in one transaction |
-| Reconciliation | Bank lines against books, divergences become ops items, idempotent webhooks | The core bank (FakeBank, with programmable faults) | A real BaaS provider |
-| Card network | Authorization, clearing, settlement and reversal messages, orphan and duplicate clearings | The network itself | Real scheme rules and timings |
-| Multi-tenancy and access | Tenant from the token on every command, event and query. Roles. Tenant isolation tests | Identity (an internal issuer) | Keycloak tests need a running realm and skip without it |
-| Agent tooling | MCP over HTTP, scoped short-lived agent tokens, read-only ledger access, hash-chained audit log, live in a container | | A third-party MCP client |
-| Observability | Traces across 6 services in containers, metrics, SLO burn-rate alerts that reached Alertmanager and resolved, promtool tests. Alert routing, grouping, inhibition and resolved notices tested against a running Alertmanager, and a request found in Loki by its correlation id | The pager (a test webhook receiver) | Real paging, log retention beyond 72 hours on one local disk |
-| Delivery | CI on every push, secret scan in a pre-commit hook and in CI, local Kubernetes (k3s) with restricted pod security and network policies, the Azure Bicep compiled and linted in CI, every image built once per commit and tested by digest on pull requests ([CI pipeline](docs/en/CI-PIPELINE.md)) | | The Azure Bicep design was never deployed (no subscription, so no `what-if`). Promotion on `main`, the version tag retag, the fork pull request path and the VPS deploy by digest are written but have not run yet |
-| Open banking, PSP, KYC | Provider contract suite runs against the simulators | Plaid-style, Stripe-style and KYC adapters | Sandbox adapters never ran, they need your keys |
-| Performance and scale | A reproducible load script and one local run: reads, deposits and transfers at stepped concurrency, with and without the limiter. Numbers, saturation points and caveats in [docs/CARGA.md](docs/CARGA.md) | | Capacity. The run is one machine, one node, Docker, 10 s steps, one execution per mode. Multi-node behaviour and production load were not measured |
-| Compliance | | | The lab shows the shape of controls, not a certification |
+## What it guarantees
 
-In the last full run, about 600 tests passed and 17 were skipped (Keycloak not running, provider sandboxes without keys, broker-specific cases). One Accounts integration test failed once in a parallel run, then passed on its own and on repeat. We don't know why yet, and it's listed here on purpose.
+- Every change to an account is stored as an event, so the balance is the sum of those events, never a column someone edits, and any state can be rebuilt from the stream.
+- Money lives in a double-entry ledger in Postgres: every journal sums to zero, the tables refuse `UPDATE` and `DELETE`, and reconciliation compares the books with the bank's statement.
+- A retry never moves money twice, because the ledger keeps each `Idempotency-Key` in Postgres with the journals it posted and answers a retry, even on a new process, with the original response byte for byte.
+- A transfer that fails halfway refunds itself: the saga compensates what it already did, and a restart in the middle never debits twice.
+- Tenants stay apart, since the tenant comes from the token on every command, event and query, and isolation tests keep it that way.
+- Events reach the broker through an outbox and are applied through an inbox, with a dead letter queue for the ones that keep failing, all tested against real Postgres and Kafka.
+- An AI agent only gets read-only tools: MCP over HTTP, scoped short-lived tokens and a hash-chained audit log.
+
+## Quick start
+
+You'll need Docker with Compose, `make`, `openssl`, `curl` and `python3`. The .NET 9 SDK is only required to run the tests, and Node.js to run the console.
+
+```bash
+make init            # writes .env with fresh keys and keeps the values you already set
+make up-agents       # EventStoreDB, Postgres, FakeBank, Ledger and AgentTools
+make demo-product    # fund, term deposit, card payment, reconcile, agent read
+```
+
+To see the console in your browser, `make up-transfers` starts the same services the live demo runs (Identity, Accounts, Transfers and the BFF) and `make web` serves it at `http://localhost:5173` once you have run `npm ci` in `clients/typescript` and in `clients/web`. Open it through `localhost`, not `127.0.0.1`, because CORS is pinned to it. `make test` runs the suite, and the [demo guide](docs/en/DEMO.md) walks through two ten-minute scripts and the failure drills. If you'd rather not run anything, the same console is live at https://lab.mocktstudio.com.
 
 ## At a glance
-
-```mermaid
-flowchart LR
-    FE[React console] --> ACC[Accounts]
-    FE --> LED[Ledger]
-    FE --> TRF[Transfers saga]
-    FE --> ORD[Orders]
-
-    ACC --> ES[(EventStoreDB)]
-    ES -->|subscription| MG[(MongoDB read model)]
-    TRF --> ACC
-    LED --> PG[(Postgres journals)]
-    LED <-->|payouts, webhooks, statements| FB[FakeBank]
-    LED -->|events| BUS{{Kafka or simulated Service Bus}}
-
-    ORD --> BUS
-    BUS --> INV[Inventory]
-    BUS --> PAY[Payments]
-    BUS --> INF[Invoices]
-    BUS --> NOT[Notifications]
-    BUS --> ANT[Antifraud]
-
-    AG[AI agent] -->|MCP, scoped token| AGT[AgentTools]
-    AGT -->|GET only| LED
-    AGT --> AUD[(Hash-chained audit log)]
-```
 
 ![System overview: clients, BFF, services, data stores and simulated systems](docs/imagens/diagramas/system-overview.png)
 
 *Figure: who talks to whom. Source: docs/diagramas/fontes/system-overview.json.*
 
-## Quick start
+## Read next
 
-```bash
-cp .env.example .env
-make key              # paste the value into PRIVACY_MASTER_KEY
-openssl rand -base64 48   # paste into AUTH_SIGNING_KEY
-make key              # paste the value into PASSWORD_PEPPER
-make up-agents        # EventStoreDB, Postgres, FakeBank, Ledger, AgentTools
-make demo-product     # fund, term deposit, card payment, reconcile, agent read
-make web              # the console at http://localhost:5173
-make test
-```
+| Read | For |
+|---|---|
+| [Requirements](docs-site/translations/en/requisitos.md) | Functional and non-functional requirements, scope and the evolution backlog, each with its proof or marked as a target |
+| [Architecture](docs/en/ARCHITECTURE.md) | The big picture: writes, reads, projections, sagas and the outbox |
+| [Ledger](docs/en/LEDGER.md) and [Saga of a transfer](docs/en/SAGA-CHECKOUT.md) | The source of truth for money, and what happens when a transfer fails halfway |
+| [Proof matrix](docs/en/PROOF-MATRIX.md) | Area by area, what a test or a live run proves, what is simulated and what was never checked |
+| [Documentation index](docs/en/README.md) | Every document by theme, in English and Portuguese, with the glossary and the beginner flowcharts |
+| [Docs site](https://lab.mocktstudio.com/docs/) | A nine-step tour, the decisions, a page set per module and an API reference you can call from the page |
 
-Open the console through `localhost`, not `127.0.0.1`, because CORS is pinned to it. If you'd rather not run anything, the public demo is at https://lab.mocktstudio.com (see [Demo](docs/en/DEMO.md), part C).
-
-## Services and ports
+<details>
+<summary>Services and ports</summary>
 
 | Service | Port | Role |
 |---|---|---|
@@ -111,92 +83,10 @@ Open the console through `localhost`, not `127.0.0.1`, because CORS is pinned to
 
 *Figure: the public lab at lab.mocktstudio.com runs a reduced stack behind Caddy, with only the edge exposed. Compose, k3s and Azure are the other targets, and Azure hasn't been verified.*
 
-## Documentation index
+</details>
 
-EN means the document exists in English. PT means the original is in Portuguese, and where there's an English version in `docs/en/` it's linked next to it.
-
-### Architecture
-
-| Document | What it covers |
-|---|---|
-| [Architecture](docs/en/ARCHITECTURE.md) ([PT](docs/ARQUITETURA.md)) | The big picture: writes, reads, projections, sagas and the outbox |
-| [Concepts](docs/CONCEITOS.md) (PT) | The ideas behind event sourcing, CQRS and sagas, in plain steps |
-| [Orchestration vs choreography](docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md) ([PT](docs/ORQUESTRACAO-VS-COREOGRAFIA.md)) | Two ways to run a saga, compared with evidence |
-| [Hardening](docs/HARDENING.md) (PT) | Event versioning, personal-data shredding, dead letter, correlation id |
-| [Event replay against approved files](docs/en/EVENT-REPLAY.md) ([PT](docs/REPLAY-DE-EVENTOS.md)) | A recorded, anonymized corpus of 88 events and 29 journals replayed through every projector, aggregate fold and upcaster in CI, compared with golden files |
-| [Event versioning with money in minor units](docs/en/EVENT-VERSIONING.md) ([PT](docs/VERSIONAMENTO-DE-EVENTOS.md)) | Accounts money events as `long` plus currency, an upcaster that takes the currency from the stream's opening event and fails closed when an old amount has no exact conversion |
-| [Fail closed](docs/en/FAIL-CLOSED.md) ([PT](docs/FALHA-FECHADA.md)) | Every place where a bank, provider or network answer is mapped, what an uncertain answer does now, and how ledger sums refuse a 64-bit overflow |
-| [Cache stampede](docs/en/CACHE-STAMPEDE.md) ([PT](docs/CACHE-STAMPEDE.md)) | Every cache-aside read, how concurrent misses for one key share a single load per process, and how jittered TTLs keep keys written together from expiring together |
-| [Isolation levels](docs/en/ISOLATION-LEVELS.md) ([PT](docs/NIVEIS-DE-ISOLAMENTO.md)) | Lost update, write skew, non-repeatable reads and the last ticket sold twice reproduced on Postgres, the fix for each, and how the ledger and fund holds keep their guarantees under concurrent transactions |
-| [Concurrency and parallelism](docs/en/CONCURRENCY-AND-PARALLELISM.md) ([PT](docs/CONCORRENCIA-E-PARALELISMO.md)) | I/O bound versus CPU bound in real code: the FX quote that waits on three providers together and the gate that caps how many Argon2id hashes Identity runs at once |
-| [Code organization findings](docs/ORGANIZACAO-DO-CODIGO.md) (PT) | A read-only audit of how the repository is laid out |
-
-### Money and ledger
-
-| Document | What it covers |
-|---|---|
-| [Ledger](docs/en/LEDGER.md) ([PT](docs/LEDGER.md)) | The Postgres double-entry ledger, the source of truth for money, deposits and cards |
-| [Tenant sharding](docs/en/TENANT-SHARDING.md) ([PT](docs/SHARDING-POR-TENANT.md)) | A consistent hash ring with an override directory for large tenants, and an online move between shards with a short freeze and a checksum check |
-| [Razao (older derived journal)](docs/RAZAO.md) (PT) | The earlier projection of account events, kept for reference. Not the source of truth |
-| [Saga of a transfer and checkout](docs/en/SAGA-CHECKOUT.md) ([PT](docs/SAGA-CHECKOUT.md)) | Compensation, the pivot and the six-service checkout |
-| [Simulated bank](docs/BANCO-SIMULADO.md) (PT), [Card network](docs/CARTOES-REDE.md) (PT), [Providers](docs/en/PROVIDERS.md) ([PT](docs/PROVEDORES.md)) | The ports and what simulates them |
-
-### Messaging
-
-| Document | What it covers |
-|---|---|
-| [Dual write and outbox](docs/en/DUAL-WRITE.md) ([PT](docs/DUAL-WRITE.md)) | Why two writes are dangerous and how the outbox fixes it |
-| [Leader election](docs/en/LEADER-ELECTION.md) ([PT](docs/ELEICAO-DE-LIDER.md)) | How replicas pick one projection leader through a Postgres lease, and how a fencing token keeps a paused former leader from moving a checkpoint |
-| [Messaging](docs/MENSAGERIA.md) (PT), [Kafka lag](docs/LAG-KAFKA.md) (PT) | Brokers, inbox, dead letter, consumer lag |
-
-### Security and auth
-
-| Document | What it covers |
-|---|---|
-| [Auth and security summary](docs/en/AUTH-AND-SECURITY.md) | English map and summary of the four documents below |
-| [Authentication](docs/AUTENTICACAO.md), [Identity security](docs/SEGURANCA-IDENTIDADE.md) (includes sign-up and e-mail confirmation), [BFF](docs/BFF.md), [Web security](docs/SEGURANCA-WEB.md) (PT) | Tokens, sessions, cookie-only browser, CSRF, refresh, what is not proven |
-| [Multi-tenancy](docs/en/MULTITENANCY.md) ([PT](docs/MULTITENANCY.md)) | Tenant from the token, roles, Keycloak, the limits |
-| [Agents](docs/AGENTES.md), [Review rules](docs/REVIEW-RULES.md), [AGENTS.md](AGENTS.md) | Agent tooling, MCP, audit, rules for AI-written code |
-
-### Realtime and read path
-
-| Document | What it covers |
-|---|---|
-| [Realtime](docs/en/REALTIME.md) ([PT](docs/TEMPO-REAL.md)) | Server-Sent Events streams, resume, fallback, limits (the long section that used to live here) |
-| [Hot read cache](docs/CACHE-QUENTE.md) (PT) | Redis and in-memory cache, consistency rule |
-| [Statement export](docs/en/STATEMENT-EXPORT.md) ([PT](docs/EXPORTACAO-EXTRATO.md)) | Asynchronous CSV export to MinIO, durable jobs, pre-signed URLs, retention |
-| [Resumable KYC upload](docs/en/KYC-UPLOAD.md) ([PT](docs/UPLOAD-KYC.md)) | Pre-signed multipart upload straight to MinIO, resume by listing parts, per-customer quota, fail-closed scan state machine |
-| [Hot accounts](docs/en/HOT-ACCOUNT.md) ([PT](docs/CONTA-QUENTE.md)) | Sub-balance shards for an account under a burst of credits, sweep, conservation checks, before and after numbers |
-
-### Operations and delivery
-
-| Document | What it covers |
-|---|---|
-| [Delivery](docs/ENTREGA.md), [Deploy of the public lab](docs/DEPLOY.md), [Operations](docs/OPERACOES.md) (PT) | Images, k3s, the public VPS, runbooks |
-| [Scaling consumers on Kafka lag](docs/en/KEDA-SCALING.md) ([PT](docs/ESCALA-KEDA.md)) | KEDA on the local k3s, replica ceiling at the partition count, a live run going from 1 to 6 replicas and back, offline validation in CI |
-| [SLOs](docs/SLO.md), [Observability](docs/OBSERVABILIDADE.md) (PT), [Alerting and logs](docs/en/ALERTING-AND-LOGS.md) | Burn-rate alerts, traces, metrics, Alertmanager routing, Loki logs by correlation id |
-| [Load test](docs/CARGA.md), [Limits and degradation](docs/LIMITES-E-DEGRADACAO.md) (PT) | One local run with caveats, 429 and 503 contract |
-| [Roadmap](docs/ROADMAP.md) (history), [Product roadmap](docs/ROADMAP-PRODUTO.md) (PT) | Phases 0 to 11 and 12 to 22 |
-
-### Product and demo
-
-| Document | What it covers |
-|---|---|
-| [Demo](docs/en/DEMO.md), [Ten-minute demo](docs/DEMO-EN.md) ([PT](docs/DEMO.md)) | Scripts, failure drills, the public lab |
-| [Front contract](docs/FRONT-CONTRACT.md), [Front design](docs/FRONT-DESIGN.md), [Design](docs/DESIGN.md), [Design references](docs/DESIGN-REFERENCES.md) (PT) | OpenAPI, typed client, screens |
-| [Visual documentation](docs/DOCUMENTACAO-VISUAL.md) (PT) | The diagrams in two languages and how to regenerate them |
-
-### Glossary
-
-| Document | What it covers |
-|---|---|
-| [Glossary PT/EN](docs/en/GLOSSARY.md) | Every term, with a plain explanation in both languages |
-
-Sign-up with e-mail confirmation is covered in [Identity security](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail) and [AUTH-AND-SECURITY](docs/en/AUTH-AND-SECURITY.md), and the realtime streams in [Realtime](docs/en/REALTIME.md). Their diagrams are [e-mail confirmation](docs/imagens/diagramas/email-confirmation.png), [Server-Sent Events](docs/imagens/diagramas/realtime-sse.png) and [deployment](docs/imagens/diagramas/deployment.png).
-
-Every diagram exists in English and in Portuguese (`.pt.png`). The claims on this page were last audited against the code on 11 December 2026.
-
-## Layout
+<details>
+<summary>Repository layout</summary>
 
 ```
 src/BuildingBlocks/    reusable pieces: event store, idempotency, outbox, sagas, brokers, auth, tenancy, agent tools
@@ -213,4 +103,16 @@ docs/  assets/         documentation, icons, image prompts
 
 Architecture tests pin the dependency rules: the domain knows nothing about infrastructure, building blocks know nothing about services, and contracts depend on nothing at all.
 
-Engineering by MocktStudio.
+</details>
+
+## What is proven
+
+| Status | What |
+|---|---|
+| Proven by a test or a live run | Event sourcing and CQRS against real EventStoreDB and MongoDB, the transfer saga and the six-service choreography over Kafka, the outbox, inbox and dead letter against real Postgres and Kafka, the double-entry ledger with reconciliation and card messages, tenant isolation, agent tooling over MCP, traces, metrics and SLO alerts, and a CI that builds every image once per commit |
+| Simulated | The core bank (FakeBank, with programmable faults), the card network, Azure Service Bus, the open banking, payment and KYC adapters, the identity issuer (the lab's own) and the pager |
+| Not proven | A real bank, card scheme or Service Bus, production volumes and capacity beyond one local load run on one node, the Azure design (never deployed), the parts of the delivery pipeline that are written but have not run yet, and any compliance certification |
+
+The [full matrix](docs/en/PROOF-MATRIX.md) goes area by area, with every caveat and the one test failure we could not explain yet.
+
+Engineering by [MocktStudio](https://mocktstudio.com).

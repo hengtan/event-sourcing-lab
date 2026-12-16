@@ -14,8 +14,8 @@ Cada linha tem duas imagens: `nome.png` em inglês e `nome.pt.png` em português
 | Saga de transferência | ARQUITETURA.md | `transfer-saga.png`, `transfer-saga.pt.png` |
 | Outbox e inbox | DUAL-WRITE.md | `checkout-outbox.png`, `checkout-outbox.pt.png` |
 | Sessão, tokens e CSRF | AUTENTICACAO.md, BFF.md | `auth-session.png`, `auth-session.pt.png` |
-| Confirmação de e-mail | README, AUTENTICACAO.md, SEGURANCA-IDENTIDADE.md | `email-confirmation.png`, `email-confirmation.pt.png` |
-| Tempo real com SSE | README, TEMPO-REAL.md | `realtime-sse.png`, `realtime-sse.pt.png` |
+| Confirmação de e-mail | AUTENTICACAO.md, SEGURANCA-IDENTIDADE.md, com link no índice da documentação | `email-confirmation.png`, `email-confirmation.pt.png` |
+| Tempo real com SSE | TEMPO-REAL.md, com link no índice da documentação | `realtime-sse.png`, `realtime-sse.pt.png` |
 | Topologia de implantação (VPS pública no ar, compose, k3s e Azure) | README | `deployment.png`, `deployment.pt.png` |
 | Catálogo de ícones | este arquivo | `icons.png`, `icons.pt.png` |
 | Um depósito, passo a passo (fluxo para iniciantes) | este arquivo | `a-deposit-step-by-step.png`, `a-deposit-step-by-step.pt.png` |

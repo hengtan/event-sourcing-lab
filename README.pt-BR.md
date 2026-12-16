@@ -1,69 +1,69 @@
-<p align="center"><img src="assets/icon-app.svg" width="120" alt="Event Sourcing Lab"></p>
+<p align="center"><img src="assets/icon-app.svg" width="96" alt=""></p>
 
-# Event Sourcing Lab
+<h1 align="center">Event Sourcing Lab</h1>
 
-Uma plataforma de dinheiro multi-tenant e orientada a eventos, em .NET 9, que você pode rodar, ler e quebrar de propósito. Ela existe para estudar e demonstrar **event sourcing, CQRS, sagas, outbox, razão em partidas dobradas, conciliação e ferramentas seguras para agentes de IA**. Tudo o que é externo (banco, rede de cartão, barramento, KYC) é simulado atrás de portas, e este README mostra exatamente onde a simulação deixa de valer.
+<p align="center">Uma plataforma de dinheiro multi-tenant e orientada a eventos, em .NET 9, que você pode rodar, ler e quebrar de propósito.</p>
 
-English version: [README.md](README.md). Os documentos técnicos em inglês ficam em [docs/en/](docs/en/) e o glossário PT/EN em [docs/en/GLOSSARY.md](docs/en/GLOSSARY.md), mas a maior parte dos documentos de `docs/` está em português.
+<p align="center"><a href="https://github.com/hengtan/event-sourcing-lab/actions/workflows/ci.yml"><img src="https://github.com/hengtan/event-sourcing-lab/actions/workflows/ci.yml/badge.svg?branch=main" alt="ci"></a> <a href="https://github.com/hengtan/event-sourcing-lab/actions/workflows/docs.yml"><img src="https://github.com/hengtan/event-sourcing-lab/actions/workflows/docs.yml/badge.svg?branch=main" alt="docs"></a></p>
 
-## O que é, em três linhas
+<p align="center"><a href="https://lab.mocktstudio.com/docs/pt/">Documentação</a> &nbsp;·&nbsp; <a href="https://lab.mocktstudio.com">Demo ao vivo</a> &nbsp;·&nbsp; <a href="#comece-rápido">Comece rápido</a> &nbsp;·&nbsp; <a href="docs/ARQUITETURA.md">Arquitetura</a> &nbsp;·&nbsp; <a href="docs/MATRIZ-DE-PROVA.md">Matriz de prova</a> &nbsp;·&nbsp; <a href="README.md">English</a></p>
 
-1. Os clientes têm contas, e cada mudança numa conta é guardada como um **evento** (event sourcing). Por isso o saldo é a soma desses eventos, nunca uma coluna que alguém edita.
-2. O dinheiro fica num **razão em partidas dobradas** no Postgres: todo lançamento soma zero, as tabelas recusam UPDATE e DELETE, e uma conciliação compara os nossos livros com o banco.
-3. Tudo o que é externo (banco, rede de cartão, barramento, KYC) é **simulado atrás de portas**, e a matriz abaixo mostra exatamente onde a simulação deixa de valer.
+<br>
 
-## Por onde começar
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/live-console-dark.png">
+    <img src="docs/imagens/live-console-light.png" alt="A página de contas do console web: o saldo total, duas contas correntes com a tendência de cada uma e as ações de transferir e depositar" width="820">
+  </picture>
+</p>
 
-| Você tem | Leia, nesta ordem |
-|---|---|
-| **Antes de tudo** | [Requisitos](docs/REQUISITOS.md) ([EN](docs-site/translations/en/requisitos.md)): requisitos funcionais e não funcionais, escopo e backlog de evolução, cada item com a sua prova ou marcado como meta |
-| **5 minutos** | A matriz de prova abaixo e o diagrama de visão geral |
-| **30 minutos** | [Arquitetura](docs/ARQUITETURA.md), [Razão](docs/LEDGER.md), [Saga de transferência](docs/SAGA-CHECKOUT.md), [Multi-tenancy](docs/MULTITENANCY.md), e rode `make demo-product` ([Demo](docs/DEMO.md)) |
-| **Mergulho** | [Demo de 10 minutos](docs/DEMO.md), depois os documentos por tema no índice abaixo e os testes citados em cada um |
-| **Termos para iniciantes** | [Glossário PT/EN](docs/en/GLOSSARY.md) e os dois fluxogramas simples: [um depósito, passo a passo](docs/imagens/diagramas/a-deposit-step-by-step.pt.png) e [uma transferência e o que acontece quando falha](docs/imagens/diagramas/a-transfer-and-what-happens-when-it-fails.pt.png) |
+<p align="center"><sub>A página de contas do console web, como ela roda na demo ao vivo, com dados de demonstração. <a href="https://lab.mocktstudio.com">Abra a demo</a> ou <a href="https://lab.mocktstudio.com/docs/pt/">leia a documentação</a>.</sub></p>
 
-![Um depósito, passo a passo](docs/imagens/diagramas/a-deposit-step-by-step.pt.png)
+<br>
 
-## O que está provado, simulado e não provado
+O Event Sourcing Lab é um sistema rodando de verdade para estudar e demonstrar event sourcing, CQRS, sagas, outbox, razão em partidas dobradas, conciliação e ferramentas seguras para agentes de IA. Os clientes têm contas, o dinheiro passa por um razão, e tudo o que é externo (banco, rede de cartão, barramento, KYC) é simulado atrás de portas, então dá para exercitar todos os caminhos na sua máquina, inclusive aqueles em que o banco se comporta mal. A [matriz de prova](docs/MATRIZ-DE-PROVA.md) mostra exatamente onde a simulação deixa de valer.
 
-| Área | Provado por teste ou execução real | Simulado | Não provado |
-|---|---|---|---|
-| Event sourcing e CQRS | Append com revisão esperada, snapshot, replay, upcasting e projeção reconstruída do stream, contra EventStoreDB e MongoDB reais | | |
-| Sagas | Transferência orquestrada com compensação e pivot, reinício no meio sem débito duplo. Coreografia de 6 serviços sobre Kafka | | Comportamento sob carga contínua: medido uma vez, localmente; o executor de sagas conclui cerca de 30 por segundo enquanto o `POST /transfers` aceita cerca de 750, e ainda não há contrapressão ([docs/CARGA.md](docs/CARGA.md)) |
-| Mensageria | Outbox, inbox, dead letter, correlation id e propagação de trace, contra Postgres e Kafka reais | Azure Service Bus (simulador em processo sob a mesma suíte de contrato) | O Service Bus real |
-| Razão | Lançamentos balanceados, balancete soma zero, depósito a prazo e cartão como máquinas de estado | | Volumes de produção |
-| Conciliação | Linhas do banco contra o razão, divergência vira item de operação, webhooks idempotentes | O banco (FakeBank, com falhas programáveis) | Um provedor BaaS real |
-| Rede de cartão | Autorização, clearing, liquidação e estorno, clearing órfão e duplicado | A própria rede | Regras e prazos reais das bandeiras |
-| Multi-tenant e acesso | Tenant vindo do token em todo comando, evento e consulta. Papéis. Testes de isolamento | Identidade (emissor interno) | Os testes de Keycloak precisam de um realm no ar e são pulados sem ele |
-| Ferramentas para agentes | MCP sobre HTTP, tokens curtos com escopo, leitura somente GET, trilha com cadeia de hash, ao vivo em container | | Um cliente MCP de terceiros |
-| Observabilidade | Traces em 6 serviços em containers, métricas, alertas de queima de SLO que chegaram ao Alertmanager e resolveram, testes de promtool. Rota, agrupamento, inibição e aviso de resolução testados contra o Alertmanager em execução, e uma requisição achada no Loki pelo correlation id | O plantão (um receptor de webhook de teste) | Paging real, retenção de logs além de 72 horas num disco local |
-| Entrega | CI a cada push, varredura de segredo no hook e no CI, Kubernetes local (k3s) com segurança restrita e políticas de rede, Bicep do Azure compilado e verificado pelo linter no CI, cada imagem construída uma vez por commit e testada pelo digest nos pull requests ([pipeline de CI](docs/PIPELINE-DE-CI.md)) | | O desenho Bicep do Azure nunca foi implantado (sem assinatura, então sem `what-if`). A promoção no `main`, a tag de versão, o caminho de pull request de fork e o deploy da VPS pelo digest estão escritos, mas ainda não rodaram |
-| Open banking, PSP, KYC | A suíte de contrato roda contra os simuladores | Adaptadores no estilo Plaid, Stripe e KYC | Os adaptadores de sandbox nunca rodaram, precisam das suas chaves |
-| Desempenho e escala | Script de carga reproduzível e uma execução local: leitura, depósito e transferência em degraus de concorrência, com e sem o limitador. Números, pontos de saturação e ressalvas em [docs/CARGA.md](docs/CARGA.md) | | Capacidade. É uma máquina, um nó, Docker, degraus de 10 s, uma execução por modo. Vários nós e carga de produção não foram medidos |
-| Conformidade | | | O lab mostra a forma dos controles, não uma certificação |
+## O que ele garante
 
-Na última execução completa, cerca de 600 testes passaram e 17 foram pulados (Keycloak fora do ar, sandboxes sem chave, casos específicos de broker). Um teste de integração do Accounts falhou uma vez numa execução paralela e depois passou sozinho e na repetição. Ainda não sabemos a causa, e ele está listado aqui de propósito.
+- Cada mudança numa conta é guardada como um evento, por isso o saldo é a soma desses eventos, nunca uma coluna que alguém edita, e qualquer estado pode ser reconstruído a partir do stream.
+- O dinheiro fica num razão em partidas dobradas no Postgres: todo lançamento soma zero, as tabelas recusam `UPDATE` e `DELETE`, e a conciliação compara os nossos livros com o extrato do banco.
+- Uma nova tentativa nunca move o dinheiro duas vezes, porque o razão guarda cada `Idempotency-Key` no Postgres junto com os lançamentos que ela gerou e responde à repetição, mesmo num processo novo, com a resposta original, byte a byte.
+- Uma transferência que falha no meio devolve o dinheiro sozinha: a saga compensa o que já tinha feito, e um reinício no meio do caminho nunca debita duas vezes.
+- Os tenants não se misturam, já que o tenant vem do token em todo comando, evento e consulta, e os testes de isolamento garantem que continue assim.
+- Os eventos chegam ao broker por um outbox e são aplicados por um inbox, com uma dead letter para os que insistem em falhar, tudo testado contra Postgres e Kafka reais.
+- Um agente de IA só recebe ferramentas de leitura: MCP sobre HTTP, tokens curtos com escopo e uma trilha de auditoria com cadeia de hash.
+
+## Comece rápido
+
+Você precisa de Docker com Compose, `make`, `openssl`, `curl` e `python3`. O SDK do .NET 9 só entra para rodar os testes, e o Node.js para rodar o console.
+
+```bash
+make init            # grava o .env com chaves novas e mantém os valores que você já definiu
+make up-agents       # EventStoreDB, Postgres, FakeBank, Ledger e AgentTools
+make demo-product    # carga, depósito a prazo, cartão, conciliação, leitura do agente
+```
+
+Para ver o console no navegador, o `make up-transfers` sobe os mesmos serviços que a demo ao vivo roda (Identity, Accounts, Transfers e o BFF) e o `make web` o serve em `http://localhost:5173`, depois de um `npm ci` em `clients/typescript` e em `clients/web`. Abra por `localhost`, e não por `127.0.0.1`, porque o CORS está fixado nele. O `make test` roda a suíte, e o [roteiro de demo](docs/DEMO.md) traz o passo a passo de dez minutos e os exercícios de falha. Se preferir não rodar nada, o mesmo console está no ar em https://lab.mocktstudio.com.
+
+## Visão geral
 
 ![Visão geral: clientes, BFF, serviços, dados e sistemas simulados](docs/imagens/diagramas/system-overview.pt.png)
 
 *Figura: quem fala com quem. Os diagramas existem em português (`.pt.png`) e em inglês (`.png`).*
 
-## Comece rápido
+## Continue lendo
 
-```bash
-cp .env.example .env
-make key              # cole em PRIVACY_MASTER_KEY
-openssl rand -base64 48   # cole em AUTH_SIGNING_KEY
-make key              # cole em PASSWORD_PEPPER
-make up-agents        # EventStoreDB, Postgres, FakeBank, Ledger, AgentTools
-make demo-product     # carga, depósito a prazo, cartão, conciliação, leitura do agente
-make web              # o console em http://localhost:5173
-make test
-```
+| Leia | Para |
+|---|---|
+| [Requisitos](docs/REQUISITOS.md) | Requisitos funcionais e não funcionais, escopo e backlog de evolução, cada item com a sua prova ou marcado como meta |
+| [Arquitetura](docs/ARQUITETURA.md) | O quadro geral: escrita, leitura, projeções, sagas e outbox |
+| [Razão](docs/LEDGER.md) e [Saga de transferência](docs/SAGA-CHECKOUT.md) | A fonte da verdade do dinheiro, e o que acontece quando uma transferência falha no meio |
+| [Matriz de prova](docs/MATRIZ-DE-PROVA.md) | Área por área, o que um teste ou uma execução real prova, o que é simulado e o que nunca foi conferido |
+| [Índice da documentação](docs/README.md) | Todos os documentos por tema, em português e em inglês, com o glossário e os fluxogramas para iniciantes |
+| [Site de documentação](https://lab.mocktstudio.com/docs/pt/) | Um tour de nove passos, as decisões, um conjunto de páginas por módulo e uma referência da API que você chama da própria página |
 
-Abra o console por `localhost`, e não por `127.0.0.1`, porque o CORS está fixado nele. Se preferir não rodar nada, a demo pública está em https://lab.mocktstudio.com (veja [Demo pública](docs/DEPLOY.md)).
-
-## Serviços e portas
+<details>
+<summary>Serviços e portas</summary>
 
 | Serviço | Porta | Papel |
 |---|---|---|
@@ -79,99 +79,14 @@ Abra o console por `localhost`, e não por `127.0.0.1`, porque o CORS está fixa
 | AgentTools | 5092 | Servidor MCP e trilha de auditoria dos agentes |
 | AlertSink | 5093 | Recebe as rotas do Alertmanager na demo |
 
-![Topologia de implantação: o lab público no ar, compose local, k3s e Azure](docs/imagens/diagramas/deployment.png)
-
-*Figura: o lab público em lab.mocktstudio.com roda uma stack reduzida atrás do Caddy, com só o edge exposto. Compose, k3s e Azure são outros alvos, e o Azure não foi verificado.*
-
 ![Topologia de implantação: o lab público no ar, compose local, k3s e Azure](docs/imagens/diagramas/deployment.pt.png)
 
 *Figura: o lab público em lab.mocktstudio.com roda uma stack reduzida atrás do Caddy, com só o edge exposto. Compose, k3s e Azure são outros alvos, e o Azure não foi verificado.*
 
-## Índice da documentação
+</details>
 
-Quando aparece EN, existe uma versão em inglês em `docs/en/`.
-
-### Arquitetura
-
-| Documento | O que cobre |
-|---|---|
-| [Arquitetura](docs/ARQUITETURA.md) ([EN](docs/en/ARCHITECTURE.md)) | O quadro geral: escrita, leitura, projeções, sagas e outbox |
-| [Conceitos](docs/CONCEITOS.md) | As ideias de event sourcing, CQRS e saga, em passos simples |
-| [Orquestração vs coreografia](docs/ORQUESTRACAO-VS-COREOGRAFIA.md) ([EN](docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md)) | Duas formas de conduzir uma saga, comparadas com evidência |
-| [Hardening](docs/HARDENING.md) | Versionamento de evento, destruição de dado pessoal, dead letter, correlation id |
-| [Replay de eventos contra arquivos aprovados](docs/REPLAY-DE-EVENTOS.md) ([EN](docs/en/EVENT-REPLAY.md)) | Um corpus gravado e anonimizado de 88 eventos e 29 lançamentos, reprocessado no CI por todo projetor, dobra de agregado e upcaster, e comparado com arquivos aprovados |
-| [Versionamento de eventos com dinheiro em unidade menor](docs/VERSIONAMENTO-DE-EVENTOS.md) ([EN](docs/en/EVENT-VERSIONING.md)) | Eventos de dinheiro do Accounts em `long` com moeda, upcaster que busca a moeda na abertura do stream e falha fechado quando o valor antigo não tem conversão exata |
-| [Falha fechada](docs/FALHA-FECHADA.md) ([EN](docs/en/FAIL-CLOSED.md)) | Cada ponto que traduz resposta de banco, provedor ou rede, o que uma resposta incerta faz agora e como as somas do razão recusam estouro de 64 bits |
-| [Cache stampede](docs/CACHE-STAMPEDE.md) ([EN](docs/en/CACHE-STAMPEDE.md)) | Cada leitura cache-aside, como falhas simultâneas da mesma chave dividem uma única carga por processo e como o TTL com jitter evita que chaves escritas juntas expirem juntas |
-| [Níveis de isolamento](docs/NIVEIS-DE-ISOLAMENTO.md) ([EN](docs/en/ISOLATION-LEVELS.md)) | Atualização perdida, write skew, leitura não repetível e o último ingresso vendido duas vezes reproduzidos no Postgres, a correção de cada um e como o razão e as reservas mantêm suas garantias sob transações concorrentes |
-| [Concorrência e paralelismo](docs/CONCORRENCIA-E-PARALELISMO.md) ([EN](docs/en/CONCURRENCY-AND-PARALLELISM.md)) | I/O bound contra CPU bound no código: a cotação de câmbio que espera três provedores juntos e o portão que limita quantos hashes Argon2id rodam ao mesmo tempo no Identity |
-| [Achados de organização do código](docs/ORGANIZACAO-DO-CODIGO.md) | Auditoria somente leitura de como o repositório está organizado |
-
-### Dinheiro e razão
-
-| Documento | O que cobre |
-|---|---|
-| [Razão](docs/LEDGER.md) ([EN](docs/en/LEDGER.md)) | O razão em Postgres, fonte da verdade do dinheiro, depósitos e cartões |
-| [Sharding por tenant](docs/SHARDING-POR-TENANT.md) ([EN](docs/en/TENANT-SHARDING.md)) | Anel de hash consistente com diretório de exceções para tenants grandes, e mudança online entre shards com congelamento curto e conferência por checksum |
-| [Razão derivado (RAZAO)](docs/RAZAO.md) | A projeção anterior dos eventos de conta, mantida como referência. Não é a fonte da verdade |
-| [Saga de transferência e checkout](docs/SAGA-CHECKOUT.md) ([EN](docs/en/SAGA-CHECKOUT.md)) | Compensação, pivot e a coreografia de seis serviços |
-| [Banco simulado](docs/BANCO-SIMULADO.md), [Cartões](docs/CARTOES-REDE.md), [Provedores](docs/PROVEDORES.md) ([EN](docs/en/PROVIDERS.md)) | As portas e o que as simula |
-
-### Mensageria
-
-| Documento | O que cobre |
-|---|---|
-| [Dual write e outbox](docs/DUAL-WRITE.md) ([EN](docs/en/DUAL-WRITE.md)) | Por que duas escritas são perigosas e como o outbox resolve |
-| [Eleição de líder](docs/ELEICAO-DE-LIDER.md) ([EN](docs/en/LEADER-ELECTION.md)) | Como as réplicas escolhem um líder de projeção por lease no Postgres, e como um fencing token impede um líder antigo pausado de mover um checkpoint |
-| [Mensageria](docs/MENSAGERIA.md), [Atraso Kafka](docs/LAG-KAFKA.md) | Brokers, inbox, dead letter, atraso do consumidor |
-
-### Segurança e acesso
-
-| Documento | O que cobre |
-|---|---|
-| [Autenticação](docs/AUTENTICACAO.md), [Segurança do Identity](docs/SEGURANCA-IDENTIDADE.md) (inclui cadastro e confirmação de e-mail), [BFF](docs/BFF.md), [Segurança web](docs/SEGURANCA-WEB.md) ([resumo EN](docs/en/AUTH-AND-SECURITY.md)) | Tokens, sessões, navegador só com cookie, CSRF, refresh, o que não foi provado |
-| [Multi-tenancy](docs/MULTITENANCY.md) ([EN](docs/en/MULTITENANCY.md)) | Tenant vindo do token, papéis, Keycloak, os limites |
-| [Agentes](docs/AGENTES.md), [Regras de revisão](docs/REVIEW-RULES.md), [AGENTS.md](AGENTS.md) | Ferramentas para agentes, MCP, auditoria, regras para código escrito por IA |
-
-### Tempo real e leitura
-
-| Documento | O que cobre |
-|---|---|
-| [Tempo real](docs/TEMPO-REAL.md) ([EN](docs/en/REALTIME.md)) | Streams SSE, retomada, plano B, limites (a seção longa que ficava aqui) |
-| [Cache quente](docs/CACHE-QUENTE.md) | Redis e memória, regra de consistência |
-| [Exportação de extrato](docs/EXPORTACAO-EXTRATO.md) ([EN](docs/en/STATEMENT-EXPORT.md)) | CSV assíncrono no MinIO, jobs duráveis, URL pré-assinada, retenção |
-| [Upload retomável de KYC](docs/UPLOAD-KYC.md) ([EN](docs/en/KYC-UPLOAD.md)) | Multipart pré-assinado direto no MinIO, retomada pela lista de partes, cota por cliente, verificação que falha fechada |
-| [Conta quente](docs/CONTA-QUENTE.md) ([EN](docs/en/HOT-ACCOUNT.md)) | Sub-saldos para uma conta sob uma rajada de créditos, varredura, conferência de conservação, números antes e depois |
-
-### Operação e entrega
-
-| Documento | O que cobre |
-|---|---|
-| [Entrega](docs/ENTREGA.md), [Deploy do lab público](docs/DEPLOY.md), [Operações](docs/OPERACOES.md) | Imagens, k3s, a VPS pública, runbooks |
-| [Escala dos consumidores pelo atraso do Kafka](docs/ESCALA-KEDA.md) ([EN](docs/en/KEDA-SCALING.md)) | KEDA no k3s local, teto de réplicas no número de partições, uma execução ao vivo de 1 a 6 réplicas e de volta, validação sem cluster no CI |
-| [SLOs](docs/SLO.md), [Observabilidade](docs/OBSERVABILIDADE.md), [Alertas e logs](docs/ALERTAS-E-LOGS.md) | Alertas de queima, traces, métricas, rotas do Alertmanager, logs no Loki pelo correlation id |
-| [Teste de carga](docs/CARGA.md), [Limites e degradação](docs/LIMITES-E-DEGRADACAO.md) | Uma execução local com ressalvas, contrato 429 e 503 |
-| [Cronograma](docs/ROADMAP.md) (histórico), [Roadmap do produto](docs/ROADMAP-PRODUTO.md) | Fases 0 a 11 e 12 a 22 |
-
-### Produto e demo
-
-| Documento | O que cobre |
-|---|---|
-| [Demo de 10 minutos](docs/DEMO.md), [Demo (EN)](docs/en/DEMO.md), [Demo do ledger (EN)](docs/DEMO-EN.md) | Roteiros, exercícios de falha, o lab público |
-| [Contrato do front](docs/FRONT-CONTRACT.md), [Design do front](docs/FRONT-DESIGN.md), [Design](docs/DESIGN.md), [Referências de design](docs/DESIGN-REFERENCES.md) | OpenAPI, client tipado, telas |
-| [Documentação visual](docs/DOCUMENTACAO-VISUAL.md) | Os diagramas em dois idiomas e como regenerá-los |
-
-### Glossário
-
-| Documento | O que cobre |
-|---|---|
-| [Glossário PT/EN](docs/en/GLOSSARY.md) | Cada termo, com explicação simples nos dois idiomas |
-
-O cadastro com confirmação de e-mail está explicado em [Segurança do Identity](docs/SEGURANCA-IDENTIDADE.md#5-confirmação-de-e-mail), e o tempo real em [Tempo real](docs/TEMPO-REAL.md). Os diagramas correspondentes são o de [confirmação de e-mail](docs/imagens/diagramas/email-confirmation.pt.png) e o de [Server-Sent Events](docs/imagens/diagramas/realtime-sse.pt.png).
-
-As afirmações desta página foram conferidas contra o código pela última vez em 11 de dezembro de 2026.
-
-## Estrutura
+<details>
+<summary>Estrutura do repositório</summary>
 
 ```
 src/BuildingBlocks/    peças reutilizáveis: event store, idempotência, outbox, sagas, brokers, auth, tenancy, agentes
@@ -184,4 +99,18 @@ infra/ deploy/         docker-compose, Debezium, regras de observabilidade, Kube
 scripts/               demo, varredura de segredo, auditoria de contrato, k3s
 ```
 
-Engineering by MocktStudio.
+Os testes de arquitetura travam as regras de dependência: o domínio não conhece a infraestrutura, os building blocks não conhecem os serviços e os contratos não dependem de nada.
+
+</details>
+
+## O que está provado
+
+| Situação | O quê |
+|---|---|
+| Provado por teste ou execução real | Event sourcing e CQRS contra EventStoreDB e MongoDB reais, a saga de transferência e a coreografia de seis serviços sobre Kafka, outbox, inbox e dead letter contra Postgres e Kafka reais, o razão em partidas dobradas com conciliação e mensagens de cartão, o isolamento entre tenants, as ferramentas para agentes sobre MCP, traces, métricas e alertas de SLO, e um CI que constrói cada imagem uma vez por commit |
+| Simulado | O banco (FakeBank, com falhas programáveis), a rede de cartão, o Azure Service Bus, os adaptadores de open banking, de pagamento e de KYC, o emissor de identidade (do próprio lab) e o plantão |
+| Não provado | Um banco, uma bandeira ou um Service Bus de verdade, volumes de produção e capacidade além de uma execução local de carga num nó só, o desenho do Azure (nunca implantado), as partes do pipeline de entrega que estão escritas mas ainda não rodaram, e qualquer certificação de conformidade |
+
+A [matriz completa](docs/MATRIZ-DE-PROVA.md) vai área por área, com todas as ressalvas e a única falha de teste que ainda não conseguimos explicar.
+
+Engineering by [MocktStudio](https://mocktstudio.com).
