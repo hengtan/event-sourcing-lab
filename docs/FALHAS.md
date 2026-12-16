@@ -13,13 +13,13 @@ Todo teste citado aqui rodou e passou na execução de referência, a execução
 | Falha | Resposta | Teste |
 |---|---|---|
 | O cliente repete um depósito com a mesma `Idempotency-Key` | A resposta original volta e o dinheiro se move uma vez só | `tests/Integration/Lab.Accounts.IntegrationTests/AccountsApiTests.cs` `Replaying_a_write_with_the_same_idempotency_key_has_no_second_effect` |
-| A mesma chave volta com outro corpo | 422, e nada é gravado | `tests/Integration/Lab.Accounts.IntegrationTests/AccountsApiTests.cs` `Reusing_an_idempotency_key_with_another_payload_is_422` |
-| A repetição chega enquanto a primeira tentativa ainda roda | 409 com `Retry-After`, nunca uma segunda execução | `tests/Integration/Lab.Accounts.IntegrationTests/IdempotencyInProgressTests.cs` `A_key_still_in_progress_answers_409_with_retry_after` |
+| A mesma chave volta com outro corpo | 422, e o saldo e o stream ficam como estavam | `tests/Integration/Lab.Accounts.IntegrationTests/AccountsApiTests.cs` `Reusing_an_idempotency_key_with_another_payload_is_422` |
+| A repetição chega enquanto a primeira tentativa ainda roda | 409 com `Retry-After`, e a segunda tentativa não abre nada | `tests/Integration/Lab.Accounts.IntegrationTests/IdempotencyInProgressTests.cs` `A_key_still_in_progress_answers_409_with_retry_after` |
 | O processo cai depois do append e antes de responder | A repetição encontra o que a primeira tentativa gravou e aplica uma vez só | `tests/Integration/Lab.Accounts.IntegrationTests/CrashedIdempotencyRealInfraTests.cs` `Keyed_writes_retried_after_a_crash_and_the_30_second_reservation_apply_once` |
 | Dois saques disputam a mesma conta no EventStoreDB | A revisão esperada deixa um vencer por vez, e o saldo nunca fica negativo | `tests/Integration/Lab.Accounts.IntegrationTests/AccountsPersistenceTests.cs` `Concurrent_withdrawals_over_the_real_event_store_never_overdraw` |
 | Um saque pede mais do que o saldo | 422 com um documento de problema | `tests/Integration/Lab.Accounts.IntegrationTests/AccountsApiTests.cs` `Overdraft_is_422_with_a_problem_document` |
 | Um cliente pede uma conta de outro tenant | 404, idêntico à resposta para uma conta que não existe | `tests/Integration/Lab.Accounts.IntegrationTests/TenantIsolationTests.cs` `Another_tenants_account_answers_exactly_like_one_that_does_not_exist` |
-| O Redis está fora do ar | A leitura do saldo cai para o read model no MongoDB, sem erro | `tests/Integration/Lab.Accounts.IntegrationTests/RedisHotPathTests.cs` `With_redis_unreachable_reads_fall_back_to_the_read_model_and_notifications_stay_local` |
+| O Redis está fora do ar | A leitura do saldo cai para o read model, sem erro | `tests/Integration/Lab.Accounts.IntegrationTests/RedisHotPathTests.cs` `With_redis_unreachable_reads_fall_back_to_the_read_model_and_notifications_stay_local` |
 | A projeção para enquanto o cliente espera ler a própria escrita | 409 `projection.behind` com `Retry-After` no limite, e a leitura volta quando a projeção volta | `tests/Integration/Lab.Accounts.IntegrationTests/ReadYourWritesTests.cs` `A_stopped_projection_answers_409_with_retry_after_at_the_bound_and_serves_again_once_it_resumes` |
 | O read model se perde | Ele é reconstruído a partir do event store e volta igual ao que era | `tests/Integration/Lab.Accounts.IntegrationTests/RealInfraTests.cs` `Deleting_the_read_model_and_rebuilding_restores_it_from_the_event_store` |
 
@@ -32,7 +32,7 @@ Todo teste citado aqui rodou e passou na execução de referência, a execução
 | O serviço é derrubado no meio de uma saga | Depois do reinício a transferência termina e a origem é debitada uma vez só | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs` `Killing_the_service_mid_saga_and_restarting_it_finishes_the_transfer_without_debiting_twice` |
 | O Accounts fica inalcançável durante um passo | O passo é repetido com a mesma chave e o débito acontece uma vez só | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs` `An_unreachable_accounts_service_is_retried_and_the_debit_still_happens_once` |
 | Há mais transferências abertas do que o teto permite | 503 para a nova, e uma chave repetida ainda recebe a transferência original | `tests/Integration/Lab.Transfers.IntegrationTests/TransferOrchestrationTests.cs` `Past_the_cap_on_open_transfers_a_new_one_is_refused_with_503_and_a_repeated_key_still_returns_the_original` |
-| As notificações caem depois que o dinheiro se moveu | A transferência continua concluída e nunca é revertida | `tests/Unit/Lab.Transfers.Tests/TransferSagaTests.cs` `Notification_outage_never_reverses_a_completed_transfer` |
+| As notificações caem depois que o dinheiro se moveu | O dinheiro continua onde chegou e a transferência fica marcada para atenção, sem nunca ser revertida | `tests/Unit/Lab.Transfers.Tests/TransferSagaTests.cs` `Notification_outage_never_reverses_a_completed_transfer` |
 | Alguém apresenta um token falso da sala de espera | O token é recusado e ninguém fura a fila | `tests/Integration/Lab.Transfers.IntegrationTests/TransferWaitingRoomTests.cs` `A_forged_token_is_refused_and_the_status_endpoint_needs_the_header` |
 | Alguém que não é o dono consulta um código de comprovante | 404, e o código não confirma que a transferência existe | `tests/Integration/Lab.Transfers.IntegrationTests/TransferReceiptTests.cs` `Only_the_owner_in_its_tenant_can_look_a_code_up_and_everyone_else_gets_404` |
 
@@ -40,7 +40,7 @@ Todo teste citado aqui rodou e passou na execução de referência, a execução
 
 | Falha | Resposta | Teste |
 |---|---|---|
-| Um lançamento não soma zero | Ele é recusado antes de qualquer gravação | `tests/Unit/Lab.Ledger.Tests/JournalTests.cs` `An_unbalanced_journal_is_refused` |
+| Um lançamento não soma zero | Ele é recusado ao ser montado, então nunca chega ao armazenamento | `tests/Unit/Lab.Ledger.Tests/JournalTests.cs` `An_unbalanced_journal_is_refused` |
 | Um lançamento levaria um saldo além de 64 bits | O lançamento inteiro é recusado e nada é gravado | `tests/Unit/Lab.Ledger.Tests/OverflowTests.cs` `A_journal_that_would_overflow_a_wallet_is_refused_and_nothing_is_persisted` |
 | O banco dá timeout, duplica e reordena, tudo junto | Nenhum dinheiro some e nada é pago duas vezes | `tests/Integration/Lab.Ledger.IntegrationTests/BankChaosTests.cs` `With_every_fault_on_no_money_vanishes_and_none_is_paid_twice` |
 | O banco dá timeout depois de já ter feito o trabalho | A repetição encontra a transferência no banco e nunca cria uma segunda | `tests/Integration/Lab.Ledger.IntegrationTests/BankChaosTests.cs` `A_timeout_after_the_bank_did_the_work_never_creates_a_second_transfer` |
@@ -49,7 +49,7 @@ Todo teste citado aqui rodou e passou na execução de referência, a execução
 | O banco está fora do ar | O disjuntor abre, o razão para de chamar e se recupera quando o banco volta | `tests/Integration/Lab.Ledger.IntegrationTests/BankChaosTests.cs` `A_bank_that_is_down_opens_the_breaker_and_the_ledger_stops_calling_it_then_recovers` |
 | O banco de um tenant falha | Só o disjuntor desse tenant abre, e o outro continua pagando | `tests/Integration/Lab.Ledger.IntegrationTests/TenantBankTests.cs` `A_failing_bank_for_tenant_uk_opens_only_its_own_breaker_and_tenant_us_keeps_paying_out` |
 | Um webhook de liquidação se perde | A conciliação abre um item com dono, que fecha sozinho quando o webhook enfim chega | `tests/Integration/Lab.Ledger.IntegrationTests/ReconciliationApiTests.cs` `A_lost_webhook_is_found_worked_by_a_person_and_heals_when_the_webhook_finally_arrives` |
-| Uma captura e um estorno disputam o mesmo pagamento no cartão | Os dois lançam na mesma referência de fechamento, e só um vence | `tests/Unit/Lab.Ledger.Tests/CardRaceTests.cs` `Capture_and_reverse_book_under_one_close_reference` |
+| Uma captura e um estorno disputam o mesmo pagamento no cartão | Só uma das duas vence, e a outra autorização na mesma conta `hold` fica intacta | `tests/Unit/Lab.Ledger.Tests/CardRaceTests.cs` `Capture_and_reverse_racing_never_touch_another_authorization_on_the_same_hold_account` |
 | O processo morre entre reservar a chave e responder | Chave e lançamento são gravados juntos, e a repetição conclui uma vez só | `tests/Integration/Lab.Ledger.IntegrationTests/DurableIdempotencyTests.cs` `A_process_killed_between_the_reservation_and_the_response_leaves_key_and_journal_together_and_the_retry_completes_once` |
 
 ## Identidade
@@ -102,7 +102,7 @@ Todo teste citado aqui rodou e passou na execução de referência, a execução
 | Consumidores entram, saem e morrem com SIGKILL no meio de um backlog | Cada efeito é aplicado uma vez e na ordem de revisão de cada conta | `tests/Integration/Lab.Messaging.IntegrationTests/KafkaOrderingAndRebalanceTests.cs` `A_backlog_survives_members_joining_leaving_and_being_killed_with_every_effect_applied_once_and_in_revision_order` |
 | O event store grava um append mas a resposta se perde | O recarregamento encontra o evento e o comando é gravado uma vez só | `tests/Unit/Lab.BuildingBlocks.Tests/AppendOutcomeUnknownTests.cs` `With_the_keyed_policy_an_append_committed_but_unanswered_is_found_on_reload_and_saved_once` |
 | Uma réplica de mentira morre sob carga atrás do gateway | Nenhuma leitura e nenhuma escrita com chave falha | `tests/Integration/Lab.Gateway.IntegrationTests/GatewayTests.cs` `Killing_a_replica_under_load_fails_no_read_and_no_keyed_write` |
-| O armazenamento compartilhado do limite de taxa está fora do ar | Uma rota fechada responde 503 sem fazer nada, e uma rota local cai para o limite por réplica | `tests/Unit/Lab.BuildingBlocks.Tests/DistributedRateLimitTests.cs` `With_the_store_down_a_closed_route_is_a_503_that_did_nothing_while_a_local_write_still_runs`, `With_the_store_down_a_local_route_falls_back_to_the_per_replica_limit` |
+| O armazenamento compartilhado do limite de taxa está fora do ar | Uma rota fechada responde 503 com `Retry-After`, e uma rota local cai para o limite por réplica | `tests/Unit/Lab.BuildingBlocks.Tests/DistributedRateLimitTests.cs` `With_the_store_down_a_closed_route_is_a_503_that_did_nothing_while_a_local_write_still_runs`, `With_the_store_down_a_local_route_falls_back_to_the_per_replica_limit` |
 | Um agente de IA tenta escrever pelas ferramentas do razão | O leitor recusa, e as ferramentas só emitem GET | `tests/Integration/Lab.AgentTools.IntegrationTests/AgentToolsApiTests.cs` `The_reader_refuses_to_write_even_if_asked`, `The_tools_only_ever_issue_GET_requests_to_the_ledger` |
 
 ## O que esta página não cobre

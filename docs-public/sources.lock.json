@@ -17,14 +17,14 @@
         "pt": "015e51770fdb496a"
       },
       "sources": {
-        "docs-site/translations/en/requisitos.md": "cb841f8810cc1d79c7f69a7f157df06a4a77666a31b8ab53ada4fbaa3c223f44",
+        "docs-site/translations/en/requisitos.md": "1511ec8e0b5112dc3546ac54e1c462864c082d2b6b68db6eda99a7b8ffee0c44",
         "docs/CARGA.md": "dc45c6a67d7ce66efa2065a1b130b56f21bf886cbbcf664dac862c09c83c6527",
         "docs/diagramas/fontes/requirements-consistency.json": "59492cf57cf1bab138c80df2f342dc60d3c365b2b9a41aec0aa040cd20e82480",
         "docs/diagramas/fontes/requirements-high-level.json": "6baa89fc11e577af37659c4e408c00eb935c2a3187892750564a72870d064708",
         "docs/diagramas/fontes/requirements-roadmap.json": "7af79e52523cd7e0056f149e3ddbd8c1215e84e36f21e07d72175b8a370542cb",
         "docs/diagramas/fontes/requirements-tenancy.json": "eb57b0b02d6df7c647062904a428b413aa61b02a4aee8c9ad9f3c28b0e53661e",
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
-        "docs/REQUISITOS.md": "146ebb7f7c82d2ea85a9787bdeb536f2301989e5a7b1ed6e4aca6cecca5d1c3d",
+        "docs/REQUISITOS.md": "7b713587773889afa189f54341dfa9b8a7cc848d920a69912788b91e6e1458e4",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
         "README.md": "3f4a49afe16817c5af8b3eedb0a65f65ead48ff84dcbb283b2bfbba08b3dc945"
       }
@@ -110,12 +110,12 @@
     },
     "failures": {
       "pages": {
-        "en": "f526eb86df3495fb",
-        "pt": "ba82e4a619fac464"
+        "en": "81da6fb61df55083",
+        "pt": "371a075e54403f92"
       },
       "sources": {
-        "docs/en/FAILURES.md": "3e67661d29cd8f60f9cb9da0971019b2dca6aaa4cd19ea719ad57911d07d3eed",
-        "docs/FALHAS.md": "6198a9c813f0edbfb77645e5882097f8ca84b6e6619ae6bc94fc425f7da804af"
+        "docs/en/FAILURES.md": "a49e8c8f3517c3a05d591577b78a1f58e2bb0b0584c520e8b0ffeab84b9ac59c",
+        "docs/FALHAS.md": "ebf08b7f78ef4f7a1721cdf1703da2f9fd6486e1bd7fba2ae9327d1af3b8e975"
       }
     },
     "tour/1-what-this-is": {
