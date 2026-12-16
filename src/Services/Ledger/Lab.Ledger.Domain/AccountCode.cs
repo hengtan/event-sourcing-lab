@@ -9,6 +9,7 @@ public enum AccountKind
     RewardFunding,
     Clearing,
     Receivable,
+    Suspense,
 }
 
 /// <summary>
@@ -26,6 +27,7 @@ public static class AccountCode
         [AccountKind.RewardFunding] = "reward",
         [AccountKind.Clearing] = "clearing",
         [AccountKind.Receivable] = "receivable",
+        [AccountKind.Suspense] = "suspense",
     };
 
     public static string Of(string tenantId, AccountKind kind, string owner, string currency) =>
@@ -45,6 +47,13 @@ public static class AccountCode
 
     /// <summary>What the bank is owed by customers who could not cover a card clearing the network forced it to pay. It goes negative, because a debit here is money owed to the bank.</summary>
     public static string CardReceivable(string tenantId, string currency) => Of(tenantId, AccountKind.Receivable, "cards", currency);
+
+    /// <summary>
+    /// Money the book showed without a source, or lost without a destination, after someone changed a line from outside the service. Only the
+    /// owner's correct-journal posts here, taking the difference off the account the line was changed on, so the customer's balance is right
+    /// again and the amount stays visible until someone decides where it goes. It goes negative when the edit took money away.
+    /// </summary>
+    public static string Suspense(string tenantId, string currency) => Of(tenantId, AccountKind.Suspense, "incidents", currency);
 
     public static bool IsValid(string account, string tenantId, string currency)
     {

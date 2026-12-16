@@ -69,9 +69,18 @@ public class JournalTests
     [InlineData("merchant", true)]
     [InlineData("clearing", false)]
     [InlineData("reward", false)]
+    [InlineData("suspense", false)]
     public void Only_accounts_that_owe_money_stay_non_negative(string kind, bool nonNegative)
     {
         AccountCode.MustStayNonNegative($"uk:{kind}:x:GBP").ShouldBe(nonNegative);
+    }
+
+    [Fact]
+    public void The_suspense_account_of_a_tenant_is_a_valid_line_of_its_journals()
+    {
+        AccountCode.Suspense("uk", "GBP").ShouldBe("uk:suspense:incidents:GBP");
+        Make("r", "uk", "GBP", new(Wallet, -7_00), new(AccountCode.Suspense("uk", "GBP"), 7_00)).IsSuccess.ShouldBeTrue();
+        Make("r", "uk", "GBP", new(Wallet, -7_00), new(AccountCode.Suspense("us", "GBP"), 7_00)).Error.Code.ShouldBe("ledger.invalid_account");
     }
 
     [Fact]

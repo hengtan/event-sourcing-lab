@@ -17,7 +17,7 @@ links:
 ---
 Each partner bank is a tenant with its own currency, time zone and language. The tenant is read from the token and then carried by every command, event, read model row and ledger account.
 
-Asking for another tenant's data returns 404, exactly like asking for data that does not exist, so guessing an id confirms nothing.
+Asking for another tenant's data returns 404, exactly like asking for data that does not exist, so guessing an id confirms nothing. In the ledger that separation lives in the database too: with row level security, Postgres only returns the rows of the tenant the transaction declared and refuses a write for another tenant, so a query without a filter leaks nothing.
 
 The tenant catalog works as a gate as well. The ledger refuses, on every route, a token whose tenant the catalog does not know or has switched off, and it only books a journal in a currency the tenant allows.
 
