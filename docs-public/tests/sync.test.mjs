@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { currentUnits, compare, formatProblems, LOCK } from "../build/sources.mjs";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { REPO, walkFiles } from "../build/lib/util.mjs";
 
 test("every public page matches the fingerprints in sources.lock.json", () => {
   const units = currentUnits();
@@ -32,4 +34,26 @@ test("a page with no acknowledgement and a deleted page are both reported", () =
   lock.units["gone-page"] = { pages: {}, sources: {} };
   const kinds = compare(units, lock).map((p) => `${p.key}:${p.kind}`).sort();
   assert.deepEqual(kinds, ["gone-page:orphan", "home:new"]);
+});
+
+test("a dependency version bump touches no source a public page cites", () => {
+  const props = readFileSync(join(REPO, "Directory.Build.props"), "utf8");
+  assert.match(props, /<ManagePackageVersionsCentrally>\s*true\s*<\/ManagePackageVersionsCentrally>/);
+
+  const lock = JSON.parse(readFileSync(LOCK, "utf8"));
+  const sources = [...new Set(Object.values(lock.units).flatMap((unit) => Object.keys(unit.sources)))];
+  const problems = [];
+  for (const source of sources) {
+    const abs = join(REPO, source);
+    if (!existsSync(abs)) continue;
+    for (const file of walkFiles(abs)) {
+      const rel = relative(REPO, file);
+      if (/(^|\/)(Directory\.Packages\.props|packages\.lock\.json|package-lock\.json)$/.test(rel)) {
+        problems.push(`${source}: ${rel} is where versions change`);
+      } else if (/\.csproj$/.test(rel) && /<Package(Reference|Version)\b[^>]*\b(Version|VersionOverride)\s*=/.test(readFileSync(file, "utf8"))) {
+        problems.push(`${source}: ${rel} sets a package version, which central package management keeps in Directory.Packages.props`);
+      }
+    }
+  }
+  assert.deepEqual(problems, []);
 });
