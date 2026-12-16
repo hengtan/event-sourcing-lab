@@ -136,6 +136,16 @@ During a Redis outage a tenant can therefore exceed its quota, bounded only by t
 
 Later, in the local stack, the per-caller limit itself moved to Redis for Accounts and Transfers, in a GCRA script that counts once for every replica. When Redis goes down, each route chooses what to do: payments fall back to the replica's own limit and creating a statement export returns 503. The quota got the same middle ground, a bucket per replica, which stays off by default.
 
+## A rate limit fallback split by a configured replica count {#rate-limit-share}
+
+@ruled-out Counting the live replicas through heartbeats in Redis, which needs the very store that is down when the fallback runs.
+
+With the per-caller limit in Redis, an outage sent every replica back to its own in-memory limiter with the whole rule, so N replicas let a caller through N times the limit exactly when the shared count was gone. Identity's login, sign-up and e-mail limits per address never reached Redis at all.
+
+So the fallback now holds each replica to 1/N of every rule, where N is `RateLimit:Distributed:Replicas`, and Identity's per-address limits run through the same GCRA script as the per-caller one, which also moved to the BFF and Identity. Every answer Redis decided carries the IETF draft `RateLimit-Policy` and `RateLimit` headers.
+
+N is configuration, so it is only right while whoever scales a service updates it too. With fewer replicas than configured the outage limit is tighter than it should be, and with more it is looser. The per-address check is a second Redis round trip, because its key is not on the same cluster slot as the caller's.
+
 ## A cell for the large tenant, moved only when the money matches {#ledger-cells}
 
 @ruled-out Relying on the tenant quota alone, which does nothing against one slow query that locks a table or fills the pool.

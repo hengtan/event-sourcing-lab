@@ -136,6 +136,16 @@ Durante uma queda do Redis, um tenant pode passar da cota, contido só pelos lim
 
 Depois, na pilha local, o próprio limite por chamador foi para o Redis em Accounts e Transfers, num script GCRA que conta uma vez só para todas as réplicas. Quando o Redis cai, cada rota escolhe o que fazer: os pagamentos voltam para o limite da réplica e a criação de exportação de extrato responde 503. A cota ganhou o mesmo meio-termo, um balde por réplica, que continua desligado por padrão.
 
+## Um fallback do limite de taxa dividido pelo número de réplicas configurado {#rate-limit-share}
+
+@ruled-out Contar as réplicas vivas por heartbeats no Redis, o que depende justamente do armazenamento que está fora quando o fallback roda.
+
+Com o limite por chamador no Redis, uma queda mandava cada réplica de volta para o próprio limitador em memória com a regra inteira, então N réplicas deixavam o chamador passar N vezes o limite bem quando a conta compartilhada tinha sumido. Já os limites por endereço do Identity, de login, cadastro e e-mail, nunca tinham chegado ao Redis.
+
+Por isso o fallback agora segura cada réplica em 1/N de cada regra, em que N é `RateLimit:Distributed:Replicas`, e os limites por endereço do Identity passam pelo mesmo script GCRA do limite por chamador, que também chegou ao BFF e ao Identity. Toda resposta que o Redis decidiu traz os cabeçalhos `RateLimit-Policy` e `RateLimit` do draft da IETF.
+
+O N é configuração, então só está certo enquanto quem escala um serviço atualiza o número junto. Com menos réplicas que o configurado, o limite durante a queda fica mais apertado do que deveria, e com mais, mais frouxo. A checagem por endereço custa uma segunda ida ao Redis, porque a chave dela não cai no mesmo slot do cluster que a do chamador.
+
 ## Uma célula para o tenant grande, movido só quando o dinheiro bate {#ledger-cells}
 
 @ruled-out Confiar só na cota por tenant, que não segura uma consulta lenta que trava uma tabela ou enche o pool.

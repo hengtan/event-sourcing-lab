@@ -157,18 +157,23 @@ public sealed class DistributedRateLimitTests
 
         public List<IReadOnlyList<ScopedRule>> Calls { get; } = [];
 
+        public List<string> Callers { get; } = [];
+
         public Task<LimitDecision?> TryAcquireAsync(string caller, IReadOnlyList<ScopedRule> rules, CancellationToken ct)
         {
             lock (Calls)
             {
                 Calls.Add(rules);
+                Callers.Add(caller);
             }
 
             return Task.FromResult(Answer(rules));
         }
     }
 
-    private static async Task<(WebApplication App, HttpClient Client)> StartAsync(ScriptedStore store, string defaultMode = "local")
+    private static readonly RateLimitRule LoginRule = new(4, TimeSpan.FromHours(1));
+
+    private static async Task<(WebApplication App, HttpClient Client)> StartAsync(ScriptedStore store, string defaultMode = "local", Dictionary<string, string?>? extra = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -180,6 +185,11 @@ public sealed class DistributedRateLimitTests
         builder.Configuration["RateLimit:Distributed:Enabled"] = "true";
         builder.Configuration["RateLimit:Distributed:Redis"] = "localhost:1";
         builder.Configuration["RateLimit:Distributed:WhenStoreUnavailable"] = defaultMode;
+        foreach (var (key, value) in extra ?? [])
+        {
+            builder.Configuration[key] = value;
+        }
+
         builder.Services.AddProblemDetails();
         builder.Services.AddLabRateLimiting(builder.Configuration);
         builder.Services.AddSingleton<IRateLimitStore>(store);
@@ -190,6 +200,7 @@ public sealed class DistributedRateLimitTests
         app.MapPost("/write", () => "ok").RequiresIdempotencyKey();
         app.MapPost("/export", () => "ok").RequiresIdempotencyKey().WhenLimitStoreUnavailable(LimitStoreFailMode.Closed);
         app.MapGet("/health", () => "ok");
+        app.MapPost("/login", () => "ok").RequireAddressRateLimit("login", LoginRule);
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         return (app, new HttpClient { BaseAddress = new Uri(address) });
@@ -292,5 +303,187 @@ public sealed class DistributedRateLimitTests
 
         (await client.GetAsync(At("/read"))).StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
         (await client.GetAsync(At("/open"))).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public void The_quota_is_the_calls_left_at_once_and_the_time_until_the_whole_permit_is_back()
+    {
+        var (first, _) = Gcra.Take(null, 0, FivePerMinute);
+        Gcra.Quota(first, 0, FivePerMinute).ShouldBe((4L, 12 * Second));
+
+        var (_, tat, _) = Hammer(null, 0, FivePerMinute, 5);
+        Gcra.Quota(tat, 0, FivePerMinute).ShouldBe((0L, 60 * Second));
+        Gcra.Quota(tat, 12 * Second, FivePerMinute).ShouldBe((1L, 48 * Second));
+        Gcra.Quota(tat, 90 * Second, FivePerMinute).ShouldBe((5L, 0L));
+        Gcra.Quota(null, 0, FivePerMinute).ShouldBe((5L, 0L));
+    }
+
+    [Fact]
+    public void Replicas_default_to_one_and_each_replica_shares_the_permit_rounded_down_but_never_below_one()
+    {
+        DistributedRateLimitSettings.From(Config([])).Replicas.ShouldBe(1);
+        var three = DistributedRateLimitSettings.From(Config(new() { ["RateLimit:Distributed:Replicas"] = "3" }));
+
+        three.Share(600).ShouldBe(200);
+        three.Share(10).ShouldBe(3);
+        three.Share(2).ShouldBe(1);
+        three.Share(new RateLimitRule(120, TimeSpan.FromMinutes(1))).ShouldBe(new RateLimitRule(40, TimeSpan.FromMinutes(1)));
+        Should.Throw<InvalidOperationException>(() => DistributedRateLimitSettings.From(Config(new() { ["RateLimit:Distributed:Replicas"] = "0" })));
+        Should.Throw<InvalidOperationException>(() => DistributedRateLimitSettings.From(Config(new() { ["RateLimit:Distributed:Replicas"] = "1001" })));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(1000, 1)]
+    [InlineData(1001, 2)]
+    public void The_reset_rounds_up_to_whole_seconds_and_is_zero_once_the_permit_is_whole(int milliseconds, long seconds) =>
+        RateLimitHeaders.ResetSeconds(TimeSpan.FromMilliseconds(milliseconds)).ShouldBe(seconds);
+
+    private static LimitDecision? OneLeft(IReadOnlyList<ScopedRule> rules, bool allowed = true) =>
+        new LimitDecision(allowed, allowed ? TimeSpan.Zero : TimeSpan.FromSeconds(3),
+            [.. rules.Select(r => new QuotaState(r.Scope, r.Rule, allowed ? r.Rule.Permit - 1 : 0, TimeSpan.FromMilliseconds(1_500)))]);
+
+    [Fact]
+    public async Task Every_answer_from_the_shared_store_carries_the_ietf_ratelimit_policy_and_ratelimit_fields_for_each_rule()
+    {
+        var store = new ScriptedStore { Answer = rules => OneLeft(rules) };
+        var (app, client) = await StartAsync(store);
+        await using var _ = app;
+
+        var write = await client.PostAsync(At("/write"), null);
+        var read = await client.GetAsync(At("/read"));
+        store.Answer = rules => OneLeft(rules, allowed: false);
+        var refused = await client.GetAsync(At("/read"));
+
+        write.StatusCode.ShouldBe(HttpStatusCode.OK);
+        write.Headers.GetValues(RateLimitHeaders.PolicyHeader).Single().ShouldBe("\"all\";q=3;w=3600, \"write\";q=2;w=3600");
+        write.Headers.GetValues(RateLimitHeaders.StateHeader).Single().ShouldBe("\"all\";r=2;t=2, \"write\";r=1;t=2");
+        read.Headers.GetValues(RateLimitHeaders.PolicyHeader).Single().ShouldBe("\"all\";q=3;w=3600");
+        refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        refused.Headers.GetValues(RateLimitHeaders.StateHeader).Single().ShouldBe("\"all\";r=0;t=2");
+        refused.Headers.RetryAfter!.Delta.ShouldBe(TimeSpan.FromSeconds(3));
+    }
+
+    [Fact]
+    public async Task With_the_store_down_the_local_fallback_sends_no_ratelimit_fields_it_could_not_vouch_for()
+    {
+        var (app, client) = await StartAsync(new ScriptedStore { Answer = _ => null });
+        await using var _ = app;
+
+        var response = await client.GetAsync(At("/read"));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Headers.Contains(RateLimitHeaders.PolicyHeader).ShouldBeFalse();
+        response.Headers.Contains(RateLimitHeaders.StateHeader).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task With_the_store_down_three_replicas_together_admit_the_limit_once_not_three_times()
+    {
+        var replicas = new List<(WebApplication App, HttpClient Client)>();
+        try
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                replicas.Add(await StartAsync(new ScriptedStore { Answer = _ => null }, extra: new()
+                {
+                    ["RateLimit:Global:Permit"] = "6",
+                    ["RateLimit:Distributed:Replicas"] = "3",
+                }));
+            }
+
+            var admitted = 0;
+            for (var i = 0; i < 18; i++)
+            {
+                admitted += (await replicas[i % 3].Client.GetAsync(At("/read"))).StatusCode == HttpStatusCode.OK ? 1 : 0;
+            }
+
+            admitted.ShouldBe(6);
+        }
+        finally
+        {
+            foreach (var (app, client) in replicas)
+            {
+                client.Dispose();
+                await app.DisposeAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task An_address_limit_is_asked_of_the_shared_store_under_the_client_address_before_the_caller_rules()
+    {
+        var store = new ScriptedStore { Answer = rules => OneLeft(rules) };
+        var (app, client) = await StartAsync(store);
+        await using var _ = app;
+
+        var response = await client.PostAsync(At("/login"), null);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        store.Callers.ShouldBe(["ip:127.0.0.1", "ip:127.0.0.1"]);
+        store.Calls[0].ShouldBe([new ScopedRule("login", LoginRule)]);
+        store.Calls[1].Select(r => r.Scope).ShouldBe(["all"]);
+        response.Headers.GetValues(RateLimitHeaders.PolicyHeader).Single().ShouldBe("\"login\";q=4;w=3600, \"all\";q=3;w=3600");
+    }
+
+    [Fact]
+    public async Task A_refused_address_limit_is_a_429_that_never_spends_the_caller_budget()
+    {
+        var store = new ScriptedStore { Answer = rules => rules[0].Scope == "login" ? OneLeft(rules, allowed: false) : OneLeft(rules) };
+        var (app, client) = await StartAsync(store);
+        await using var _ = app;
+
+        var refused = await client.PostAsync(At("/login"), null);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString().ShouldBe(LabRateLimiting.RateLimitedCode);
+        store.Calls.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task With_the_store_down_an_address_limit_falls_back_to_its_share_on_each_replica()
+    {
+        var (app, client) = await StartAsync(new ScriptedStore { Answer = _ => null }, extra: new()
+        {
+            ["RateLimit:Global:Permit"] = "100",
+            ["RateLimit:Write:Permit"] = "100",
+            ["RateLimit:Distributed:Replicas"] = "2",
+        });
+        await using var _ = app;
+
+        (await client.PostAsync(At("/login"), null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await client.PostAsync(At("/login"), null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var refused = await client.PostAsync(At("/login"), null);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        refused.Headers.RetryAfter!.Delta!.Value.TotalSeconds.ShouldBeGreaterThanOrEqualTo(1);
+    }
+
+    [Fact]
+    public async Task Without_the_shared_store_an_address_limit_still_counts_in_memory_with_the_whole_permit()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Configuration["RateLimit:Global:Permit"] = "100";
+        builder.Services.AddProblemDetails();
+        builder.Services.AddLabRateLimiting(builder.Configuration);
+        var app = builder.Build();
+        await using var _ = app;
+        LabRateLimiting.UseLabRateLimiting(app);
+        app.MapPost("/login", () => "ok").RequireAddressRateLimit("login", LoginRule);
+        await app.StartAsync();
+        using var client = new HttpClient { BaseAddress = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()) };
+
+        for (var i = 0; i < 4; i++)
+        {
+            (await client.PostAsync(At("/login"), null)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        var refused = await client.PostAsync(At("/login"), null);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        refused.Headers.Contains(RateLimitHeaders.PolicyHeader).ShouldBeFalse();
     }
 }
