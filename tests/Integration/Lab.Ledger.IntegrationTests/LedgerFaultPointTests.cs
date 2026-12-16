@@ -42,15 +42,18 @@ public sealed partial class LedgerFaultPointTests
 
     private static readonly LedgerFaultPoint[] WritePath = [LedgerFaultPoint.AfterJournalPost, LedgerFaultPoint.BeforeEventAppend, LedgerFaultPoint.AfterEventAppend];
 
-    /// <summary>Past the 30 days of every deposit the cases open, so a redemption retried here would be mature if it were decided again.</summary>
-    private static readonly TimeSpan AfterTheTerm = TimeSpan.FromDays(31);
+    /// <summary>
+    /// Past the one day term of the deposit the redemption across maturity opens, so its retry would be mature if it were decided again,
+    /// and well inside the 30 days a completed key keeps its answer, so every repeat is still a replay.
+    /// </summary>
+    private static readonly TimeSpan AfterTheTerm = TimeSpan.FromDays(2);
 
     private static bool EventLanded(LedgerFaultPoint point) => point == LedgerFaultPoint.AfterEventAppend;
 
     /// <summary>
     /// Every command, the setup it needs, the rival that competes with it for the same money and the exact answers both get at each point.
     /// Capture and reverse also leave a second authorization on the same hold account, so a close that wrongly moves money twice is not
-    /// stopped by the hold running dry. One redemption starts before maturity and is retried after it, with an advance that moves nothing
+    /// stopped by the hold running dry. One redemption, of a deposit with a one day term, starts before maturity and is retried two days later, with an advance that moves nothing
     /// as its rival, so the retry must record the early release already in the book instead of deciding again from the clock. A refusal is not kept by the key: its repeat is judged against the state it finds, which is why some
     /// refusals name a different reason the second time and none of them ever turns the first answer of a winner around.
     /// </summary>
@@ -159,7 +162,7 @@ public sealed partial class LedgerFaultPointTests
         ["redeemDepositAcrossMaturity"] = (WritePath, async (p, b) =>
         {
             await b.FundAsync(p, 1_500_00);
-            var deposit = await MustAsync(p, b.Opening(1_000_00));
+            var deposit = await MustAsync(p, b.Opening(1_000_00, termDays: 1));
             return Race.Between(b.Step(deposit, "redeem"), b.Step(deposit, "advance"), point => EventLanded(point)
                 ? new(["200 Redeemed"], ["200 Redeemed"])
                 : new(["200 Redeemed"], ["200 Active"])) with { RestartAt = AfterTheTerm };

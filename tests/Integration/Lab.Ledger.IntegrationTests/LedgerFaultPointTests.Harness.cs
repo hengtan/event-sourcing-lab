@@ -238,12 +238,12 @@ public sealed partial class LedgerFaultPointTests
             return new(key, Post("/fund-holds", CustomerToken, new PlaceFundHoldRequest(Customer, Ccy, amount, Merchant, HoldSeconds), key), $"/fund-holds/{id}");
         }
 
-        public Call Opening(long principal)
+        public Call Opening(long principal, int termDays = 30)
         {
             var key = NewKey();
             var id = DerivedId.For("term-deposit", Tenant, key);
             Deposits.Add(id);
-            return new(key, Post("/deposits", CustomerToken, new OpenDepositRequest(Customer, Ccy, principal, 30, 250, Merchant), key), $"/deposits/{id}");
+            return new(key, Post("/deposits", CustomerToken, new OpenDepositRequest(Customer, Ccy, principal, termDays, 250, Merchant), key), $"/deposits/{id}");
         }
 
         public Call PayoutRequest(long amount)
