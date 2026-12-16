@@ -36,13 +36,18 @@ edge_mounts_readable
 
 say "Pull and start the stack"
 if [ -f "$LAB_DIR/images.env" ]; then
-  pull_images "$LAB_DIR/images.env" accounts-api identity transfers bff docs study
+  pull_images "$LAB_DIR/images.env" accounts-api identity transfers bff docs study ledger-migrate
 fi
 compose "up -d --remove-orphans --no-build"
 wait_healthy
 
 say "Every container runs hardened"
 hardening_check
+
+say "Split the ledger database roles and verify the book with the hardened ledger-migrate container, as the deploy does"
+compose "--profile migrate run --rm -T ledger-migrate" | tee /tmp/vps-ledger-migrate.log
+grep -qx "outcome: migrated" /tmp/vps-ledger-migrate.log
+compose "--profile migrate run --rm -T ledger-migrate verify"
 
 say "Seed the demo customers (SEED_DAYS=${SEED_DAYS:-60})"
 seed_demo

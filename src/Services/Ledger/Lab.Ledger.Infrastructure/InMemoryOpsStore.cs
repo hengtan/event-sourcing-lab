@@ -8,11 +8,11 @@ public sealed class InMemoryOpsStore : IOpsStore
     private readonly object _gate = new();
     private readonly Dictionary<Guid, OpsItem> _items = [];
 
-    public Task<OpsItem?> GetAsync(Guid id, CancellationToken ct)
+    public Task<OpsItem?> GetAsync(string tenantId, Guid id, CancellationToken ct)
     {
         lock (_gate)
         {
-            return Task.FromResult(_items.GetValueOrDefault(id));
+            return Task.FromResult(_items.GetValueOrDefault(id) is { } item && item.TenantId == tenantId ? item : null);
         }
     }
 

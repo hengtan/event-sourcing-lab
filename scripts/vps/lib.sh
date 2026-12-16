@@ -7,7 +7,7 @@ LAB_DIR="${LAB_DIR:-/srv/lab}"
 LAB_PROXY_DIR="${LAB_PROXY_DIR:-/srv/proxy}"
 LAB_MIN_AVAILABLE_MB="${LAB_MIN_AVAILABLE_MB:-7000}"
 LAB_REPO="${LAB_REPO:-hengtan/event-sourcing-lab}"
-LAB_DEPLOY_IMAGES=(accounts identity transfers bff docs study)
+LAB_DEPLOY_IMAGES=(accounts identity transfers bff docs study ledger)
 
 remote() { ssh -o ConnectTimeout=15 "$LAB_SSH" "$@"; }
 say() { printf '\n== %s\n' "$*"; }
@@ -229,6 +229,7 @@ ensure BFF_SESSION_KEY "$(openssl rand -base64 48 | tr -d '\n')"
 ensure PASSWORD_PEPPER "$(openssl rand -base64 32 | tr -d '\n')"
 ensure ADMIN_API_KEY "$(openssl rand -hex 24)"
 ensure POSTGRES_PASSWORD "$(openssl rand -hex 24)"
+ensure LEDGER_APP_PASSWORD "$(openssl rand -hex 24)"
 ensure DEMO_PASSWORD "lab-$(openssl rand -hex 6)"
 REMOTE
 }

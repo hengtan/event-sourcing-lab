@@ -38,6 +38,9 @@ else
   fi
 fi
 
+ledger_migrate=""
+if grep -q '^  ledger-migrate:' "$src/deploy/vps/docker-compose.yml"; then ledger_migrate=ledger-migrate; fi
+
 say "Take the deploy lock on the server (shared with scripts/deploy-docs-vps.sh)"
 acquire_lock deploy-vps "${LAB_WAIT_MINUTES:-20}"
 
@@ -69,7 +72,7 @@ edge_mounts_readable
 if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   say "Pull the images by digest, nothing is built on the server ($LAB_DIR/images.env changes only after the pull succeeded)"
   remote "umask 077; cat > $LAB_DIR/images.env.new" < "$images_file"
-  if ! pull_images "$LAB_DIR/images.env.new" accounts-api identity transfers bff docs study; then
+  if ! pull_images "$LAB_DIR/images.env.new" accounts-api identity transfers bff docs study $ledger_migrate; then
     remote "rm -f $LAB_DIR/images.env.new"
     exit 1
   fi
@@ -79,7 +82,7 @@ if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   compose "up -d --remove-orphans --no-build"
 else
   say "Emergency path: build the images on the server (one at a time, lowest priority, so the other apps are not starved)"
-  remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab build"
+  remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab --profile migrate build"
   remote "rm -f $LAB_DIR/images.env"
 
   say "Start the stack"
@@ -98,6 +101,13 @@ wait_healthy
 
 say "Every container runs hardened: read-only root, every capability dropped (only NET_BIND_SERVICE kept, in the three Caddy), no new privileges, limits, no root process"
 hardening_check
+
+if [ -n "$ledger_migrate" ]; then
+  say "Split the ledger database roles: the migration owner keeps the tables and triggers, ledger_app gets only what the Ledger uses (one transaction, idempotent, every row kept)"
+  compose "--profile migrate run --rm -T ledger-migrate"
+  say "Compare every ledger balance with the sum of its postings, per tenant (read only, as ledger_app)"
+  compose "--profile migrate run --rm -T ledger-migrate verify" || echo "ledger verify did not come back clean (exit 2 is drift, 1 is a failed run): read the lines above before trusting the book" >&2
+fi
 
 say "Seed the demo customers (first deploy or after a reset)"
 seed_demo

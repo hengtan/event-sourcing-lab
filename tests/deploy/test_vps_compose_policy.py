@@ -26,7 +26,7 @@ class VpsComposePolicyTests(unittest.TestCase):
         self.assertEqual(policy.problems_of(self.document), [])
 
     def test_every_service_of_the_demo_is_checked(self):
-        expected = {"eventstore", "mongo", "postgres", "redis", "mailpit", "accounts-api", "identity", "transfers", "bff", "docs", "study", "edge"}
+        expected = {"eventstore", "mongo", "postgres", "redis", "mailpit", "accounts-api", "identity", "transfers", "ledger-migrate", "bff", "docs", "study", "edge"}
         self.assertEqual(set(self.document["services"]), expected)
 
     def test_a_writable_root_filesystem_is_refused(self):
