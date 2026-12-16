@@ -79,6 +79,18 @@ expect_eq "$(LAB_RELEASE=$rerun resolve 2>"$root/err" || true)" "$rerun" "resolv
 current="a named release whose only run failed is refused"
 if out=$(LAB_RELEASE=$red resolve 2>"$root/err"); then fail "resolved $out for a red commit"; else passed=$((passed + 1)); fi
 
+resolve_commit() {
+  (
+    export PATH="$bin:$PATH" FAKE_ROOT="$root" PREFIX="$prefix"
+    # shellcheck source=/dev/null
+    . "$repo/scripts/vps/lib.sh"
+    resolve_release_commit
+  )
+}
+
+current="the commit the deploy hook is asked for is the latest green main, even when it went green on a re-run"
+expect_eq "$(resolve_commit 2>"$root/err" || true)" "$rerun" "resolved commit" && passed=$((passed + 1))
+
 if [ "$failures" -gt 0 ]; then
   echo "resolve-release: $failures problem(s)" >&2
   exit 1

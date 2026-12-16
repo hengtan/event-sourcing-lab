@@ -1,4 +1,4 @@
-.PHONY: vps-policy api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack screenshots screenshots-check docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger reconcile-internal ledger-verify ledger-repair-balances ledger-correct-journal ledger-accept-journal up-replica test down logs ps connector clean test-cdc
+.PHONY: deploy-test vps-policy api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack screenshots screenshots-check docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger reconcile-internal ledger-verify ledger-repair-balances ledger-correct-journal ledger-accept-journal up-replica test down logs ps connector clean test-cdc
 C=docker compose -f infra/docker-compose.yml --env-file .env
 UP_BUILD?=--build
 
@@ -190,6 +190,9 @@ vps-policy:
 
 seed-check:
 	python3 scripts/verify-seed-timeline.py
+
+deploy-test:
+	bash tests/Scripts/deploy-rollback.test.sh
 
 docs-public:
 	cd docs-public && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && node build/build.mjs

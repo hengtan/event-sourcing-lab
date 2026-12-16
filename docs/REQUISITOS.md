@@ -313,7 +313,7 @@ Esforço: P (poucos dias), M (cerca de uma semana), G (mais de uma semana), no m
 
 | Dívida | Onde está documentada | Esforço | Estado |
 |---|---|---|---|
-| Os serviços da demo pública são publicados à mão por `scripts/deploy-vps.sh`; não há pipeline que leve uma mudança dos serviços à VPS, então a demo pode ficar atrás do `main` | [DEPLOY.md](DEPLOY.md) | M | Em parte |
+| Os serviços da demo pública são publicados à mão por `scripts/deploy-vps.sh`. O lado do servidor da entrega automática está escrito e testado contra um servidor falso (um hook que só aceita `deploy <sha>` de um commit do `main` promovido pelo CI, e `status`), mas ele não está instalado na VPS e nenhum workflow o chama, então a demo pode ficar atrás do `main` | [DEPLOY.md](DEPLOY.md) | M | Em parte |
 | `POST /transfers` sem `Idempotency-Key` responde 401 (a autenticação roda antes) em vez do erro de cabeçalho que o contrato declara | `docs-site/CONTRACT-FINDINGS.md` | P | Em parte |
 | Os erros que o próprio framework responde (400 de corpo que não casa, 401, 403, 404 de rota, 405 e 415) saíam sem corpo e sem `Content-Type`, embora o contrato prometa `application/problem+json`; agora saem com o documento e um código estável no `title` (`FrameworkProblemsTests`). Fica de fora o 400 que o Kestrel devolve antes da aplicação, para linha ou cabeçalho malformado | `docs/FRONT-CONTRACT.md`, `docs-site/CONTRACT-FINDINGS.md` | M | Feito |
 | A autorização era opt-in e deixava `PUT /stock/{sku}` e as leituras do checkout abertas; agora é negada por padrão, a escrita de estoque só aceita equipe e um teste de arquitetura percorre as rotas de cada host | [AUTENTICACAO.md](AUTENTICACAO.md) | M | Feito |
