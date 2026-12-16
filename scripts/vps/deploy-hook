@@ -6,14 +6,13 @@ here="$(cd "$(dirname "$0")" && pwd)"
 self="$here/$(basename "$0")"
 
 unset LAB_ROLLBACK LAB_RESTORE_KEPT LAB_REHEARSE_BROKEN LAB_BUILD_ON_VPS LAB_ALLOW_DIRTY LAB_ALLOW_TAG_FALLBACK LAB_SKIP_WEB \
-  LAB_DIRECT LAB_RELEASE LAB_RELEASE_JSON LAB_SSH LAB_HEALTH_TRIES LAB_WAIT_MINUTES LAB_MIN_AVAILABLE_MB LAB_SMOKE_IMAGE LAB_NODE_IMAGE
+  LAB_DIRECT LAB_RELEASE LAB_RELEASE_DIR LAB_SSH LAB_HEALTH_TRIES LAB_WAIT_MINUTES LAB_MIN_AVAILABLE_MB LAB_SMOKE_IMAGE LAB_REGISTRY
 
 LAB_DIR=/srv/lab
 LAB_REPO=hengtan/event-sourcing-lab
 LAB_HOST=lab.mocktstudio.com
 LAB_PROXY_DIR=/srv/proxy
 LAB_GIT_URL=""
-LAB_GITHUB_API=https://api.github.com
 LAB_FLOCK_SECONDS=1200
 if [ -f "$here/deploy-hook.conf" ]; then set -a; . "$here/deploy-hook.conf"; set +a; fi
 LAB_GIT_URL="${LAB_GIT_URL:-https://github.com/$LAB_REPO.git}"
@@ -24,7 +23,7 @@ verb="" sha="" extra=""
 read -r verb sha extra <<<"$request" || true
 
 usage() {
-  echo "refused: this key runs only 'deploy <full 40-character commit sha>' (release.json on stdin) or 'status'" >&2
+  echo "refused: this key runs only 'deploy <full 40-character commit sha>' or 'status'" >&2
   exit 64
 }
 
@@ -65,10 +64,6 @@ if [ -e "$LAB_DIR/HOLD" ]; then
 fi
 
 mkdir -p "$LAB_DIR/logs" "$LAB_DIR/src"
-work=$(mktemp -d "$LAB_DIR/src/request.XXXXXX")
-trap 'rm -rf "$work"' EXIT
-head -c 65536 > "$work/release.json" || true
-
 exec 9>>"$LAB_DIR/deploy.flock"
 if ! flock -w "$LAB_FLOCK_SECONDS" 9; then
   echo "lock busy: another deploy held $LAB_DIR/deploy.flock for ${LAB_FLOCK_SECONDS} s, so $sha is not deployed. Ask 'status' for what runs, and run this again once it finishes." >&2
@@ -85,42 +80,6 @@ if ! git --git-dir="$git_dir" cat-file -e "$sha^{commit}" 2>/dev/null || ! git -
   exit 65
 fi
 
-if ! python3 - "$work/release.json" "$sha" "$(printf '%s' "$LAB_REPO" | tr '[:upper:]' '[:lower:]')" <<'PY'
-import json, re, sys
-path, sha, repo = sys.argv[1:4]
-names = ["accounts", "identity", "transfers", "bff", "docs", "study"]
-try:
-    data = json.load(open(path))
-except (OSError, ValueError):
-    sys.exit("release.json on stdin is missing or is not JSON")
-if not isinstance(data, dict) or data.get("commit") != sha:
-    sys.exit(f"release.json on stdin is not for {sha}")
-images = data.get("images")
-if not isinstance(images, dict) or sorted(images) != sorted(names):
-    sys.exit("release.json on stdin does not list exactly the six images of the lab")
-for name in names:
-    ref = images[name]
-    if not isinstance(ref, str) or not re.fullmatch(rf"ghcr\.io/{re.escape(repo)}/{name}@sha256:[0-9a-f]{{64}}", ref):
-        sys.exit(f"release.json on stdin does not pin {name} by digest in ghcr.io/{repo}")
-PY
-then
-  echo "not promoted: the release.json sent with $sha is not a promoted release of this repository, so it is not deployed. Nothing changed." >&2
-  exit 66
-fi
-runs=$(curl -fsS --max-time 20 -H 'Accept: application/vnd.github+json' \
-  "$LAB_GITHUB_API/repos/$LAB_REPO/actions/workflows/ci.yml/runs?head_sha=$sha&branch=main&event=push&status=success&per_page=1" 2>/dev/null || true)
-if ! printf '%s' "$runs" | python3 -c '
-import json, sys
-try:
-    runs = json.load(sys.stdin).get("workflow_runs") or []
-except ValueError:
-    sys.exit(1)
-sys.exit(0 if any(r.get("head_sha") == sys.argv[1] and r.get("conclusion") == "success" for r in runs) else 1)
-' "$sha"; then
-  echo "not promoted: GitHub shows no successful ci run on a push to main for $sha (or could not be asked), so CI never promoted it and it is not deployed. Nothing changed." >&2
-  exit 66
-fi
-
 current=$(running_commit)
 if [ -n "$current" ] && [ "$current" != "$sha" ] && git --git-dir="$git_dir" cat-file -e "$current^{commit}" 2>/dev/null \
   && git --git-dir="$git_dir" merge-base --is-ancestor "$sha" "$current"; then
@@ -129,11 +88,26 @@ if [ -n "$current" ] && [ "$current" != "$sha" ] && git --git-dir="$git_dir" cat
 fi
 
 tree="$LAB_DIR/src/$sha"
-rm -rf "$tree"
+rm -rf "$tree" "$tree.release"
 mkdir -p "$tree"
 git --git-dir="$git_dir" archive "$sha" | tar -x -C "$tree"
 printf '%s\n' "$sha" > "$tree/.lab-release-commit"
-cp "$work/release.json" "$tree.release.json"
+if [ ! -f "$tree/scripts/vps/fetch-release.sh" ]; then
+  rm -rf "$tree"
+  echo "not promoted: $sha predates the release image, so there is no promoted release for it. Nothing changed." >&2
+  exit 66
+fi
+fetched=0
+LAB_REPO="$LAB_REPO" bash "$tree/scripts/vps/fetch-release.sh" "$sha" "$tree.release" 9>&- || fetched=$?
+if [ "$fetched" -ne 0 ]; then
+  rm -rf "$tree" "$tree.release"
+  if [ "$fetched" -eq 66 ]; then
+    echo "not promoted: CI promoted no release image for $sha, so it is not deployed. Nothing changed." >&2
+    exit 66
+  fi
+  echo "could not fetch the promoted release of $sha (exit $fetched), so it is not deployed. Nothing changed." >&2
+  exit 1
+fi
 
 log="$LAB_DIR/logs/deploy-$(date -u +%Y%m%dT%H%M%SZ)-${sha:0:12}.log"
 : > "$log"
@@ -141,8 +115,8 @@ detach=()
 if command -v setsid >/dev/null; then detach=(setsid); fi
 echo "deploying $sha on the server, detached from this session (log: $log)"
 nohup ${detach[@]+"${detach[@]}"} env LAB_SSH=local LAB_DIR="$LAB_DIR" LAB_REPO="$LAB_REPO" LAB_HOST="$LAB_HOST" \
-  LAB_PROXY_DIR="$LAB_PROXY_DIR" LAB_RELEASE="$sha" LAB_RELEASE_JSON="$tree.release.json" \
-  bash -c 'rc=0; bash "$1/scripts/deploy-vps.sh" || rc=$?; printf "%s\n" "$rc" > "$2.rc"; rm -rf "$1" "$1.release.json"' \
+  LAB_PROXY_DIR="$LAB_PROXY_DIR" LAB_RELEASE="$sha" LAB_RELEASE_DIR="$tree.release" \
+  bash -c 'rc=0; bash "$1/scripts/deploy-vps.sh" || rc=$?; printf "%s\n" "$rc" > "$2.rc"; rm -rf "$1" "$1.release"' \
   deploy "$tree" "$log" >> "$log" 2>&1 < /dev/null &
 pid=$!
 

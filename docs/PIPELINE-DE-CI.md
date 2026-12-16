@@ -17,7 +17,7 @@ Parte do pipeline só dispara num push no `main`, numa tag `v*`, num pull reques
 | `promote` (tag `main` e `release.json`) | rodou no `main`, nos runs 49692027374, 49693799292 e 49712617424. Dependendo também do `ci-ok` ele ainda não rodou, porque isso só acontece no primeiro push no `main` depois desta mudança |
 | Imagens `console` e `release`, buscadas sem credencial e conferidas no `docs-image` | rodaram em pull request do próprio repositório, no run 49733239639: o `docs-image` buscou as duas sem credencial e os três passos novos passaram |
 | `promote` conferindo a imagem `release`, marcando `promoted-<commit>` e buscando a release só pelo commit | escrito, ainda não rodou: só dispara num push no `main`. Os mesmos passos foram ensaiados contra um registro local, fora do CI |
-| Um servidor buscando a release com `scripts/vps/fetch-release.sh` | nunca rodou na VPS, e nenhum deploy consome ainda o que ele busca |
+| Um servidor buscando a release com `scripts/vps/fetch-release.sh` | o hook de deploy do servidor já o usa ([DEPLOY.md](DEPLOY.md)), mas o hook não está instalado, então ele nunca rodou na VPS |
 | Tag de versão pelo `images.yml` | escrito, ainda não rodou: só dispara numa tag `v*` |
 | Caminho de pull request de fork | escrito, ainda não rodou: nenhum fork abriu pull request |
 | Deploy da VPS pelo digest (`scripts/deploy-vps.sh`) | escrito, ainda não rodou contra o servidor |
@@ -176,7 +176,7 @@ Os cenários de `tests/Scripts/fetch-release.test.sh` (`make fetch-release-test`
 
 Contra o registro de verdade, o script também já rodou fora do CI: numa máquina sem credencial nenhuma, ele buscou do GHCR a candidata do run 49733239639 pelo digest, com as 19 imagens fixadas, e recusou com 66 o mesmo commit pedido sem `--image`, porque um pull request não promove nada.
 
-Nada disso é um deploy ainda. O `scripts/deploy-vps.sh` não mudou: ele continua lendo o artefato com o `gh` e compilando o console na estação de trabalho, e o `fetch-release.sh` nunca rodou na VPS. Além disso, a garantia da tag `promoted-<commit>` vale o que vale o acesso de escrita ao repositório, porque qualquer execução com `packages: write` consegue reescrever uma tag.
+O hook de deploy do servidor (`scripts/vps/deploy-hook`, em [DEPLOY.md](DEPLOY.md)) usa este script para obter a release que vai implantar, com os digests e o console dela, mas ainda não foi instalado na VPS, então o `fetch-release.sh` nunca rodou lá. Além disso, a garantia da tag `promoted-<commit>` vale o que vale o acesso de escrita ao repositório, porque qualquer execução com `packages: write` consegue reescrever uma tag.
 
 ## Tags de versão
 
@@ -213,7 +213,7 @@ Ele fica fora do `ci.yml` porque escuta também `labeled` e `unlabeled`, e pôr 
 
 ## Deploy na VPS
 
-O `scripts/deploy-vps.sh` puxa pelo digest por padrão. Esse caminho está escrito e conferido localmente, mas ainda não rodou contra o servidor. Ele continua sendo um script de estação de trabalho e não usa a imagem `release` nem a imagem `console`: o `fetch-release.sh` da seção anterior é a base de um deploy que rode no próprio servidor, e esse deploy ainda não foi escrito.
+O `scripts/deploy-vps.sh` puxa pelo digest por padrão. Esse caminho está escrito e conferido localmente, mas ainda não rodou contra o servidor. Por padrão, ele agora só descobre o commit promovido e o entrega ao hook do servidor, que busca a imagem `release` e a imagem `console` com o `fetch-release.sh` da seção anterior e roda o deploy no próprio servidor ([DEPLOY.md](DEPLOY.md)). Os modos conduzidos da estação de trabalho continuam lendo o artefato com o `gh` e compilando o console localmente.
 
 1. Resolve a release. Sem `LAB_RELEASE`, ele usa o último run de CI bem-sucedido de push no `main`, com `gh run list`. Com `LAB_RELEASE=<sha>`, usa o run bem-sucedido daquele commit, e para se não houver um.
 2. Baixa o `release.json` desse run com `gh run download`. Se não conseguir ler o arquivo (expirou, o run é anterior ao `promote` ou o download falhou), ele para, porque não sabe mais quais digests foram testados. Só com `LAB_ALLOW_TAG_FALLBACK=1` ele lê os digests para onde as tags `sha-<commit>` apontam naquele momento, avisando que uma tag movida não seria percebida.

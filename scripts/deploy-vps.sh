@@ -13,6 +13,7 @@ esac
 work=$(mktemp -d)
 images_file="$work/images.env"
 src=""
+console_dist=""
 commit=""
 phase=""
 gate=""
@@ -172,23 +173,21 @@ if [ -n "$rehearse" ] && [ -n "${LAB_BUILD_ON_VPS:-}" ]; then
   exit 1
 fi
 
-if [ "$LAB_SSH" = local ] && { [ -n "${LAB_BUILD_ON_VPS:-}" ] || [ -z "${LAB_RELEASE_JSON:-}" ]; }; then
-  echo "on the server this script deploys only a release the deploy hook checked (LAB_RELEASE and LAB_RELEASE_JSON from scripts/vps/deploy-hook); LAB_BUILD_ON_VPS runs from a workstation" >&2
+if [ "$LAB_SSH" = local ] && { [ -n "${LAB_BUILD_ON_VPS:-}" ] || [ -z "${LAB_RELEASE_DIR:-}" ]; }; then
+  echo "on the server this script deploys only a release the deploy hook fetched (LAB_RELEASE and LAB_RELEASE_DIR from scripts/vps/deploy-hook); LAB_BUILD_ON_VPS runs from a workstation" >&2
   exit 1
 fi
 
 if [ "$LAB_SSH" != local ] && [ -z "${LAB_DIRECT:-}" ] && [ -z "$rehearse" ] && [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
-  say "Resolve the release CI promoted (LAB_RELEASE=${LAB_RELEASE:-latest green main})"
-  resolve_release "$images_file"
-  commit=$(cat "$images_file.sha")
-  release_json_from_images "$images_file" "$commit" > "$work/release.json"
-  say "Hand $commit to the deploy hook on $LAB_SSH, which checks it and runs scripts/deploy-vps.sh of that commit on the server"
+  say "Find the commit CI promoted (LAB_RELEASE=${LAB_RELEASE:-latest green main})"
+  commit=$(resolve_release_commit)
+  say "Hand $commit to the deploy hook on $LAB_SSH, which checks it, fetches its promoted release and runs scripts/deploy-vps.sh of that commit on the server"
   if [ -z "$(remote "test -x $LAB_DIR/bin/deploy-hook && echo yes || true")" ]; then
     echo "there is no deploy hook at $LAB_DIR/bin/deploy-hook on $LAB_SSH. Install it once with: scripts/deploy-vps.sh install-hook" >&2
     exit 1
   fi
   rc=0
-  remote "$LAB_DIR/bin/deploy-hook deploy $commit" < "$work/release.json" || rc=$?
+  remote "$LAB_DIR/bin/deploy-hook deploy $commit" < /dev/null || rc=$?
   say "What the server runs now"
   hook_status || true
   exit "$rc"
@@ -266,9 +265,11 @@ release_unprove
 if [ -z "${LAB_SKIP_WEB:-}" ]; then
   say "Build the console (commerce screens off, the checkout services are not deployed)"
   if [ "$LAB_SSH" = local ]; then
-    build_console_in_container "$src"
+    echo "on the server the console comes from the console image the release pins, already in $LAB_RELEASE_DIR/web"
+    console_dist="$LAB_RELEASE_DIR/web"
   else
     "$src/scripts/vps/build-console.sh"
+    console_dist="$src/clients/web/dist"
   fi
 fi
 
@@ -314,7 +315,7 @@ fi
 
 if [ -z "${LAB_SKIP_WEB:-}" ]; then
   say "Sync the console of this release"
-  rsync -az --delete "$src/clients/web/dist/" "$(on_host "$LAB_DIR/web/")"
+  rsync -az --delete "$console_dist/" "$(on_host "$LAB_DIR/web/")"
 fi
 
 if [ -n "$rehearse" ]; then

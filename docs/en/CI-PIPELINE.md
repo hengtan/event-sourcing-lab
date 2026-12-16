@@ -17,7 +17,7 @@ Part of the pipeline only fires on a push to `main`, a `v*` tag, a pull request 
 | `promote` (the `main` tag and `release.json`) | has run on `main`, in runs 49692027374, 49693799292 and 49712617424. It hasn't run yet with `ci-ok` among its dependencies, because that only happens on the first push to `main` after this change |
 | The `console` and `release` images, fetched without credentials and checked in `docs-image` | have run on a pull request from this repository, in run 49733239639: `docs-image` fetched both without credentials and its three new steps passed |
 | `promote` checking the `release` image, tagging it `promoted-<commit>` and fetching the release from the commit alone | written, not yet run: it only fires on a push to `main`. The same steps were rehearsed against a local registry, outside CI |
-| A server fetching the release with `scripts/vps/fetch-release.sh` | has never run on the VPS, and no deploy uses what it fetches yet |
+| A server fetching the release with `scripts/vps/fetch-release.sh` | the server's deploy hook already uses it ([deploy](DEMO.md#deploy-and-update)), but the hook isn't installed, so it has never run on the VPS |
 | Version tags through `images.yml` | written, not yet run: it only fires on a `v*` tag |
 | The fork pull request path | written, not yet run: no fork has opened a pull request |
 | The VPS deploy by digest (`scripts/deploy-vps.sh`) | written, not yet run against the server |
@@ -176,7 +176,7 @@ The scenarios in `tests/Scripts/fetch-release.test.sh` (`make fetch-release-test
 
 The script has also run against the real registry outside CI: on a machine with no credentials at all, it fetched the candidate of run 49733239639 from GHCR by digest, with all 19 images pinned, and refused the same commit with 66 when asked without `--image`, because a pull request promotes nothing.
 
-None of this is a deploy yet. `scripts/deploy-vps.sh` didn't change: it still reads the artifact with `gh` and builds the console on the workstation, and `fetch-release.sh` has never run on the VPS. On top of that, the `promoted-<commit>` tag is only as strong as write access to the repository, because any run with `packages: write` can rewrite a tag.
+The server's deploy hook (`scripts/vps/deploy-hook`, see [deploy](DEMO.md#deploy-and-update)) uses this script to get the release it deploys, with its digests and its console, but it isn't installed on the VPS yet, so `fetch-release.sh` has never run there. On top of that, the `promoted-<commit>` tag is only as strong as write access to the repository, because any run with `packages: write` can rewrite a tag.
 
 ## Version tags
 
@@ -213,7 +213,7 @@ It stays out of `ci.yml` because it also listens to `labeled` and `unlabeled`, a
 
 ## Deploying to the VPS
 
-`scripts/deploy-vps.sh` pulls by digest by default. This path is written and checked locally, but it hasn't run against the server yet. It is still a workstation script and uses neither the `release` image nor the `console` image: the `fetch-release.sh` from the previous section is the base for a deploy that runs on the server itself, and that deploy hasn't been written yet.
+`scripts/deploy-vps.sh` pulls by digest by default. This path is written and checked locally, but it hasn't run against the server yet. By default it now only finds the promoted commit and hands it to the server's hook, which fetches the `release` and `console` images with the `fetch-release.sh` from the previous section and runs the deploy on the server itself ([deploy](DEMO.md#deploy-and-update)). The modes driven from a workstation still read the artifact with `gh` and build the console locally.
 
 1. It resolves the release. Without `LAB_RELEASE`, it takes the latest successful CI run for a push to `main`, through `gh run list`. With `LAB_RELEASE=<sha>`, it takes that commit's successful run and stops if there isn't one.
 2. It downloads that run's `release.json` with `gh run download`. If it can't read the file (it expired, the run predates `promote`, or the download failed), it stops, because it no longer knows which digests were tested. Only with `LAB_ALLOW_TAG_FALLBACK=1` does it read the digests the `sha-<commit>` tags point at right now, and it warns you that a moved tag would go unnoticed.

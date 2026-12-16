@@ -9,7 +9,6 @@ LAB_MIN_AVAILABLE_MB="${LAB_MIN_AVAILABLE_MB:-7000}"
 LAB_REPO="${LAB_REPO:-hengtan/event-sourcing-lab}"
 LAB_DEPLOY_IMAGES=(accounts identity transfers bff docs study)
 LAB_SMOKE_IMAGE="${LAB_SMOKE_IMAGE:-python:3.12-alpine}"
-LAB_NODE_IMAGE="${LAB_NODE_IMAGE:-node:22-bookworm-slim}"
 
 remote() {
   if [ "$LAB_SSH" = local ]; then bash -c "$*"; else ssh -o ConnectTimeout=15 "$LAB_SSH" "$@"; fi
@@ -114,16 +113,19 @@ with open(out, "w") as f:
 PY
 }
 
-release_json_from_images() {
-  local file="$1" sha="$2" name ref first=1
-  printf '{"commit":"%s","images":{' "$sha"
-  for name in "${LAB_DEPLOY_IMAGES[@]}"; do
-    ref=$(sed -n "s/^LAB_IMAGE_$(echo "$name" | tr '[:lower:]' '[:upper:]')=//p" "$file")
-    [ "$first" = 1 ] || printf ','
-    first=0
-    printf '"%s":"%s"' "$name" "$ref"
-  done
-  printf '}}\n'
+resolve_release_commit() {
+  local sha
+  command -v gh >/dev/null || { echo "gh is required to find the release CI promoted" >&2; return 1; }
+  if [ -n "${LAB_RELEASE:-}" ]; then
+    sha=$(gh api "repos/$LAB_REPO/commits/$LAB_RELEASE" --jq .sha) || return 1
+  else
+    sha=$(gh run list -R "$LAB_REPO" --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha // empty') || return 1
+  fi
+  if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "no successful CI run on main for ${LAB_RELEASE:-the latest commit}, so there is no promoted release to deploy" >&2
+    return 1
+  fi
+  printf '%s\n' "$sha"
 }
 
 release_pinned_check() {
@@ -138,10 +140,10 @@ release_pinned_check() {
 resolve_release() {
   local out="$1" sha run dir prefix name digest
   rm -f "$out.sha"
-  if [ -n "${LAB_RELEASE_JSON:-}" ]; then
+  if [ -n "${LAB_RELEASE_DIR:-}" ]; then
     sha="${LAB_RELEASE:-}"
-    echo "release $sha from the release.json the deploy hook checked"
-    release_images_from_json "$LAB_RELEASE_JSON" "$sha" "$out" || return 1
+    echo "release $sha from the promoted release image the deploy hook fetched ($LAB_RELEASE_DIR)"
+    release_images_from_json "$LAB_RELEASE_DIR/release.json" "$sha" "$out" || return 1
     release_pinned_check "$out" "$sha" || return 1
     cat "$out"
     printf '%s\n' "$sha" > "$out.sha"
@@ -619,13 +621,6 @@ rollback_target_ready() {
       echo "LAB_ROLLBACK=1: could not read the rollback target on $LAB_SSH" >&2 ;;
   esac
   return 1
-}
-
-build_console_in_container() {
-  local src="$1"
-  mkdir -p "$LAB_DIR/cache/npm"
-  docker run --rm --cpus 1 --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/npm-cache \
-    -v "$src:/src" -v "$LAB_DIR/cache/npm:/npm-cache" -w /src "$LAB_NODE_IMAGE" bash scripts/vps/build-console.sh
 }
 
 file_sha256() {
