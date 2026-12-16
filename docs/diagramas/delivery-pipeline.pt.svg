@@ -1,0 +1,203 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="pt-BR" width="1600" height="1292" viewBox="0 0 1600 1292" role="img" aria-labelledby="title-delivery-pipeline.pt desc-delivery-pipeline.pt">
+  <title id="title-delivery-pipeline.pt">Do commit à produção</title>
+  <desc id="desc-delivery-pipeline.pt">Sete etapas: os guardrails baratos, um build de cada imagem, os jobs de pilha testando esses digests enquanto cada um é assinado, o veredito agregado do ci-ok, a promoção no main, o workflow de deploy que manda ao servidor só o commit e o hook do servidor, que implanta a release promovida com rollback pelo digest. As duas últimas estão escritas e testadas contra um servidor falso, mas ainda não rodaram contra o de verdade.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-container" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="7" width="18" height="11" rx="2.5" />
+      <path d="M7.5 7v11M12 7v11M16.5 7v11" stroke="#0a6e94"/>
+      <path d="M5 4.5h14"/>
+    </symbol>
+    <symbol id="i-event" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="4.5" width="16" height="15" rx="3" />
+      <circle cx="8.5" cy="12" r="1.9" fill="#0a6e94" stroke="none"/>
+      <path d="M13 10.5h4M13 13.5h4" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="7.5" cy="12" r="3.5" />
+      <path d="M11 12h10.5"/>
+      <path d="M17.5 12v3M20.5 12v2.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-proxy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="4" width="6" height="16" rx="2" />
+      <path d="M2.5 12h4.5M5 9.5L7.5 12 5 14.5" stroke="#0a6e94"/>
+      <path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="6.5" rx="2.5" />
+      <rect x="3" y="13.5" width="18" height="6.5" rx="2.5" />
+      <circle cx="7" cy="7.25" r="1" fill="#0a6e94" stroke="none"/>
+      <circle cx="7" cy="16.75" r="1" fill="#0a6e94" stroke="none"/>
+      <path d="M11 7.25h6M11 16.75h6" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l7.5 3v5.5c0 4.5-3 7.8-7.5 9.5-4.5-1.7-7.5-5-7.5-9.5V6z"/>
+      <path d="M8.75 12l2.25 2.25L15.25 10" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-traces" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 17l5-8 5 5 6-8"/>
+      <circle cx="4" cy="17" r="1.5" />
+      <circle cx="9" cy="9" r="1.5" />
+      <circle cx="14" cy="14" r="1.5" />
+      <circle cx="20" cy="6" r="1.9" fill="#0a6e94" stroke="none"/>
+    </symbol>
+  </defs>
+  <rect width="1600" height="1292" fill="#ffffff"/>
+  <path class="edge" stroke="#0a6e94" d="M372 344L432 344" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M770 344L830 344" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M1168 344L1228 344" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M1397 554L1397 614" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M1228 824L1168 824" marker-end="url(#m-accent)"/>
+  <path class="edge" stroke="#0a6e94" d="M830 824L770 824" marker-end="url(#m-accent)"/>
+  <text x="40" y="68" class="title-big" data-max="1520">Do commit à produção</text>
+  <text x="40" y="100" class="subtitle-big" data-max="1520">Cada portão espera o anterior, então nada chega ao servidor sem o pipeline ter construído uma vez, testado pelo digest e promovido.</text>
+  <rect class="card-accent" x="40" y="140" width="326" height="408" rx="16"/>
+  <circle class="f-badge-accent" cx="84" cy="188" r="20"/>
+  <text x="84" y="196" class="f-num">1</text>
+  <use href="#i-shield" x="124" y="164" width="48" height="48" class="icon"/>
+  <text x="64" y="256" class="f-title" data-max="278">Os guardrails rodam</text>
+  <text x="64" y="287" class="f-title" data-max="278">primeiro</text>
+  <text x="64" y="324" class="f-detail" data-max="278">Varredura de segredo,</text>
+  <text x="64" y="351" class="f-detail" data-max="278">guarda do pipeline, lint e</text>
+  <text x="64" y="378" class="f-detail" data-max="278">higiene dos workflows,</text>
+  <text x="64" y="405" class="f-detail" data-max="278">guarda do workflow de deploy</text>
+  <text x="64" y="432" class="f-detail" data-max="278">e impressões digitais dos</text>
+  <text x="64" y="459" class="f-detail" data-max="278">docs. Uma falha aqui para o</text>
+  <text x="64" y="486" class="f-detail" data-max="278">run antes de existir qualquer</text>
+  <text x="64" y="513" class="f-detail" data-max="278">imagem.</text>
+  <rect class="card-accent" x="438" y="140" width="326" height="408" rx="16"/>
+  <circle class="f-badge-accent" cx="482" cy="188" r="20"/>
+  <text x="482" y="196" class="f-num">2</text>
+  <use href="#i-container" x="522" y="164" width="48" height="48" class="icon"/>
+  <text x="462" y="256" class="f-title" data-max="278">Cada imagem é</text>
+  <text x="462" y="287" class="f-title" data-max="278">construída uma vez</text>
+  <text x="462" y="324" class="f-detail" data-max="278">Um bake por commit publica</text>
+  <text x="462" y="351" class="f-detail" data-max="278">cada imagem como</text>
+  <text x="462" y="378" class="f-detail" data-max="278">sha-&lt;commit&gt; e um mapa de</text>
+  <text x="462" y="405" class="f-detail" data-max="278">cada nome para o seu digest.</text>
+  <rect class="card-accent" x="836" y="140" width="326" height="408" rx="16"/>
+  <circle class="f-badge-accent" cx="880" cy="188" r="20"/>
+  <text x="880" y="196" class="f-num">3</text>
+  <use href="#i-key" x="920" y="164" width="48" height="48" class="icon"/>
+  <text x="860" y="256" class="f-title" data-max="278">Os digests são</text>
+  <text x="860" y="287" class="f-title" data-max="278">testados e assinados</text>
+  <text x="860" y="324" class="f-detail" data-max="278">Todo job que sobe os serviços</text>
+  <text x="860" y="351" class="f-detail" data-max="278">puxa esses digests. Cada um</text>
+  <text x="860" y="378" class="f-detail" data-max="278">ganha uma assinatura sem</text>
+  <text x="860" y="405" class="f-detail" data-max="278">chave e uma atestação de</text>
+  <text x="860" y="432" class="f-detail" data-max="278">SBOM.</text>
+  <rect class="card-ok" x="1234" y="140" width="326" height="408" rx="16"/>
+  <circle class="f-badge-ok" cx="1278" cy="188" r="20"/>
+  <text x="1278" y="196" class="f-num">4</text>
+  <use href="#i-traces" x="1318" y="164" width="48" height="48" class="icon"/>
+  <text x="1258" y="256" class="f-title" data-max="278">Um veredito só</text>
+  <text x="1258" y="293" class="f-detail" data-max="278">O ci-ok só fica verde quando</text>
+  <text x="1258" y="320" class="f-detail" data-max="278">todos os jobs antes dele</text>
+  <text x="1258" y="347" class="f-detail" data-max="278">passaram. Um job que falha, é</text>
+  <text x="1258" y="374" class="f-detail" data-max="278">cancelado ou pulado o deixa</text>
+  <text x="1258" y="401" class="f-detail" data-max="278">vermelho.</text>
+  <rect class="card-ok" x="1234" y="620" width="326" height="408" rx="16"/>
+  <circle class="f-badge-ok" cx="1278" cy="668" r="20"/>
+  <text x="1278" y="676" class="f-num">5</text>
+  <use href="#i-event" x="1318" y="644" width="48" height="48" class="icon"/>
+  <text x="1536" y="673" class="f-tag f-tag-ok" text-anchor="end" data-max="170">SÓ NO MAIN</text>
+  <text x="1258" y="736" class="f-title" data-max="278">Promove o que</text>
+  <text x="1258" y="767" class="f-title" data-max="278">passou</text>
+  <text x="1258" y="804" class="f-detail" data-max="278">Confere as assinaturas e o</text>
+  <text x="1258" y="831" class="f-detail" data-max="278">release.json e só então marca</text>
+  <text x="1258" y="858" class="f-detail" data-max="278">os digests testados como main</text>
+  <text x="1258" y="885" class="f-detail" data-max="278">e a imagem release como</text>
+  <text x="1258" y="912" class="f-detail" data-max="278">promoted-&lt;commit&gt;.</text>
+  <rect class="card-warn" x="836" y="620" width="326" height="408" rx="16"/>
+  <circle class="f-badge-warn" cx="880" cy="668" r="20"/>
+  <text x="880" y="676" class="f-num">6</text>
+  <use href="#i-proxy" x="920" y="644" width="48" height="48" class="icon"/>
+  <text x="1138" y="673" class="f-tag f-tag-warn" text-anchor="end" data-max="170">PRONTO, NÃO LIGADO</text>
+  <text x="860" y="736" class="f-title" data-max="278">O workflow de deploy</text>
+  <text x="860" y="767" class="f-title" data-max="278">entrega</text>
+  <text x="860" y="804" class="f-detail" data-max="278">Depois de um run verde de</text>
+  <text x="860" y="831" class="f-detail" data-max="278">push no main, um job no</text>
+  <text x="860" y="858" class="f-detail" data-max="278">environment production</text>
+  <text x="860" y="885" class="f-detail" data-max="278">manda só deploy &lt;sha&gt; e</text>
+  <text x="860" y="912" class="f-detail" data-max="278">depois status.</text>
+  <rect class="card-warn" x="438" y="620" width="326" height="408" rx="16"/>
+  <circle class="f-badge-warn" cx="482" cy="668" r="20"/>
+  <text x="482" y="676" class="f-num">7</text>
+  <use href="#i-server" x="522" y="644" width="48" height="48" class="icon"/>
+  <text x="740" y="673" class="f-tag f-tag-warn" text-anchor="end" data-max="170">AINDA NÃO RODOU</text>
+  <text x="462" y="736" class="f-title" data-max="278">O servidor faz o</text>
+  <text x="462" y="767" class="f-title" data-max="278">próprio deploy</text>
+  <text x="462" y="804" class="f-detail" data-max="278">O hook busca a release</text>
+  <text x="462" y="831" class="f-detail" data-max="278">promovida, puxa pelo digest,</text>
+  <text x="462" y="858" class="f-detail" data-max="278">roda o smoke público e volta</text>
+  <text x="462" y="885" class="f-detail" data-max="278">pelo digest se ele falhar.</text>
+  <rect class="note" x="40" y="1076" width="1520" height="136" rx="16"/>
+  <rect class="f-badge-warn" x="40" y="1088" width="6" height="112" rx="3"/>
+  <text x="72" y="1116" class="f-call-title" data-max="1456">O que já rodou</text>
+  <text x="72" y="1148" class="f-call" data-max="1456">As cinco primeiras etapas rodam a cada push no main, inclusive no run 49911782714. As duas últimas são testadas contra um servidor falso no CI e esperam</text>
+  <text x="72" y="1176" class="f-call" data-max="1456">a preparação única do servidor.</text>
+  <text x="40" y="1252" class="src mono">Derivado de: .github/workflows/ci.yml, .github/workflows/deploy.yml, scripts/cd-deploy.sh, scripts/vps/deploy-hook, docs/PIPELINE-DE-CI.md</text>
+</svg>

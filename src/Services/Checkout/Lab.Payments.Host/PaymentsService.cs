@@ -2,6 +2,7 @@ using Lab.SharedKernel;
 using Lab.Checkout.Contracts;
 using Lab.Choreography;
 using Lab.Postgres;
+using Lab.Auth;
 using Lab.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -38,6 +39,7 @@ public static class PaymentsService
                 : Error.NotFound("payment.not_found", $"No payment for order '{orderId}' yet.").ToProblem())
             .Produces<PaymentResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireCustomer()
             .WithName("getPayment");
 }
 

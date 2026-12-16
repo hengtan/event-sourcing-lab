@@ -171,6 +171,12 @@ async function withoutATokenEveryProtectedRouteIs401() {
     await bare.orders.GET("/orders/{id}", { params: { path: { id }, header: {} } }),
     await bare.transfers.GET("/transfers/{id}", { params: { path: { id }, header: {} } }),
     await bare.identity.GET("/me", { params: { header: {} } }),
+    await bare.inventory.PUT("/stock/{sku}", { params: { path: { sku: "smoke" }, header: {} }, body: { available: 1 } }),
+    await bare.inventory.GET("/stock/{sku}", { params: { path: { sku: "smoke" }, header: {} } }),
+    await bare.payments.GET("/payments/{orderId}", { params: { path: { orderId: id }, header: {} } }),
+    await bare.invoices.GET("/invoices/{orderId}", { params: { path: { orderId: id }, header: {} } }),
+    await bare.notifications.GET("/notifications/{orderId}", { params: { path: { orderId: id }, header: {} } }),
+    await bare.antifraud.GET("/flags/{orderId}", { params: { path: { orderId: id }, header: {} } }),
   ];
   expect(refused.every((r) => r.response.status === 401), "no token, no access");
 }
@@ -451,8 +457,11 @@ async function kycUpload() {
 
 async function checkout() {
   const sku = `smoke-${crypto.randomUUID().slice(0, 8)}`;
-  const stock = await call("setStock", () => lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 5 } }));
-  expect(stock.data?.available === 5, "setStock");
+  const asCustomer = await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 5 } });
+  expect(asCustomer.response.status === 403, "a customer token cannot set stock, only staff can");
+  const staff = { Authorization: `Bearer ${serviceToken("stock-keeper", "operator", "default")}` };
+  const stock = await call("setStock", () => lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 5 }, headers: staff }));
+  expect(stock.data?.available === 5, "setStock as staff");
   const customerId = session.customerId!;
   const orderId = newIdempotencyKey();
   const placed = await call("placeOrder", () =>

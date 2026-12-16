@@ -237,7 +237,6 @@ public sealed class PostgresLedgerIdempotencyStore(NpgsqlDataSource dataSource, 
         return await command.ExecuteNonQueryAsync(ct);
     }
 
-    /// <summary>The journals posted under a key, for tests and operators: what a key in progress already moved.</summary>
     public async Task<IReadOnlyList<string>?> JournalsOfAsync(IdempotencyOwner owner, CancellationToken ct) =>
         (await ReadAsync(owner, ct))?.Journals;
 

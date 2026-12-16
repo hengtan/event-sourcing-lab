@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using Lab.Ledger.Application;
 using Lab.Ledger.Infrastructure;
 
@@ -66,25 +67,27 @@ public sealed class ReplicaReadsTests
     public async Task The_read_waits_while_the_replica_catches_up()
     {
         var positions = new ScriptedPositions { Replayed = At("0/100"), CatchUpAfter = 3, CatchUpTo = At("0/300") };
-        var route = await new ReadYourWritesRouter(positions, new(TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(5)), TimeProvider.System)
-            .RouteAsync(At("0/300"), default);
+        var clock = new SteppedClock();
+        var route = await clock.RunAsync(() => new ReadYourWritesRouter(positions, new(TimeSpan.FromSeconds(5), TimeSpan.FromMilliseconds(5)), clock)
+            .RouteAsync(At("0/300"), default));
 
         route.Source.ShouldBe(ReadSource.Replica);
         route.Reason.ShouldBe(ReadReasons.CaughtUp);
         positions.Asked.ShouldBe(4);
-        route.Waited.ShouldBeGreaterThan(TimeSpan.Zero);
+        route.Waited.ShouldBe(TimeSpan.FromMilliseconds(15));
     }
 
     [Fact]
     public async Task A_replica_that_stays_behind_sends_the_read_to_the_primary_after_the_bound()
     {
         var positions = new ScriptedPositions { Replayed = At("0/100") };
-        var route = await new ReadYourWritesRouter(positions, Short, TimeProvider.System).RouteAsync(At("0/200"), default);
+        var clock = new SteppedClock();
+        var route = await clock.RunAsync(() => new ReadYourWritesRouter(positions, Short, clock).RouteAsync(At("0/200"), default));
 
         route.Source.ShouldBe(ReadSource.Primary);
         route.Reason.ShouldBe(ReadReasons.ReplicaBehind);
-        route.Waited.ShouldBeGreaterThanOrEqualTo(Short.MaxWait);
-        route.Waited.ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        route.Waited.ShouldBe(Short.MaxWait);
+        positions.Asked.ShouldBe(31);
     }
 
     [Fact]
@@ -102,13 +105,12 @@ public sealed class ReplicaReadsTests
     public async Task A_replica_that_answered_behind_and_runs_out_the_wait_on_a_later_check_is_behind_not_unavailable()
     {
         var positions = new ScriptedPositions { Replayed = At("0/100"), HangAfter = 2 };
-        var route = await new ReadYourWritesRouter(positions, Short, TimeProvider.System).RouteAsync(At("0/200"), default)
-            .WaitAsync(TimeSpan.FromSeconds(5));
+        var clock = new SteppedClock();
+        var route = await clock.RunAsync(() => new ReadYourWritesRouter(positions, Short, clock).RouteAsync(At("0/200"), default));
 
         route.Source.ShouldBe(ReadSource.Primary);
         route.Reason.ShouldBe(ReadReasons.ReplicaBehind);
-        route.Waited.ShouldBeGreaterThanOrEqualTo(Short.MaxWait);
-        route.Waited.ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        route.Waited.ShouldBe(Short.MaxWait);
         positions.Asked.ShouldBe(3);
     }
 
@@ -116,13 +118,12 @@ public sealed class ReplicaReadsTests
     public async Task A_replica_that_hangs_instead_of_refusing_still_costs_at_most_the_wait()
     {
         var positions = new ScriptedPositions { Hang = true };
-        var route = await new ReadYourWritesRouter(positions, Short, TimeProvider.System).RouteAsync(At("0/200"), default)
-            .WaitAsync(TimeSpan.FromSeconds(5));
+        var clock = new SteppedClock();
+        var route = await clock.RunAsync(() => new ReadYourWritesRouter(positions, Short, clock).RouteAsync(At("0/200"), default));
 
         route.Source.ShouldBe(ReadSource.Primary);
         route.Reason.ShouldBe(ReadReasons.ReplicaUnavailable);
-        route.Waited.ShouldBeGreaterThanOrEqualTo(Short.MaxWait);
-        route.Waited.ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        route.Waited.ShouldBe(Short.MaxWait);
         positions.Asked.ShouldBe(1);
     }
 
@@ -204,6 +205,119 @@ public sealed class ReplicaReadsTests
         }
 
         public Task<ReplicaLag> LagAsync(CancellationToken ct) => Task.FromResult(new ReplicaLag(new WalPosition(0), Replayed, 0, null));
+    }
+
+    /// <summary>
+    /// A clock whose timers fire only when it moves, and which moves only to the next timer due while the code under test is waiting on
+    /// it. The router's waits and its measured time then come from one source, so the wait it reports is exact on any machine.
+    /// </summary>
+    private sealed class SteppedClock : TimeProvider
+    {
+        private readonly Lock _gate = new();
+        private readonly List<Stepped> _timers = [];
+        private long _now;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp()
+        {
+            lock (_gate)
+            {
+                return _now;
+            }
+        }
+
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddTicks(GetTimestamp());
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new Stepped(this, callback, state);
+            lock (_gate)
+            {
+                _timers.Add(timer);
+            }
+
+            timer.Change(dueTime, period);
+            return timer;
+        }
+
+        /// <summary>Runs the work, and whenever it is left waiting on a timer, moves the clock to that timer and fires it.</summary>
+        public async Task<T> RunAsync<T>(Func<Task<T>> work)
+        {
+            var task = work();
+            var guard = Stopwatch.StartNew();
+            while (!task.IsCompleted)
+            {
+                guard.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10), "the work never finished on the stepped clock");
+                await Task.Delay(1);
+                if (!task.IsCompleted)
+                {
+                    FireNext();
+                }
+            }
+
+            return await task;
+        }
+
+        private void FireNext()
+        {
+            Stepped? due;
+            lock (_gate)
+            {
+                due = _timers.Where(t => t.DueAt is not null).MinBy(t => t.DueAt!.Value);
+                if (due is null)
+                {
+                    return;
+                }
+
+                _now = Math.Max(_now, due.DueAt!.Value);
+                due.DueAt = due.Period is { } period ? _now + period : null;
+            }
+
+            due.Fire();
+        }
+
+        private bool Change(Stepped timer, TimeSpan dueTime, TimeSpan period)
+        {
+            lock (_gate)
+            {
+                if (!_timers.Contains(timer))
+                {
+                    return false;
+                }
+
+                timer.DueAt = dueTime == Timeout.InfiniteTimeSpan ? null : _now + dueTime.Ticks;
+                timer.Period = period == Timeout.InfiniteTimeSpan || period == TimeSpan.Zero ? null : period.Ticks;
+                return true;
+            }
+        }
+
+        private void Remove(Stepped timer)
+        {
+            lock (_gate)
+            {
+                _timers.Remove(timer);
+            }
+        }
+
+        private sealed class Stepped(SteppedClock clock, TimerCallback callback, object? state) : ITimer
+        {
+            public long? DueAt { get; set; }
+
+            public long? Period { get; set; }
+
+            public void Fire() => callback(state);
+
+            public bool Change(TimeSpan dueTime, TimeSpan period) => clock.Change(this, dueTime, period);
+
+            public void Dispose() => clock.Remove(this);
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
     }
 
     private sealed class FakeDbException : DbException

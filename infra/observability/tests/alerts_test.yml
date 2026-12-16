@@ -163,3 +163,42 @@ tests:
       - eval_time: 45m
         alertname: MoneyInTransitTooLong
         exp_alerts: []
+
+  - name: a broker outage of several minutes fires both outbox alerts and they resolve once the relay drains the backlog
+    interval: 1m
+    input_series:
+      - series: 'lab_outbox_pending{job="orders"}'
+        values: '0 0 120 360 600 840 0 0 0 0'
+      - series: 'lab_outbox_oldest_age_seconds{job="orders"}'
+        values: '0 0 30 90 150 210 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: OutboxStuck
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: OutboxStuck
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: orders
+            exp_annotations:
+              summary: "orders: the oldest outbox row has waited 2m 30s"
+              description: Events are being committed but not delivered. Downstream services are not seeing them.
+      - eval_time: 3m
+        alertname: OutboxBacklogGrowing
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: OutboxBacklogGrowing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: orders
+            exp_annotations:
+              summary: "orders: 840 rows waiting in the outbox"
+              description: The relay is not keeping up or the broker is unreachable. Writes still return 202, so nothing else will tell you.
+      - eval_time: 7m
+        alertname: OutboxStuck
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: OutboxBacklogGrowing
+        exp_alerts: []

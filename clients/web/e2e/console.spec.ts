@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test as base, type APIRequestContext, type Page } from "@playwright/test";
-import { registerAndSignIn, sameSiteHeaders, throughBff } from "./bff";
+import { registerAndSignIn, restockAsStaff, sameSiteHeaders, throughBff } from "./bff";
 
 const current = { customerId: "", email: "" };
 
@@ -53,7 +53,8 @@ async function openAccount(request: APIRequestContext, funded = 0): Promise<stri
 async function placeOrder(request: APIRequestContext, email: string) {
   const customerId = current.customerId;
   const sku = `SKU-E2E-${crypto.randomUUID().slice(0, 8)}`;
-  await request.put(`/api/inventory/stock/${sku}`, { data: { available: 5 } });
+  expect((await request.put(`/api/inventory/stock/${sku}`, { data: { available: 5 } })).status(), "a customer cannot set stock").toBe(403);
+  await restockAsStaff(request, sku, 5);
   const placed = await request.post(`/api/orders/orders`, {
     headers: { ...key() },
     data: { customerId, customerEmail: email, lines: [{ sku, quantity: 1, unitPrice: 30 }] },
@@ -169,7 +170,7 @@ test("a transfer to a missing account is compensated and the money comes back", 
   expect(ledger.balance).toBe(100);
 });
 
-test("an order without stock is cancelled, and with stock it completes and every service reacts", async ({ page }) => {
+test("an order without stock is cancelled, and with stock it completes and every service reacts", async ({ page, request }) => {
   const sku = `SKU-E2E-${crypto.randomUUID().slice(0, 8)}`;
   await page.goto("/#/orders");
   await page.getByLabel("SKU").fill(sku);
@@ -180,7 +181,8 @@ test("an order without stock is cancelled, and with stock it completes and every
   await page.goto("/#/orders");
   await page.getByLabel("SKU").fill(sku);
   await page.getByRole("button", { name: "Repor estoque (10)" }).click();
-  await expect(page.getByText(`Estoque de ${sku}: 10 unidades.`)).toBeVisible();
+  await expect(page.getByText("Só a equipe de operação pode repor o estoque.")).toBeVisible();
+  await restockAsStaff(request, sku, 10);
   await page.getByRole("button", { name: "Fazer o pedido" }).click();
   await expect(page.getByRole("heading", { name: "Pedido concluído" })).toBeVisible();
   const reactions = page.getByRole("list", { name: "Quem já reagiu" });

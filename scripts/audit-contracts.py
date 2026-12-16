@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Fails when a published contract is not enough for a generated client to call the service without hand-written glue."""
 import glob
+import importlib.util
 import json
 import os
 import re
 import sys
+
+_pci_spec = importlib.util.spec_from_file_location("pci_scope", os.path.join(os.path.dirname(os.path.abspath(__file__)), "pci-scope.py"))
+pci_scope = importlib.util.module_from_spec(_pci_spec)
+_pci_spec.loader.exec_module(pci_scope)
 
 problems = []
 seen_ids = {}
@@ -127,6 +132,7 @@ def compose_revocation():
 
 
 compose_revocation()
+problems.extend(pci_scope.check_contracts("contracts/openapi"))
 
 if operations == 0:
     problems.append("no contract found under contracts/openapi")

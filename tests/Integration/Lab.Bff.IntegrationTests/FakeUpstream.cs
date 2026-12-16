@@ -151,6 +151,11 @@ internal sealed class FakeUpstream : IAsyncDisposable
             http.Response.Headers["Location"] = "/accounts/abc/deposits/1";
             return Results.Json(new { ok = true, echoed = (string)http.Items["body"]! });
         });
+        _app.MapGet("/bare-404", async (HttpContext http) =>
+        {
+            http.Response.StatusCode = 404;
+            await http.Response.StartAsync();
+        });
         _app.MapGet("/always-401", () => Results.Problem(title: "upstream.says_no", statusCode: 401));
         _app.MapGet("/problem", (HttpContext http) =>
         {

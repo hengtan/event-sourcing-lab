@@ -48,7 +48,12 @@ internal sealed class TransferHarness : IAsyncDisposable
 
     private async Task<WebApplication> StartHostAsync(Func<IAccountsGateway, IAccountsGateway>? decorate, IReadOnlyDictionary<string, string?>? extra)
     {
-        var config = new Dictionary<string, string?> { ["Postgres:Database"] = $"transfers_{_suffix}", ["Transfers:RetryAttempts"] = "3" };
+        var config = new Dictionary<string, string?>
+        {
+            ["Postgres:Database"] = $"transfers_{_suffix}",
+            ["Transfers:RetryAttempts"] = "3",
+            [Lab.Auth.AuthExtensions.OpenWhenUnconfiguredSetting] = "true",
+        };
         foreach (var (key, value) in extra ?? new Dictionary<string, string?>())
         {
             config[key] = value;
