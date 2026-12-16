@@ -79,7 +79,7 @@ ps:
 connector:
 	curl -s -X POST -H "Content-Type: application/json" --data @infra/debezium/outbox-connector.json http://localhost:8083/connectors
 clean:
-	$(C) --profile core --profile saga --profile checkout --profile services --profile transfers down -v
+	$(C) --profile "*" down -v --remove-orphans
 test:
 	dotnet test EventSourcingLab.sln --filter "Category!=TimingParity"
 	$(MAKE) test-timing
