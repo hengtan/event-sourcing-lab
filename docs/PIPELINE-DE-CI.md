@@ -32,7 +32,8 @@ Quando cada um rodar pela primeira vez, esta tabela muda junto com o número do 
 guardrails ─> images ─┬─> contracts-and-front ─┐
                       ├─> e2e (3 partes) ──────┤
                       ├─> docs-live ───────────┤
-                      └─> docs-image ──────────┤
+                      ├─> docs-image ──────────┤
+                      └─> vps-boot ────────────┤
 checks ────────────────────────────────────────┤
 build-and-unit ────────────────────────────────┼─> ci-ok (sempre roda) ─> promote (só em push no main)
 integration (4 grupos) ────────────────────────┘
@@ -40,7 +41,7 @@ integration (4 grupos) ───────────────────
 
 | Job | Por que existe | Espera por |
 |---|---|---|
-| `guardrails` | As checagens que levam segundos e não sobem nada: varredura de segredo, o guarda do pipeline, lint e higiene dos workflows, os dois arquivos do compose e as impressões digitais dos docs públicos | nada |
+| `guardrails` | As checagens que levam segundos e não sobem nada: varredura de segredo, o guarda do pipeline, lint e higiene dos workflows, os dois arquivos do compose, a política de endurecimento do compose da VPS e as impressões digitais dos docs públicos | nada |
 | `images` | Constrói as 16 imagens de serviço, o site público (`docs`), a edição de estudo (`study`) e o console (`console`) numa única execução do `docker buildx bake`, empurra tudo para o GHCR com a tag `sha-<commit>` e publica o mapa nome para digest. Com o mapa pronto, constrói a imagem `release`, que leva o `release.json` e os arquivos de deploy do commit | `guardrails` |
 | `checks` | O seed da demo, docs visuais, regras de alerta e SLO, manifestos do Kubernetes e do KEDA, Bicep, o build do portal de docs, os testes do script que busca uma release e os testes dos próprios guardrails | nada |
 | `build-and-unit` | Compila a solução com aviso tratado como erro, roda o replay contra os arquivos aprovados, os testes unitários e, sozinhos no runner, os de paridade de tempo | nada |
@@ -49,6 +50,7 @@ integration (4 grupos) ───────────────────
 | `e2e` | O e2e de navegador com acessibilidade, dividido em três pilhas | `images` |
 | `docs-live` | Portal de docs contra os serviços (Schemathesis, exemplos, snippets, Try it) | `images` |
 | `docs-image` | Sobe a imagem `study` que a VPS roda, em `/estudo`, e passa nela os testes de navegação, troca de idioma, política de segurança e axe; sobe também a imagem `docs` e confere as rotas que o health check da VPS usa; por fim busca a imagem `release` e o console sem credencial, compara com o commit e serve o console atrás do Caddyfile da mesma release | `images` |
+| `vps-boot` | Sobe o `deploy/vps/docker-compose.yml` no runner com a biblioteca do deploy, confere o endurecimento de cada contêiner com `docker inspect` e `docker top`, semeia e roda o smoke público atrás de um Caddy com CA local ([DEPLOY.md](DEPLOY.md)) | `images` |
 | `ci-ok` | Roda sempre, mesmo depois de uma falha ou de um cancelamento, e só fica verde quando todos os jobs acima terminaram com sucesso. É o check que a regra do `main` deve exigir | todos, menos o `promote` |
 | `promote` | Só num push no `main`, depois de todos os outros jobs passarem: confere a imagem `release`, põe a tag `main` em cada digest testado, marca a `release` como `promoted-<commit>` e guarda o `release.json` | todos, o `ci-ok` incluído |
 
@@ -235,7 +237,7 @@ Os testes de navegador e o smoke do client tipado conferem o que cada requisiç�
 
 O token é assinado com a `AUTH_SIGNING_KEY` do `.env`, como no `scripts/demo-product.sh`, vale cinco minutos e nunca é impresso. Um trial balance que não responde também reprova, para que um 403 ou um serviço fora do ar não passe por verde. Nenhuma suíte desses jobs envenena mensagem de propósito e cada job sobe uma pilha nova, então uma mensagem morta ali é um defeito. As suítes que injetam falha de propósito rodam no `integration`, que não passa por este passo.
 
-Quando um job de pilha falha, a action `.github/actions/lab-logs` grava o `docker compose ps` e o log inteiro de cada contêiner, com horário, um arquivo gzip por serviço, e sobe tudo como artefato por sete dias, com o nome do job e da parte (`compose-logs-e2e-2`, `compose-logs-integration-checkout` e assim por diante). Antes o job imprimia as últimas 80 linhas de cada serviço no log, o que muitas vezes cortava o começo da falha. O log do job agora mostra só o estado dos contêineres, e o resto fica no artefato.
+Quando um job de pilha falha, a action `.github/actions/lab-logs` grava o `docker compose ps` e o log inteiro de cada contêiner, com horário, um arquivo gzip por serviço, e sobe tudo como artefato por sete dias, com o nome do job e da parte (`compose-logs-e2e-2`, `compose-logs-integration-checkout` e assim por diante). O `vps-boot` usa a mesma action e passa, em `compose-args`, o arquivo, o env e o projeto da stack da VPS. Antes o job imprimia as últimas 80 linhas de cada serviço no log, o que muitas vezes cortava o começo da falha. O log do job agora mostra só o estado dos contêineres, e o resto fica no artefato.
 
 ## Modelo de pull request
 

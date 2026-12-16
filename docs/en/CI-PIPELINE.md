@@ -32,7 +32,8 @@ When each of these runs for the first time, this table changes along with the nu
 guardrails ─> images ─┬─> contracts-and-front ─┐
                       ├─> e2e (3 shards) ──────┤
                       ├─> docs-live ───────────┤
-                      └─> docs-image ──────────┤
+                      ├─> docs-image ──────────┤
+                      └─> vps-boot ────────────┤
 checks ────────────────────────────────────────┤
 build-and-unit ────────────────────────────────┼─> ci-ok (always runs) ─> promote (push to main only)
 integration (4 groups) ────────────────────────┘
@@ -40,7 +41,7 @@ integration (4 groups) ───────────────────
 
 | Job | Why it exists | Waits for |
 |---|---|---|
-| `guardrails` | The checks that take seconds and start nothing: the secret scan, the pipeline guard, workflow lint and hygiene, both compose files and the fingerprints of the public docs | nothing |
+| `guardrails` | The checks that take seconds and start nothing: the secret scan, the pipeline guard, workflow lint and hygiene, both compose files, the VPS compose hardening policy and the fingerprints of the public docs | nothing |
 | `images` | Builds the 16 service images, the public docs site (`docs`), the study edition (`study`) and the console (`console`) in a single `docker buildx bake` run, pushes them to GHCR tagged `sha-<commit>` and publishes the name to digest map. Once the map exists, it builds the `release` image, which carries `release.json` and the commit's deploy files | `guardrails` |
 | `checks` | The demo seed, visual docs, alert and SLO rules, Kubernetes and KEDA manifests, Bicep, the docs portal build, the tests of the script that fetches a release and the tests of the guardrails themselves | nothing |
 | `build-and-unit` | Builds the solution with warnings as errors, replays the corpus against the approved files, runs the unit tests and then the timing parity tests alone on the runner | nothing |
@@ -49,6 +50,7 @@ integration (4 groups) ───────────────────
 | `e2e` | The browser end to end suite with accessibility checks, dealt out to three stacks | `images` |
 | `docs-live` | The docs portal against the services (Schemathesis, examples, snippets, Try it) | `images` |
 | `docs-image` | Serves the `study` image the VPS runs at `/estudo` and runs the navigation, language switch, security policy and axe tests on it; it also serves the `docs` image and checks the routes the VPS health check uses; finally it fetches the `release` image and the console without credentials, compares them with the commit and serves the console behind the Caddyfile of the same release | `images` |
+| `vps-boot` | Boots `deploy/vps/docker-compose.yml` on the runner with the deploy library, checks every container's hardening with `docker inspect` and `docker top`, seeds and runs the public smoke behind a Caddy with a local CA ([DEMO.md](DEMO.md), section Hardened containers) | `images` |
 | `ci-ok` | Always runs, even after a failure or a cancellation, and is green only when every job above succeeded. It is the check the rule on `main` should require | all of them except `promote` |
 | `promote` | Only on a push to `main`, after every other job passed: checks the `release` image, tags each tested digest as `main`, tags the `release` image `promoted-<commit>` and keeps `release.json` | all of them, `ci-ok` included |
 
@@ -235,7 +237,7 @@ The browser tests and the typed client smoke check what each request answered, b
 
 The token is signed with the `AUTH_SIGNING_KEY` from `.env`, as `scripts/demo-product.sh` does, lasts five minutes and is never printed. A trial balance that doesn't answer fails too, so a 403 or a service that's down can't pass as green. None of the suites in these jobs poisons a message on purpose, and each job starts a fresh stack, so a dead letter there is a defect. The suites that inject faults on purpose run in `integration`, which doesn't go through this step.
 
-When a stack job fails, the `.github/actions/lab-logs` action writes `docker compose ps` and the full log of every container, with timestamps, one gzip file per service, and uploads them as an artifact kept for seven days, named after the job and the part (`compose-logs-e2e-2`, `compose-logs-integration-checkout` and so on). The job used to print the last 80 lines of each service into its log, which often cut off the start of the failure. The job log now shows only the container states, and the rest lives in the artifact.
+When a stack job fails, the `.github/actions/lab-logs` action writes `docker compose ps` and the full log of every container, with timestamps, one gzip file per service, and uploads them as an artifact kept for seven days, named after the job and the part (`compose-logs-e2e-2`, `compose-logs-integration-checkout` and so on). The `vps-boot` job uses the same action and passes the VPS stack's file, env file and project in `compose-args`. The job used to print the last 80 lines of each service into its log, which often cut off the start of the failure. The job log now shows only the container states, and the rest lives in the artifact.
 
 ## Pull request template
 
