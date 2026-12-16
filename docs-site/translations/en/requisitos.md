@@ -15,7 +15,7 @@ The lab is an event-sourced, multi-tenant banking core on .NET 9. It exists to s
 | Customer | See balance and statement, deposit, withdraw, transfer, follow it in real time | Web console through the BFF (cookie), or a Bearer token on the API |
 | Operator | Reconciliation queue, items with an owner and a deadline, the tenant's trial balance | Console with the `operator` role, or the API |
 | Tenant admin | How much the bank moved per week and type, next to the year before | Console with the `admin` role and a `tenant` claim, or the API |
-| Integrator | Stable contracts, idempotency, errors with a code, signed webhooks | The eleven contracts in `contracts/openapi/` and the generated TypeScript client. A pull request that breaks a contract fails CI unless it carries the `api-breaking-change` label and an entry in the API changelog ([API-CHANGELOG.md](en/API-CHANGELOG.md)) |
+| Integrator | Stable contracts, idempotency, errors with a code, signed webhooks | The eleven contracts in `contracts/openapi/` and the generated TypeScript client. A pull request that breaks a contract turns the contract check red unless it carries the `api-breaking-change` label and an entry in the API changelog ([API-CHANGELOG.md](en/API-CHANGELOG.md)). The check isn't required on `main` yet, so on its own it doesn't stop a merge |
 | Partner bank (tenant) | Its own currency, time zone, language and limits, without seeing another tenant | The `tenant` claim in the token, catalog in `Lab.Tenancy` |
 | AI agent | Read balance, statement and reconciliation, and understand a divergence, without being able to write | A scoped agent token, on `POST /mcp` |
 

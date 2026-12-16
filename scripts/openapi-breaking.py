@@ -239,13 +239,24 @@ class ContractDiff:
         if direction == REQUEST:
             self.limits(where, old, new)
         self.properties(where, old, new, direction)
-        if isinstance(old.get("items"), dict) and isinstance(new.get("items"), dict):
-            self.schema(f"{where}[]", old["items"], new["items"], direction)
+        self.items(where, old, new, direction)
         self.additional_properties(where, old, new, direction)
         self.compositions(where, old, new, direction)
 
+    def items(self, where, old, new, direction):
+        old_items, new_items = old.get("items"), new.get("items")
+        if isinstance(old_items, dict) and isinstance(new_items, dict):
+            self.schema(f"{where}[]", old_items, new_items, direction)
+        elif direction == RESPONSE and isinstance(old_items, dict):
+            self.report(where, "array items schema removed, so an item of any shape may now come back")
+        elif direction == REQUEST and isinstance(new_items, dict):
+            self.report(where, "array items now restricted to a schema")
+
     def type_and_format(self, where, old, new, direction):
         old_type, new_type = old.get("type"), new.get("type")
+        if direction == REQUEST and old_type is None and new_type is not None:
+            self.report(where, f"now restricted to type {new_type}")
+            return
         widening = ("integer", "number") if direction == REQUEST else ("number", "integer")
         if old_type is not None and old_type != new_type and (old_type, new_type) != widening:
             self.report(where, f"type changed from {old_type} to {new_type}")
@@ -314,6 +325,10 @@ class ContractDiff:
             self.schema(f"{where}{{*}}", old_extra, new_extra, direction)
         elif direction == REQUEST and new_extra is False and old_extra is not False:
             self.report(where, "no longer accepts extra fields")
+        elif direction == REQUEST and isinstance(new_extra, dict):
+            self.report(where, "extra fields now restricted to a schema")
+        elif direction == RESPONSE and isinstance(old_extra, dict) and new_extra is not False:
+            self.report(where, "additionalProperties schema removed, so an extra field of any shape may now come back")
 
     def compositions(self, where, old, new, direction):
         for keyword in COMPOSITIONS:

@@ -227,6 +227,45 @@ class RulesTests(unittest.TestCase):
             doc["components"]["schemas"]["PaymentResponse"]["properties"]["parent"] = {"$ref": "#/components/schemas/PaymentResponse"}
         self.assertClean()
 
+    def test_a_removed_response_items_schema_breaks(self):
+        for doc in (self.old, self.new):
+            doc["components"]["schemas"]["PaymentResponse"]["properties"]["tags"] = {"type": "array", "items": {"type": "string"}}
+        del self.schemas["PaymentResponse"]["properties"]["tags"]["items"]
+        self.assertBreaks("tags: array items schema removed")
+
+    def test_a_request_items_schema_added_to_a_free_array_breaks(self):
+        for doc in (self.old, self.new):
+            doc["components"]["schemas"]["PaymentRequest"]["properties"]["tags"] = {"type": "array"}
+        self.schemas["PaymentRequest"]["properties"]["tags"]["items"] = {"type": "string"}
+        self.assertBreaks("tags: array items now restricted to a schema")
+
+    def test_a_removed_response_additional_properties_schema_breaks(self):
+        for doc in (self.old, self.new):
+            doc["components"]["schemas"]["PaymentResponse"]["properties"]["labels"] = {
+                "type": "object", "additionalProperties": {"type": "string"}}
+        self.schemas["PaymentResponse"]["properties"]["labels"]["additionalProperties"] = True
+        self.assertBreaks("labels: additionalProperties schema removed")
+        del self.schemas["PaymentResponse"]["properties"]["labels"]["additionalProperties"]
+        self.assertBreaks("labels: additionalProperties schema removed")
+
+    def test_a_request_additional_properties_schema_added_to_a_free_object_breaks(self):
+        for doc in (self.old, self.new):
+            doc["components"]["schemas"]["PaymentRequest"]["properties"]["labels"] = {"type": "object"}
+        self.schemas["PaymentRequest"]["properties"]["labels"]["additionalProperties"] = {"type": "string"}
+        self.assertBreaks("labels: extra fields now restricted to a schema")
+
+    def test_a_type_added_to_a_free_request_field_breaks(self):
+        for doc in (self.old, self.new):
+            doc["components"]["schemas"]["PaymentRequest"]["properties"]["metadata"] = {}
+        self.schemas["PaymentRequest"]["properties"]["metadata"]["type"] = "integer"
+        self.assertBreaks("metadata: now restricted to type integer")
+
+    def test_a_type_added_to_a_free_response_field_passes(self):
+        for doc in (self.old, self.new):
+            doc["components"]["schemas"]["PaymentResponse"]["properties"]["metadata"] = {}
+        self.schemas["PaymentResponse"]["properties"]["metadata"]["type"] = "integer"
+        self.assertClean()
+
 
 class RealContractTests(unittest.TestCase):
     """The rules on the contracts the services actually publish, so the generated shapes raise no false break."""
@@ -243,6 +282,13 @@ class RealContractTests(unittest.TestCase):
         del new["transfers"]["components"]["schemas"]["FxQuoteResponse"]["properties"]["rateMicros"]
         result = [str(finding) for finding in gate.compare(self.contracts, new)]
         self.assertIn("transfers GET /fx/quotes response 200 application/json.rateMicros: field removed", result)
+
+    def test_items_removed_from_a_real_response_array_breaks(self):
+        new = copy.deepcopy(self.contracts)
+        del new["transfers"]["components"]["schemas"]["FxQuoteResponse"]["properties"]["providers"]["items"]
+        result = [str(finding) for finding in gate.compare(self.contracts, new)]
+        self.assertIn("transfers GET /fx/quotes response 200 application/json.providers: "
+                      "array items schema removed, so an item of any shape may now come back", result)
 
     def test_an_optional_field_added_to_every_real_schema_passes(self):
         new = copy.deepcopy(self.contracts)

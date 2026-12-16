@@ -1,6 +1,6 @@
 # API changelog
 
-This page tells you when a published contract in `contracts/openapi/` changed in a way that can break your client, and what to do about it. Additive changes, such as a new endpoint, a new optional request field or a new response field, never show up here, so a client that ignores unknown fields can upgrade without reading anything. Every entry below was required by the CI gate, which means a break that is not listed here could not have merged.
+This page tells you when a published contract in `contracts/openapi/` changed in a way that can break your client, and what to do about it. Additive changes, such as a new endpoint, a new optional request field or a new response field, never show up here, so a client that ignores unknown fields can upgrade without reading anything. Since the CI gate went live, every break it finds turns its check red until the pull request adds an entry here. The check is not a required status check on `main` yet, so a red check does not stop a merge by itself: the record is complete only as long as nobody merges past it.
 
 Portuguese version: [../API-CHANGELOG.md](../API-CHANGELOG.md).
 
@@ -11,14 +11,16 @@ The `api-contracts` workflow (`.github/workflows/api-contracts.yml`) runs `scrip
 | Where | Breaks a client | Does not break |
 |---|---|---|
 | Document, path, operation | A removed contract, path or operation, a removed success status, a renamed `operationId`, a new authentication requirement | A new contract, path or operation; a removed error status |
-| Parameters and request body (what you send) | A removed field or parameter, a new required one, an optional one that became required, an enum that lost a value or appeared, a tighter `maxLength`, `minLength`, `maximum`, `minimum`, `maxItems`, `minItems` or `pattern`, `null` no longer accepted, a changed type or format | A new optional field or parameter, an enum that gained a value, a looser limit, `integer` widened to `number`, `int32` widened to `int64` |
-| Response body and headers (what you read) | A removed field or header, a required field that became optional, a field that may now be `null`, an enum that gained a value or was removed, a changed type or format | A new field, even a required one, an enum that lost a value |
+| Parameters and request body (what you send) | A removed field or parameter, optional ones included, a new required one, an optional one that became required, an enum that lost a value or appeared, a type, an array `items` schema or an `additionalProperties` schema that appeared where anything was accepted, a tighter `maxLength`, `minLength`, `maximum`, `minimum`, `maxItems`, `minItems` or `pattern`, `null` no longer accepted, a changed type or format | A new optional field or parameter, an enum that gained a value, a looser limit, `int32` widened to `int64`, `integer` widened to `number` when the format stays the same |
+| Response body and headers (what you read) | A removed field or header, a required field that became optional, a field that may now be `null`, an enum that gained a value or was removed, a removed array `items` or `additionalProperties` schema, a changed type or format | A new field, even a required one, an enum that lost a value |
 
 A renamed path parameter (`/payments/{id}` to `/payments/{paymentId}`) is the same operation, because the wire format does not change.
 
+The .NET contracts always pair `integer` with `int32` or `int64` and `number` with `double`, so widening `integer` to `number` there also changes the format, and the gate reports that as a break. Dropping an optional query parameter counts as a break too, since an old client still sends it; that is deliberately conservative.
+
 ## Shipping a break on purpose
 
-The gate stays red until the pull request carries both parts of the override:
+The check stays red until the pull request carries both parts of the override:
 
 1. The `api-breaking-change` label. Adding or removing it reruns only this check.
 2. A new entry in this file that names every contract the change breaks, by its file name (`transfers`, `ledger`, `accounts`), with what changed, why, and how a client migrates.
@@ -31,6 +33,10 @@ Before a removal, the policy is to deprecate first. Mark the operation `deprecat
 - A change in behaviour that keeps the same shape, such as a new error code in `title` or a different business rule, never reaches the contract and passes.
 - Two cases are handled conservatively: a looser limit in a response passes, and a composition (`allOf`, `oneOf`, `anyOf`) with a different number of schemas always counts as a break.
 - A push to `main` runs only the gate's tests, because there is no label to read there; the decision belongs to the pull request.
+- The check is not a required status check: the `main` ruleset requires a pull request but no passing check, so a red gate warns and the reviewer decides. Making it required is a repository setting, not a code change, and it isn't on yet.
+- Security requirements are compared by scheme name, so tighter OAuth scopes would pass. Every contract uses a bearer token today, so nothing depends on scopes yet.
+- The workflow runs the copy of `scripts/openapi-breaking.py` that the pull request carries, so a pull request can loosen the gate in the same change. Review a diff to the script or to the workflow as a change to the gate itself.
+- The override accepts any added line in this file that names the contract. The label still needs a person, so the check can't be satisfied by accident.
 
 ## Running it locally
 

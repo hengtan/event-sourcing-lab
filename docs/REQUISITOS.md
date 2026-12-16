@@ -15,7 +15,7 @@ O lab é um núcleo bancário orientado a eventos, multi-tenant, em .NET 9. Ele 
 | Cliente | Ver saldo e extrato, depositar, sacar, transferir, acompanhar em tempo real | Console web pelo BFF (cookie), ou token Bearer na API |
 | Operador | Fila de conciliação, itens com dono e prazo, balancete do tenant | Console com papel `operator`, ou API |
 | Administrador do tenant | Quanto o banco movimentou por semana e tipo, comparado com o ano anterior | Console com papel `admin` e claim `tenant`, ou API |
-| Integrador | Contratos estáveis, idempotência, erros com código, webhooks assinados | Os onze contratos em `contracts/openapi/` e o cliente TypeScript gerado. Um pull request que quebra um contrato fica vermelho no CI, a menos que traga o rótulo `api-breaking-change` e uma entrada no changelog da API ([API-CHANGELOG.md](API-CHANGELOG.md)) |
+| Integrador | Contratos estáveis, idempotência, erros com código, webhooks assinados | Os onze contratos em `contracts/openapi/` e o cliente TypeScript gerado. Um pull request que quebra um contrato deixa a checagem de contrato vermelha, a menos que traga o rótulo `api-breaking-change` e uma entrada no changelog da API ([API-CHANGELOG.md](API-CHANGELOG.md)). A checagem ainda não é obrigatória no `main`, então sozinha ela não impede o merge |
 | Banco parceiro (tenant) | Moeda, fuso, idioma e limites próprios, sem enxergar outro tenant | Claim `tenant` no token, catálogo em `Lab.Tenancy` |
 | Agente de IA | Ler saldo, extrato e conciliação, e entender uma divergência, sem poder escrever | Token de agente com escopo, em `POST /mcp` |
 
