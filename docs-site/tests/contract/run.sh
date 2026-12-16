@@ -26,6 +26,7 @@ for service in $services; do
   port=$(jq -r ".servicePorts.$service" content/manifest.json)
   token=$customer
   [ "$service" = "ledger" ] && token=$operator
+  [ "$service" = "inventory" ] && token=$operator
   excludes=()
   case "$service" in
     accounts) excludes=(--exclude-operation-id streamAccount) ;;

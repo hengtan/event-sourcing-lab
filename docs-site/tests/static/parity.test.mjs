@@ -67,6 +67,24 @@ test("every operation of every contract is described in both languages", () => {
   }
 });
 
+test("no description says a token is not needed where the contract declares Bearer", () => {
+  const denial = { en: /\bno Bearer\b|\b(does not|doesn't) (need|require|declare) a Bearer\b/i, "pt-BR": /\b(não|nem) (declara|exige|pede)\b[^.]*\bBearer\b|\bdispensa\b[^.]*\bBearer\b/i };
+  const wrong = [];
+  for (const service of manifest.services) {
+    const contract = readJson(join(REPO, "contracts/openapi", `${service}.json`));
+    const operations = operationsOf(contract).map((o) => o.operation);
+    const bearer = (operation) => (operation.security ?? contract.security ?? []).some((requirement) => "Bearer" in requirement);
+    for (const locale of locales) {
+      const overlay = readJson(join(SITE, "openapi-i18n", locale, `${service}.json`));
+      for (const operation of operations.filter(bearer)) {
+        if (denial[locale].test(overlay.operations[operation.operationId].description)) wrong.push(`${locale}/${service}.${operation.operationId}`);
+      }
+      if (operations.length > 0 && operations.every(bearer) && denial[locale].test(overlay.info.description)) wrong.push(`${locale}/${service} (info)`);
+    }
+  }
+  assert.deepEqual(wrong, [], "these texts deny the Bearer requirement the contract declares; describe the token the endpoint really needs");
+});
+
 test("every English string of the contracts has a Portuguese translation", () => {
   const found = new Set();
   const walk = (x) => {

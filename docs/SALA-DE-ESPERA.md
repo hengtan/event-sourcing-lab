@@ -28,7 +28,7 @@ O token é o id do bilhete e a validade, seguidos de um HMAC-SHA256 sobre esses 
 | Token vencido, ou bilhete que saiu da fila | 410 `queue_token_expired` |
 | Token ainda na fila mandado no `POST` | 503 `transfer_queued` com a posição atual, nada começa |
 
-A chave do HMAC vem de `Transfers:WaitingRoom:SigningKey` quando ela existe, com pelo menos 32 bytes. Sem ela, a chave é derivada de `Auth:SigningKey` com um rótulo fixo, por isso não há segredo novo para distribuir. Sem nenhuma das duas, por exemplo num `dotnet run` sem autenticação, a chave é aleatória e vive o mesmo tempo que o processo e a sua fila. Por isso a fila no Redis exige uma das duas chaves e o serviço nem sobe sem ela: com uma chave aleatória por réplica, o token emitido numa réplica seria recusado em todas as outras.
+A chave do HMAC vem de `Transfers:WaitingRoom:SigningKey` quando ela existe, com pelo menos 32 bytes. Sem ela, a chave é derivada de `Auth:SigningKey` com um rótulo fixo, por isso não há segredo novo para distribuir. Sem nenhuma das duas, por exemplo num `dotnet run` sem chave nenhuma, a chave é aleatória e vive o mesmo tempo que o processo e a sua fila. Por isso a fila no Redis exige uma das duas chaves e o serviço nem sobe sem ela: com uma chave aleatória por réplica, o token emitido numa réplica seria recusado em todas as outras.
 
 ## Justiça entre tenants
 
