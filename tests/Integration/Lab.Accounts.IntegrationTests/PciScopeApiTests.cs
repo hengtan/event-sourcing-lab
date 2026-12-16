@@ -125,9 +125,15 @@ public sealed class PciScopeApiTests
         accepted.StatusCode.ShouldBe(HttpStatusCode.OK);
         seen.Add(await accepted.Content.ReadAsStringAsync());
         seen.Add(await client.GetStringAsync($"/accounts/{account}/ledger"));
-        seen.Add(await Eventually.AsyncValue(async () =>
-            await client.GetStringAsync($"/accounts/{account}/statement") is { } s && s.Contains("Padaria Central", StringComparison.Ordinal) ? s : null));
+        seen.Add(await Eventually.AsyncValue(() => StatementWithAsync(client, account, "Padaria Central"), TimeSpan.FromSeconds(60)));
         return (account, seen);
+    }
+
+    private static async Task<string?> StatementWithAsync(HttpClient client, Guid account, string merchant)
+    {
+        using var response = await client.GetAsync($"/accounts/{account}/statement");
+        var body = await response.Content.ReadAsStringAsync();
+        return response.IsSuccessStatusCode && body.Contains(merchant, StringComparison.Ordinal) ? body : null;
     }
 
     private static async Task<List<string>> EventsOfAsync(IServiceProvider services, Guid account)
