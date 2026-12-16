@@ -66,6 +66,27 @@ class VpsComposePolicyTests(unittest.TestCase):
         self.assertCaught("redis", lambda s: s.update(network_mode="host"), "host namespaces")
         self.assertCaught("edge", lambda s: s["volumes"].append("/var/run/docker.sock:/var/run/docker.sock"), "Docker socket")
 
+    def test_every_host_namespace_is_refused(self):
+        for key in ("pid", "ipc", "uts", "userns_mode", "cgroup"):
+            with self.subTest(key=key):
+                self.assertCaught("mongo", lambda s, k=key: s.update({k: "host"}), key)
+
+    def test_turning_off_seccomp_apparmor_or_selinux_is_refused(self):
+        for option in ("seccomp:unconfined", "seccomp=unconfined", "apparmor:unconfined", "label=disable"):
+            with self.subTest(option=option):
+                self.assertCaught("bff", lambda s, o=option: s["security_opt"].append(o), "confinement")
+
+    def test_mounting_the_host_root_or_a_system_path_is_refused(self):
+        for source in ("/", "/etc", "/proc/sys", "/var/lib/docker/volumes", "/run/containerd"):
+            with self.subTest(source=source):
+                self.assertCaught("edge", lambda s, v=source: s["volumes"].append(f"{v}:/host:ro"), "host path")
+        self.assertCaught("postgres", lambda s: s["volumes"].append({"type": "bind", "source": "/", "target": "/host"}), "host path")
+
+    def test_the_demo_bind_mounts_stay_allowed(self):
+        self.assertFalse(policy.host_path("/srv/lab/web"))
+        self.assertFalse(policy.host_path("/etcetera"))
+        self.assertFalse(policy.host_path("/runner/work"))
+
 
 if __name__ == "__main__":
     unittest.main()

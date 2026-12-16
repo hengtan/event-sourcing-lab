@@ -18,11 +18,19 @@ ALLOWED_CAP_ADD = {"NET_BIND_SERVICE"}
 PINNED = re.compile(r"^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}$")
 FIRST_PARTY = re.compile(r"^\$\{LAB_IMAGE_[A-Z]+:-lab/[a-z]+:local\}$")
 ROOT_USERS = {"", "0", "root"}
+HOST_NAMESPACES = ("network_mode", "pid", "ipc", "uts", "userns_mode", "cgroup")
+UNCONFINED = re.compile(r"^(seccomp|apparmor)[:=]unconfined$|^label[:=]disable$")
+HOST_PATHS = ("/proc", "/sys", "/dev", "/etc", "/boot", "/root", "/var/lib/docker", "/run", "/var/run")
 
 
 def is_root(user):
     name = str(user).split(":", 1)[0].strip()
     return name in ROOT_USERS
+
+
+def host_path(source):
+    path = "/" + source.strip("/")
+    return path == "/" or any(path == p or path.startswith(p + "/") for p in HOST_PATHS)
 
 
 def service_problems(name, service):
@@ -49,12 +57,18 @@ def service_problems(name, service):
         fail("user must be set and must not be root")
     if service.get("privileged"):
         fail("privileged is not allowed")
-    if service.get("network_mode") == "host" or service.get("pid") == "host" or service.get("ipc") == "host":
-        fail("host namespaces are not allowed")
+    shared = [key for key in HOST_NAMESPACES if str(service.get(key, "")) == "host"]
+    if shared:
+        fail(f"host namespaces are not allowed ({', '.join(shared)})")
+    for option in service.get("security_opt") or []:
+        if UNCONFINED.match(str(option).strip()):
+            fail(f"security_opt {option!r} turns off a kernel confinement")
     for volume in service.get("volumes") or []:
         source = volume.get("source", "") if isinstance(volume, dict) else str(volume).split(":", 1)[0]
         if "docker.sock" in source:
             fail("the Docker socket must not be mounted")
+        elif source.startswith("/") and host_path(source):
+            fail(f"the host path {source!r} must not be mounted")
     image = str(service.get("image", ""))
     if "build" in service:
         if not FIRST_PARTY.match(image):
