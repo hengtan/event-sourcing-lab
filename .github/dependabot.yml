@@ -43,6 +43,7 @@ updates:
   - package-ecosystem: github-actions
     directories:
       - /
+      - /.github/actions/docker-mirror
       - /.github/actions/lab-env
       - /.github/actions/lab-logs
       - /.github/actions/lab-stack
