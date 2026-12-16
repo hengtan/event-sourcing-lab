@@ -4,7 +4,10 @@
 Each guard is fed the real workflow with one gate loosened, or a small repository with one thing wrong, and has to say so. They need
 git, bash, node and the docker CLI, which every runner has, and no running stack.
 """
+import base64
 import contextlib
+import hashlib
+import hmac
 import importlib.util
 import io
 import json
@@ -35,6 +38,8 @@ def load(name):
 guard = load("ci-test-coverage")
 ci_ok = load("ci-ok")
 action_scripts = load("action-scripts")
+hygiene = load("workflow-hygiene")
+invariants = load("ci-invariants")
 trx = load("ci-trx-ran")
 
 
@@ -340,6 +345,194 @@ class ActionScripts(unittest.TestCase):
 
                 self.assertEqual(action_scripts.problems(action.name, text), [])
                 self.assertGreater(len(list(action_scripts.scripts(text))), 0)
+
+
+class WorkflowHygiene(unittest.TestCase):
+    CHECKOUT = "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          persist-credentials: false\n"
+
+    def workflow(self, text, path=".github/workflows/ci.yml"):
+        return hygiene.problems_in(path, text, path.startswith(".github/workflows/"))
+
+    def assertOneProblem(self, problems, fragment):
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(fragment, problems[0])
+
+    def test_every_workflow_and_action_in_the_repository_passes(self):
+        done = run("workflow-hygiene.py")
+
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("problems found: 0", done.stdout)
+
+    def test_a_workflow_or_an_action_ending_in_yaml_is_read_and_refused(self):
+        """GitHub runs .yaml exactly like .yml, so a file the guard skipped for its extension would dodge every rule."""
+        loose = "on: push\npermissions: write-all\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n"
+        action = "runs:\n  using: composite\n  steps:\n    - uses: actions/upload-artifact@v4\n"
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copytree(ROOT / ".github", pathlib.Path(folder) / ".github")
+            clean = run("workflow-hygiene.py", folder)
+            write(folder, ".github/workflows/loose.yaml", loose)
+            write(folder, ".github/actions/loose/action.yaml", action)
+            done = run("workflow-hygiene.py", folder)
+
+        self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+        self.assertEqual(done.returncode, 1, done.stdout)
+        for expected in (".github/workflows/loose.yaml:7: `actions/checkout@v4` is not pinned",
+                         ".github/workflows/loose.yaml:7: actions/checkout without `persist-credentials: false`",
+                         ".github/workflows/loose.yaml:4: job build has no `timeout-minutes:`",
+                         ".github/workflows/loose.yaml:2: workflow-level `permissions: write-all`",
+                         ".github/actions/loose/action.yaml:4: `actions/upload-artifact@v4` is not pinned"):
+            self.assertIn(expected, done.stdout)
+        self.assertIn("problems found: 5", done.stdout)
+
+    def test_the_real_ci_and_docs_workflows_pass(self):
+        self.assertEqual(self.workflow(CI), [])
+        self.assertEqual(self.workflow(DOCS, ".github/workflows/docs.yml"), [])
+
+    def test_an_action_on_a_tag_is_refused(self):
+        broken = swap(CI, self.CHECKOUT + "      - name: No secret in the repository\n", "      - uses: actions/checkout@v4\n        with:\n          persist-credentials: false\n      - name: No secret in the repository\n")
+
+        self.assertOneProblem(self.workflow(broken), "`actions/checkout@v4` is not pinned to a full commit SHA")
+
+    def test_a_pin_without_the_release_in_a_comment_is_refused(self):
+        broken = swap(CI, "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0\n", "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4\n")
+
+        self.assertOneProblem(self.workflow(broken), "does not say which release the SHA is")
+
+    def test_a_short_sha_is_not_a_pin(self):
+        broken = swap(CI, "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0\n", "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02 # v6.10.0\n")
+
+        self.assertOneProblem(self.workflow(broken), "not pinned to a full commit SHA")
+
+    def test_local_actions_and_images_by_digest_need_no_commit(self):
+        image = "docker://alpine@sha256:" + "a" * 64
+        fine = swap(CI, "      - name: No secret in the repository\n", f"      - uses: {image}\n      - name: No secret in the repository\n")
+
+        self.assertEqual(self.workflow(fine), [])
+        self.assertOneProblem(self.workflow(fine.replace(image, "docker://alpine:3")), "not pinned by image digest")
+
+    def test_a_composite_action_is_held_to_the_same_pins(self):
+        action = (ROOT / ".github" / "actions" / "lab-logs" / "action.yml").read_text(encoding="utf-8")
+        broken = action.replace("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2", "actions/upload-artifact@v4")
+
+        self.assertEqual(self.workflow(action, ".github/actions/lab-logs/action.yml"), [])
+        self.assertOneProblem(self.workflow(broken, ".github/actions/lab-logs/action.yml"), "`actions/upload-artifact@v4` is not pinned")
+
+    def test_a_checkout_that_keeps_the_token_is_refused(self):
+        broken = swap(CI, self.CHECKOUT + "      - name: No secret in the repository\n", "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n      - name: No secret in the repository\n")
+
+        self.assertOneProblem(self.workflow(broken), "actions/checkout without `persist-credentials: false`")
+
+    def test_persist_credentials_true_or_on_another_step_does_not_count(self):
+        kept = swap(CI, self.CHECKOUT + "      - name: No secret in the repository\n", "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          persist-credentials: true\n      - name: No secret in the repository\n")
+        elsewhere = swap(CI, self.CHECKOUT + "      - name: No secret in the repository\n        run: scripts/secret-scan.sh --all\n", "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n      - name: No secret in the repository\n        with:\n          persist-credentials: false\n        run: scripts/secret-scan.sh --all\n")
+
+        self.assertOneProblem(self.workflow(kept), "persist-credentials: false")
+        self.assertOneProblem(self.workflow(elsewhere), "persist-credentials: false")
+
+    def test_a_checkout_with_a_condition_before_its_with_still_counts(self):
+        self.assertIn("      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        if: steps.mode.outputs.push == 'true'\n        with:\n          persist-credentials: false\n", CI)
+        self.assertEqual(self.workflow(CI), [])
+
+    def test_a_job_without_a_timeout_is_refused(self):
+        broken = swap(CI, "    name: Build and unit tests\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n", "    name: Build and unit tests\n    runs-on: ubuntu-latest\n")
+
+        self.assertOneProblem(self.workflow(broken), "job build-and-unit has no `timeout-minutes:`")
+
+    def test_a_step_timeout_does_not_stand_in_for_the_job_timeout(self):
+        broken = swap(CI, "    name: Build and unit tests\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n", "    name: Build and unit tests\n    runs-on: ubuntu-latest\n")
+        broken = swap(broken, "      - run: dotnet build EventSourcingLab.sln --nologo -warnaserror\n", "      - run: dotnet build EventSourcingLab.sln --nologo -warnaserror\n        timeout-minutes: 15\n")
+
+        self.assertOneProblem(self.workflow(broken), "job build-and-unit has no `timeout-minutes:`")
+
+    def test_a_write_scope_for_the_whole_workflow_is_refused(self):
+        for grant in ("  packages: write\n", "  pages: write\n", "  id-token: write\n"):
+            with self.subTest(grant=grant):
+                broken = swap(DOCS, "permissions:\n  contents: read\n", "permissions:\n  contents: read\n" + grant)
+
+                self.assertOneProblem(self.workflow(broken, ".github/workflows/docs.yml"), f"workflow-level `{grant.strip()}` reaches every job")
+
+    def test_write_all_or_no_permissions_block_is_refused(self):
+        self.assertOneProblem(self.workflow(swap(DOCS, "permissions:\n  contents: read\n", "permissions: write-all\n"), ".github/workflows/docs.yml"), "`permissions: write-all` grants more than read")
+        self.assertOneProblem(self.workflow(swap(DOCS, "permissions:\n  contents: read\n", ""), ".github/workflows/docs.yml"), "no workflow-level `permissions:`")
+
+    def test_a_job_may_raise_its_own_permissions(self):
+        self.assertIn("    permissions:\n      pages: write\n      id-token: write\n", DOCS)
+        self.assertEqual(self.workflow(DOCS, ".github/workflows/docs.yml"), [])
+
+    def test_a_job_that_takes_every_scope_at_once_is_refused(self):
+        """A job-level write-all would hand the job every write scope, the ones it never uses included."""
+        job = "    name: Build and unit tests\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n"
+        broken = swap(CI, job, job + "    permissions: write-all\n")
+
+        self.assertOneProblem(self.workflow(broken), "job build-and-unit has `permissions: write-all`; name each scope it writes instead")
+        self.assertEqual(self.workflow(swap(CI, job, job + "    permissions: read-all\n")), [])
+
+    def test_a_job_scope_is_still_checked_when_the_workflow_grants_read_all(self):
+        top = swap(DOCS, "permissions:\n  contents: read\n", "permissions: read-all\n")
+        broken = swap(top, "    permissions:\n      pages: write\n      id-token: write\n", "    permissions: write-all\n")
+
+        self.assertEqual(self.workflow(top, ".github/workflows/docs.yml"), [])
+        self.assertOneProblem(self.workflow(broken, ".github/workflows/docs.yml"), "has `permissions: write-all`")
+
+
+class CiInvariants(unittest.TestCase):
+    def test_a_balanced_book_in_every_tenant_passes(self):
+        answers = {t: (200, {"tenantId": t, "balanced": True, "sumMinor": 0, "balances": {}}) for t in invariants.TENANTS}
+
+        self.assertEqual(invariants.trial_balance_problems(answers), [])
+
+    def test_an_unbalanced_book_names_the_tenant(self):
+        answers = {"uk": (200, {"balanced": True, "sumMinor": 0}), "us": (200, {"balanced": False, "sumMinor": 150})}
+
+        self.assertEqual(invariants.trial_balance_problems(answers), ["the book of tenant us does not balance: balanced=False sumMinor=150"])
+
+    def test_a_sum_other_than_zero_fails_even_when_flagged_balanced(self):
+        self.assertEqual(len(invariants.trial_balance_problems({"br": (200, {"balanced": True, "sumMinor": 1})})), 1)
+
+    def test_a_trial_balance_that_did_not_answer_fails_instead_of_passing_unseen(self):
+        for status in (403, 500, "unreachable: refused"):
+            with self.subTest(status=status):
+                self.assertEqual(invariants.trial_balance_problems({"uk": (status, None)}), [f"the trial balance of tenant uk did not answer (HTTP {status})"])
+
+    def test_an_unpublished_outbox_row_fails_and_an_empty_outbox_passes(self):
+        self.assertEqual(invariants.outbox_problems([("orders", 0, 0.0), ("ledger", 0, 0.0)]), [])
+        self.assertEqual(invariants.outbox_problems([("orders", 2, 75.4)]), ["the outbox of database orders still holds 2 unpublished rows, the oldest 75 s old"])
+
+    def test_finding_no_outbox_or_no_dead_letter_topic_fails_instead_of_passing_unchecked(self):
+        self.assertEqual(invariants.outbox_problems([]), ["no Postgres database has an outbox table, so no outbox was checked"])
+        self.assertEqual(invariants.dead_letter_problems({}), ["no Kafka topic ends in .dlq, so no dead letter was checked"])
+
+    def test_a_message_in_a_dead_letter_topic_fails(self):
+        self.assertEqual(invariants.dead_letter_problems({"orders.events.dlq": 0}), [])
+        self.assertEqual(invariants.dead_letter_problems({"orders.events.dlq": 0, "transfers.events.dlq": 1}), ["1 message(s) went to the dead-letter topic transfers.events.dlq"])
+
+    def test_offsets_are_summed_per_topic_across_partitions(self):
+        output = "orders.events.dlq:0:0\norders.events.dlq:1:3\ntransfers.events.dlq:0:2\nnoise line\n"
+
+        self.assertEqual(invariants.parse_offsets(output), {"orders.events.dlq": 3, "transfers.events.dlq": 2})
+
+    def test_the_operator_token_is_signed_with_the_key_and_scoped_to_the_tenant(self):
+        token = invariants.operator_token("k" * 48, "uk")
+        head, body, signature = token.split(".")
+        claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        expected = base64.urlsafe_b64encode(hmac.new(b"k" * 48, f"{head}.{body}".encode(), hashlib.sha256).digest()).rstrip(b"=").decode()
+
+        self.assertEqual((claims["role"], claims["tenant"], claims["aud"], claims["iss"]), ("operator", "uk", "lab", "lab-identity"))
+        self.assertLessEqual(claims["exp"] - claims["iat"], 300)
+        self.assertEqual(signature, expected)
+
+    def test_the_stack_jobs_ask_after_their_traffic(self):
+        for job in ("contracts-and-front", "e2e"):
+            with self.subTest(job=job):
+                text = guard.jobs(CI)[job]
+                self.assertIn("run: python3 scripts/ci-invariants.py", text)
+                self.assertGreater(text.index("ci-invariants.py"), max(text.find("make web-e2e-refresh"), text.find("npx playwright test")))
+
+    def test_every_stack_job_keeps_its_full_logs_as_an_artifact_and_none_prints_a_tail(self):
+        self.assertNotIn("logs --tail", CI)
+        for job in ("integration", "contracts-and-front", "e2e", "docs-live"):
+            with self.subTest(job=job):
+                self.assertIn("uses: ./.github/actions/lab-logs", guard.jobs(CI)[job])
 
 
 class BrokerChaosRun(unittest.TestCase):

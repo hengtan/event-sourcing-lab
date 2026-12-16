@@ -431,3 +431,26 @@ html:has(.page-ref){overflow-anchor:none}
 @media (max-width:560px){.topic-row{grid-template-columns:1fr}.btn-lg{width:100%}.hero-cta{display:grid}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media print{.top,.tabs,.sidebar,.toc,.rail,.helpful,.foot{display:none}.shell{display:block}}
+.doc-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.doc-bar .crumbs{min-width:0}
+.page-acts{position:relative;display:inline-flex;align-items:stretch;border-radius:var(--r1);box-shadow:inset 0 0 0 1px var(--line-2)}
+.page-copy.btn{height:32px;padding:0 12px;font-size:13.5px;border-radius:var(--r1) 0 0 var(--r1);box-shadow:none}
+.page-copy .copy-ic{display:inline-grid}.page-copy .ic{width:15px;height:15px;grid-area:1/1}
+.page-copy .ic-done{opacity:0}.page-copy.is-done .ic-done{opacity:1;color:var(--in)}.page-copy.is-done .ic-copy{opacity:0}
+.page-copy.is-failed{color:var(--out)}
+.page-more{border-left:1px solid var(--line-2)}
+.page-more summary{display:inline-flex;align-items:center;height:32px;padding:0 8px;border-radius:0 var(--r1) var(--r1) 0;color:var(--t2);cursor:pointer;list-style:none}
+.page-more summary::-webkit-details-marker{display:none}
+.page-more summary:hover,.page-more[open] summary{background:var(--sunk);color:var(--t1)}
+.page-more summary .ic{width:14px;height:14px}
+.page-more .menu-pop{top:38px;z-index:20;min-width:260px}
+@media (max-width:900px){.page-more .menu-pop{left:0;right:auto}}
+.adr-status{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 16px;font-size:14px;color:var(--t2)}
+.adr-status a{color:var(--t1);text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 55%,transparent)}
+.adr-chip{color:var(--warn);box-shadow:inset 0 0 0 1px currentColor}
+.adr.is-superseded h2,.adr.is-superseded .prose{color:var(--t2)}
+.adr-alt{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:baseline;margin-top:20px;padding:12px 14px;border-radius:var(--r1);background:var(--sunk);font-size:14.5px;line-height:1.6;color:var(--t2)}
+.adr-k{font:500 12px var(--mono);letter-spacing:.02em;text-transform:uppercase;color:var(--t3)}
+.adr-alt code{font-size:.88em}
+@media (max-width:640px){.adr-alt{grid-template-columns:1fr}.page-copy.btn,.page-more summary{height:44px}.page-more .menu-pop{top:50px}}
+@media print{.page-acts{display:none}}

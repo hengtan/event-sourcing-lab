@@ -9,13 +9,16 @@ on:
 
 permissions:
   contents: read
-  actions: read
-  packages: write
 
 jobs:
   retag:
     name: Tag the digests CI promoted for this commit with the version
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      packages: write
     steps:
       - name: Find the successful CI run on main for this commit and read its release.json
         env:
@@ -30,7 +33,7 @@ jobs:
           jq -e --arg sha "$GITHUB_SHA" '.commit == $sha and (.images | type == "object" and length > 0)' release/release.json >/dev/null
           echo "release.json from run $run"
           cat release/release.json
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
