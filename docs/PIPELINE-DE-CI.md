@@ -221,7 +221,7 @@ O job `dependency-review` do `ci.yml` usa a `actions/dependency-review-action` c
 
 ### A primeira rodada do CodeQL
 
-A análise completa do run 49857009161 abriu 365 alertas: 301 em C#, 54 em JavaScript e TypeScript, 10 em Python e nenhum nos workflows. Destes, 24 são de segurança, e a triagem de cada um ficou assim:
+A análise completa do run 49857009161 abriu 365 alertas: 301 em C#, 54 em JavaScript e TypeScript, 10 em Python e nenhum nos workflows. Destes, 22 são de segurança, e a triagem de cada um ficou assim:
 
 | Regra | Onde | Veredito |
 |---|---|---|
