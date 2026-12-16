@@ -104,6 +104,7 @@ O status vem do ponto em que o código nasce: a fábrica de `Error` define o sta
 | `bff.upstream_unreachable` | 502 | bff | `src/Services/Bff/Lab.Bff.Host/BffProblems.cs`<br>`src/Services/Bff/Lab.Bff.Host/BffProxy.cs` |
 | `card.already_closed` | 409 | ledger | `src/Services/Ledger/Lab.Ledger.Domain/CardPayment.cs` |
 | `card.capture_too_large` | 422 | ledger | `src/Services/Ledger/Lab.Ledger.Domain/CardPayment.cs` |
+| `card.data_rejected` | 400 | shared | `src/BuildingBlocks/Lab.SharedKernel/CardData.cs` |
 | `card.invalid` | 400 | ledger | `src/Services/Ledger/Lab.Ledger.Domain/CardPayment.cs` |
 | `card.merchant_required` | 400 | accounts | `src/Services/Accounts/Lab.Accounts.Domain/Account.cs` |
 | `card.wrong_state` | 409 | ledger | `src/Services/Ledger/Lab.Ledger.Domain/CardPayment.cs` |
