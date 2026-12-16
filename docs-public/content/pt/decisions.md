@@ -264,3 +264,13 @@ Vários jobs do CI e o servidor compilavam o mesmo commit, então o que chegava 
 Por isso um job constrói uma vez todas as imagens do commit com `docker buildx bake`, empurra tudo e publica um mapa de cada nome para o seu digest. Todo job que sobe a pilha puxa esses digests e falha, em vez de construir, quando o mapa falta, exceto num pull request vindo de um fork, que não tem registry para onde empurrar e constrói no runner. No `main`, um passo de promoção que espera todos os outros jobs confere o registro da release e só então marca os digests testados, e o script de deploy lê os digests desse registro e os puxa, sem construir nada no servidor.
 
 O preço é um registro que o servidor precisa alcançar. O deploy pelo digest está escrito, mas ainda não rodou contra o servidor, um caminho de emergência ainda constrói lá, e o grupo de integração do checkout ainda constrói o simulador do Service Bus no próprio runner. O caminho completo está na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).
+
+## As imagens são assinadas sem chave e conferidas antes da promoção {#keyless-signing}
+
+@ruled-out Uma chave do cosign de longa duração guardada como segredo do repositório, que precisa ser protegida e girada e só prova quem tinha a chave, e as atestações de SBOM e provenance que o próprio buildx sabe gerar, que embrulham cada imagem num índice e mudam o digest que o pipeline testa e promove.
+
+O digest prova que o servidor roda o que o CI testou, mas nada provava quem empurrou aquele digest nem o que havia dentro dele, então qualquer um com escrita no registry poderia ter posto uma imagem lá.
+
+Por isso um job próprio, o único que recebe token OIDC, gera um SBOM SPDX de cada digest publicado, assina o digest com o cosign por meio de um certificado de curta duração do Sigstore que registra o workflow, o ref e o commit, e anexa o SBOM como atestação assinada. O passo de promoção confere as duas coisas contra o `ci.yml` no `main` e o commit do push antes de gravar o registro da release, e o deploy roda a mesma conferência quando a estação de trabalho tem o cosign.
+
+O preço é cerca de oito minutos de runner em cada execução, em paralelo com os jobs de pilha, e a dependência dos serviços públicos do Sigstore: se eles caírem, nada é promovido. As imagens ainda não carregam provenance do build, e nenhuma varredura de CVE lê os SBOMs por enquanto. Os detalhes estão na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).

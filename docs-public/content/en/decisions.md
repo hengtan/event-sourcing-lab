@@ -262,3 +262,13 @@ Several CI jobs and the server each compiled the same commit, so what reached pr
 So one job builds every image of the commit once with `docker buildx bake`, pushes it and publishes a map from each name to its digest. Every job that starts the stack pulls those digests, and it fails instead of building when the map is missing, except on a pull request from a fork, which has no registry to push to and builds on the runner. On `main`, a promote step that waits for every other job checks the release record and only then tags the tested digests, and the deploy script reads the digests from that record and pulls them, with nothing built on the server.
 
 The price is a registry the server has to reach. The deploy by digest is written but hasn't run against the server yet, an emergency path can still build there, and the checkout integration group still builds its Service Bus simulator on its own runner. The full path is on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).
+
+## Images are signed keylessly and checked before promotion {#keyless-signing}
+
+@ruled-out A long-lived cosign key kept as a repository secret, which has to be guarded and rotated and proves only who held the key, and the SBOM and provenance attestations buildx can add itself, which wrap every image in an index and change the digest the pipeline tests and promotes.
+
+A digest proves the server runs what CI tested, but nothing proved who pushed that digest or what was inside it, so anyone with write access to the registry could have put an image there.
+
+So a job of its own, the only one that gets an OIDC token, generates an SPDX SBOM for every pushed digest, signs it with cosign through a short-lived Sigstore certificate that records the workflow, the ref and the commit, and attaches the SBOM as a signed attestation. The promote step checks both against `ci.yml` on `main` and the pushed commit before it writes the release record, and the deploy runs the same check when the workstation has cosign.
+
+The price is about eight minutes of runner time on every run, in parallel with the stack jobs, and a dependency on the public Sigstore services: if they're down, nothing is promoted. The images still carry no build provenance, and no CVE scan reads the SBOMs yet. The details are on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).
