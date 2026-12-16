@@ -190,7 +190,7 @@ function build(loc) {
     const body = renderBlocks(w.body, ctx);
     const deeper = linksOf(w.fm, loc, c);
     const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [w.fm.title, null]])}<h1>${esc(w.fm.title)}</h1><p class="lead">${esc(w.fm.lead)}</p><div class="prose">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${helpful(loc)}</article></main>`;
-    emit({ id: "walkthrough", kind: "doc", section: "overview", path: "walkthrough/", title: w.fm.title, lead: w.fm.lead }, main, tocAside(loc, body.toc));
+    emit({ id: "walkthrough", kind: "doc", section: "overview", path: "walkthrough/", title: w.fm.title, lead: w.fm.lead }, main, tocAside(loc, body.toc), { md: w.body });
     addSearch(w.fm.title, `${loc}/walkthrough/`, "guides", `${w.fm.lead} ${w.body}`);
   }
 
