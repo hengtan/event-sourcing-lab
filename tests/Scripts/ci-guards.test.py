@@ -130,10 +130,10 @@ class PipelineGraph(unittest.TestCase):
         self.assertIn("problems found: 0", done.stdout)
 
     def test_ci_ok_has_to_wait_for_every_job_except_promote(self):
-        for job in ("guardrails", "images", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image"):
+        for job in ("guardrails", "images", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "onboarding", "docs-live", "docs-image"):
             with self.subTest(job=job):
-                names = [name for name in ("guardrails", "images", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image") if name != job]
-                broken = swap(CI, "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image]\n", f"    needs: [{', '.join(names)}]\n")
+                names = [name for name in ("guardrails", "images", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "onboarding", "docs-live", "docs-image") if name != job]
+                broken = swap(CI, "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image]\n", f"    needs: [{', '.join(names)}]\n")
 
                 self.assertOneProblem(self.ci(broken), f"ci-ok does not wait for {job}")
 
@@ -251,7 +251,7 @@ class PipelineGraph(unittest.TestCase):
         self.assertOneProblem(self.ci(broken), "job images can write packages but does not wait for guardrails")
 
     def test_waiting_for_the_guardrails_through_another_job_counts(self):
-        through = swap(CI, "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, ci-ok]\n", "    needs: [images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, ci-ok]\n")
+        through = swap(CI, "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, ci-ok]\n", "    needs: [images, checks, build-and-unit, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, ci-ok]\n")
 
         self.assertEqual(guard.guardrail_problems(through), [])
         self.assertIn("guardrails", guard.waits_for(guard.jobs(through), "promote"))
