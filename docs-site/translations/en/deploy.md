@@ -11,7 +11,7 @@ It's a Docker Compose stack in `/srv/lab` (project `lab`), with what is in `depl
 
 | Service | Role | Memory cap |
 |---|---|---|
-| `docs` (Caddy) | public documentation site (`docs-public`, static HTML, English and Portuguese, API reference in Scalar), image built on the server | 48 MB |
+| `docs` (Caddy) | public documentation site (`docs-public`, static HTML, English and Portuguese, API reference in Scalar), image built in CI and pulled by digest | 48 MB |
 | `study` (Caddy) | study edition (`docs-site`, Docusaurus), behind a login at `/estudo/` | 48 MB |
 | `edge` (Caddy) | serves the static console and forwards `/bff/*` and `/api/*` to the BFF | 64 MB |
 | `bff` | cookie-based session, proxy to the services | 256 MB |
@@ -111,7 +111,9 @@ Mailpit stays on the internal network only, with no port and no public route, an
 scripts/deploy-vps.sh
 ```
 
-The script is idempotent and runs in this order: it checks the available memory (and stops if there is less than 7 GB of headroom and the stack doesn't exist yet), builds the console, syncs the code with `rsync`, generates the missing secrets, builds the images one at a time with `nice` and `ionice` (so they don't compete with the other apps), brings up the stack, waits for the health checks, seeds the users (once), adds the proxy block and runs `scripts/smoke-public.sh` against the public address. The variables are `LAB_SSH` (default `darktube`), `LAB_HOST` and `LAB_DIR`.
+The script is idempotent and runs in this order: it finds the release CI promoted, checks the available memory (and stops if there is less than 7 GB of headroom and the stack doesn't exist yet), builds the console, syncs the code with `rsync`, generates the missing secrets, writes the digests to `/srv/lab/images.env` and pulls the images, brings up the stack with `--no-build`, waits for the health checks, seeds the users (once), adds the proxy block and runs `scripts/smoke-public.sh` against the public address. The variables are `LAB_SSH` (default `darktube`), `LAB_HOST`, `LAB_DIR`, `LAB_RELEASE` and `LAB_BUILD_ON_VPS`.
+
+Nothing is compiled on the VPS. Without `LAB_RELEASE`, the script takes the latest successful CI run for a push to `main`; with `LAB_RELEASE=<sha>`, it takes that commit's run and stops if it didn't pass. The digests come from the run's `release.json` (or from the `sha-<commit>` tags in GHCR if the artifact has expired), while the compose file, the Caddyfile and the seed come from your local checkout, so the script tells you when your local commit is a different one. If the anonymous pull fails because the GHCR packages are private, the script stops and explains the two ways out: make the packages public, or run `docker login ghcr.io` on the VPS with a token that has only `read:packages`. As an emergency path, `LAB_BUILD_ON_VPS=1 scripts/deploy-vps.sh` deletes `images.env` and builds the images on the server, one at a time under `nice` and `ionice`. The whole flow is in [PIPELINE-DE-CI.md](PIPELINE-DE-CI.md).
 
 On your machine you need Node.js with npm, plus `ssh` and `rsync`. The console is built locally by `scripts/vps/build-console.sh`, which runs `npm ci` in `clients/typescript` and `clients/web` whenever `node_modules` is missing or `package-lock.json` changed since the last install. That matters because the console imports the typed client straight from `clients/typescript/src`, so a clean checkout without the client's dependencies used to fail the build with `TS2307` on `openapi-fetch`. You can run the script on its own to check the build without touching the server.
 
@@ -126,7 +128,7 @@ Both touch only the `lab` project, the marked block of the Caddyfile and `/srv/l
 
 ## Verification
 
-`scripts/smoke-public.sh` (`DEMO_PASSWORD` variable, `LAB_URL` optional) checks all of this over HTTPS: a valid certificate, HSTS and CSP, the 80 to 443 redirect, `/dev/outbox` unavailable, sign-up closed, a login without the CSRF header rejected, a login through the BFF, the `__Host-` cookie with `HttpOnly`/`Secure`/`SameSite=Strict`/no `Domain`, a login body with no token, a deposit, a balance event arriving over SSE without buffering, a completed transfer, a write without CSRF rejected, logout, and a rejected cookie replay.
+`scripts/smoke-public.sh` (`DEMO_PASSWORD` variable, `LAB_URL` optional) checks all of this over HTTPS: a valid certificate, HSTS and CSP, the 80 to 443 redirect, `/dev/outbox` unavailable, sign-up closed, a login without the CSRF header rejected, a login through the BFF, the `__Host-` cookie with `HttpOnly`/`Secure`/`SameSite=Strict`/no `Domain`, a login body with no token, a deposit, a balance event arriving over SSE without buffering, a completed transfer, a receipt code that leads to the same transfer and a malformed code answered with 404, a statement search that finds a text from the statement and an empty search answered with 400, tenant analytics answered with 403 for a regular customer, a forged waiting room token rejected, a write without CSRF rejected, logout, and a rejected cookie replay.
 
 To run Playwright against the public URL: `cd clients/web && DEMO_PASSWORD=... npx playwright test -c playwright.public.config.ts --output=/tmp/pw-public`.
 

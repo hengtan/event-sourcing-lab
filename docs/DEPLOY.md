@@ -11,7 +11,7 @@ Aqui você descobre o que sobe na demo pública, como subir, como zerar e o que 
 
 | Serviço | Papel | Teto de memória |
 |---|---|---|
-| `docs` (Caddy) | site público de documentação (`docs-public`, HTML estático, inglês e português, referência da API em Scalar), imagem construída no servidor | 48 MB |
+| `docs` (Caddy) | site público de documentação (`docs-public`, HTML estático, inglês e português, referência da API em Scalar), imagem construída no CI e puxada pelo digest | 48 MB |
 | `study` (Caddy) | edição de estudo (`docs-site`, Docusaurus), atrás de login em `/estudo/` | 48 MB |
 | `edge` (Caddy) | serve o console estático e repassa `/bff/*` e `/api/*` ao BFF | 64 MB |
 | `bff` | sessão por cookie, proxy para os serviços | 256 MB |
@@ -111,7 +111,9 @@ O Mailpit fica só na rede interna, sem porta e sem rota pública, e a interface
 scripts/deploy-vps.sh
 ```
 
-O script é idempotente e segue esta ordem: confere a memória disponível (e para se houver menos de 7 GB de folga e a stack ainda não existir), compila o console, sincroniza o código com `rsync`, gera os segredos que faltam, constrói as imagens uma por vez com `nice` e `ionice` (para não competir com os outros apps), sobe a stack, espera os health checks, semeia os usuários (uma vez), adiciona o bloco do proxy e roda `scripts/smoke-public.sh` contra o endereço público. As variáveis são `LAB_SSH` (padrão `darktube`), `LAB_HOST` e `LAB_DIR`.
+O script é idempotente e segue esta ordem: descobre a release que o CI promoveu, confere a memória disponível (e para se houver menos de 7 GB de folga e a stack ainda não existir), compila o console, sincroniza o código com `rsync`, gera os segredos que faltam, grava os digests em `/srv/lab/images.env` e puxa as imagens, sobe a stack com `--no-build`, espera os health checks, semeia os usuários (uma vez), adiciona o bloco do proxy e roda `scripts/smoke-public.sh` contra o endereço público. As variáveis são `LAB_SSH` (padrão `darktube`), `LAB_HOST`, `LAB_DIR`, `LAB_RELEASE` e `LAB_BUILD_ON_VPS`.
+
+Nada é compilado na VPS. Sem `LAB_RELEASE`, o script usa o último run de CI bem-sucedido de push no `main`; com `LAB_RELEASE=<sha>`, usa o run daquele commit e para se ele não passou. Os digests vêm do `release.json` do run (ou das tags `sha-<commit>` no GHCR, se o artefato expirou), e o compose, o Caddyfile e o seed vêm do checkout local, por isso o script avisa quando o commit local é outro. Se o pull anônimo falhar porque os pacotes do GHCR são privados, o script para e explica as duas saídas: tornar os pacotes públicos ou fazer `docker login ghcr.io` na VPS com um token só de `read:packages`. Como caminho de emergência, `LAB_BUILD_ON_VPS=1 scripts/deploy-vps.sh` apaga o `images.env` e constrói as imagens no servidor, uma por vez com `nice` e `ionice`. O fluxo completo está em [PIPELINE-DE-CI.md](PIPELINE-DE-CI.md).
 
 Na sua máquina você precisa de Node.js com npm, além de `ssh` e `rsync`. O console é compilado localmente por `scripts/vps/build-console.sh`, que roda `npm ci` em `clients/typescript` e em `clients/web` sempre que falta `node_modules` ou o `package-lock.json` mudou desde a última instalação. Isso importa porque o console importa o client tipado direto de `clients/typescript/src`, então um checkout limpo sem as dependências do client quebrava o build com `TS2307` em `openapi-fetch`. Você pode rodar o script sozinho para conferir o build sem tocar no servidor.
 
