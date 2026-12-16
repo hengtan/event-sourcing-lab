@@ -39,6 +39,7 @@
 .main { flex: 1; min-width: 0; }
 .page { padding-top: var(--sp-6); padding-bottom: 96px; }
 .main-bare { min-height: 100vh; }
+.screen-pending { min-height: 60vh; }
 
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); row-gap: var(--sp-6); align-items: start; }
 .col-main { grid-column: 1 / 9; min-width: 0; }

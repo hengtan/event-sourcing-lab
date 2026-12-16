@@ -148,6 +148,45 @@ O teste contra o serviço real pegou um erro: o serviço simulado usava nomes de
 - **Bugs que só o navegador mostrou**: no modo de desenvolvimento o React roda os efeitos duas vezes, e isso mandava o foco para o título ao carregar, pulando o link de atalho; a barra de comandos também roubava o foco na montagem. Os testes de unidade não pegavam nenhum dos dois.
 - **Não provado**: leitor de tela de verdade (VoiceOver, NVDA), Safari e Firefox, celular, e o uso de uma tela fora do Chrome. O axe pega uma parte dos problemas de acessibilidade, não todos.
 
+## Divisão de código e orçamento de bytes
+
+Esta seção explica por que o console baixa só o que a primeira tela precisa, como o CI impede que isso se perca e quanto mudou. Até aqui o console saía num único arquivo JavaScript de 762.259 bytes (235.769 com gzip), então quem abria a tela de entrar baixava também o gráfico do extrato, a biblioteca de animação, o d3 e o código de doze telas que talvez nunca visse.
+
+### O que fica no pacote inicial e o que vem sob demanda
+
+A regra é simples: o que se alcança sem sessão fica no pacote inicial, e o que mora atrás do login vem sob demanda. A tela de entrar, a de confirmação de e-mail, o shell (menu lateral, barra superior e barra de comandos) e o roteador ficam no arquivo inicial, porque são a primeira coisa que alguém vê, e um segundo pedido ali só atrasaria a primeira pintura. As doze telas do console, listadas em `src/screens.ts`, viram cada uma um chunk próprio por meio de `lazyScreen` (`src/lib/lazyScreen.ts`), e as dependências que só elas usam, como o `motion` dos valores animados, o `d3` dos gráficos e as abas do Radix, saíram junto.
+
+Só o `import()` não bastava. O barril `src/ui/index.ts` reexporta todos os componentes e, como o `package.json` não dizia que os módulos do console não têm efeito colateral, o bundler mantinha no arquivo inicial tudo o que o barril importava, inclusive o `d3` e o `motion`. Com `"sideEffects": ["**/*.css"]`, só o CSS conta como efeito colateral, e o que nenhuma parte do pacote inicial usa fica de fora. Sem essa linha o arquivo inicial volta a 646.596 bytes e o orçamento reprova.
+
+### Sem fila de espera entre a sessão e a tela
+
+Carregar sob demanda não pode virar espera. Por isso o código da tela da rota atual começa a baixar no boot (`main.tsx`), em paralelo com a checagem da sessão no BFF, e o de uma tela do menu começa quando o ponteiro para sobre o link ou o teclado chega nele. Se o código já chegou na primeira vez em que a tela aparece, ela renderiza na hora, sem estado de carregamento. Se ainda não chegou, o `ScreenFrame` (`src/layout/ScreenFrame.tsx`) mostra uma região `role="status"` com "Carregando", e o React segura esse estado por cerca de 300 ms antes de revelar a tela, para ela não piscar; é mais um motivo para o pré-carregamento existir.
+
+O foco no título continua funcionando. Antes ele ia para o `h1` assim que a rota mudava, só que, com o código chegando depois, o título ainda não existiria nesse momento. Agora o `ScreenFrame` avisa o `App` quando a tela realmente entrou na página, e só então o foco vai para o título.
+
+### Quando o código de uma tela não chega
+
+A conexão pode cair, e um deploy novo apaga os chunks antigos, já que o `rsync --delete` da VPS troca os arquivos de `assets/` enquanto uma aba aberta ainda aponta para eles. Nesses casos a tela mostra o próprio título como `h1`, um alerta dizendo o que houve e o botão "Recarregar a página". Recarregar resolve as duas situações, porque o `index.html` vem sem cache e aponta para os chunks novos, e a sessão do BFF sobrevive ao recarregamento. Qualquer outro erro de renderização continua subindo como antes, sem ser engolido por esse aviso.
+
+### O orçamento
+
+O orçamento fica em `clients/web/bundle-budget.json`: 530.000 bytes de JavaScript inicial e 165.000 com gzip, cerca de 5% acima do que existe hoje, além da lista das telas que precisam continuar sob demanda. O `npm run budget` compila com o manifest do Vite, soma o chunk de entrada e tudo o que ele importa estaticamente, ou seja, o que o navegador baixa antes da primeira tela, e reprova se o total passar do orçamento ou se uma tela da lista perder o chunk próprio, o que acontece quando alguém a importa estaticamente. O job `web-bundle` do CI roda essa checagem em todo push e guarda `report.json` e `report.md` como artefato, com o tamanho de cada chunk ([PIPELINE-DE-CI.md](PIPELINE-DE-CI.md)). Subir o orçamento é uma mudança de uma linha, visível no diff e discutida na revisão.
+
+| Medida | Antes (`5af9d3e`) | Depois |
+|---|---|---|
+| JavaScript inicial | 762.259 bytes, 235.769 com gzip | 502.810 bytes, 155.162 com gzip (34% menos) |
+| JavaScript total, inicial e sob demanda | 762.259 bytes | 775.891 bytes |
+| Arquivos JavaScript | 1 | 31 |
+
+Os dois lados foram medidos com o mesmo `scripts/bundle-budget.mjs`, com gzip nível 9 do Node, e o CI publica os números de cada commit. O que sobra no arquivo inicial é sobretudo o React DOM (cerca de 207 KB), os dois dicionários de idioma (cerca de 64 KB), o `sonner` dos avisos e os componentes Radix do shell. Os próximos cortes seriam carregar só o idioma ativo e trazer a barra de comandos e os avisos sob demanda, e nenhum deles foi feito.
+
+### O que prova e o que falta
+
+- **Provado por teste de unidade**: `src/layout/ScreenFrame.test.tsx` cobre o estado de carregamento, a tela pré-carregada que aparece sem ele, a falha com título, alerta e recarga, o erro comum que continua subindo, a falha que some quando a rota muda, o mapa de rota para tela usado no boot, o pré-carregamento ao passar o ponteiro e ao focar o link e o foco no título de uma tela que chegou depois. `scripts/bundle-budget.test.mjs` cobre o que conta como inicial, o orçamento em bytes e em gzip (inclusive o limite exato), a tela que perdeu o chunk próprio e o relatório.
+- **Provado em navegador**: `e2e/lazy-screens.spec.ts` simula a sessão do BFF na própria spec, então roda sem a pilha. Ela mostra que o código da rota é pedido enquanto a checagem da sessão ainda está aberta, que o da tela de estoque só é pedido quando o ponteiro chega ao link, que o foco vai para o título e que uma tela cujo chunk falha mostra título, alerta e recarga, com o axe sem violação. Rodou no Chrome contra o servidor de desenvolvimento e contra o build de produção servido pelo `vite preview` com a CSP estrita.
+- **Prova por mutação**: cada comportamento foi quebrado de propósito e o teste correspondente reprovou: tirar o caminho síncrono da tela pré-carregada, deixar de embrulhar a falha em `ScreenLoadError`, engolir qualquer erro na tela, não limpar a falha ao mudar de rota, voltar a focar o título na troca de rota, remover o pré-carregamento do boot (a spec do navegador reprovou), remover o pré-carregamento do menu, trocar uma rota no mapa e, no script, seguir os imports dinâmicos, aceitar o limite exato como estouro e ignorar uma tela puxada para o pacote inicial. Pelo caminho inteiro do CI, importar `AccountScreen` estaticamente fez o `npm run budget` reprovar com 714.517 bytes e com a tela sem chunk próprio, e tirar o `sideEffects` fez reprovar com 646.596 bytes.
+- **Não provado**: o Lighthouse CI com LCP e INP, que o backlog também propõe, não foi feito, então o que se mediu foram bytes, não tempo de carregamento nem de interação. A aba aberta durante um deploy de verdade na VPS não foi exercitada: a falha foi simulada abortando o pedido do chunk. Safari, Firefox e celular continuam sem verificação, como no resto do console.
+
 ## O que o protótipo não prova
 
 - Ele é estático: não chama a API, e o movimento mostra a ideia, não o tempo real.

@@ -1,6 +1,7 @@
 import { brand } from "../brand";
 import { t } from "../lib/i18n";
 import { jaegerUrl } from "../lib/lab";
+import { screenOf } from "../screens";
 import { Mark, Switch, UserMenu } from "../ui";
 import { account, commerce, engineering, money, operations, tenantAdmin, TracesIcon, type NavItem } from "./nav";
 
@@ -21,7 +22,7 @@ function Group({ label, items, current, onNavigate, extra }: { label: string; it
     <div className="nav-group">
       <span className="nav-label" aria-hidden="true">{label}</span>
       {items.map((i) => (
-        <a key={i.page} href={i.href} className="nav-link" aria-current={current === i.page ? "page" : undefined} onClick={onNavigate}>
+        <a key={i.page} href={i.href} className="nav-link" aria-current={current === i.page ? "page" : undefined} onClick={onNavigate} onPointerEnter={() => void screenOf(i).preload()} onFocus={() => void screenOf(i).preload()}>
           <i.icon size={16} aria-hidden="true" />
           {t(i.label)}
         </a>

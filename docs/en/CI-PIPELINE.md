@@ -26,7 +26,8 @@ images ──────────────┬─> contracts-and-front ─
                      ├─> docs-live ───────────┤
                      └─> docs-image ──────────┤
 checks ───────────────────────────────────────┤
-build-and-unit ───────────────────────────────┼─> promote (push to main only)
+build-and-unit ───────────────────────────────┤
+web-bundle ───────────────────────────────────┼─> promote (push to main only)
 integration (3 groups) ───────────────────────┘
 ```
 
@@ -35,6 +36,7 @@ integration (3 groups) ───────────────────
 | `images` | Builds the 16 service images, the public docs site (`docs`) and the study edition (`study`) in a single `docker buildx bake` run, pushes them to GHCR tagged `sha-<commit>` and publishes the name to digest map | nothing |
 | `checks` | Secret scan, the test coverage guard, the demo seed, visual docs, alert and SLO rules, Kubernetes and KEDA manifests, Bicep and the docs portal build | nothing |
 | `build-and-unit` | Builds the solution with warnings as errors, replays the corpus against the approved files, runs the unit tests and then the timing parity tests alone on the runner | nothing |
+| `web-bundle` | Builds the console with the Vite manifest and fails when the initial JavaScript grows past the budget in `clients/web/bundle-budget.json` or a screen stops loading on demand; keeps the per-chunk report as an artifact | nothing |
 | `integration` | Three groups of integration tests against real infrastructure (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO and, in one group, Keycloak), with no service image, except the Service Bus simulator (see the exception below) | nothing |
 | `contracts-and-front` | OpenAPI contracts up to date, the typed client, the front and the short session e2e against the running services | `images` |
 | `e2e` | The browser end to end suite with accessibility checks, dealt out to three stacks | `images` |
@@ -42,7 +44,7 @@ integration (3 groups) ───────────────────
 | `docs-image` | Serves the `study` image the VPS runs at `/estudo` and runs the navigation, language switch, security policy and axe tests on it; it also serves the `docs` image and checks the routes the VPS health check uses | `images` |
 | `promote` | Only on a push to `main`, after every other job passed: tags each tested digest as `main` and writes `release.json` | all of them |
 
-Only the jobs that need the services wait for `images`. The infrastructure-only jobs (`checks`, `build-and-unit` and the integration matrix) start right away, so the wall time is the `images` job plus the slowest stack job.
+Only the jobs that need the services wait for `images`. The jobs that need infrastructure or nothing at all (`checks`, `build-and-unit`, `web-bundle` and the integration matrix) start right away, so the wall time is the `images` job plus the slowest stack job.
 
 ## Build once
 
@@ -96,6 +98,20 @@ A pull request from a fork gets a token that can't write packages, so `images` w
 ## The pipeline guard
 
 `scripts/ci-test-coverage.py` runs in `checks` and fails the run in two cases. The first one was already there: a test project that needs infrastructure and isn't run by any integration step. The second came with this change: a job that starts the full stack without waiting for `images` or without passing the digests and the fork flag to `lab-stack` (it would quietly go back to compiling), a `promote` that doesn't wait for every other job, and a `promote` whose `if:` isn't exactly `github.event_name == 'push' && github.ref == 'refs/heads/main'`. That last rule exists because an `always()`, `failure()` or `!cancelled()` in the `if:` would let `promote` run after a red job and tag an image that didn't pass as `main`. In a throwaway copy of the repository, changing the `if:` to `always() && ...` made the guard report it, and the real file passes with zero problems.
+
+## The console's byte budget
+
+`web-bundle` needs no stack at all and takes about a minute. It first runs the budget script's own tests (`npm run test:budget`), then `npm run budget`, which builds the console with the Vite manifest, adds up the entry chunk and everything it imports statically, and compares that with `clients/web/bundle-budget.json`: 530,000 bytes and 165,000 gzipped, plus the list of the twelve screens that must keep a chunk of their own. The result lands in the run summary and in the `web-bundle-report` artifact (`report.json` and `report.md`), which is uploaded even when the job fails, so you can see which chunk grew.
+
+The split behind it follows one rule: whatever you can reach without a session ships in the initial bundle, and whatever sits behind sign-in loads on demand. Sign-in, email confirmation, the shell and the router stay in the entry chunk, while each of the twelve console screens in `clients/web/src/screens.ts` gets its own chunk, fetched at boot for the current route alongside the BFF session check, or as soon as the pointer or the keyboard reaches its menu link. Declaring `"sideEffects": ["**/*.css"]` in `clients/web/package.json` is what lets the bundler drop `d3` and `motion` from the entry, because the `src/ui` barrel used to drag them in. A screen whose chunk can't be fetched, say after a deploy removed it, keeps its title, shows an alert and offers a reload, and focus still moves to the heading once the screen arrives.
+
+| Measure | Before (`5af9d3e`) | After |
+|---|---|---|
+| Initial JavaScript | 762,259 bytes, 235,769 gzipped | 502,810 bytes, 155,162 gzipped (34% less) |
+| All JavaScript, initial and on demand | 762,259 bytes | 775,891 bytes |
+| JavaScript files | 1 | 31 |
+
+Both sides were measured with the same `scripts/bundle-budget.mjs`, using Node's gzip at level 9. Unit tests, a browser spec that runs against both the dev server and the production build under the strict CSP, and mutation runs back each behaviour; the details and what is still unproven (Lighthouse CI with LCP and INP, and a real deploy with a tab left open) are in the Portuguese [front design notes](../FRONT-DESIGN.md#divisão-de-código-e-orçamento-de-bytes).
 
 ## Deploying to the VPS
 

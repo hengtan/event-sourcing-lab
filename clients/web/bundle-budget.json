@@ -1,0 +1,17 @@
+{
+  "initialJs": { "maxBytes": 530000, "maxGzipBytes": 165000 },
+  "onDemand": [
+    "src/features/account/AccountPicker.tsx",
+    "src/features/account/AccountScreen.tsx",
+    "src/features/analytics/AnalyticsScreen.tsx",
+    "src/features/auth/SecurityScreen.tsx",
+    "src/features/operations/OperationsScreen.tsx",
+    "src/features/order/OrderForm.tsx",
+    "src/features/order/OrderRun.tsx",
+    "src/features/privacy/PrivacyScreen.tsx",
+    "src/features/stock/StockScreen.tsx",
+    "src/features/transfer/TransferForm.tsx",
+    "src/features/transfer/TransferRun.tsx",
+    "src/features/workshop/WorkshopScreen.tsx"
+  ]
+}

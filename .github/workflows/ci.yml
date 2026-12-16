@@ -163,6 +163,37 @@ jobs:
       - name: Timing parity tests, alone on the runner so no other test project competes for the CPU
         run: dotnet test tests/Integration/Lab.Identity.IntegrationTests --no-build --nologo --filter "Category=TimingParity"
 
+  web-bundle:
+    name: Console bundle split by screen and held to its byte budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            clients/typescript/package-lock.json
+            clients/web/package-lock.json
+      - name: Install the console and the typed client it imports from source
+        run: |
+          (cd clients/typescript && npm ci)
+          (cd clients/web && npm ci)
+      - name: The budget check's own tests
+        working-directory: clients/web
+        run: npm run test:budget
+      - name: Build with the manifest and fail when the initial JS grows past bundle-budget.json or a screen stops loading on demand
+        working-directory: clients/web
+        run: npm run budget
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-bundle-report
+          path: |
+            clients/web/bundle-report/report.json
+            clients/web/bundle-report/report.md
+          if-no-files-found: ignore
+
   integration:
     name: Integration, ${{ matrix.group }}
     runs-on: ubuntu-latest
@@ -441,7 +472,7 @@ jobs:
   promote:
     name: Promote the tested images (main tag and release.json)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image]
+    needs: [images, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image]
     runs-on: ubuntu-latest
     permissions:
       contents: read

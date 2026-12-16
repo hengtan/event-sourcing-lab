@@ -26,7 +26,8 @@ images ──────────────┬─> contracts-and-front ─
                      ├─> docs-live ───────────┤
                      └─> docs-image ──────────┤
 checks ───────────────────────────────────────┤
-build-and-unit ───────────────────────────────┼─> promote (só em push no main)
+build-and-unit ───────────────────────────────┤
+web-bundle ───────────────────────────────────┼─> promote (só em push no main)
 integration (3 grupos) ───────────────────────┘
 ```
 
@@ -35,6 +36,7 @@ integration (3 grupos) ───────────────────
 | `images` | Constrói as 16 imagens de serviço, o site público (`docs`) e a edição de estudo (`study`) numa única execução do `docker buildx bake`, empurra tudo para o GHCR com a tag `sha-<commit>` e publica o mapa nome para digest | nada |
 | `checks` | Varredura de segredo, o guarda de cobertura dos testes, o seed da demo, docs visuais, regras de alerta e SLO, manifestos do Kubernetes e do KEDA, Bicep e o build do portal de docs | nada |
 | `build-and-unit` | Compila a solução com aviso tratado como erro, roda o replay contra os arquivos aprovados, os testes unitários e, sozinhos no runner, os de paridade de tempo | nada |
+| `web-bundle` | Compila o console com o manifest do Vite e reprova quando o JavaScript inicial passa do orçamento em `clients/web/bundle-budget.json` ou quando uma tela deixa de carregar sob demanda; guarda o relatório por chunk como artefato | nada |
 | `integration` | Três grupos de testes de integração contra a infraestrutura real (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO e, num grupo, Keycloak), sem imagem de serviço, a não ser o simulador de Service Bus (veja a exceção abaixo) | nada |
 | `contracts-and-front` | Contratos OpenAPI em dia, client tipado, front e o e2e de sessão curta contra os serviços rodando | `images` |
 | `e2e` | O e2e de navegador com acessibilidade, dividido em três pilhas | `images` |
@@ -42,7 +44,7 @@ integration (3 grupos) ───────────────────
 | `docs-image` | Sobe a imagem `study` que a VPS roda, em `/estudo`, e passa nela os testes de navegação, troca de idioma, política de segurança e axe; sobe também a imagem `docs` e confere as rotas que o health check da VPS usa | `images` |
 | `promote` | Só num push no `main`, depois de todos os outros jobs passarem: põe a tag `main` em cada digest testado e grava o `release.json` | todos |
 
-Só os jobs que precisam dos serviços esperam pelo `images`. Os que usam apenas infraestrutura (`checks`, `build-and-unit` e a matriz de integração) começam no primeiro segundo, então o tempo total é o do caminho `images` mais o job de pilha mais lento.
+Só os jobs que precisam dos serviços esperam pelo `images`. Os que usam apenas infraestrutura ou nem isso (`checks`, `build-and-unit`, `web-bundle` e a matriz de integração) começam no primeiro segundo, então o tempo total é o do caminho `images` mais o job de pilha mais lento.
 
 ## Construir uma vez
 
@@ -96,6 +98,10 @@ Um pull request vindo de um fork recebe um token sem escrita em pacotes, então 
 ## O guarda do pipeline
 
 O `scripts/ci-test-coverage.py` roda no `checks` e falha o run em dois casos. O primeiro já existia: um projeto de teste que precisa de infraestrutura e não é rodado por nenhum passo de integração. O segundo veio com esta mudança: um job que sobe a pilha completa sem esperar pelo `images` ou sem passar à `lab-stack` os digests e a marca de fork (ele voltaria a compilar escondido), um `promote` que não espera por todos os outros jobs e um `promote` cujo `if:` não é exatamente `github.event_name == 'push' && github.ref == 'refs/heads/main'`. Essa última regra existe porque um `always()`, `failure()` ou `!cancelled()` no `if:` faria o `promote` rodar depois de um job vermelho e pôr a tag `main` numa imagem que não passou. Numa cópia descartável do repositório, trocar o `if:` por `always() && ...` fez o guarda acusar o problema, e o arquivo real passa com zero problemas.
+
+## Orçamento de bytes do console
+
+O `web-bundle` roda sem pilha nenhuma, em cerca de um minuto. Primeiro ele passa os testes do próprio script de orçamento (`npm run test:budget`) e depois roda o `npm run budget`, que compila o console com o manifest do Vite, soma o chunk de entrada e tudo o que ele importa estaticamente e compara com `clients/web/bundle-budget.json`: 530.000 bytes e 165.000 com gzip, mais a lista das doze telas que precisam ter chunk próprio. O resultado vai para o resumo do run e para o artefato `web-bundle-report` (`report.json` e `report.md`), que sai mesmo quando o job reprova, para você ver qual chunk cresceu. Por que o console foi dividido assim, os números de antes e depois e o que ficou sem prova estão em [FRONT-DESIGN.md](FRONT-DESIGN.md#divisão-de-código-e-orçamento-de-bytes).
 
 ## Deploy na VPS
 
