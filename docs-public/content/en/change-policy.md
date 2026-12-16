@@ -14,3 +14,7 @@ The API reference is generated from the contracts in the repository, so it alway
 Every number on these pages comes from the repository and names its source. If a number cannot be traced to a file or a test run, it does not appear here.
 
 The Updates page lists notable changes by date and area. Anything marked as not started is a known gap, not a promise.
+
+Decisions are never rewritten once they stop holding. A decision that a later one replaces stays on the Decisions page, marked as superseded and linked to its successor, and each decision names the alternative it ruled out whenever the topic page does.
+
+Every page also exists as Markdown at the same path, as `index.md`, with links, figures and examples already resolved. The Copy page button copies it, and `llms.txt` at the root of the docs lists every page in both languages along with the OpenAPI file of each service, so you can take a page into another tool without scraping it.
