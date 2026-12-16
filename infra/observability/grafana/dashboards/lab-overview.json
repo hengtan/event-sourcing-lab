@@ -223,8 +223,8 @@
     {
       "id": 5,
       "type": "stat",
-      "title": "Sagas que pararam (1 h)",
-      "description": "Precisam de uma pessoa.",
+      "title": "Sagas paradas agora",
+      "description": "Esperam uma pessoa retomar ou compensar, em /ops/transfers/attention. O número só cai quando alguém age.",
       "datasource": {
         "type": "prometheus",
         "uid": "prom"
@@ -241,7 +241,7 @@
             "type": "prometheus",
             "uid": "prom"
           },
-          "expr": "sum(increase(lab_saga_outcomes_total{status=\"needs_attention\"}[1h]))",
+          "expr": "sum(max by (saga) (lab_saga_parked))",
           "refId": "A",
           "editorMode": "code"
         }

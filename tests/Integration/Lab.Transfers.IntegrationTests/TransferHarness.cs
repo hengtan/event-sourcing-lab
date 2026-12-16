@@ -65,6 +65,8 @@ internal sealed class TransferHarness : IAsyncDisposable
                     IAccountsGateway real = new HttpAccountsGateway(_accountsHost.CreateDefaultClient(new CorrelationPropagationHandler()));
                     return decorate?.Invoke(real) ?? real;
                 });
+                services.RemoveAll<IAccountDirectory>();
+                services.AddSingleton<IAccountDirectory>(_ => new HttpAccountDirectory(_accountsHost.CreateDefaultClient(new CorrelationPropagationHandler())));
             }));
         await host.StartAsync();
         return host;

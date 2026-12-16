@@ -66,3 +66,100 @@ tests:
       - eval_time: 15m
         alertname: KafkaConsumerLagHigh
         exp_alerts: []
+
+  - name: a parked saga keeps the alert on for as long as it waits, long after the moment it parked
+    interval: 1m
+    input_series:
+      - series: 'lab_saga_parked{job="transfers",instance="transfers-a:8080",saga="transfer"}'
+        values: '0 0 1x60'
+      - series: 'lab_saga_outcomes_total{job="transfers",instance="transfers-a:8080",saga="transfer",status="needs_attention"}'
+        values: '0 0 1x60'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SagaNeedsAttention
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: SagaNeedsAttention
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: transfers
+              saga: transfer
+            exp_annotations:
+              summary: "transfers: 1 transfer saga(s) parked, waiting for a person"
+              description: A step or its compensation exhausted its retries. The alert stays on for as long as one is parked, until someone resumes or compensates it from the attention queue at /ops/transfers/attention.
+      - eval_time: 45m
+        alertname: SagaNeedsAttention
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: transfers
+              saga: transfer
+            exp_annotations:
+              summary: "transfers: 1 transfer saga(s) parked, waiting for a person"
+              description: A step or its compensation exhausted its retries. The alert stays on for as long as one is parked, until someone resumes or compensates it from the attention queue at /ops/transfers/attention.
+
+  - name: the parked alert clears once the saga is released, and two replicas reporting it raise one alert
+    interval: 1m
+    input_series:
+      - series: 'lab_saga_parked{job="transfers",instance="transfers-a:8080",saga="transfer"}'
+        values: '2x10 0x10'
+      - series: 'lab_saga_parked{job="transfers",instance="transfers-b:8080",saga="transfer"}'
+        values: '2x10 0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: SagaNeedsAttention
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: transfers
+              saga: transfer
+            exp_annotations:
+              summary: "transfers: 2 transfer saga(s) parked, waiting for a person"
+              description: A step or its compensation exhausted its retries. The alert stays on for as long as one is parked, until someone resumes or compensates it from the attention queue at /ops/transfers/attention.
+      - eval_time: 15m
+        alertname: SagaNeedsAttention
+        exp_alerts: []
+
+  - name: money that settles in moments never raises the transit alert
+    interval: 1m
+    input_series:
+      - series: 'lab_saga_unsettled_oldest_age_seconds{job="transfers",instance="transfers-a:8080",saga="transfer"}'
+        values: '0 0.4 0 1.2 0 0 0.3 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MoneyInTransitTooLong
+        exp_alerts: []
+
+  - name: money in transit for more than five minutes fires after a minute, stays on while it waits and resolves once it settles
+    interval: 1m
+    input_series:
+      - series: 'lab_saga_unsettled_oldest_age_seconds{job="transfers",instance="transfers-a:8080",saga="transfer"}'
+        values: '0+60x40 0x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: MoneyInTransitTooLong
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: MoneyInTransitTooLong
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: transfers
+              saga: transfer
+            exp_annotations:
+              summary: "transfers: money has been in transit in a transfer saga for 8m 0s"
+              description: A debit has neither reached its destination nor come back. GET /ops/transfers/in-transit lists the transfers and their amounts by age.
+      - eval_time: 40m
+        alertname: MoneyInTransitTooLong
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: transfers
+              saga: transfer
+            exp_annotations:
+              summary: "transfers: money has been in transit in a transfer saga for 40m 0s"
+              description: A debit has neither reached its destination nor come back. GET /ops/transfers/in-transit lists the transfers and their amounts by age.
+      - eval_time: 45m
+        alertname: MoneyInTransitTooLong
+        exp_alerts: []

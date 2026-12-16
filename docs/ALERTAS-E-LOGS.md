@@ -33,6 +33,12 @@ O Prometheus avalia as regras de `alerts.yml` e `slo.yml` e entrega o que dispar
 
 O receptor responde `GET /alerts` com uma linha por alerta, e cada linha traz a rota (`page` ou `ticket`), o receptor que o Alertmanager usou, o `groupKey` e o número da entrega. Assim, dois alertas que vieram na mesma chamada de webhook mostram o mesmo número, e é isso que permite provar o agrupamento.
 
+### Alerta que fica aceso enquanto o dinheiro está parado
+
+O `SagaNeedsAttention` contava as sagas que pararam nos últimos 5 minutos (`increase(lab_saga_outcomes_total{outcome="NeedsAttention"}[5m])`). Uma saga parada continuava parada, mas o contador não subia de novo, e o alerta se resolvia sozinho, avisando o Alertmanager de que estava tudo bem. Agora ele lê o medidor `lab_saga_parked`, que o Transfers recalcula a cada varredura da fila de atenção, e fica aceso enquanto houver uma saga parada, até alguém retomar ou compensar. Duas réplicas que veem a mesma fila dão um alerta só, porque a regra toma o máximo por `job` e `saga`.
+
+O `MoneyInTransitTooLong` olha `lab_saga_unsettled_oldest_age_seconds`, a idade do débito mais velho que não chegou ao destino nem voltou, e dispara quando ela passa de 5 minutos por 1 minuto seguido. Uma saga que acerta tudo em segundos não acende nada. Os dois alertas são críticos, vão para `sink-page` e apontam para `/ops/transfers/attention` e `/ops/transfers/in-transit` ([SAGA-VS-TEMPORAL.md](SAGA-VS-TEMPORAL.md)).
+
 ### Como disparar um alerta sintético à mão
 
 O Alertmanager aceita alertas direto pela API, o que serve para testar a rota sem esperar uma falha de verdade:
@@ -93,6 +99,7 @@ Os testes ficam em `tests/Integration/Lab.Observability.IntegrationTests` e nos 
 - Um teste do receptor, em processo, confere que alertas da mesma chamada de webhook dividem o número da entrega e que a chamada seguinte recebe o próximo.
 - Quatro testes contra o Alertmanager em container disparam alertas sintéticos pela API v2 e leem o receptor: o crítico chega à rota `page` com as duas instâncias numa só entrega; o aviso e o alerta sem severidade chegam a `ticket` em entregas separadas; o `ServiceSilent` inibe o `HighServerErrorRate` do mesmo `job`, mas não o de outro `job`; e um alerta encerrado volta como `resolved`. Cada teste usa um `job` próprio, por isso rodar de novo não confunde os resultados.
 - Dois testes contra Loki e Alloy em container mandam uma requisição ao Identity com um correlation id novo e a acham no Loki, uma vez pelo texto e outra pelo campo JSON, com o rótulo `service`, o nível `Information`, a categoria `Lab.Web.Requests` e um `TraceId` de 32 caracteres no escopo.
+- Quatro testes de regra em `infra/observability/tests/alerts_test.yml`, rodados pelo `make slo-test`, provam que o `SagaNeedsAttention` continua aceso aos 3 e aos 45 minutos com a saga parada, mesmo com o contador antigo parado, que ele se apaga quando a saga sai da fila, que duas réplicas dão um alerta só e que o `MoneyInTransitTooLong` ainda não dispara aos 6 minutos, dispara aos 8 e aos 40 e se resolve quando o dinheiro chega. Voltar a regra antiga, com `increase(...[5m])`, derruba esses testes.
 - O `make slo-test`, que roda no CI, agora também confere com `amtool` que crítico vai para `sink-page`, aviso e alerta sem severidade vão para `sink-ticket`, valida a configuração do Loki e analisa a do Alloy.
 
 Os testes de container se pulam quando as portas 9094 e 5093, ou 3110 e 5088, não respondem. Para rodá-los, suba `make up-tracing` e o Identity (`make up-services`), ou aponte `OBSERVABILITY_PROBE_URL` para outro serviço HTTP do lab.
@@ -105,6 +112,7 @@ Três cuidados apareceram nos testes e valem para quem dispara alertas à mão. 
 
 - Ninguém é acordado de verdade. O receptor é um serviço de teste que guarda o que recebeu em memória; não há e-mail, chat nem sistema de plantão, e a reentrega quando o webhook falha não foi exercitada.
 - O caminho completo a partir de uma regra do Prometheus foi provado antes, na falha provocada da [página de SLO](SLO.md). Os testes novos entram direto no Alertmanager, então provam rota, agrupamento, inibição e resolução, mas não a avaliação das regras.
+- Os dois alertas da saga parada foram provados com o `promtool` sobre séries sintéticas, e o teste de integração do Transfers confere o que a varredura entrega ao medidor (uma saga parada, uma com dinheiro em trânsito, idade acima de zero, e tudo zero depois da retomada), mas ninguém viu os dois dispararem num Prometheus em execução recebendo o medidor de um Transfers de verdade.
 - O teste de log usa o Identity. Os outros serviços passam pelo mesmo `Lab.Web` e pelo mesmo Alloy, mas não foram consultados no Loki um a um, e os workers que não usam `Lab.Web` não ganharam a linha por requisição.
 - O escopo do ASP.NET Core inclui `RequestPath` com o caminho real, ou seja, o id da conta não está na mensagem, mas está na linha JSON. Nada mascara isso hoje.
 - A retenção de 72 horas e o teto de ingestão não foram exercitados com volume; os números de custo acima são conta, não medição de carga.

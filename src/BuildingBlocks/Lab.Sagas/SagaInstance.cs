@@ -1,3 +1,5 @@
+using Lab.SharedKernel;
+
 namespace Lab.Sagas;
 
 public enum SagaStatus { Running, Compensating, Completed, Compensated, NeedsAttention }
@@ -20,6 +22,18 @@ public sealed record SagaInstance(
     IReadOnlyList<SagaHistoryEntry>? Timeline = null)
 {
     public bool IsTerminal => Status is SagaStatus.Completed or SagaStatus.Compensated or SagaStatus.NeedsAttention;
+}
+
+/// <summary>The step a parked saga stopped on, and whether it stopped while undoing it (compensation) or while running it.</summary>
+public sealed record SagaParking(string Step, bool Compensating);
+
+public static class SagaErrors
+{
+    public static readonly Error NotParked = Error.Conflict(
+        "saga.not_parked", "Only a saga parked in NeedsAttention can be resumed or compensated by hand, and this one is not parked.");
+
+    public static readonly Error PastPivot = Error.Conflict(
+        "saga.past_pivot", "The saga already passed its pivot, so there is nothing a compensation may undo. Resume it instead.");
 }
 
 public sealed class SagaConcurrencyException(Guid sagaId)

@@ -67,6 +67,7 @@ Todos os serviços exportam métricas por OTLP direto para o Prometheus, sem col
 | `lab_messages_consumed_total`, `lab_message_duration_seconds` | Mensagens tratadas por tópico e resultado (`ok`, `dead_lettered`), e quanto cada uma demorou |
 | `lab_projection_event_age_seconds` | Defasagem entre o evento acontecer e a leitura mostrá-lo |
 | `lab_saga_steps_total`, `lab_saga_outcomes_total` | Passos e desfechos das sagas, incluindo as que pararam esperando uma pessoa |
+| `lab_saga_parked`, `lab_saga_unsettled`, `lab_saga_unsettled_oldest_age_seconds` | Sagas paradas agora, sagas com dinheiro entre o débito e o crédito e há quanto tempo a mais velha está assim. O Transfers mede a cada varredura da fila de atenção, e o valor só cai quando alguém age. Ver [Saga contra Temporal](SAGA-VS-TEMPORAL.md) |
 | `lab_aggregate_commands_total`, `lab_aggregate_concurrency_retries_total`, `lab_aggregate_outcome_unknown_retries_total` | Comandos por resultado (o resultado `outcome_unknown` conta as execuções que terminaram com o resultado desconhecido subindo como 503), corridas de concorrência perdidas e appends que o event store não confirmou e foram decididos de novo. Ver [Conta quente](CONTA-QUENTE.md) |
 | `lab_idempotency_hits_total` | Respostas repetidas por `Idempotency-Key` |
 | `lab_kafka_consumer_lag` | Mensagens que um grupo ainda não confirmou, por grupo e tópico. Ver [Atraso Kafka](LAG-KAFKA.md) |
@@ -98,7 +99,7 @@ As portas 3100 e 9091 evitam conflito com outros projetos na mesma máquina. O d
 
 ## Alertas
 
-São sete regras em `infra/observability/alerts.yml`, todas pensadas para a falha silenciosa: `OutboxBacklogGrowing`, `OutboxStuck`, `DeadLetterAppeared`, `SagaNeedsAttention`, `ProjectionStale`, `HighServerErrorRate` e `ServiceSilent`. O Prometheus mostra o estado delas em http://localhost:9091/alerts e entrega o que dispara ao Alertmanager, que roteia, agrupa, inibe e chama um webhook de teste. O caminho inteiro, com os testes que o provam, está em [Alertas e logs](ALERTAS-E-LOGS.md). Ainda não há e-mail, chat nem plantão de verdade.
+São nove regras em `infra/observability/alerts.yml`, todas pensadas para a falha silenciosa: `OutboxBacklogGrowing`, `OutboxStuck`, `DeadLetterAppeared`, `SagaNeedsAttention`, `MoneyInTransitTooLong`, `ProjectionStale`, `KafkaConsumerLagHigh`, `HighServerErrorRate` e `ServiceSilent`. `SagaNeedsAttention` lê o medidor `lab_saga_parked` e fica aceso enquanto houver saga parada, em vez de contar paradas novas numa janela de 5 minutos e se apagar sozinho, e `MoneyInTransitTooLong` dispara quando um débito passa de 5 minutos sem chegar nem voltar. Os dois têm teste de regra com `promtool` em `infra/observability/tests/alerts_test.yml`. O Prometheus mostra o estado delas em http://localhost:9091/alerts e entrega o que dispara ao Alertmanager, que roteia, agrupa, inibe e chama um webhook de teste. O caminho inteiro, com os testes que o provam, está em [Alertas e logs](ALERTAS-E-LOGS.md). Ainda não há e-mail, chat nem plantão de verdade.
 
 ## A prova com falha provocada
 

@@ -25,11 +25,19 @@ groups:
           description: A handler exhausted its retries. Read the topic's .dlq for the error header.
 
       - alert: SagaNeedsAttention
-        expr: sum by (job, saga) (increase(lab_saga_outcomes_total{status="needs_attention"}[5m])) > 0
+        expr: max by (job, saga) (lab_saga_parked) > 0
         labels: {severity: critical}
         annotations:
-          summary: "{{ $labels.job }}: saga {{ $labels.saga }} stopped and needs a person"
-          description: A step or its compensation exhausted its retries. Money or stock may be in an intermediate state.
+          summary: "{{ $labels.job }}: {{ $value }} {{ $labels.saga }} saga(s) parked, waiting for a person"
+          description: A step or its compensation exhausted its retries. The alert stays on for as long as one is parked, until someone resumes or compensates it from the attention queue at /ops/transfers/attention.
+
+      - alert: MoneyInTransitTooLong
+        expr: max by (job, saga) (lab_saga_unsettled_oldest_age_seconds) > 300
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.job }}: money has been in transit in a {{ $labels.saga }} saga for {{ $value | humanizeDuration }}"
+          description: A debit has neither reached its destination nor come back. GET /ops/transfers/in-transit lists the transfers and their amounts by age.
 
       - alert: ProjectionStale
         expr: histogram_quantile(0.95, sum by (le, job, projection) (rate(lab_projection_event_age_seconds_bucket[5m]))) > 30

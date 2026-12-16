@@ -5,12 +5,13 @@
   },
   "tags": {
     "Lab.Transfers.Host": "Start a transfer and read its status, steps and failure reason.",
-    "TransfersService": "Follow a transfer live over a server-sent events stream."
+    "TransfersService": "Follow a transfer live over a server-sent events stream.",
+    "Operations": "Transfers that stopped with money in the middle: the money in transit, the attention queue and the audited ways to release a parked transfer, for staff only."
   },
   "operations": {
     "startTransfer": {
       "summary": "Start a transfer",
-      "description": "Starts a transfer saga and answers `202 Accepted` with the transfer and a `Location` header; the money moves afterwards, so read the result from `GET /transfers/{id}`. Needs a Bearer token and an `Idempotency-Key` that must be a GUID. The transfer id is derived from your tenant, your identity and the key, so your retry returns the same transfer while another tenant or customer who sends the same key gets an independent transfer of its own and never sees yours. Read the id from the answer, not from the key. Errors: `transfer.invalid` (400, amount not positive or same account), `transfer.forbidden` (403, source belongs to another customer), `account.not_found` (404), `503` with `Retry-After` when too many transfers are in flight. With the waiting room on, the 503 is titled `transfer_queued` and carries a signed `queueToken` and the position; once released, send the same request with the same `Idempotency-Key` and the `Queue-Token` header. A forged or borrowed token is `queue_token_invalid` (403) and an expired one `queue_token_expired` (410)."
+      "description": "Starts a transfer saga and answers `202 Accepted` with the transfer and a `Location` header; the money moves afterwards, so read the result from `GET /transfers/{id}`. Needs a Bearer token and an `Idempotency-Key` that must be a GUID. The transfer id is derived from your tenant, your identity and the key, so your retry returns the same transfer while another tenant or customer who sends the same key gets an independent transfer of its own and never sees yours. Read the id from the answer, not from the key. Errors: `transfer.invalid` (400, amount not positive or same account), `transfer.forbidden` (403, source belongs to another customer), `account.not_found` (404), `503` with `Retry-After` when too many transfers are in flight, and `accounts.unavailable` (503 with `Retry-After`) when the source account, whose currency the transfer records so its money can be counted in minor units, could not be read. With the waiting room on, the 503 is titled `transfer_queued` and carries a signed `queueToken` and the position; once released, send the same request with the same `Idempotency-Key` and the `Queue-Token` header. A forged or borrowed token is `queue_token_invalid` (403) and an expired one `queue_token_expired` (410)."
     },
     "getTransfer": {
       "summary": "Get a transfer",
@@ -31,6 +32,34 @@
     "quoteFx": {
       "summary": "Quote an FX conversion",
       "description": "Asks three simulated FX desks for a rate at the same time, each with its own deadline, and returns the best rate with the amount converted into the target currency's minor unit. Send `from` and `to` as ISO 4217 codes and `amountMinor` as a positive integer in the source currency's minor unit; `rateMicros` is the rate multiplied by 1,000,000. `providers` lists how every desk answered: `quoted`, `timed_out`, `failed` or `not_quoted`. A desk that hangs or fails doesn't hold up the others. Needs a Bearer token. Errors: `400 fx.invalid_pair` or `400 fx.invalid_amount` for bad input, and `503 fx.no_quote` with `Retry-After` when no desk answers in time. The desks are simulations with a fixed rate table, not a market feed."
+    },
+    "getMoneyInTransit": {
+      "summary": "Read the money in transit",
+      "description": "Lists the transfers of your tenant whose debit has neither reached the destination nor come back, oldest first, with totals per currency in minor units and per age bucket (`under_5m`, `5m_to_1h`, `1h_to_24h`, `over_24h`). A transfer that settles in moments shows up here only briefly; one that stays is stuck, and the `MoneyInTransitTooLong` alert fires once the oldest has waited more than five minutes. A transfer whose amount cannot be counted exactly, such as one stored before its currency was recorded, is grouped under a null currency and never added to an amount. `truncated` means there were more than the report reads, so the totals are a lower bound. Staff only (`operator` or `admin`)."
+    },
+    "listTransferAttention": {
+      "summary": "List the parked transfers",
+      "description": "Lists the attention items of your tenant, earliest deadline first. A transfer gets one when its saga parks in `NeedsAttention`: the item records the step, whether it stopped while undoing it, why, and the money at risk in minor units, with a deadline of four hours when money is at risk and a day otherwise. Filter with `status` (`Open`, `InProgress` or `Resolved`); anything else is 400 `ops.status_invalid`. Staff only (`operator` or `admin`)."
+    },
+    "getTransferAttention": {
+      "summary": "Read a parked transfer",
+      "description": "Reads the attention item of one transfer, with its history and the transfer's current status. An item of another tenant, or a transfer that never parked, is 404 `ops.not_found`. Staff only (`operator` or `admin`)."
+    },
+    "assignTransferAttention": {
+      "summary": "Take ownership of a parked transfer",
+      "description": "Sets the owner and moves the item to `InProgress`, recording who did it. Assigning again to the same owner changes nothing. The item cannot be closed by hand: it closes by itself once the transfer finishes. Staff only (`operator` or `admin`) with `Idempotency-Key`. An empty owner gives 400 `ops.owner_required`, a resolved item 409 `ops.already_resolved`, and a concurrent edit 409 `ops.concurrent_update` (reload and retry)."
+    },
+    "resumeTransfer": {
+      "summary": "Resume a parked transfer",
+      "description": "Puts a transfer parked in `NeedsAttention` back where it stopped and answers `202 Accepted`; a runner drives it from there. A refund that ran out of retries goes on from its cursor, and a forward step runs again with the same reference, so nothing lands twice. `reason` is required (up to 500 characters) and goes to the audit trail with who asked. The same `Idempotency-Key` returns the same answer with `Idempotency-Replayed: true` and changes nothing more; the same key with another request is 422 `idempotency.key_reuse`. A transfer that is not parked is 409 `saga.not_parked` and one of another tenant 404 `transfer.not_found`, and both refusals are kept in the audit trail. Staff only (`operator` or `admin`)."
+    },
+    "compensateTransfer": {
+      "summary": "Compensate a parked transfer",
+      "description": "Turns a transfer parked in `NeedsAttention` to compensation and answers `202 Accepted`: every step done before the pivot is undone, so the debit comes back to the source, and a refund that ran out of retries goes on from its cursor. Past the pivot the money already reached the destination and there is nothing to undo, which is 409 `saga.past_pivot`; resume it instead. `reason`, idempotency and the audit trail work as in resume. Staff only (`operator` or `admin`)."
+    },
+    "listTransferStaffActions": {
+      "summary": "Read the audit trail of a transfer",
+      "description": "Lists every resume and compensate request your tenant sent for one transfer, accepted or refused, with who asked, why, when, the status it got and the key it used. A replay of the same key is not a new entry. Staff only (`operator` or `admin`)."
     }
   }
 }
