@@ -44,9 +44,20 @@ draft="$(mktemp "$target.XXXXXX")"
 chmod 600 "$draft"
 cat "$origin" > "$draft"
 
+assigns='
+  function assigns(text, key,    pattern) {
+    pattern = "^[ \t]*(export[ \t]+)?" key "[ \t]*[=:]"
+    if (!match(text, pattern)) return 0
+    head = substr(text, 1, RLENGTH - 1)
+    sub(key "[ \t]*$", "", head)
+    rest = substr(text, RLENGTH + 1)
+    return 1
+  }
+'
+
 is_set() {
-  awk -v key="$1" -v quote="'" '
-    index($0, key "=") == 1 { value = substr($0, length(key) + 2) }
+  awk -v key="$1" -v quote="'" "$assigns"'
+    assigns($0, key) { value = rest }
     END {
       opening = value
       sub(/^[[:space:]]+/, "", opening)
@@ -76,11 +87,11 @@ fill() {
   local key="$1" value="$2"
   next="$(mktemp "$target.XXXXXX")"
   chmod 600 "$next"
-  LAB_INIT_VALUE="$value" awk -v key="$key" '
-    index($0, key "=") == 1 { last = NR }
+  LAB_INIT_VALUE="$value" awk -v key="$key" "$assigns"'
+    assigns($0, key) { last = NR; lead = head }
     { line[NR] = $0 }
     END {
-      for (i = 1; i <= NR; i++) print (i == last ? key "=" ENVIRON["LAB_INIT_VALUE"] : line[i])
+      for (i = 1; i <= NR; i++) print (i == last ? lead key "=" ENVIRON["LAB_INIT_VALUE"] : line[i])
       if (!last) print key "=" ENVIRON["LAB_INIT_VALUE"]
     }
   ' "$draft" > "$next"

@@ -191,6 +191,83 @@ expect_grep "kept \.env and added a fresh value for PRIVACY_MASTER_KEY, AUTH_SIG
 expect_eq "$(leftovers "$root/linked/store")" "0" "no temporary file is left behind"
 done_scenario
 
+have_compose=""
+if docker compose version > /dev/null 2>&1; then have_compose="yes"; fi
+
+resolved() {
+  local dir="$1" key="$2"
+  printf 'services:\n  probe:\n    image: scratch\n' > "$dir/probe.yml"
+  docker compose -f "$dir/probe.yml" --env-file "$dir/.env" config --environment 2> /dev/null | grep -E "^$key=" | tail -1 | cut -d= -f2- || true
+}
+
+scenario "a value set in any form Compose reads is kept, with export, indentation, spaces or a colon" forms
+{
+  printf 'export %s=%s\n' PASSWORD_PEPPER "owner-pepper"
+  printf '  %s=%s\n' AUTH_SIGNING_KEY "owner-sign"
+  printf '%s = %s\n' BFF_SESSION_KEY "owner-bff"
+  printf '%s: %s\n' PRIVACY_MASTER_KEY "owner-priv"
+} > "$root/forms/.env"
+chmod 600 "$root/forms/.env"
+before="$(sum "$root/forms/.env")"
+run "$root/forms"
+expect_eq "$(sum "$root/forms/.env")" "$before" "the file after the run"
+expect_eq "$(wc -l < "$root/forms/.env" | tr -d ' ')" "4" "no line is appended"
+expect_grep "already has every key, nothing changed" "$root/forms/out" "the output says so"
+if [ -n "$have_compose" ]; then
+  expect_eq "$(resolved "$root/forms" PASSWORD_PEPPER)" "owner-pepper" "Compose reads the exported value"
+  expect_eq "$(resolved "$root/forms" AUTH_SIGNING_KEY)" "owner-sign" "Compose reads the indented value"
+  expect_eq "$(resolved "$root/forms" BFF_SESSION_KEY)" "owner-bff" "Compose reads the value with spaces around the sign"
+  expect_eq "$(resolved "$root/forms" PRIVACY_MASTER_KEY)" "owner-priv" "Compose reads the value after a colon"
+else
+  echo "SKIP docker compose is not installed, so what Compose reads from these forms was not checked"
+fi
+done_scenario
+
+scenario "an empty key in any of those forms is filled on its own line and keeps its export and indentation" emptyforms
+{
+  printf 'export %s=\n' PASSWORD_PEPPER
+  printf '  %s=\n' AUTH_SIGNING_KEY
+  printf '%s = \n' BFF_SESSION_KEY
+  printf '%s:\n' PRIVACY_MASTER_KEY
+  printf '%s_COPY=%s\n' PASSWORD_PEPPER "another-key"
+} > "$root/emptyforms/.env"
+run "$root/emptyforms"
+expect_eq "$(wc -l < "$root/emptyforms/.env" | tr -d ' ')" "5" "no line is appended or lost"
+expect_eq "$(bytes "$(grep -E '^export PASSWORD_PEPPER=' "$root/emptyforms/.env" | cut -d= -f2-)")" "32" "the exported key is filled and stays exported"
+expect_eq "$(bytes "$(grep -E '^  AUTH_SIGNING_KEY=' "$root/emptyforms/.env" | cut -d= -f2-)")" "48" "the indented key is filled and stays indented"
+expect_eq "$(bytes "$(value BFF_SESSION_KEY "$root/emptyforms/.env")")" "48" "the key with spaces around the sign is filled"
+expect_eq "$(bytes "$(value PRIVACY_MASTER_KEY "$root/emptyforms/.env")")" "32" "the key with a colon is filled"
+expect_eq "$(value PASSWORD_PEPPER_COPY "$root/emptyforms/.env")" "another-key" "a longer name that starts with a key"
+expect_grep "kept \.env and added a fresh value for PRIVACY_MASTER_KEY, AUTH_SIGNING_KEY, BFF_SESSION_KEY, PASSWORD_PEPPER$" "$root/emptyforms/out" "the output names what it added"
+if [ -n "$have_compose" ]; then
+  expect_eq "$(bytes "$(resolved "$root/emptyforms" PASSWORD_PEPPER)")" "32" "Compose reads the exported key that was filled"
+  expect_eq "$(bytes "$(resolved "$root/emptyforms" AUTH_SIGNING_KEY)")" "48" "Compose reads the indented key that was filled"
+  expect_eq "$(bytes "$(resolved "$root/emptyforms" BFF_SESSION_KEY)")" "48" "Compose reads the key that had spaces around the sign"
+  expect_eq "$(bytes "$(resolved "$root/emptyforms" PRIVACY_MASTER_KEY)")" "32" "Compose reads the key that had a colon"
+fi
+before="$(sum "$root/emptyforms/.env")"
+run "$root/emptyforms"
+expect_eq "$(sum "$root/emptyforms/.env")" "$before" "the file after a second run"
+done_scenario
+
+scenario "when a key appears twice the last line decides, as it does for Compose" twice
+{
+  printf '%s=\n' PASSWORD_PEPPER
+  printf 'export %s=%s\n' PASSWORD_PEPPER "owner-pepper"
+  printf '%s=%s\n' AUTH_SIGNING_KEY "owner-sign"
+  printf '  %s=\n' AUTH_SIGNING_KEY
+} > "$root/twice/.env"
+run "$root/twice"
+expect_grep "^export PASSWORD_PEPPER=owner-pepper$" "$root/twice/.env" "a value set on the last line of a key is kept"
+expect_grep "^PASSWORD_PEPPER=$" "$root/twice/.env" "the earlier empty line of that key is left alone"
+expect_grep "^AUTH_SIGNING_KEY=owner-sign$" "$root/twice/.env" "the earlier line of a key whose last line is empty is left alone"
+expect_eq "$(bytes "$(grep -E '^  AUTH_SIGNING_KEY=' "$root/twice/.env" | cut -d= -f2-)")" "48" "the empty last line of a key is filled"
+expect_grep "kept \.env and added a fresh value for PRIVACY_MASTER_KEY, AUTH_SIGNING_KEY, BFF_SESSION_KEY$" "$root/twice/out" "the output names only what it added"
+if [ -n "$have_compose" ]; then
+  expect_eq "$(resolved "$root/twice" PASSWORD_PEPPER)" "owner-pepper" "Compose reads the last line too"
+fi
+done_scenario
+
 if [ "$failures" -gt 0 ]; then
   echo "init-env: $failures check(s) failed in $((passed)) scenario(s) run" >&2
   exit 1
