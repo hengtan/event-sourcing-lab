@@ -1,17 +1,20 @@
 # Pipeline de CI: construir uma vez e promover pelo digest
 
-Com esta página você entende o que cada job do `.github/workflows/ci.yml` faz, por que ele existe, quanto o pipeline leva e como ele foi desenhado para que a imagem que passou nos testes seja exatamente a que chega à VPS. Ela também explica o caminho de pull request vindo de fork, o script que impede o CI de perder testes e o caminho de emergência que constrói na própria VPS.
+Com esta página você entende o que cada job do `.github/workflows/ci.yml` faz, por que ele existe, quanto o pipeline leva e como ele foi desenhado para que a imagem que passou nos testes seja exatamente a que chega à VPS. Ela também explica como um servidor busca sozinho tudo o que uma release implanta, o caminho de pull request vindo de fork, o script que impede o CI de perder testes e o caminho de emergência que constrói na própria VPS.
 
 Versão em inglês: [en/CI-PIPELINE.md](en/CI-PIPELINE.md).
 
 ## O que já rodou e o que só está escrito
 
-Parte do pipeline só dispara num push no `main`, numa tag `v*`, num pull request de fork ou num deploy feito à mão, e nenhum desses eventos aconteceu desde que ele foi escrito. Por isso vale separar o que foi provado do que ainda espera a primeira execução:
+Parte do pipeline só dispara num push no `main`, numa tag `v*`, num pull request de fork ou num deploy feito à mão, e nem todos esses eventos aconteceram depois que cada parte foi escrita. Por isso vale separar o que foi provado do que ainda espera a primeira execução:
 
 | Parte | Estado |
 |---|---|
 | `images`, os jobs de pilha puxando pelo digest e o `docs-image` contra a imagem `study` | rodou em pull request do próprio repositório, com os digests conferidos no log |
-| `promote` (tag `main` e `release.json`) | escrito, ainda não rodou: só dispara num push no `main` |
+| `promote` (tag `main` e `release.json`) | rodou no `main` nos runs 49692027374, 49693799292 e 49712617424 |
+| Imagens `console` e `release`, buscadas sem credencial e conferidas no `docs-image` | escritas, ainda não rodaram: o primeiro run é o do pull request que as traz |
+| `promote` conferindo a imagem `release`, marcando `promoted-<commit>` e buscando a release só pelo commit | escrito, ainda não rodou: só dispara num push no `main`. Os mesmos passos foram ensaiados contra um registro local, fora do CI |
+| Um servidor buscando a release com `scripts/vps/fetch-release.sh` | nunca rodou na VPS, e nenhum deploy consome ainda o que ele busca |
 | Tag de versão pelo `images.yml` | escrito, ainda não rodou: só dispara numa tag `v*` |
 | Caminho de pull request de fork | escrito, ainda não rodou: nenhum fork abriu pull request |
 | Deploy da VPS pelo digest (`scripts/deploy-vps.sh`) | escrito, ainda não rodou contra o servidor |
@@ -32,15 +35,15 @@ integration (3 grupos) ───────────────────
 
 | Job | Por que existe | Espera por |
 |---|---|---|
-| `images` | Constrói as 16 imagens de serviço, o site público (`docs`) e a edição de estudo (`study`) numa única execução do `docker buildx bake`, empurra tudo para o GHCR com a tag `sha-<commit>` e publica o mapa nome para digest | nada |
-| `checks` | Varredura de segredo, o guarda de cobertura dos testes, o seed da demo, docs visuais, regras de alerta e SLO, manifestos do Kubernetes e do KEDA, Bicep e o build do portal de docs | nada |
+| `images` | Constrói as 16 imagens de serviço, o site público (`docs`), a edição de estudo (`study`) e o console (`console`) numa única execução do `docker buildx bake`, empurra tudo para o GHCR com a tag `sha-<commit>` e publica o mapa nome para digest. Com o mapa pronto, constrói a imagem `release`, que leva o `release.json` e os arquivos de deploy do commit | nada |
+| `checks` | Varredura de segredo, o guarda de cobertura dos testes, os testes do script que busca uma release, o seed da demo, docs visuais, regras de alerta e SLO, manifestos do Kubernetes e do KEDA, Bicep e o build do portal de docs | nada |
 | `build-and-unit` | Compila a solução com aviso tratado como erro, roda o replay contra os arquivos aprovados, os testes unitários e, sozinhos no runner, os de paridade de tempo | nada |
 | `integration` | Três grupos de testes de integração contra a infraestrutura real (EventStoreDB, Mongo, Postgres, Kafka, Redis, MinIO e, num grupo, Keycloak), sem imagem de serviço, a não ser o simulador de Service Bus (veja a exceção abaixo) | nada |
 | `contracts-and-front` | Contratos OpenAPI em dia, client tipado, front e o e2e de sessão curta contra os serviços rodando | `images` |
 | `e2e` | O e2e de navegador com acessibilidade, dividido em três pilhas | `images` |
 | `docs-live` | Portal de docs contra os serviços (Schemathesis, exemplos, snippets, Try it) | `images` |
-| `docs-image` | Sobe a imagem `study` que a VPS roda, em `/estudo`, e passa nela os testes de navegação, troca de idioma, política de segurança e axe; sobe também a imagem `docs` e confere as rotas que o health check da VPS usa | `images` |
-| `promote` | Só num push no `main`, depois de todos os outros jobs passarem: põe a tag `main` em cada digest testado e grava o `release.json` | todos |
+| `docs-image` | Sobe a imagem `study` que a VPS roda, em `/estudo`, e passa nela os testes de navegação, troca de idioma, política de segurança e axe; sobe também a imagem `docs` e confere as rotas que o health check da VPS usa; por fim busca a imagem `release` e o console sem credencial, compara com o commit e serve o console atrás do Caddyfile da mesma release | `images` |
+| `promote` | Só num push no `main`, depois de todos os outros jobs passarem: confere a imagem `release`, põe a tag `main` em cada digest testado, marca a `release` como `promoted-<commit>` e guarda o `release.json` | todos |
 
 Só os jobs que precisam dos serviços esperam pelo `images`. Os que usam apenas infraestrutura (`checks`, `build-and-unit` e a matriz de integração) começam no primeiro segundo, então o tempo total é o do caminho `images` mais o job de pilha mais lento.
 
@@ -48,11 +51,13 @@ Só os jobs que precisam dos serviços esperam pelo `images`. Os que usam apenas
 
 Antes, cada job de pilha (`contracts-and-front`, as três partes do `e2e` e o `docs-live`) construía as 12 imagens de serviço por conta própria. No run 49672632812 do `main`, o passo da `lab-stack` que constrói as imagens, sobe a infraestrutura e espera cada serviço levou de 115 a 145 s em cada um desses jobs; no run 49679478785, já puxando pelo digest, o mesmo passo levou de 58 a 73 s. Eram cinco compilações iguais do mesmo commit, e a VPS ainda fazia a sexta.
 
-Agora o `docker-bake.hcl` na raiz descreve todas as imagens. Os 16 alvos de serviço saem do mesmo `src/Services/Dockerfile`, cujo estágio de build compila uma vez os hosts do `Services.slnf`, então o bake compila uma vez só e cada alvo copia a própria saída. O `docs` sai do `docs-public/Dockerfile`, e o `study` sai do `docs-site/Dockerfile` com os mesmos argumentos da VPS (`DOCS_BASE_URL=/estudo/`, `DOCS_DIR=estudo`). Cada imagem leva os rótulos OCI `org.opencontainers.image.source` e `org.opencontainers.image.revision`.
+Agora o `docker-bake.hcl` na raiz descreve todas as imagens. Os 16 alvos de serviço saem do mesmo `src/Services/Dockerfile`, cujo estágio de build compila uma vez os hosts do `Services.slnf`, então o bake compila uma vez só e cada alvo copia a própria saída. O `docs` sai do `docs-public/Dockerfile`, e o `study` sai do `docs-site/Dockerfile` com os mesmos argumentos da VPS (`DOCS_BASE_URL=/estudo/`, `DOCS_DIR=estudo`). O `console` sai do `clients/web/Dockerfile`: um estágio Node roda `npm ci` nos dois clientes e compila com `VITE_LAB_COMMERCE=off`, como a demo pública pede, e o estágio final é `scratch` com o resultado em `/dist`, então a imagem não roda nada, só carrega os arquivos do console. Cada imagem leva os rótulos OCI `org.opencontainers.image.source` e `org.opencontainers.image.revision`.
 
 O cache fica no cache do GitHub Actions (`type=gha`). O estágio de compilação vai num escopo `services` gravado por um alvo só, para que os 16 alvos não disputem o mesmo índice, e cada site de docs tem o seu escopo. Um commit que não muda `src/` reaproveita a compilação inteira.
 
 O job termina com o `images.json`, que mapeia cada nome para `ghcr.io/<dono>/<repo>/<nome>@sha256:<digest>`. Ele sai como output do job, como artefato `images` e no resumo do run, e o job confere que o mapa tem uma entrada para cada alvo do bake.
+
+Só então o job constrói a imagem `release`, num segundo bake de um alvo só, porque ela precisa dos digests que o primeiro acabou de publicar. Ela também é `scratch` e leva em `/release` o `release.json` (commit, run e o digest de cada imagem), o diretório `deploy/vps` inteiro (o compose e o Caddyfile do edge) e os scripts `seed-demo.py`, `smoke-public.py` e `smoke-public.sh`, todos do mesmo commit. O digest dela sai no output `release` do job, separado do mapa, já que uma imagem não tem como listar o próprio digest.
 
 Há uma exceção, e ela é consciente. O grupo de integração do checkout ainda constrói o `fakeservicebus` no próprio runner, enquanto o `images` também o constrói e publica. O GitHub Actions só aceita `needs` no job inteiro, não numa perna da matriz, então fazer esse grupo puxar o digest exigiria que os três grupos de integração esperassem o `images` e começassem uns dois minutos mais tarde. Como o simulador é só de teste e nunca vai para a VPS, a construção dupla fica, e é a única.
 
@@ -66,9 +71,11 @@ O log de cada job de pilha imprime linhas como `bff runs ghcr.io/hengtan/event-s
 
 O `docs-image` faz o mesmo com o `study` e o `docs`. Antes ele construía o portal com a base `/docs/`, que não roda em lugar nenhum, porque na VPS o `/docs/` é o site público. Agora os testes de navegação e de acessibilidade aceitam `DOCS_PATH` (padrão `/docs`, como antes, para rodar local), e o CI os passa contra a imagem `study` servida em `/estudo`, a mesma que o deploy usa.
 
+O `docs-image` também prova a imagem `release` e o `console` antes de qualquer promoção. Ele roda `scripts/vps/fetch-release.sh --image <digest>` com uma configuração do Docker vazia, ou seja, sem credencial nenhuma, como um servidor faria, e isso só passa se os dois pacotes forem públicos. Depois compara o que veio com o checkout (o `deploy/vps` e os três scripts byte a byte, e o `release.json` contra o mapa do `images`) e confere com `docker compose config`, com todos os perfis ligados, que os serviços que o lab constrói resolvem exatamente para os digests do `images.env` gerado. Por fim sobe um `caddy:2-alpine` com o Caddyfile e o console da própria release, montados como na VPS, e confere que o `index.html` não traz script nem estilo inline, que a política de segurança servida é a mesma que os testes do console fixam em `clients/web/deploy/Caddyfile`, que os assets saem com cache imutável e que o bundle foi compilado sem as telas de comércio.
+
 ## Promover
 
-O `promote` só roda num push no `main` e depende de todos os outros jobs. Como o `if:` dele não usa nenhuma função de status, vale o `success()` implícito, então uma falha, um cancelamento ou um pulo em qualquer job impede a promoção. Para cada imagem, ele roda `docker buildx imagetools create --prefer-index=false --tag <repo>:main <repo>@<digest>`, que só adiciona a tag ao mesmo manifesto, e confere com `imagetools inspect` que `main` aponta para o digest testado. Depois grava o `release.json`:
+O `promote` só roda num push no `main` e depende de todos os outros jobs. Como o `if:` dele não usa nenhuma função de status, vale o `success()` implícito, então uma falha, um cancelamento ou um pulo em qualquer job impede a promoção. Antes de mexer em qualquer tag, ele busca a imagem `release` pelo digest que o `images` publicou e confere que o `release.json` dela é deste commit, deste run e lista exatamente os digests testados; se algo divergir, nada é promovido. Aí, para cada imagem, ele roda `docker buildx imagetools create --prefer-index=false --tag <repo>:main <repo>@<digest>`, que só adiciona a tag ao mesmo manifesto, e confere com `imagetools inspect` que `main` aponta para o digest testado. A imagem `release` recebe do mesmo jeito as tags `main` e `promoted-<commit>`. Por fim ele busca a release de novo, agora só pelo commit e sem credencial, e compara com a primeira busca. O `release.json` que vira artefato é o que saiu de dentro da imagem:
 
 ```json
 {
@@ -79,27 +86,58 @@ O `promote` só roda num push no `main` e depende de todos os outros jobs. Como 
 }
 ```
 
+O `run_attempt` é o da tentativa que construiu as imagens: num "Re-run failed jobs" o `images` não roda de novo, então os digests e o `release.json` continuam os da primeira tentativa.
+
 O `release.json` fica como artefato `release` do run e no resumo do run. O artefato é guardado por 90 dias, que é o máximo que o GitHub permite para este repositório público (a API `actions/permissions/artifact-and-log-retention` responde `maximum_allowed_days: 90`), e depois disso some. Não virou release do GitHub de propósito: uma release cria uma tag git a cada commit no `main` e pediria `contents: write`, enquanto o artefato pede só leitura.
 
 A tag `sha-<commit>` de cada imagem continua no GHCR depois que o artefato expira, mas ela não é um registro durável do que foi testado, porque pode mudar de lugar: um "Re-run all jobs" daquele run reconstrói as imagens e empurra a tag de novo, e qualquer job com `packages: write` pode sobrescrevê-la. Por isso o deploy não confia nela por padrão, como explica a seção do deploy.
 
+No pacote `release`, cada tag diz uma coisa diferente. A `sha-<commit>` diz só que a imagem foi construída daquele commit, e existe também para pull requests e para um `main` que depois falhou. A `promoted-<commit>` só é escrita pelo `promote`, então é ela que diz que aquele commit passou em todos os jobs. A `main` aponta para a última promovida.
+
 As permissões seguem o mínimo. O workflow inteiro tem `contents: read` e `packages: read`, e só o `images` e o `promote` recebem `packages: write`, porque são os dois que escrevem no registro.
+
+## A release que um servidor busca sozinho
+
+O artefato `release` pede uma chamada autenticada à API do GitHub e some em 90 dias, então um servidor não tinha como descobrir sozinho o que implantar: a estação de trabalho lia o `release.json` com o `gh`, compilava o console e mandava tudo por `rsync`. A imagem `release` muda isso, porque ela e o `console` são pacotes públicos, lidos com um `docker pull` anônimo, e não expiram.
+
+```bash
+scripts/vps/fetch-release.sh <commit> <diretório>
+```
+
+O script recebe o commit completo e um diretório que ainda não existe. Ele puxa `release:promoted-<commit>`, copia o `/release` para fora com `docker create` e `docker cp`, valida o `release.json`, grava o `images.env` e só então puxa e extrai o console que o `release.json` fixa. No fim o diretório tem `release.json`, `images.env`, `deploy/vps`, `scripts` e `web`, que é tudo o que um deploy pelo digest usa além das imagens de serviço. Ele depende só de `docker` e `python3`, remove o contêiner e a imagem que usou e escreve num diretório provisório ao lado, que só ganha o nome final depois de tudo conferido, então uma busca que falha não deixa nada pela metade.
+
+O que ele recusa é a parte que importa:
+
+- Um commit que não tenha 40 dígitos hexadecimais, um argumento sobrando ou um diretório que já existe saem com 64, antes de qualquer chamada ao Docker.
+- Se a tag `promoted-<commit>` não existe, ele sai com 66 e diz que o CI não promoveu aquele commit. A tag `sha-<commit>` nunca é lida.
+- Um pull recusado sai com 1 e explica que o pacote não existe ou é privado, com o caminho na interface do GitHub para torná-lo público. Um registro fora do ar também sai com 1, sem ser confundido com um commit não promovido.
+- Um `release.json` de outro commit, sem run ou sem imagens é recusado, assim como qualquer imagem que não seja `ghcr.io/hengtan/event-sourcing-lab/<nome>@sha256:` com 64 dígitos e o nome igual à chave. A regra é mais dura que a do `deploy-vps.sh`, que aceita qualquer repositório do `ghcr.io`.
+- Uma release sem alguma imagem que o próprio compose lê em `${LAB_IMAGE_...}`, ou sem `console`, é recusada, porque sem a variável o compose cairia em `lab/<nome>:local`.
+- Um arquivo esperado que falte, um link simbólico em qualquer lugar ou um console sem `index.html` também são recusados.
+
+O `images.env` sai com uma linha para cada variável `LAB_IMAGE_` que o compose daquela release lê, mais `LAB_IMAGE_CONSOLE`. A lista vem do compose que veio na imagem, não de uma lista dentro do script, então uma release que passe a rodar mais um serviço não depende de o servidor ter o script mais novo.
+
+Com `--image <referência pelo digest>`, o script desempacota uma imagem que foi construída mas não promovida e avisa que não conferiu a promoção. É assim que o `docs-image` e o `promote` conferem a candidata do próprio run.
+
+Os cenários de `tests/Scripts/fetch-release.test.sh` (`make fetch-release-test`, no job `checks`) rodam o script de verdade contra um `docker` falso que faz o papel do registro. Os nomes das imagens saem do compose do repositório, então um serviço a mais na VPS não quebra os cenários. Cada recusa também foi conferida ao contrário: com a regra tirada do script de propósito, uma de cada vez em 22 alterações, pelo menos um cenário falhou em todas, e o script voltou ao original byte a byte.
+
+Nada disso é um deploy ainda. O `scripts/deploy-vps.sh` não mudou: ele continua lendo o artefato com o `gh` e compilando o console na estação de trabalho, e o `fetch-release.sh` nunca rodou na VPS. Além disso, a garantia da tag `promoted-<commit>` vale o que vale o acesso de escrita ao repositório, porque qualquer execução com `packages: write` consegue reescrever uma tag.
 
 ## Tags de versão
 
-O `images.yml` não constrói mais nada. Numa tag `v*`, ele procura o run de CI bem-sucedido no `main` para o commit da tag, baixa o `release.json` desse run e põe a tag da versão e `latest` nos mesmos digests, conferindo cada um. Se o commit não passou no CI do `main`, ou se o `release.json` já expirou, o workflow para e diz isso, então uma versão nunca aponta para uma imagem que não foi testada. O arquivo continua separado do `ci.yml` porque reage a outro evento e precisa de `actions: read` para ler o artefato.
+O `images.yml` não constrói mais nada. Numa tag `v*`, ele procura o run de CI bem-sucedido no `main` para o commit da tag, baixa o `release.json` desse run e põe a tag da versão e `latest` nos mesmos digests, conferindo cada um. Se o commit não passou no CI do `main`, ou se o `release.json` já expirou, o workflow para e diz isso, então uma versão nunca aponta para uma imagem que não foi testada. O arquivo continua separado do `ci.yml` porque reage a outro evento e precisa de `actions: read` para ler o artefato. O `console` está no mapa do `release.json` e recebe a tag de versão com as outras imagens; a imagem `release` fica de fora do mapa e não recebe.
 
 ## Pull request de fork
 
-Um pull request vindo de um fork recebe um token sem escrita em pacotes, então o `images` não teria como empurrar. O primeiro passo do job compara `github.event.pull_request.head.repo.full_name` com `github.repository` e, quando são diferentes, encerra sem construir, com o mapa vazio e o output `fork` igual a `true`. Só com essa marca a `lab-stack` aceita o mapa vazio e volta ao comportamento antigo, com o build paralelo no próprio runner, e o `docs-image` constrói `study` e `docs` com o mesmo `docker-bake.hcl`. A intenção é que o run de um fork fique mais lento sem falhar por falta de permissão, mas esse caminho ainda não rodou, já que nenhum fork abriu pull request.
+Um pull request vindo de um fork recebe um token sem escrita em pacotes, então o `images` não teria como empurrar. O primeiro passo do job compara `github.event.pull_request.head.repo.full_name` com `github.repository` e, quando são diferentes, encerra sem construir, com o mapa vazio e o output `fork` igual a `true`. Só com essa marca a `lab-stack` aceita o mapa vazio e volta ao comportamento antigo, com o build paralelo no próprio runner, e o `docs-image` constrói `study`, `docs` e `console` com o mesmo `docker-bake.hcl`. Sem digests não há o que a imagem `release` descrever, então nesse caminho o checkout faz o papel dela nas conferências do edge. A intenção é que o run de um fork fique mais lento sem falhar por falta de permissão, mas esse caminho ainda não rodou, já que nenhum fork abriu pull request.
 
 ## O guarda do pipeline
 
-O `scripts/ci-test-coverage.py` roda no `checks` e falha o run em dois casos. O primeiro já existia: um projeto de teste que precisa de infraestrutura e não é rodado por nenhum passo de integração. O segundo veio com esta mudança: um job que sobe a pilha completa sem esperar pelo `images` ou sem passar à `lab-stack` os digests e a marca de fork (ele voltaria a compilar escondido), um `promote` que não espera por todos os outros jobs e um `promote` cujo `if:` não é exatamente `github.event_name == 'push' && github.ref == 'refs/heads/main'`. Essa última regra existe porque um `always()`, `failure()` ou `!cancelled()` no `if:` faria o `promote` rodar depois de um job vermelho e pôr a tag `main` numa imagem que não passou. Numa cópia descartável do repositório, trocar o `if:` por `always() && ...` fez o guarda acusar o problema, e o arquivo real passa com zero problemas.
+O `scripts/ci-test-coverage.py` roda no `checks` e falha o run em dois casos. O primeiro já existia: um projeto de teste que precisa de infraestrutura e não é rodado por nenhum passo de integração. O segundo veio com esta mudança: um job que sobe a pilha completa sem esperar pelo `images` ou sem passar à `lab-stack` os digests e a marca de fork (ele voltaria a compilar escondido), um `promote` que não espera por todos os outros jobs, um `promote` cujo `if:` não é exatamente `github.event_name == 'push' && github.ref == 'refs/heads/main'` e um `promote` que deixe de marcar a imagem `release` como `promoted-<commit>` ou de buscá-la de volta pelo commit. A regra do `if:` existe porque um `always()`, `failure()` ou `!cancelled()` no `if:` faria o `promote` rodar depois de um job vermelho e pôr a tag `main` numa imagem que não passou. Numa cópia descartável do repositório, trocar o `if:` por `always() && ...` fez o guarda acusar o problema, e o arquivo real passa com zero problemas.
 
 ## Deploy na VPS
 
-O `scripts/deploy-vps.sh` puxa pelo digest por padrão. Esse caminho está escrito e conferido localmente, mas ainda não rodou contra o servidor.
+O `scripts/deploy-vps.sh` puxa pelo digest por padrão. Esse caminho está escrito e conferido localmente, mas ainda não rodou contra o servidor. Ele continua sendo um script de estação de trabalho e não usa a imagem `release` nem a imagem `console`: o `fetch-release.sh` da seção anterior é a base de um deploy que rode no próprio servidor, e esse deploy ainda não foi escrito.
 
 1. Resolve a release. Sem `LAB_RELEASE`, ele usa o último run de CI bem-sucedido de push no `main`, com `gh run list`. Com `LAB_RELEASE=<sha>`, usa o run bem-sucedido daquele commit, e para se não houver um.
 2. Baixa o `release.json` desse run com `gh run download`. Se não conseguir ler o arquivo (expirou, o run é anterior ao `promote` ou o download falhou), ele para, porque não sabe mais quais digests foram testados. Só com `LAB_ALLOW_TAG_FALLBACK=1` ele lê os digests para onde as tags `sha-<commit>` apontam naquele momento, avisando que uma tag movida não seria percebida.
@@ -119,7 +157,9 @@ O `scripts/deploy-docs-vps.sh`, que publica só as duas edições de docs constr
 ## Lacunas conhecidas
 
 - As actions de terceiros (`docker/setup-buildx-action@v3`, `docker/login-action@v3`, `docker/bake-action@v6`) estão presas pela tag de versão maior, não pelo SHA do commit, em jobs que têm `packages: write`. Uma tag movida no repositório da action mudaria o código que roda com esse token. O `images.yml` do `main` já seguia o mesmo padrão.
-- Cada push num pull request do próprio repositório publica 18 imagens `sha-<commit de merge>` no GHCR, públicas, e nada as apaga. Falta uma limpeza periódica das versões que não viraram `main` nem tag de versão.
+- Cada push num pull request do próprio repositório publica 19 imagens e a imagem `release` com a tag `sha-<commit de merge>` no GHCR, públicas, e nada as apaga. Falta uma limpeza periódica das versões que não viraram `main` nem tag de versão. As tags `promoted-<commit>` também se acumulam, uma por commit promovido.
+- O console público é compilado sem as telas de comércio, e os jobs de navegador testam o build padrão. Da imagem `console` o CI confere arquivos, cabeçalhos e a ausência dessas telas no bundle, não o comportamento num navegador.
+- O `images.yml` não põe a tag de versão na imagem `release`.
 - O `fakeservicebus` é construído duas vezes por run, como explicado em "Construir uma vez".
 
 ## Tempos medidos
