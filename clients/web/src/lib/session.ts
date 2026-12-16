@@ -21,6 +21,7 @@ export interface SessionHooks {
 const ENDED_KEY = "lab.session.ended";
 export const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 export const KEEPALIVE_EVERY_MS = 4 * 60 * 1000;
+export const WARM_MAX_MS = 2_000;
 const CHECK_EVERY_MS = 5_000;
 const ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
 const REASONS: readonly SignOutReason[] = ["idle", "expired", "unauthorized"];
@@ -74,9 +75,30 @@ let ended: SignOutReason | undefined = readEnded();
 let ticker: ReturnType<typeof setInterval> | undefined;
 let hooks: SessionHooks | undefined;
 let ready = false;
+let warm: ((session: Session) => Promise<void>) | undefined;
 
 export function configureSession(next: SessionHooks | undefined): void {
   hooks = next;
+}
+
+/**
+ * Work to finish, for at most {@link WARM_MAX_MS}, between the BFF confirming a session at page load and the page learning it is
+ * signed in. The console uses it to fetch the code of the screen it is about to show, so that screen renders at once instead of
+ * flashing a loading state. A visitor without a session never triggers it, and a failure or a slow answer never keeps anyone out.
+ */
+export function warmBeforeSignedIn(next: ((session: Session) => Promise<void>) | undefined): void {
+  warm = next;
+}
+
+function within(work: () => Promise<void>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    Promise.resolve().then(work).then(done, done);
+  });
 }
 
 function finish(reason: SignOutReason): void {
@@ -166,8 +188,11 @@ export async function bootstrapSession(): Promise<void> {
   } catch {
     answer = { kind: "unavailable" };
   }
-  if (!current && answer.kind === "session") {
-    current = answer.session;
+  const found = answer.kind === "session" ? answer.session : undefined;
+  const before = warm;
+  if (found && !current && before) await within(() => before(found), WARM_MAX_MS);
+  if (found && !current) {
+    current = found;
     epoch++;
     activityAt = Date.now();
     keptAliveAt = activityAt;

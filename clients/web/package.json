@@ -15,6 +15,7 @@
     "test:live": "LAB_LIVE=1 vitest run src/test/live.test.ts",
     "preview": "vite preview --port 4173 --strictPort",
     "budget": "vite build --manifest --outDir bundle-report/dist --emptyOutDir --logLevel warn && node scripts/bundle-budget.mjs",
+    "budget:vps": "VITE_LAB_COMMERCE=off vite build --manifest --outDir bundle-report/vps/dist --emptyOutDir --logLevel warn && BUNDLE_TITLE='Console bundle as the VPS builds it (VITE_LAB_COMMERCE=off)' node scripts/bundle-budget.mjs bundle-report/vps/dist bundle-report/vps",
     "test:budget": "node --test scripts/bundle-budget.test.mjs",
     "e2e": "playwright test"
   },

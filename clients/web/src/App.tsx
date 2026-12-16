@@ -13,7 +13,7 @@ import { lab, labStreams, type LabApi, type LabStreams } from "./lib/lab";
 import { isAccountId } from "./lib/money";
 import { endSession, useSession, useSessionReady } from "./lib/session";
 import { forgetAccount, knownAccounts, rememberAccount, rememberOrder } from "./lib/storage";
-import { AccountPicker, AccountScreen, AnalyticsScreen, OperationsScreen, OrderForm, OrderRun, PrivacyScreen, SecurityScreen, StockScreen, TransferForm, TransferRun, WorkshopScreen } from "./screens";
+import { AccountPicker, AccountScreen, AnalyticsScreen, OperationsScreen, OrderForm, OrderRun, PrivacyScreen, SecurityScreen, StockScreen, TransferForm, TransferRun, WorkshopScreen, screenOf, type Screen } from "./screens";
 
 export type Route = { page: "home" } | { page: "stock" } | { page: "privacy" } | { page: "workshop" } | { page: "operations" } | { page: "analytics" } | { page: "security" } | { page: "account"; id: string } | { page: "transfers"; id?: string; from?: string } | { page: "orders"; id?: string };
 
@@ -42,6 +42,17 @@ export function confirmTokenFrom(hash: string): string | undefined {
   const token = new URLSearchParams(query).get("token") ?? "";
   return /^[A-Za-z0-9_-]{1,256}$/.test(token) ? token : "";
 }
+
+/**
+ * The screen a signed-in page load is about to show, whose code is worth having before the console renders, or nothing on the
+ * e-mail confirmation link, which has a page of its own whatever the session.
+ */
+export function screenAtBoot(hash: string): Screen | undefined {
+  if (confirmTokenFrom(hash) !== undefined) return undefined;
+  return screenOf(parseRoute(hash));
+}
+
+const placeOf = (route: Route): string => `${route.page}:${"id" in route ? (route.id ?? "") : ""}`;
 
 const scrubHash = () => window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
@@ -88,7 +99,7 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
   const ready = useSessionReady();
   const locale = useLocale();
   const engineering = useEngineeringShown();
-  const [route, setRoute] = useState(() => parseRoute(window.location.hash));
+  const [{ route, visit }, setPlace] = useState(() => ({ route: parseRoute(window.location.hash), visit: 0 }));
   const [confirming, setConfirming] = useState(() => confirmTokenFrom(window.location.hash));
   const [known, setKnown] = useState(() => knownAccounts());
 
@@ -99,7 +110,8 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
         setConfirming(token);
         scrubHash();
       }
-      setRoute(parseRoute(window.location.hash));
+      const next = parseRoute(window.location.hash);
+      setPlace((now) => ({ route: next, visit: placeOf(next) === placeOf(now.route) ? now.visit : now.visit + 1 }));
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -115,7 +127,7 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
   };
 
   const main = useRef<HTMLElement>(null);
-  const where = `${route.page}:${"id" in route ? (route.id ?? "") : ""}`;
+  const where = `${visit}:${placeOf(route)}`;
   const shown = useRef(where);
 
   const arrive = useCallback((at: string) => {

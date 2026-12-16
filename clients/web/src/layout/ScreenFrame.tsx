@@ -10,6 +10,7 @@ interface BoundaryProps {
   where: string;
   title: string;
   reload: () => void;
+  onShown: (where: string) => void;
   children: ReactNode;
 }
 
@@ -39,6 +40,7 @@ class ScreenBoundary extends Component<BoundaryProps, BoundaryState> {
         <ErrorState title={t("screen.loadFailedTitle")} extra={<Button icon={RotateCw} onClick={this.props.reload}>{t("screen.reload")}</Button>}>
           {t("screen.loadFailedText")}
         </ErrorState>
+        <Shown where={this.props.where} onShown={this.props.onShown} />
       </>
     );
   }
@@ -58,13 +60,14 @@ export function ScreenPending() {
 }
 
 /**
- * Hosts the lazily loaded screen of the current route. `onShown` runs once that screen has committed, not when the route changed,
- * so moving focus to its heading still works when the code arrives later. A screen whose code could not be fetched shows its title
- * and a reload; any other error keeps going up, as it did before the split.
+ * Hosts the lazily loaded screen of the current route. `onShown` runs once that screen, or the page that says its code could not be
+ * fetched, has committed, not when the route changed, so moving focus to its heading still works when the code arrives later. The
+ * caller gives every visit its own `where`, so coming back to a screen that is already loaded reports it again. A screen whose code
+ * could not be fetched shows its title and a reload; any other error keeps going up, as it did before the split.
  */
 export function ScreenFrame({ title, where, onShown, reload = reloadPage, children }: { title: string; where: string; onShown: (where: string) => void; reload?: () => void; children: ReactNode }) {
   return (
-    <ScreenBoundary where={where} title={title} reload={reload}>
+    <ScreenBoundary where={where} title={title} reload={reload} onShown={onShown}>
       <Suspense fallback={<ScreenPending />}>
         {children}
         <Shown where={where} onShown={onShown} />

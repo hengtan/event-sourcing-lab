@@ -182,9 +182,15 @@ jobs:
       - name: The budget check's own tests
         working-directory: clients/web
         run: npm run test:budget
-      - name: Build with the manifest and fail when the initial JS grows past bundle-budget.json or a screen stops loading on demand
+      - name: Build with the manifest and fail when the initial JS, or what a screen adds to it, grows past bundle-budget.json, or a screen stops loading on demand
         working-directory: clients/web
         run: npm run budget
+      - name: The same budget for the build the VPS ships, with the commerce screens off the menu
+        working-directory: clients/web
+        run: npm run budget:vps
+      - name: The browser spec for screens loaded on demand, against the first production build under the strict CSP, checking every file a visitor downloads against its report
+        working-directory: clients/web
+        run: E2E_PREVIEW=bundle-report npx playwright test e2e/lazy-screens.spec.ts
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -192,6 +198,16 @@ jobs:
           path: |
             clients/web/bundle-report/report.json
             clients/web/bundle-report/report.md
+            clients/web/bundle-report/vps/report.json
+            clients/web/bundle-report/vps/report.md
+          if-no-files-found: ignore
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-bundle-e2e
+          path: |
+            clients/web/test-results
+            clients/web/playwright-report
           if-no-files-found: ignore
 
   integration:

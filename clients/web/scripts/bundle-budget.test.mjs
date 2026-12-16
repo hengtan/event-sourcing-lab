@@ -61,6 +61,20 @@ describe("measure", () => {
     assert.equal(report.initialCss.bytes, 50);
   });
 
+  it("counts what each screen adds to the initial JS: its own chunk and the shared chunks it imports statically, never what is already initial", () => {
+    const dist = app();
+    const report = measure(dist);
+    const [other, screen] = report.screens;
+    assert.equal(screen.source, "src/Screen.tsx");
+    assert.deepEqual(screen.files, ["assets/Screen.js", "assets/shared.js"]);
+    assert.equal(screen.bytes, 500);
+    assert.equal(screen.gzipBytes, gz(dist, "assets/Screen.js") + gz(dist, "assets/shared.js"));
+    assert.deepEqual(screen.firstLoad, { bytes: 1900, gzipBytes: report.initialJs.gzipBytes + screen.gzipBytes });
+    assert.equal(other.source, "src/Other.tsx");
+    assert.deepEqual(other.files, ["assets/Other.js", "assets/shared.js"]);
+    assert.equal(other.bytes, 300);
+  });
+
   it("refuses a build without a manifest entry for index.html", () => {
     const dist = build({ "assets/a.js": "x" }, { "src/a.ts": { file: "assets/a.js", isEntry: true } });
     assert.throws(() => measure(dist), /no index\.html entry/);
@@ -69,7 +83,8 @@ describe("measure", () => {
 
 describe("check", () => {
   const report = () => measure(app());
-  const budget = (initialJs, onDemand = ["src/Screen.tsx", "src/Other.tsx"]) => ({ initialJs, onDemand });
+  const roomy = { maxBytes: 10_000, maxGzipBytes: 10_000 };
+  const budget = (initialJs, onDemand = ["src/Screen.tsx", "src/Other.tsx"]) => ({ initialJs, screens: Object.fromEntries(onDemand.map((source) => [source, roomy])) });
 
   it("passes a build within the budget, including exactly at the limit", () => {
     const r = report();
@@ -94,6 +109,25 @@ describe("check", () => {
     ]);
   });
 
+  it("passes a screen that adds exactly its budget, and fails it one byte past, in bytes and gzipped", () => {
+    const r = report();
+    const screen = r.screens.find((s) => s.source === "src/Screen.tsx");
+    const at = { initialJs: roomy, screens: { "src/Screen.tsx": { maxBytes: 500, maxGzipBytes: screen.gzipBytes } } };
+    assert.deepEqual(check(r, at), []);
+    assert.deepEqual(check(r, { initialJs: roomy, screens: { "src/Screen.tsx": { maxBytes: 499, maxGzipBytes: screen.gzipBytes - 1 } } }), [
+      "src/Screen.tsx adds 500 bytes to the initial JS, over its budget of 499",
+      `src/Screen.tsx adds ${screen.gzipBytes} bytes gzipped to the initial JS, over its budget of ${screen.gzipBytes - 1}`,
+    ]);
+  });
+
+  it("holds every listed screen to its own budget, counting the shared chunks each one downloads", () => {
+    const r = report();
+    assert.deepEqual(check(r, { initialJs: roomy, screens: { "src/Screen.tsx": { maxBytes: 450, maxGzipBytes: 10_000 }, "src/Other.tsx": { maxBytes: 250, maxGzipBytes: 10_000 } } }), [
+      "src/Screen.tsx adds 500 bytes to the initial JS, over its budget of 450",
+      "src/Other.tsx adds 300 bytes to the initial JS, over its budget of 250",
+    ]);
+  });
+
   it("fails when the chunk of an on-demand screen is pulled into the initial JS", () => {
     const dist = build(
       { "assets/index.js": "a", "assets/Screen.js": "b" },
@@ -114,7 +148,7 @@ describe("run", () => {
     const root = mkdtempSync(join(tmpdir(), "bundle-budget-out-"));
     made.push(root);
     const budgetFile = join(root, "budget.json");
-    writeFileSync(budgetFile, JSON.stringify({ initialJs: { maxBytes: 1000, maxGzipBytes: 10_000 }, onDemand: ["src/Screen.tsx"] }));
+    writeFileSync(budgetFile, JSON.stringify({ initialJs: { maxBytes: 1000, maxGzipBytes: 10_000 }, screens: { "src/Screen.tsx": { maxBytes: 1000, maxGzipBytes: 10_000 } } }));
     const out = join(root, "report");
 
     const { problems, text: md } = run({ dist, budgetFile, out });
@@ -128,6 +162,15 @@ describe("run", () => {
     assert.match(md, /\| Initial JS \(2 files\) \| 1400 /);
     assert.match(md, /\| `assets\/Screen\.js` \| on demand \| `src\/Screen\.tsx` \| 300 \|/);
     assert.match(md, /\| `assets\/shared\.js` \| on demand \| shared \| 200 \|/);
+    assert.match(md, /\| `src\/Screen\.tsx` \| 500 in 2 files \| \d+ \| 1000 \(50\.0% used\) \| 1900 \(1\.9 KB\) \| \d+ \|/);
+    assert.match(md, /\| `src\/Other\.tsx` \| 300 in 2 files \| \d+ \| none \| 1700 /);
+    assert.deepEqual(json.screens.map((s) => [s.source, s.bytes]), [["src/Other.tsx", 300], ["src/Screen.tsx", 500]]);
+  });
+
+  it("names the build it measured in the report's heading", () => {
+    const r = measure(app());
+    assert.match(markdown(r, { initialJs: { maxBytes: 2000, maxGzipBytes: 10_000 } }, [], "Console bundle as the VPS builds it"), /^## Console bundle as the VPS builds it\n/);
+    assert.match(markdown(r, { initialJs: { maxBytes: 2000, maxGzipBytes: 10_000 } }, []), /^## Console bundle\n/);
   });
 
   it("says the build fits when it does", () => {

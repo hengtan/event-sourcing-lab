@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Component, type ComponentType, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App, parseRoute } from "../App";
+import { App, parseRoute, screenAtBoot } from "../App";
 import { endSession, startSession } from "../lib/session";
 import { lazyScreen, ScreenLoadError } from "../lib/lazyScreen";
 import * as screens from "../screens";
@@ -77,14 +77,43 @@ describe("a screen loaded on demand", () => {
     silence.mockRestore();
   });
 
-  it("preloading a screen whose code fails does not throw, and rendering it later shows the reload", async () => {
-    const Lazy = lazyScreen<{ label: string }>(() => Promise.reject(new TypeError("offline")));
+  it("preloading a screen whose code fails does not throw, and rendering it later asks for the code again instead of showing the reload", async () => {
+    const load = vi.fn<() => Promise<ComponentType<{ label: string }>>>().mockRejectedValueOnce(new TypeError("offline")).mockResolvedValue(Stock);
+    const Lazy = lazyScreen(load);
     await expect(Lazy.preload()).resolves.toBeUndefined();
-    const silence = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     render(<ScreenFrame title="Estoque" where="stock:" onShown={() => undefined}><Lazy label="Estoque" /></ScreenFrame>);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Esta tela não carregou");
+    expect(await screen.findByRole("heading", { level: 1, name: "Estoque" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("tries a failed preload again on the next preload, and then renders the screen at once", async () => {
+    const load = vi.fn<() => Promise<ComponentType<{ label: string }>>>().mockRejectedValueOnce(new TypeError("offline")).mockResolvedValue(Stock);
+    const Lazy = lazyScreen(load);
+    await Lazy.preload();
+    await Lazy.preload();
+
+    render(<ScreenFrame title="Estoque" where="stock:" onShown={() => undefined}><Lazy label="Estoque" /></ScreenFrame>);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Estoque" })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports the page that says the code failed as shown, so focus can move to its heading", async () => {
+    const { load, settle } = deferred<{ label: string }>();
+    const Lazy = lazyScreen(load);
+    const shown = vi.fn();
+    const silence = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    render(<ScreenFrame title="Estoque" where="2:stock:" onShown={shown}><Lazy label="Estoque" /></ScreenFrame>);
+    expect(shown).not.toHaveBeenCalled();
+
+    await act(async () => settle().reject(new TypeError("Failed to fetch dynamically imported module")));
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(shown).toHaveBeenCalledWith("2:stock:");
     silence.mockRestore();
   });
 
@@ -135,6 +164,15 @@ describe("the console routes", () => {
     expect(screens.screenOf(parseRoute("#/operations"))).toBe(screens.OperationsScreen);
     expect(screens.screenOf(parseRoute("#/security"))).toBe(screens.SecurityScreen);
     expect(screens.screenOf(parseRoute("#/analytics"))).toBe(screens.AnalyticsScreen);
+  });
+
+  it("warms, for a signed-in page load, the screen of the route, and nothing for the e-mail confirmation link", () => {
+    const id = "6f1c2b3a-0d4e-4f5a-8b6c-7d8e9f0a1b2c";
+    expect(screenAtBoot("#/confirm-email?token=abc")).toBeUndefined();
+    expect(screenAtBoot("#/confirm-email")).toBeUndefined();
+    expect(screenAtBoot("")).toBe(screens.AccountPicker);
+    expect(screenAtBoot(`#/accounts/${id}`)).toBe(screens.AccountScreen);
+    expect(screenAtBoot("#/workshop")).toBe(screens.WorkshopScreen);
   });
 
   it("starts fetching a screen when the pointer rests on its menu link or the keyboard reaches it, before the click", async () => {
