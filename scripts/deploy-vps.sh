@@ -19,6 +19,8 @@ trap cleanup EXIT
 if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   say "Resolve the release CI promoted (LAB_RELEASE=${LAB_RELEASE:-latest green main})"
   resolve_release "$images_file"
+  say "Verify that every image of the release was signed by CI on main for that commit and carries its SBOM (skipped, and said so, without cosign here)"
+  verify_release_signatures "$images_file"
   say "Check out the release commit, so the console, the compose file, the Caddyfile and the seed come from it and not from this working tree"
   release_checkout "$(cat "$images_file.sha")" "$work/src"
   src="$work/src"

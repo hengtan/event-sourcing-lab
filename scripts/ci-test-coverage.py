@@ -14,6 +14,9 @@ Two more rules keep the gates honest. Each workflow ends in one aggregate job (c
 wait for every job except the one that publishes, be the only job whose `if:` carries a status function, and hand `toJSON(needs)` to
 scripts/ci-ok.py, so it can go red but never be skipped or green by construction. And no job may write packages before the guardrails
 job, which runs the secret scan, has passed.
+
+The supply chain has its own rule: only the supply-chain job may mint an OIDC token, it has to sign, attest the SBOM and verify every
+pushed digest, and promote has to run the signature check, never with --optional, before it writes release.json.
 """
 import pathlib
 import re
@@ -207,11 +210,46 @@ def release_problems():
     return [f"promote lacks `{piece}`, so no server could fetch a tested release from the commit alone" for piece in RELEASE_PROMOTION if piece not in promote]
 
 
+OIDC_JOBS = {"supply-chain"}
+ID_TOKEN_WRITE = re.compile(r"""\bid-token["']?\s*:\s*["']?write\b|\bwrite-all\b""")
+SIGNING = ("cosign sign --yes", "cosign attest --yes --type spdxjson", "scripts/verify-signatures.sh")
+PROMOTE_VERIFY = 'scripts/verify-signatures.sh --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --sha "$GITHUB_SHA"'
+PROMOTE_WRITES_RELEASE = 'cp "$RUNNER_TEMP/candidate/release.json" release.json'
+
+
+def supply_chain_problems(text):
+    """Only the signing job holds an OIDC token, it signs, attests and verifies every pushed digest, and promote checks those
+    signatures, in a step that cannot skip, before it writes the release.json a server deploys from."""
+    all_jobs = jobs(text)
+    problems = []
+    header = "\n".join(line for line in text[: text.index("\njobs:\n")].split("\n") if not line.lstrip().startswith("#"))
+    if ID_TOKEN_WRITE.search(header):
+        problems.append("the workflow grants id-token: write to every job; only the signing job may mint an OIDC token")
+    for name, job in all_jobs.items():
+        if name not in OIDC_JOBS and ID_TOKEN_WRITE.search(job):
+            problems.append(f"job {name} can mint an OIDC token, which only {', '.join(sorted(OIDC_JOBS))} may, because that token signs images")
+    signer = all_jobs.get("supply-chain")
+    if signer is None:
+        return problems + ["the workflow needs a supply-chain job that signs every pushed image"]
+    if "images" not in needs(signer):
+        problems.append("supply-chain does not wait for the images job, so it has no digest to sign")
+    problems += [f"supply-chain lacks `{piece}`, so a pushed image could reach promote unsigned or without its SBOM" for piece in SIGNING if piece not in signer]
+    promote = all_jobs.get("promote", "")
+    verify, write = promote.find(PROMOTE_VERIFY), promote.find(PROMOTE_WRITES_RELEASE)
+    if verify < 0:
+        problems.append(f"promote does not run `{PROMOTE_VERIFY}`, so an unsigned digest could be promoted")
+    elif write < 0 or verify > write:
+        problems.append("promote writes release.json before it verifies the signatures, so a server could deploy an unsigned digest")
+    if "--optional" in promote:
+        problems.append("promote verifies with --optional, which would skip the check on a runner without cosign")
+    return problems
+
+
 def main():
     text = WORKFLOW.read_text(encoding="utf-8")
     section = integration_section(text)
     keys = set(re.findall(r"\n            key: ([a-z0-9-]+)", section))
-    problems = image_problems(text) + guardrail_problems(text) + gate_problems(text, "ci.yml", "ci-ok", "promote")
+    problems = image_problems(text) + guardrail_problems(text) + supply_chain_problems(text) + gate_problems(text, "ci.yml", "ci-ok", "promote")
     problems += gate_problems(DOCS_WORKFLOW.read_text(encoding="utf-8"), "docs.yml", "docs-ok", "deploy")
     runs = {}
     for key, text, commands in steps(section):

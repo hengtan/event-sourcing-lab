@@ -14,7 +14,12 @@ extension (.yml or .yaml, which GitHub runs alike), so they need no YAML library
   it in its own `permissions:` block, naming each scope, so a write scope reaches only the job that lists it and never every job at
   once. A job-level `write-all` is refused for the same reason. The guard does not decide which job deserves which scope: that is
   read in review, and for package write the pipeline guard also requires the job to wait for the guardrails.
+
+A fifth rule reads .github/dependabot.yml: it has to watch nuget, npm, docker and github-actions, each weekly and in one group, and
+list every folder that holds a manifest of that ecosystem (Directory.Packages.props, package.json, Dockerfile, a composite action),
+so a new manifest that nobody watches fails here instead of drifting quietly.
 """
+import os
 import pathlib
 import re
 import sys
@@ -140,9 +145,61 @@ def workflow_files(root):
     return sorted([*workflows.glob("*.yml"), *workflows.glob("*.yaml")]) + sorted([*actions.glob("*/action.yml"), *actions.glob("*/action.yaml")])
 
 
+DEPENDABOT_MANIFESTS = {
+    "nuget": ("Directory.Packages.props",),
+    "npm": ("package.json",),
+    "docker": ("Dockerfile",),
+    "github-actions": ("action.yml", "action.yaml"),
+}
+SKIPPED_FOLDERS = {"node_modules", "bin", "obj", "dist", "build", "test-results"}
+
+
+def manifest_folders(root):
+    """Every folder that holds a manifest, per ecosystem, as Dependabot names it (`/` for the root, `/a/b` below it).
+
+    Hidden folders other than .github are skipped: none of them holds a tracked manifest, and local tool or cache folders could.
+    """
+    found = {ecosystem: set() for ecosystem in DEPENDABOT_MANIFESTS}
+    found["github-actions"].add("/")
+    for folder, subfolders, files in os.walk(root):
+        subfolders[:] = sorted(name for name in subfolders if name not in SKIPPED_FOLDERS and (name == ".github" or not name.startswith(".")))
+        relative = pathlib.Path(folder).relative_to(root).as_posix()
+        name = "/" if relative == "." else f"/{relative}"
+        for ecosystem, manifests in DEPENDABOT_MANIFESTS.items():
+            if any(manifest in files for manifest in manifests):
+                found[ecosystem].add(name)
+    return found
+
+
+def dependabot_problems(root):
+    path = root / ".github" / "dependabot.yml"
+    if not path.exists():
+        return [".github/dependabot.yml is missing, so no dependency update is ever proposed"]
+    text = path.read_text(encoding="utf-8")
+    blocks = {}
+    for block in re.split(r"\n(?=  - package-ecosystem:)", text)[1:]:
+        ecosystem = re.match(r"  - package-ecosystem:\s*(\S+)", block).group(1)
+        folders = set(re.findall(r"\n    directory:\s*(\S+)", block)) | set(re.findall(r"\n      - (/\S*)", block))
+        blocks[ecosystem] = (block, folders)
+    problems = []
+    folders_needed = manifest_folders(root)
+    for ecosystem in DEPENDABOT_MANIFESTS:
+        if ecosystem not in blocks:
+            problems.append(f".github/dependabot.yml does not watch {ecosystem}")
+            continue
+        block, folders = blocks[ecosystem]
+        if not re.search(r"\n      interval:\s*weekly\s*\n", block):
+            problems.append(f".github/dependabot.yml checks {ecosystem} on another schedule than weekly")
+        if not re.search(r"\n    groups:\n      \S+:\n        patterns: \[\"\*\"\]", block):
+            problems.append(f".github/dependabot.yml does not group every {ecosystem} update into one pull request")
+        for folder in sorted(folders_needed[ecosystem] - folders):
+            problems.append(f".github/dependabot.yml does not watch {ecosystem} in {folder}, which holds one of its manifests")
+    return problems
+
+
 def main(root=ROOT):
     files = workflow_files(root)
-    problems = []
+    problems = dependabot_problems(root)
     for file in files:
         relative = file.relative_to(root).as_posix()
         problems += problems_in(relative, file.read_text(encoding="utf-8"), relative.startswith(".github/workflows/"))

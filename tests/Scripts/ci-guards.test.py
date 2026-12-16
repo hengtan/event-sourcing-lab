@@ -138,10 +138,10 @@ class PipelineGraph(unittest.TestCase):
         self.assertIn("problems found: 0", done.stdout)
 
     def test_ci_ok_has_to_wait_for_every_job_except_promote(self):
-        for job in ("guardrails", "images", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot"):
+        for job in ("guardrails", "images", "supply-chain", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot"):
             with self.subTest(job=job):
-                names = [name for name in ("guardrails", "images", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot") if name != job]
-                broken = swap(CI, "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot]\n", f"    needs: [{', '.join(names)}]\n")
+                names = [name for name in ("guardrails", "images", "supply-chain", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot") if name != job]
+                broken = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot]\n", f"    needs: [{', '.join(names)}]\n")
 
                 self.assertOneProblem(self.ci(broken), f"ci-ok does not wait for {job}")
 
@@ -256,10 +256,14 @@ class PipelineGraph(unittest.TestCase):
     def test_a_job_that_writes_packages_waits_for_the_guardrails(self):
         broken = swap(CI, "    name: Build every image once and push it by commit\n    needs: guardrails\n", "    name: Build every image once and push it by commit\n")
 
-        self.assertOneProblem(self.ci(broken), "job images can write packages but does not wait for guardrails")
+        problems = self.ci(broken)
+
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("job images can write packages but does not wait for guardrails", problems[0])
+        self.assertIn("job supply-chain can write packages but does not wait for guardrails", problems[1])
 
     def test_waiting_for_the_guardrails_through_another_job_counts(self):
-        through = swap(CI, "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]\n", "    needs: [images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]\n")
+        through = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]\n", "    needs: [images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]\n")
 
         self.assertEqual(guard.guardrail_problems(through), [])
         self.assertIn("guardrails", guard.waits_for(guard.jobs(through), "promote"))
@@ -293,6 +297,76 @@ class PipelineGraph(unittest.TestCase):
         for fragment, (old, new) in mutations.items():
             with self.subTest(fragment):
                 self.assertOneProblem(self.docs(swap(DOCS, old, new)), fragment)
+
+
+class SupplyChain(unittest.TestCase):
+    SIGNER = "    name: Sign every pushed image keylessly, attest its SBOM and verify both\n    needs: images\n"
+    VERIFY = 'scripts/verify-signatures.sh --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --sha "$GITHUB_SHA"'
+
+    def assertOneProblem(self, problems, fragment):
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(fragment, problems[0])
+
+    def test_the_real_workflow_signs_and_verifies(self):
+        self.assertEqual(guard.supply_chain_problems(CI), [])
+
+    def test_only_the_signing_job_holds_an_oidc_token(self):
+        broken = swap(CI, "    permissions:\n      contents: read\n      packages: write\n    timeout-minutes: 20\n", "    permissions:\n      contents: read\n      packages: write\n      id-token: write\n    timeout-minutes: 20\n")
+
+        self.assertOneProblem(guard.supply_chain_problems(broken), "job images can mint an OIDC token")
+
+    def test_an_oidc_token_for_the_whole_workflow_is_refused(self):
+        broken = swap(CI, "permissions:\n  contents: read\n  packages: read\n", "permissions:\n  contents: read\n  packages: read\n  id-token: write\n")
+
+        self.assertOneProblem(guard.supply_chain_problems(broken), "grants id-token: write to every job")
+
+    def test_a_comment_that_mentions_the_scope_grants_nothing(self):
+        self.assertIn("(id-token: write)", CI[: CI.index("\njobs:\n")])
+        self.assertEqual(guard.supply_chain_problems(CI), [])
+
+    def test_the_signing_job_has_to_sign_attest_and_verify(self):
+        for piece in guard.SIGNING:
+            with self.subTest(piece=piece):
+                signer = guard.jobs(CI)["supply-chain"]
+                broken = CI.replace(signer, signer.replace(piece, "true"))
+
+                self.assertOneProblem(guard.supply_chain_problems(broken), f"supply-chain lacks `{piece}`")
+
+    def test_the_signing_job_waits_for_the_images(self):
+        broken = swap(CI, self.SIGNER, self.SIGNER.replace("needs: images", "needs: guardrails"))
+
+        self.assertOneProblem(guard.supply_chain_problems(broken), "supply-chain does not wait for the images job")
+
+    def test_promote_has_to_verify_the_signatures(self):
+        promote = guard.jobs(CI)["promote"]
+        broken = CI.replace(promote, promote.replace(self.VERIFY, "echo skipped"))
+
+        self.assertOneProblem(guard.supply_chain_problems(broken), "promote does not run")
+
+    def test_promote_has_to_verify_before_it_writes_release_json(self):
+        promote = guard.jobs(CI)["promote"]
+        write = '          cp "$RUNNER_TEMP/candidate/release.json" release.json\n'
+        moved = promote.replace(write, "").replace("          mapfile -t refs", write + "          mapfile -t refs", 1)
+        self.assertNotEqual(moved, promote)
+
+        self.assertOneProblem(guard.supply_chain_problems(CI.replace(promote, moved)), "promote writes release.json before it verifies")
+
+    def test_promote_cannot_make_the_check_optional(self):
+        promote = guard.jobs(CI)["promote"]
+        broken = CI.replace(promote, promote.replace("scripts/verify-signatures.sh --repo", "scripts/verify-signatures.sh --optional --repo"))
+
+        problems = guard.supply_chain_problems(broken)
+
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("promote does not run", problems[0])
+        self.assertIn("--optional", problems[1])
+
+    def test_ci_ok_and_promote_wait_for_the_signing_job(self):
+        broken = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]\n", "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]\n")
+
+        problems = guard.gate_problems(broken, "ci.yml", "ci-ok", "promote")
+
+        self.assertEqual(problems, ["promote does not wait for supply-chain"])
 
 
 class ActionScripts(unittest.TestCase):
@@ -380,9 +454,10 @@ class WorkflowHygiene(unittest.TestCase):
                          ".github/workflows/loose.yaml:7: actions/checkout without `persist-credentials: false`",
                          ".github/workflows/loose.yaml:4: job build has no `timeout-minutes:`",
                          ".github/workflows/loose.yaml:2: workflow-level `permissions: write-all`",
-                         ".github/actions/loose/action.yaml:4: `actions/upload-artifact@v4` is not pinned"):
+                         ".github/actions/loose/action.yaml:4: `actions/upload-artifact@v4` is not pinned",
+                         ".github/dependabot.yml does not watch github-actions in /.github/actions/loose"):
             self.assertIn(expected, done.stdout)
-        self.assertIn("problems found: 5", done.stdout)
+        self.assertIn("problems found: 6", done.stdout)
 
     def test_the_real_ci_and_docs_workflows_pass(self):
         self.assertEqual(self.workflow(CI), [])
@@ -473,6 +548,63 @@ class WorkflowHygiene(unittest.TestCase):
 
         self.assertEqual(self.workflow(top, ".github/workflows/docs.yml"), [])
         self.assertOneProblem(self.workflow(broken, ".github/workflows/docs.yml"), "has `permissions: write-all`")
+
+
+class Dependabot(unittest.TestCase):
+    CONFIG = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+
+    def problems(self, config=None, extra=()):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for manifest in ("Directory.Packages.props", "clients/web/package.json", "clients/web/Dockerfile", "src/Services/Dockerfile", ".github/actions/lab-env/action.yml", *extra):
+                write(root, manifest, "")
+            write(root, "node_modules/left-pad/package.json", "")
+            write(root, ".github/dependabot.yml", self.CONFIG if config is None else config)
+            return hygiene.dependabot_problems(root)
+
+    def assertOneProblem(self, problems, fragment):
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(fragment, problems[0])
+
+    def test_the_real_configuration_watches_every_manifest_of_the_repository(self):
+        self.assertEqual(hygiene.dependabot_problems(ROOT), [])
+        self.assertEqual(self.problems(), [])
+
+    def test_a_manifest_in_a_folder_nobody_watches_is_reported(self):
+        cases = {
+            "tools/cli/package.json": "does not watch npm in /tools/cli",
+            "tools/worker/Dockerfile": "does not watch docker in /tools/worker",
+            ".github/actions/new-one/action.yml": "does not watch github-actions in /.github/actions/new-one",
+        }
+        for manifest, fragment in cases.items():
+            with self.subTest(manifest=manifest):
+                self.assertOneProblem(self.problems(extra=(manifest,)), fragment)
+
+    def test_a_manifest_inside_a_hidden_folder_other_than_github_is_not_a_repository_manifest(self):
+        hidden = (".cache/tool/package.json", ".worktrees/copy/clients/other/Dockerfile", ".local/action.yml")
+
+        self.assertEqual(self.problems(extra=hidden), [])
+
+    def test_every_ecosystem_has_to_be_watched(self):
+        for ecosystem in ("nuget", "npm", "docker", "github-actions"):
+            with self.subTest(ecosystem=ecosystem):
+                broken = swap(self.CONFIG, f"  - package-ecosystem: {ecosystem}\n", "  - package-ecosystem: bundler\n")
+
+                self.assertOneProblem(self.problems(broken), f"does not watch {ecosystem}")
+
+    def test_a_schedule_other_than_weekly_is_reported(self):
+        broken = self.CONFIG.replace("interval: weekly", "interval: daily", 1)
+
+        self.assertOneProblem(self.problems(broken), "checks nuget on another schedule than weekly")
+
+    def test_updates_have_to_be_grouped(self):
+        broken = swap(self.CONFIG, "    groups:\n      npm:\n        patterns: [\"*\"]\n", "")
+
+        self.assertOneProblem(self.problems(broken), "does not group every npm update")
+
+    def test_a_missing_configuration_is_reported(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertOneProblem(hygiene.dependabot_problems(pathlib.Path(folder)), "dependabot.yml is missing")
 
 
 class CiInvariants(unittest.TestCase):
