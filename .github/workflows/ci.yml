@@ -105,6 +105,8 @@ jobs:
         run: python3 scripts/ci-test-coverage.py
       - name: Demo seed timeline meets its targets
         run: make seed-check
+      - name: VPS deploy rolls back by digest when a release fails (fake server, no network)
+        run: make deploy-test
       - uses: actions/setup-node@v4
         with:
           node-version: 22

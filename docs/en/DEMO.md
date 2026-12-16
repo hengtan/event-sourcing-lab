@@ -184,7 +184,27 @@ Mailpit stays on the internal network only, with no port and no public route, an
 scripts/deploy-vps.sh
 ```
 
-The script is idempotent and runs in this order: it checks available memory (and stops if there is less than 7 GB of headroom and the stack doesn't exist yet), builds the console, syncs the code with `rsync`, generates the missing secrets, builds the images one at a time with `nice` and `ionice` (so they don't compete with the other apps), brings the stack up, waits for the health checks, seeds the users (once), adds the proxy block and runs `scripts/smoke-public.sh` against the public address. The variables are `LAB_SSH` (default `darktube`), `LAB_HOST` and `LAB_DIR`.
+The script is idempotent and runs in this order: it checks available memory (and stops if there is less than 7 GB of headroom and the stack doesn't exist yet), builds the console, syncs the code with `rsync`, generates the missing secrets, builds the images one at a time with `nice` and `ionice` (so they don't compete with the other apps), brings the stack up, waits for the health checks, seeds the users (once), adds the proxy block and runs `scripts/smoke-public.sh` against the public address. The variables are `LAB_SSH` (default `darktube`), `LAB_HOST`, `LAB_DIR`, `LAB_RELEASE`, `LAB_HEALTH_TRIES`, `LAB_ROLLBACK` and `LAB_REHEARSE_BROKEN`. Before it replaces anything, the script keeps the running release so it can go back to it, as the rollback section below explains.
+
+### Rollback by digest
+
+This section shows what happens when a new release doesn't come up healthy and how to go back to the previous one without building anything.
+
+Before it touches any file on the server, the script keeps the release that is running. It copies `/srv/lab/images.env` to `/srv/lab/images.env.prev` and saves that release's compose file, Caddyfile, console and smoke in `/srv/lab/prev`, along with its commit (`/srv/lab/release.sha`). If the deploy stops before it touches the stack, for example because the pull failed, the script only puts those files back and exits with 1, since no container was replaced. Once the stack has been replaced, any failing step (the health checks, the seed, the proxy or the smoke) makes it restore the previous digests, run `compose up -d`, wait for the health checks, rerun the previous release's smoke and exit with 2, telling you a rollback happened and how many seconds the lab took to recover. It exits with 3 when there is no previous release (a first deploy, or a running stack that was built on the server) or when the previous one doesn't come back healthy either, which means someone needs to look at the server.
+
+The console comes back through `rsync --delete` into the same directory, because the edge bind-mounts `/srv/lab/web` and a recreated directory would leave the container serving the old one. A rollback doesn't undo a schema change, so until versioned migrations exist, a release that changes the schema can't count on it.
+
+To roll back on demand, run `LAB_ROLLBACK=1 scripts/deploy-vps.sh`. It takes the same lock, restores `images.env.prev` and the saved files, brings up the stack and runs the previous release's smoke. Running it again changes nothing, because `images.env.prev` still points at the same release.
+
+Every deploy, rollback and docs deploy appends one line to `/srv/lab/releases.log`, which only grows: the UTC time, the commit, the result (`ok`, `failed-<step>`, `rolled-back`, `rollback-failed`, `manual-rollback`, `docs-ok` or `docs-rolled-back`), the smoke result and the digests left running. `scripts/deploy-docs-vps.sh` shares the lock, the log and the edge restart, but keeps its own rollback, backing up the Caddyfile, the compose file and `images.env` in `/srv/lab/backups`.
+
+#### Rehearsing a broken release
+
+`LAB_REHEARSE_BROKEN=1 LAB_RELEASE=<live commit> scripts/deploy-vps.sh` rehearses the rollback without pushing broken code to `main`. The script only accepts the release that is already live, which means the resolved `images.env` has to match the server's byte for byte, so no schema changes. It writes a compose override that exists only for the rehearsal, `/srv/lab/rehearse-broken.yml`, which makes `transfers` listen on port 8081, where nothing calls it. The health check through the edge fails, the rollback brings the same release back without the override, the smoke passes and the script exits with 2. If the override breaks nothing, the rehearsal proved nothing: the script still restores the release and exits with 1. `LAB_HEALTH_TRIES` (90 attempts by default, one every 3 s) shortens the wait.
+
+#### What is proven
+
+`make deploy-test` runs `tests/Scripts/deploy-rollback.test.sh`, which also runs in the CI checks job. The test runs the real `deploy-vps.sh` against a fake server in a temporary directory: `ssh`, `docker`, `gh` and the smoke are replaced by local stand-ins, while the server's files are real. It covers 11 scenarios: a healthy release gets recorded; a failed health check and a failed smoke both roll back, exit with 2 and run the previous release's smoke; a first deploy with nothing to go back to exits with 3; a broken previous release exits with 3; a failed pull puts the files back; `LAB_ROLLBACK=1` with and without a previous release; a rehearsal that breaks and recovers; a rehearsal whose override breaks nothing; and a rehearsal that refuses a release that isn't live. That proves the decision and the order of the steps, not the server. The rollback hasn't run against the VPS yet, and the real recovery time will come from the rehearsal.
 
 ### Reset and remove
 

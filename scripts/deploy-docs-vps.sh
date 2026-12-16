@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 HOSTS=(mocktstudio.com grana.mocktstudio.com lab.mocktstudio.com)
 WAIT_MINUTES="${LAB_WAIT_MINUTES:-20}"
 STAMP="$(date +%Y%m%d%H%M%S)"
+COMMIT="$(git rev-parse HEAD)-docs"
 BACKUP="$LAB_DIR/backups/docs-$STAMP"
 
 codes() {
@@ -50,6 +51,7 @@ rollback() {
   compose "up -d --no-deps --remove-orphans edge docs study" || true
   remote "docker restart lab-edge" || true
   codes >&2 || true
+  release_log docs-rolled-back fail "$COMMIT" >&2 || true
 }
 ROLLBACK_ARMED=1
 
@@ -85,15 +87,7 @@ remote "if [ -f $LAB_DIR/images.env ]; then sed -i '/^LAB_IMAGE_DOCS=/d; /^LAB_I
 say "Start only docs, study and the edge"
 compose "up -d --no-deps docs study"
 compose "up -d --no-deps edge"
-remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
-set -euo pipefail
-now=$(sha256sum "$LAB_DIR/app/deploy/vps/edge/Caddyfile" | cut -d' ' -f1)
-if [ "$now" != "$(cat "$LAB_DIR/.edge-hash" 2>/dev/null || true)" ]; then
-  docker restart lab-edge >/dev/null
-  echo "$now" > "$LAB_DIR/.edge-hash"
-  echo "edge restarted for a new Caddyfile (the file is bind-mounted, a reload would read the old inode)"
-fi
-REMOTE
+edge_refresh
 wait_healthy
 
 say "HTTP codes after"
@@ -110,4 +104,5 @@ check 401 "$base/estudo/"
 check 401 "$base/estudo/api"
 check 200 "$base/"
 ROLLBACK_ARMED=""
+release_log docs-ok pass "$COMMIT"
 echo "docs deployed. Backup of the previous edge files: $BACKUP"

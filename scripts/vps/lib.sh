@@ -208,7 +208,7 @@ edge_health() {
 }
 
 wait_healthy() {
-  local tries=${1:-90}
+  local tries=${1:-${LAB_HEALTH_TRIES:-90}}
   for _ in $(seq 1 "$tries"); do
     if edge_health 2>/dev/null; then echo "all services healthy"; return 0; fi
     sleep 3
@@ -216,4 +216,138 @@ wait_healthy() {
   echo "services did not become healthy in time" >&2
   compose ps >&2 || true
   return 1
+}
+
+edge_refresh() {
+  remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
+set -euo pipefail
+now=$(sha256sum "$LAB_DIR/app/deploy/vps/edge/Caddyfile" | cut -d' ' -f1)
+if [ "$now" != "$(cat "$LAB_DIR/.edge-hash" 2>/dev/null || true)" ]; then
+  docker restart lab-edge >/dev/null
+  echo "$now" > "$LAB_DIR/.edge-hash"
+  echo "edge restarted for a new Caddyfile (the file is bind-mounted, a reload would read the old inode)"
+fi
+REMOTE
+}
+
+LAB_REHEARSAL_OVERRIDE="$LAB_DIR/rehearse-broken.yml"
+
+release_snapshot() {
+  remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
+set -euo pipefail
+cd "$LAB_DIR"
+if [ ! -f images.env ]; then
+  rm -rf prev images.env.prev
+  echo "no images.env on the server (first deploy, or the running stack was built on the server), so this release has nothing to roll back to"
+  exit 0
+fi
+rm -rf prev.tmp
+mkdir -p prev.tmp/deploy-vps prev.tmp/web
+if [ -f release.sha ]; then cp -p release.sha prev.tmp/release.sha; fi
+if [ -d app/deploy/vps ]; then rsync -a app/deploy/vps/ prev.tmp/deploy-vps/; fi
+if [ -d web ]; then rsync -a web/ prev.tmp/web/; fi
+if [ -f app/scripts/smoke-public.py ]; then mkdir -p prev.tmp/smoke; cp -p app/scripts/smoke-public.py prev.tmp/smoke/smoke-public.py; fi
+rm -rf prev
+mv prev.tmp prev
+cp -p images.env images.env.prev
+echo "previous release kept: images.env.prev ($(cat prev/release.sha 2>/dev/null || echo commit unknown)), with its compose file, Caddyfile and console in $LAB_DIR/prev"
+REMOTE
+}
+
+release_restore() {
+  remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
+set -euo pipefail
+cd "$LAB_DIR"
+if [ ! -f images.env.prev ]; then echo "there is no images.env.prev on the server, so there is no previous release to restore" >&2; exit 1; fi
+cp -p images.env.prev images.env
+if [ -f prev/release.sha ]; then cp -p prev/release.sha release.sha; else rm -f release.sha; fi
+if [ -d prev/deploy-vps ]; then mkdir -p app/deploy/vps; rsync -a --delete prev/deploy-vps/ app/deploy/vps/; fi
+if [ -d prev/web ]; then mkdir -p web; rsync -a --delete prev/web/ web/; fi
+rm -f rehearse-broken.yml
+echo "restored the digests of $(cat release.sha 2>/dev/null || echo 'the previous release') and its compose file, Caddyfile and console"
+REMOTE
+}
+
+release_log() {
+  local result="$1" smoke="$2" commit="${3:-unknown}"
+  remote "LAB_DIR=$LAB_DIR RESULT='$result' SMOKE='$smoke' COMMIT='$commit' bash -s" <<'REMOTE'
+set -euo pipefail
+cd "$LAB_DIR"
+images=$(grep -E '^LAB_IMAGE_[A-Z]+=' images.env 2>/dev/null | tr '\n' ' ' | sed 's/ $//' || true)
+printf '%s\tcommit=%s\tresult=%s\tsmoke=%s\timages=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$COMMIT" "$RESULT" "$SMOKE" "${images:-none, built on the server}" >> releases.log
+tail -n 1 releases.log
+REMOTE
+}
+
+previous_smoke() {
+  local dir="$1" fallback="$2"
+  mkdir -p "$dir"
+  if [ -n "$(remote "test -f $LAB_DIR/prev/smoke/smoke-public.py && echo yes || true")" ] && remote "cat $LAB_DIR/prev/smoke/smoke-public.py" > "$dir/smoke-public.py"; then
+    cp "$(dirname "$fallback")/smoke-public.sh" "$dir/smoke-public.sh"
+    chmod +x "$dir/smoke-public.sh"
+    echo "$dir/smoke-public.sh"
+  else
+    echo "$fallback"
+  fi
+}
+
+release_smoke() {
+  local script="$1" password
+  password=$(remote "grep '^DEMO_PASSWORD=' $LAB_DIR/.env | cut -d= -f2-") || return 1
+  LAB_URL="https://$LAB_HOST" DEMO_PASSWORD="$password" "$script"
+}
+
+restore_previous_release() {
+  local smoke="$1" result="$2" failed="$3" commit
+  if ! release_restore; then
+    release_log "$failed" skipped unknown || true
+    return 3
+  fi
+  if ! compose "up -d --remove-orphans --no-build"; then echo "compose could not start the previous release" >&2; fi
+  edge_refresh || true
+  commit=$(remote "cat $LAB_DIR/release.sha 2>/dev/null || echo unknown")
+  if ! wait_healthy; then
+    release_log "$failed" skipped "$commit" || true
+    return 3
+  fi
+  if ! release_smoke "$smoke"; then
+    release_log "$failed" fail "$commit" || true
+    return 3
+  fi
+  release_log "$result" pass "$commit" || true
+  return 0
+}
+
+rollback_release() {
+  local gate="$1" commit="$2" smoke="$3" started=$SECONDS outcome=fail
+  if [ "$gate" = health ]; then outcome=skipped; fi
+  if [ "$gate" = rehearsal-not-broken ]; then outcome=pass; fi
+  release_log "failed-$gate" "$outcome" "$commit" || true
+  if [ -z "$(remote "test -f $LAB_DIR/images.env.prev && echo yes || true")" ]; then
+    echo "release $commit failed at the $gate gate and there is no previous release on the server to roll back to. It is still running, broken." >&2
+    return 3
+  fi
+  echo "release $commit failed at the $gate gate, rolling back to the previous digests" >&2
+  if restore_previous_release "$smoke" rolled-back rollback-failed; then
+    echo "ROLLED BACK: release $commit failed at the $gate gate, the previous release $(remote "cat $LAB_DIR/release.sha 2>/dev/null || echo '(commit unknown)'") is live again and its smoke passed. Recovered in $((SECONDS - started)) s." >&2
+    return 2
+  fi
+  echo "ROLLBACK FAILED: release $commit failed at the $gate gate and the previous release did not come back healthy either. The lab needs a person now." >&2
+  return 3
+}
+
+rollback_on_demand() {
+  local smoke="$1" current
+  if [ -z "$(remote "test -f $LAB_DIR/images.env.prev && echo yes || true")" ]; then
+    echo "LAB_ROLLBACK=1: there is no images.env.prev on the server, so there is nothing to roll back to" >&2
+    return 1
+  fi
+  current=$(remote "cat $LAB_DIR/release.sha 2>/dev/null || echo unknown")
+  echo "LAB_ROLLBACK=1: replacing release $current with the previous one"
+  if restore_previous_release "$smoke" manual-rollback manual-rollback-failed; then
+    echo "rolled back on demand: $(remote "cat $LAB_DIR/release.sha 2>/dev/null || echo 'the previous release'") is live and its smoke passed"
+    return 0
+  fi
+  echo "the on-demand rollback did not come back healthy. The lab needs a person now." >&2
+  return 3
 }
