@@ -28,7 +28,7 @@ public static class ServiceHost
         }
 
         overrides?.WebHost?.Invoke(builder.WebHost);
-        builder.Services.AddLabWeb(builder.Configuration);
+        builder.Services.AddLabWeb(builder.Configuration, builder.Environment);
         services(builder.Services, builder.Configuration);
         overrides?.Services?.Invoke(builder.Services);
 

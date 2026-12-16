@@ -40,6 +40,7 @@ runs:
       env:
         IMAGES: ${{ inputs.images }}
         GHCR_TOKEN: ${{ github.token }}
+        GHCR_USER: ${{ github.actor }}
       run: |
         echo "$IMAGES" | jq -e 'type == "object" and length > 0' >/dev/null
         while IFS=$'\t' read -r name ref; do
@@ -51,27 +52,29 @@ runs:
           echo "$name $ref"
         done < <(echo "$IMAGES" | jq -r 'to_entries[] | [.key, .value] | @tsv')
         echo "UP_BUILD=--no-build" >> "$GITHUB_ENV"
-        echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+        echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
     - name: Start the infrastructure, and pull or build the service images at the same time
       if: inputs.stack != 'images'
       shell: bash
+      env:
+        STACK: ${{ inputs.stack }}
       run: |
         make up-infra &
         infra=$!
-        if [ "${{ inputs.stack }}" = "full" ]; then
-          services="orders inventory payments invoices notifications antifraud accounts-api identity transfers bff ledger fakebank"
-          compose="docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger"
+        if [ "$STACK" = "full" ]; then
+          services=(orders inventory payments invoices notifications antifraud accounts-api identity transfers bff ledger fakebank)
+          compose=(docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger)
           if [ -n "${UP_BUILD:-}" ]; then
-            $compose pull --quiet $services
-            config=$($compose config --format json)
-            for service in $services; do
+            "${compose[@]}" pull --quiet "${services[@]}"
+            config=$("${compose[@]}" config --format json)
+            for service in "${services[@]}"; do
               ref=$(jq -r --arg s "$service" '.services[$s].image' <<<"$config")
               [[ "$ref" == ghcr.io/*@sha256:* ]] || { echo "$service is not pinned by digest: $ref" >&2; exit 1; }
               docker image inspect "$ref" >/dev/null
               echo "$service runs $ref"
             done
           else
-            $compose build $services
+            "${compose[@]}" build "${services[@]}"
           fi
         fi
         wait "$infra"

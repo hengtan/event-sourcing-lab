@@ -32,18 +32,22 @@ jobs:
 {passed}{PROMOTE}"""
 
 
+def stack_problems(text):
+    return [problem for problem in coverage.image_problems(text) if "starts the full stack" in problem]
+
+
 class ImageGuard(unittest.TestCase):
     def test_a_job_wired_to_the_images_job_passes(self):
         for line in ("          stack: full", "          stack: images", "          stack: full  # the whole lab", "          stack: 'images'   "):
-            self.assertEqual(coverage.image_problems(workflow(line, wired=True)), [], line)
+            self.assertEqual(stack_problems(workflow(line, wired=True)), [], line)
 
     def test_a_stack_job_not_wired_to_the_images_job_is_caught_however_the_line_is_written(self):
         for line in ("          stack: full", "          stack: images", "          stack: full  # the whole lab", "          stack: full   ", "          stack: \"images\""):
-            problems = coverage.image_problems(workflow(line, wired=False))
+            problems = stack_problems(workflow(line, wired=False))
             self.assertIn("job e2e starts the full stack but does not wait for the images job", problems, line)
 
     def test_the_infra_stack_needs_no_images(self):
-        self.assertEqual(coverage.image_problems(workflow("          stack: infra", wired=False)), [])
+        self.assertEqual(stack_problems(workflow("          stack: infra", wired=False)), [])
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 import { createLabClient, newIdempotencyKey } from "@lab/api-client";
 import { confirmationToken } from "./mailbox";
+import { staffHeaders } from "./staff";
 import { describe, expect, it } from "vitest";
 import { labelFor } from "../features/account/model";
 import { isSettled } from "../features/order/model";
@@ -118,7 +119,7 @@ describe.skipIf(!live)("the real Transfers and Checkout services, as the screens
 
   it("completes an order with stock and shows payment, invoice and notification", async () => {
     const sku = `SKU-LIVE-${Date.now()}`;
-    await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 5 } });
+    await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 5 }, headers: staffHeaders() });
     const placed = await lab.orders.POST("/orders", {
       params: { header: header() },
       body: { customerId: session.id!, customerEmail: "live@example.com", lines: [{ sku, quantity: 1, unitPrice: 49.9 }] },
@@ -147,7 +148,7 @@ describe.skipIf(!live)("privacy, stock and the workshop on the real services", (
   it("erases the personal data and the order stays, with the recipient unreadable", async () => {
     const sku = `SKU-PRIV-${Date.now()}`;
     const customerId = session.id!;
-    await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 3 } });
+    await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 3 }, headers: staffHeaders() });
     const placed = await lab.orders.POST("/orders", {
       params: { header: header() },
       body: { customerId, customerEmail: "privacidade@example.com", lines: [{ sku, quantity: 1, unitPrice: 20 }] },
@@ -168,7 +169,9 @@ describe.skipIf(!live)("privacy, stock and the workshop on the real services", (
 
   it("reads and sets the stock of a sku", async () => {
     const sku = `SKU-STOCK-${Date.now()}`;
-    const set = await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 7 } });
+    const refused = await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 7 } });
+    expect(refused.response.status).toBe(403);
+    const set = await lab.inventory.PUT("/stock/{sku}", { params: { path: { sku }, header: {} }, body: { available: 7 }, headers: staffHeaders() });
     expect(set.data).toEqual({ sku, available: 7 });
     const read = await lab.inventory.GET("/stock/{sku}", { params: { path: { sku }, header: {} } });
     expect(read.data?.available).toBe(7);
