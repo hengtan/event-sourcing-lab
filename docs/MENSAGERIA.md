@@ -174,11 +174,15 @@ Os dois testes também passaram por prova de mutação na própria CI, com o có
 
 #### Os alertas
 
-Durante a queda, o `KafkaLagMonitor` não consegue ler o atraso e retira a série, como já fazia, então o `KafkaConsumerLagHigh` não dispara enquanto o broker está fora. Quem avisa nesse intervalo são os alertas do outbox. Um teste novo em `infra/observability/tests/alerts_test.yml`, com o formato de uma queda de alguns minutos, prova que o `OutboxStuck` dispara quando a linha mais antiga passa de 60 s por um minuto, que o `OutboxBacklogGrowing` dispara com mais de 100 linhas por dois minutos e que os dois se resolvem quando o relay esvazia o outbox. O alerta de atraso já tinha testes de disparo e de resolução, e o ensaio do zumbi mostra o sinal que ele lê subindo enquanto um membro segura partições e voltando a zero depois da troca de dono. Com o volume do teste, o atraso fica longe do limite de 1.000 mensagens por 5 minutos, por isso o disparo real do alerta numa queda não foi observado.
+Durante a queda, o `KafkaLagMonitor` não consegue ler o atraso e retira a série, como já fazia, então o `KafkaConsumerLagHigh` não dispara enquanto o broker está fora. Os alertas do outbox continuam lendo o Postgres, mas foram feitos para uma queda que dura, não para um soluço. O `OutboxStuck` pede a linha mais antiga acima de 60 s por um minuto, ou seja, só dispara depois de uns 2 minutos de broker fora; o `OutboxBacklogGrowing` pede mais de 100 linhas por dois minutos, o que no ritmo do teste também passa de 2 minutos. Por isso a queda que o ensaio faz, com o broker respondendo de novo 76 s depois do `kill`, não levanta alerta nenhum: as duas condições chegam a valer, mas o relay esvazia o outbox antes do `for` vencer, e uma queda menor que uns 2 minutos passa em silêncio.
+
+Dois testes de `promtool` travam esse comportamento. `infra/observability/tests/alerts_short_outage_test.yml` avalia as regras a cada 15 s, como o Prometheus do lab, com uma queda um pouco maior que a do ensaio (90 s, até 360 linhas, a mais antiga com 90 s) e prova que nenhum dos dois alertas dispara; encurtar o `for` do `OutboxStuck` para 15 s ou o do `OutboxBacklogGrowing` para 1 minuto faz esse teste falhar. Já `infra/observability/tests/alerts_test.yml`, com uma queda de vários minutos, prova que o `OutboxStuck` dispara quando a linha mais antiga passa de 60 s por um minuto, que o `OutboxBacklogGrowing` dispara com mais de 100 linhas por dois minutos e que os dois se resolvem quando o relay esvazia o outbox. O ensaio real não chegou a ver nenhum dos dois disparar, porque a queda dele é curta demais.
+
+O alerta de atraso já tinha testes de disparo e de resolução, e o ensaio do zumbi mostra o sinal que ele lê subindo enquanto um membro segura partições e voltando a zero depois da troca de dono: o teste exige que o atraso passe de 40 mensagens, o equivalente a 10 s de pedidos sem consumo, bem acima do punhado que um grupo em dia acumula. Com o volume do teste, o atraso fica longe do limite de 1.000 mensagens por 5 minutos, por isso o disparo real desse alerta numa queda também não foi observado.
 
 #### Como rodar
 
-Os testes matam o contêiner compartilhado do Kafka, por isso só rodam com `LAB_BROKER_CHAOS=1` e se pulam no resto da suíte. O `scripts/ci-test-coverage.py` exige que alguma etapa da CI rode o projeto com essa variável.
+Os testes matam o contêiner compartilhado do Kafka, por isso só rodam com `LAB_BROKER_CHAOS=1` e se pulam no resto da suíte. O `scripts/ci-test-coverage.py` exige que alguma etapa da CI rode o projeto com essa variável e confira o resultado com `scripts/ci-trx-ran.py`. Essa conferência existe porque o `dotnet test` com filtro termina com código 0 quando o filtro não encontra teste nenhum ou quando todos se pulam, por exemplo com o Postgres ou o Kafka fora do ar; o script lê o arquivo TRX da execução e falha se nenhum teste rodou, se algum foi pulado ou se algum falhou.
 
 ```bash
 make up-infra
@@ -195,6 +199,7 @@ O contêiner padrão é `event-sourcing-lab-kafka-1`, e `LAB_CHAOS_KAFKA_CONTAIN
 - Enquanto espera o lock, a instância saudável para de consumir todas as partições, porque o laço trata uma mensagem por vez. O atraso cresce no grupo inteiro, não só nas partições herdadas.
 - O número de mensagens duplicadas que o produtor zumbi publicou não foi contado, só o efeito, que foi aplicado uma vez.
 - Cada ensaio rodou uma vez por execução da CI, e o tempo de drenagem foi medido, não fixado como alvo.
+- Uma queda do broker menor que uns 2 minutos não levanta alerta nenhum, como descrito em "Os alertas". Encurtar os `for` faria a queda do ensaio disparar, mas também faria qualquer soluço do relay acordar alguém, e essa troca não foi feita.
 
 ### Limites
 
