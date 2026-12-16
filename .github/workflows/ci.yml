@@ -35,17 +35,21 @@ env:
 
 jobs:
   guardrails:
-    name: Guardrails (secrets, pipeline shape, workflow lint, compose files, docs fingerprints)
+    name: Guardrails (secrets, pipeline shape, workflow lint and hygiene, compose files, docs fingerprints)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: No secret in the repository
         run: scripts/secret-scan.sh --all
       - name: Every test project is run by some CI job, and the gates of the job graph hold
         run: python3 scripts/ci-test-coverage.py
       - name: Workflows pass actionlint, and every script in them and in the composite actions passes shellcheck
         run: scripts/actionlint.sh
+      - name: Actions are pinned to a commit, no checkout keeps the token, every job has a timeout and write scopes are named per job, never for the whole workflow
+        run: python3 scripts/workflow-hygiene.py
       - name: The lab compose file and the one the VPS runs both resolve
         run: scripts/compose-check.sh
       - name: Every public page was reviewed after its sources changed
@@ -58,6 +62,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+    timeout-minutes: 20
     outputs:
       images: ${{ steps.digests.outputs.images }}
       release: ${{ steps.release.outputs.release }}
@@ -77,11 +82,13 @@ jobs:
             echo "fork=false" >> "$GITHUB_OUTPUT"
           fi
           echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.mode.outputs.push == 'true'
-      - uses: docker/setup-buildx-action@v3
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         if: steps.mode.outputs.push == 'true'
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         if: steps.mode.outputs.push == 'true'
         with:
           registry: ghcr.io
@@ -90,7 +97,7 @@ jobs:
       - name: Build the services, the public docs, the study edition and the console in one bake, and push them tagged with the commit
         id: bake
         if: steps.mode.outputs.push == 'true'
-        uses: docker/bake-action@v6
+        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0
         env:
           PREFIX: ${{ steps.mode.outputs.prefix }}
           TAG: sha-${{ github.sha }}
@@ -115,7 +122,7 @@ jobs:
           jq -r 'to_entries[] | "\(.key) \(.value)"' images.json
           { echo '```'; jq . images.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "images=$(jq -c . images.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.mode.outputs.push == 'true'
         with:
           name: images
@@ -130,7 +137,7 @@ jobs:
       - name: Build the release image (release.json with this commit's compose file, Caddyfile, seed and smoke) and push it tagged with the commit
         id: release-bake
         if: steps.mode.outputs.push == 'true'
-        uses: docker/bake-action@v6
+        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0
         env:
           PREFIX: ${{ steps.mode.outputs.prefix }}
           TAG: sha-${{ github.sha }}
@@ -157,11 +164,14 @@ jobs:
   checks:
     name: Repository checks (seed, visuals, SLO, Kubernetes, Bicep, docs portal, guardrail tests)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Demo seed timeline meets its targets
         run: make seed-check
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -205,12 +215,15 @@ jobs:
   build-and-unit:
     name: Build and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
@@ -226,6 +239,7 @@ jobs:
   integration:
     name: Integration, ${{ matrix.group }}
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -239,17 +253,19 @@ jobs:
           - group: broker chaos on the money path
             key: chaos
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/lab-env
       - name: Start the infrastructure early, so it boots while the solution builds
         run: make up-infra
       - name: Build the simulated Service Bus image in the background while the solution builds
         if: matrix.key == 'checkout'
         run: nohup docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout build fakeservicebus > /tmp/fakeservicebus-build.log 2>&1 &
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
@@ -294,14 +310,20 @@ jobs:
           dotnet test tests/Integration/Lab.Observability.IntegrationTests --no-build --nologo
           dotnet test tests/Unit/Lab.BuildingBlocks.Tests --no-build --nologo
       - if: failure()
-        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile identity logs --tail 80
+        uses: ./.github/actions/lab-logs
+        with:
+          name: compose-logs-integration-${{ matrix.key }}
+          profiles: core saga checkout identity
 
   contracts-and-front:
     name: Contracts, typed client, front and short session e2e against the running services
     needs: images
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/lab-env
       - uses: ./.github/actions/lab-stack
         with:
@@ -313,7 +335,7 @@ jobs:
           OPENAPI_STRICT=1 ./scripts/openapi.sh
           git diff --exit-code contracts/
           python3 scripts/audit-contracts.py
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -341,8 +363,10 @@ jobs:
           npm run build
       - name: Browser end to end with one minute access tokens (silent renewal, reuse, logout), last because it restarts identity
         run: make web-e2e-refresh
+      - name: After all the traffic, the book balances, no outbox row is stuck and no message went to a dead-letter topic
+        run: python3 scripts/ci-invariants.py
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: contracts-and-front-report
           path: |
@@ -351,25 +375,30 @@ jobs:
             /tmp/pw-refresh
           if-no-files-found: ignore
       - if: failure()
-        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
+        uses: ./.github/actions/lab-logs
+        with:
+          name: compose-logs-contracts-and-front
 
   e2e:
     name: Browser end to end, including the accessibility checks (part ${{ matrix.shard }} of 3)
     needs: images
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/lab-env
       - uses: ./.github/actions/lab-stack
         with:
           stack: full
           images: ${{ needs.images.outputs.images }}
           fork: ${{ needs.images.outputs.fork }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -383,8 +412,10 @@ jobs:
       - name: Every test makes its own user and data, so the suite is dealt out test by test to three stacks
         working-directory: clients/web
         run: npx playwright test --fully-parallel --shard=${{ matrix.shard }}/3
+      - name: After all the traffic, the book balances, no outbox row is stuck and no message went to a dead-letter topic
+        run: python3 scripts/ci-invariants.py
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-report-${{ matrix.shard }}
           path: |
@@ -392,28 +423,33 @@ jobs:
             clients/web/playwright-report
           if-no-files-found: ignore
       - if: failure()
-        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
+        uses: ./.github/actions/lab-logs
+        with:
+          name: compose-logs-e2e-${{ matrix.shard }}
 
   docs-live:
     name: Docs portal against the running services (Schemathesis, examples, snippets, Try it)
     needs: images
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/lab-env
       - uses: ./.github/actions/lab-stack
         with:
           stack: full
           images: ${{ needs.images.outputs.images }}
           fork: ${{ needs.images.outputs.fork }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: |
             docs-site/package-lock.json
             clients/typescript/package-lock.json
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install the typed client the guide snippets compile against
@@ -437,7 +473,7 @@ jobs:
         working-directory: docs-site
         run: npx playwright test tests/e2e/tryit.spec.mjs --output=/tmp/pw-docs-tryit
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: docs-live-report
           path: |
@@ -445,15 +481,20 @@ jobs:
             /tmp/docs-contract
           if-no-files-found: ignore
       - if: failure()
-        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
+        uses: ./.github/actions/lab-logs
+        with:
+          name: compose-logs-docs-live
 
   docs-image:
     name: Study edition image the VPS runs, under its own security policy, language switch and accessibility, and the public docs image
     needs: images
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -569,7 +610,7 @@ jobs:
             grep -rqF "$link" "$BUNDLE/web/assets" || { echo "the console of the release lacks $link, which the workstation build (scripts/vps/build-console.sh) puts in" >&2; exit 1; }
           done <<<"$links"
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: docs-image-report
           path: /tmp/pw-docs-*
@@ -582,7 +623,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Every job this run had to pass succeeded (a skipped or cancelled job counts as a failure)
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -593,11 +636,12 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, ci-ok]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: The release image must describe this commit, this run and exactly the digests that were tested, or nothing is promoted
@@ -609,7 +653,7 @@ jobs:
           DOCKER_CONFIG="$(mktemp -d)" scripts/vps/fetch-release.sh --image "$RELEASE" "$GITHUB_SHA" "$RUNNER_TEMP/candidate"
           jq -e --arg run "$GITHUB_RUN_ID" --argjson images "$IMAGES" '.run_id == ($run | tonumber) and .images == $images' "$RUNNER_TEMP/candidate/release.json" >/dev/null
           cp "$RUNNER_TEMP/candidate/release.json" release.json
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -641,7 +685,7 @@ jobs:
         run: |
           DOCKER_CONFIG="$(mktemp -d)" scripts/vps/fetch-release.sh "$GITHUB_SHA" "$RUNNER_TEMP/promoted"
           diff -r "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/promoted"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release
           path: release.json
