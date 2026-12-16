@@ -140,9 +140,70 @@ Escrever o teste mostrou duas armadilhas do cliente, nenhuma delas defeito do pr
 
 No ambiente vivo, quando os seis serviços do checkout subiram, os tópicos que estavam com 1 partição foram para 6 (`orders.events`, `payments.events`, `inventory.events`, `invoices.events`, `antifraud.events`, `notifications.events` e os `.dlq`), e cada grupo recebeu as 6 partições.
 
+### Caos no broker no caminho do dinheiro
+
+Os testes acima derrubam consumidores, mas o broker continua de pé o tempo todo. Esta seção mostra o que acontece com o dinheiro quando o próprio Kafka cai ou quando uma instância de Payments vira zumbi no meio de uma cobrança. `BrokerChaosTests.cs`, em `tests/Integration/Lab.Checkout.IntegrationTests`, sobe os serviços reais do checkout (Orders, Inventory, Payments, Invoices e Notifications) contra Postgres e Kafka de verdade, manda um pedido a cada 250 ms pela API e cobra o mesmo resultado nos dois ensaios:
+
+- todo pedido termina `Completed`, num estado final só;
+- todo pedido chega ao gateway de pagamento exatamente uma vez e tem um pagamento aprovado, uma nota e uma reserva, e o estoque cai exatamente o número de pedidos, ou seja, nada se perdeu e nada foi cobrado duas vezes;
+- o outbox de todos os serviços volta a zero;
+- o atraso do grupo `payments` no tópico `inventory.events` volta a zero.
+
+#### Kafka fora do ar por 60 s
+
+Com os pedidos chegando, o teste mata o contêiner do Kafka com `docker kill`, espera 60 s e sobe o contêiner de novo. Enquanto o broker está fora, a API continua respondendo 202, porque o pedido e o evento entram no Postgres na mesma transação, e quem acumula é o outbox do Orders. O relay fica parado na primeira linha até o produtor desistir (`MessageTimeoutMs` de 60 s) ou o broker voltar, e como a linha só é marcada depois do ack, nada é dado como publicado sem ter sido. Quando o broker volta, os consumidores retomam do último offset confirmado e o inbox de cada serviço absorve o que for entregue de novo.
+
+#### Uma instância de Payments zumbi
+
+Uma segunda instância de Payments roda num processo filho (`tests/Support/Lab.PaymentsProcess`), no mesmo grupo de consumidores e no mesmo banco que a instância do processo de teste. O gateway dela avisa cada cobrança pela saída padrão e segura a primeira, e o teste congela o processo com SIGSTOP nesse instante, quando a linha do inbox já foi gravada e a transação ainda está aberta. Como o processo inteiro para, o librdkafka deixa de mandar heartbeat e o grupo entrega as partições dela à instância saudável quando a sessão expira (45 s, o padrão).
+
+A instância saudável recomeça do último offset confirmado, chega à mensagem que o zumbi estava cobrando e fica esperando o lock da linha do inbox, e o teste confere essa espera em `pg_stat_activity`. Em seguida o teste manda SIGCONT: o zumbi termina a cobrança e faz commit, a instância saudável encontra a linha pronta e pula a mensagem sem chamar o gateway. O commit de offset que o zumbi tenta em seguida já não vale, porque ele deixou de ser dono da partição, e o `KafkaConsumerHost` trata essa recusa com um aviso (o teste não lê os logs do zumbi, só o efeito). Como as duas instâncias também rodam o relay sobre o mesmo outbox, o zumbi é ao mesmo tempo um produtor zumbi: ao acordar ele pode publicar de novo linhas que a outra instância já publicou, e o inbox de Orders e de Invoices absorve a repetição.
+
+Quem impede a cobrança dupla, portanto, não é o Kafka. O gateway é chamado dentro da transação do inbox, depois de a linha do inbox entrar, então uma segunda entrega da mesma mensagem ou espera a primeira terminar ou encontra a linha e não faz nada.
+
+#### Medido na CI
+
+Uma execução de cada ensaio, na perna "broker chaos on the money path" da CI (run 49797650162):
+
+| Ensaio | Resultado |
+|---|---|
+| Kafka fora do ar | contêiner morto por 60,4 s, broker respondendo de novo 76,2 s depois do `kill`; 335 pedidos, 273 deles aceitos com 202 enquanto o broker não respondia; o outbox do Orders chegou a 210 linhas pendentes, a mais antiga com 60 s; todo pedido em estado final e todo outbox vazio 42,3 s depois de o broker voltar a responder, contando os 10 s em que a escrita ainda continuou |
+| Payments zumbi | 220 pedidos, 19 cobrados pelo zumbi e 201 pela instância saudável, cada um uma vez; a instância saudável esperou o lock do inbox 46,1 s depois do SIGSTOP; o atraso do grupo `payments` chegou a 95 e voltou a 0 |
+
+Os dois testes também passaram por prova de mutação na própria CI, com o código de produção quebrado de propósito num commit e restaurado no seguinte. Deixar o `PostgresInbox.ProcessOnceAsync` rodar o efeito quando a linha do inbox já existe derrubou só o ensaio do zumbi (run 49799992842): a instância saudável chamou o gateway para o pedido que o zumbi tinha cobrado, ou seja, uma cobrança dupla. Marcar a linha do outbox como publicada antes de publicar derrubou só o ensaio da queda (run 49801962115): os eventos que o broker recusou sumiram e 2 de 339 pedidos nunca chegaram a um estado final.
+
+#### Os alertas
+
+Durante a queda, o `KafkaLagMonitor` não consegue ler o atraso e retira a série, como já fazia, então o `KafkaConsumerLagHigh` não dispara enquanto o broker está fora. Os alertas do outbox continuam lendo o Postgres, mas foram feitos para uma queda que dura, não para um soluço. O `OutboxStuck` pede a linha mais antiga acima de 60 s por um minuto, ou seja, só dispara depois de uns 2 minutos de broker fora; o `OutboxBacklogGrowing` pede mais de 100 linhas por dois minutos, o que no ritmo do teste também passa de 2 minutos. Por isso a queda que o ensaio faz, com o broker respondendo de novo 76 s depois do `kill`, não levanta alerta nenhum: as duas condições chegam a valer, mas o relay esvazia o outbox antes do `for` vencer, e uma queda menor que uns 2 minutos passa em silêncio.
+
+Dois testes de `promtool` travam esse comportamento. `infra/observability/tests/alerts_short_outage_test.yml` avalia as regras a cada 15 s, como o Prometheus do lab, com uma queda um pouco maior que a do ensaio (90 s, até 360 linhas, a mais antiga com 90 s) e prova que nenhum dos dois alertas dispara; encurtar o `for` do `OutboxStuck` para 15 s ou o do `OutboxBacklogGrowing` para 1 minuto faz esse teste falhar. Já `infra/observability/tests/alerts_test.yml`, com uma queda de vários minutos, prova que o `OutboxStuck` dispara quando a linha mais antiga passa de 60 s por um minuto, que o `OutboxBacklogGrowing` dispara com mais de 100 linhas por dois minutos e que os dois se resolvem quando o relay esvazia o outbox. O ensaio real não chegou a ver nenhum dos dois disparar, porque a queda dele é curta demais.
+
+O alerta de atraso já tinha testes de disparo e de resolução, e o ensaio do zumbi mostra o sinal que ele lê subindo enquanto um membro segura partições e voltando a zero depois da troca de dono: o teste exige que o atraso passe de 40 mensagens, o equivalente a 10 s de pedidos sem consumo, bem acima do punhado que um grupo em dia acumula. Com o volume do teste, o atraso fica longe do limite de 1.000 mensagens por 5 minutos, por isso o disparo real desse alerta numa queda também não foi observado.
+
+#### Como rodar
+
+Os testes matam o contêiner compartilhado do Kafka, por isso só rodam com `LAB_BROKER_CHAOS=1` e se pulam no resto da suíte. O `scripts/ci-test-coverage.py` exige que alguma etapa da CI rode o projeto com essa variável e confira o resultado com `scripts/ci-trx-ran.py`. Essa conferência existe porque o `dotnet test` com filtro termina com código 0 quando o filtro não encontra teste nenhum ou quando todos se pulam, por exemplo com o Postgres ou o Kafka fora do ar; o script lê o arquivo TRX da execução e falha se nenhum teste rodou, se algum foi pulado ou se algum falhou.
+
+```bash
+make up-infra
+LAB_BROKER_CHAOS=1 dotnet test tests/Integration/Lab.Checkout.IntegrationTests --filter "Category=BrokerChaos"
+```
+
+O contêiner padrão é `event-sourcing-lab-kafka-1`, e `LAB_CHAOS_KAFKA_CONTAINER` troca o nome. Não rode contra a demo.
+
+#### O que ficou de fora
+
+- O perfil com 3 brokers KRaft, fator de replicação 3 e `min.insync.replicas` 2 não foi feito, porque não cabe na máquina de 8 GB junto com o resto da pilha. Com um broker só, a queda prova que nada se perde no caminho do outbox, não que o cluster continua atendendo.
+- A queda é um `kill` do processo. Uma partição de rede, em que o broker continua vivo e inalcançável, não foi ensaiada.
+- O zumbi é acordado poucos segundos depois de a instância saudável começar a esperar. Se ele ficasse congelado mais que o timeout de comando do Npgsql (30 s) vezes as 3 tentativas do consumidor, a mensagem iria para o `.dlq` com o pedido parado, e o Postgres não encerra sozinho uma transação ociosa (`idle_in_transaction_session_timeout` está desligado). Esse caminho não foi exercitado.
+- Enquanto espera o lock, a instância saudável para de consumir todas as partições, porque o laço trata uma mensagem por vez. O atraso cresce no grupo inteiro, não só nas partições herdadas.
+- O número de mensagens duplicadas que o produtor zumbi publicou não foi contado, só o efeito, que foi aplicado uma vez.
+- Cada ensaio rodou uma vez por execução da CI, e o tempo de drenagem foi medido, não fixado como alvo.
+- Uma queda do broker menor que uns 2 minutos não levanta alerta nenhum, como descrito em "Os alertas". Encurtar os `for` faria a queda do ensaio disparar, mas também faria qualquer soluço do relay acordar alguém, e essa troca não foi feita.
+
 ### Limites
 
-Há um broker só, com fator de replicação 1. Perder esse broker para tudo e pode perder dados, então as 6 partições provam divisão de trabalho e ordem por chave, não tolerância a falha. O teste de escala de `KafkaPartitionTests` para um consumidor de forma limpa e mediu 0 reentregas. A queda abrupta, com reentrega absorvida pelo inbox, é coberta pelo teste de rebalance acima, mas só com um membro morto por vez, uma queda por execução e um broker só. A queda do broker, uma pausa longa de GC que transforma um membro num zumbi ainda processando, o rebalance cooperativo e mais de um relay por serviço não foram exercitados. Não há medição de vazão, e o tempo de troca de dono depois do SIGKILL só foi observado, não medido como alvo. E numa das 4 execuções o teste de ordem por chave de `KafkaPartitionTests` usou 4 de 6 partições, porque com 12 chaves nem todas as partições são garantidas.
+Há um broker só, com fator de replicação 1. Perder esse broker para tudo e pode perder dados, então as 6 partições provam divisão de trabalho e ordem por chave, não tolerância a falha. O teste de escala de `KafkaPartitionTests` para um consumidor de forma limpa e mediu 0 reentregas. A queda abrupta, com reentrega absorvida pelo inbox, é coberta pelo teste de rebalance acima, mas só com um membro morto por vez, uma queda por execução e um broker só. A queda do broker e o membro zumbi agora têm ensaio próprio na seção anterior, mas só no checkout, com um broker e um zumbi por execução. O rebalance cooperativo e a ordem com mais de um relay por serviço não foram exercitados. Não há medição de vazão, e o tempo de troca de dono depois do SIGKILL só foi observado, não medido como alvo. E numa das 4 execuções o teste de ordem por chave de `KafkaPartitionTests` usou 4 de 6 partições, porque com 12 chaves nem todas as partições são garantidas.
 
 ## O que não está provado
 
