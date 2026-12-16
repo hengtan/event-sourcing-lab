@@ -197,6 +197,16 @@ def image_problems(text):
     return problems
 
 
+RELEASE_PROMOTION = ("RELEASE: ${{ needs.images.outputs.release }}", 'for tag in main "promoted-$GITHUB_SHA"; do', 'scripts/vps/fetch-release.sh "$GITHUB_SHA"')
+
+
+def release_problems():
+    """Promote must tag the release image the images job pushed as promoted-<commit> and then fetch it back by the commit alone, because
+    that tag is the only thing a server has to tell a tested commit from one that was merely built."""
+    promote = jobs(WORKFLOW.read_text(encoding="utf-8")).get("promote", "")
+    return [f"promote lacks `{piece}`, so no server could fetch a tested release from the commit alone" for piece in RELEASE_PROMOTION if piece not in promote]
+
+
 def main():
     text = WORKFLOW.read_text(encoding="utf-8")
     section = integration_section(text)
@@ -245,6 +255,7 @@ def main():
         if any(SERVICE_BUS.search(s) for s in sources) and not any("LAB_BROKER=servicebus dotnet test" in line for _, _, line in found):
             problems.append(f"{relative} has Service Bus tests, but no step runs it with LAB_BROKER=servicebus")
 
+    problems += release_problems()
     for problem in problems:
         print(f"  FAIL {problem}")
     for project, reason in KNOWN_SKIPPED.items():
