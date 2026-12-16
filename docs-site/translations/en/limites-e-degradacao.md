@@ -2,7 +2,7 @@
 
 This page explains how the system protects itself from too much traffic without ever risking money, and what callers see when a dependency goes down. There are three defenses, all in `Lab.Web`, wired by the same `AddLabWeb` and `UseLabWeb` and applied in this order in the pipeline:
 
-1. The **rate limit** (`RateLimiting.cs`) sets how much each caller can request per minute. Go over and you get a **429** `rate_limited`. It applies in every service. By default its state lives in each instance's memory, but where `RateLimit:Distributed:Enabled` is on (in Compose, that's Accounts and Transfers) it lives in Redis and holds once for every replica.
+1. The **rate limit** (`RateLimiting.cs`) sets how much each caller can request per minute. Go over and you get a **429** `rate_limited`. It applies in every service. By default its state lives in each instance's memory, but where `RateLimit:Distributed:Enabled` is on (in Compose and in the demo's Compose file, that's Accounts, Transfers, Identity and the BFF) it lives in Redis, holds once for every replica and the response carries the `RateLimit-Policy` and `RateLimit` headers.
 2. The **per-tenant write quota** (`TenantQuota.cs`) sets how many writes a whole tenant can make per window, counted across every caller and every replica, with the state in Redis. Go over and you get a **429** `tenant_quota_exceeded`. It's only on where `TenantQuota:Enabled` is true (in Compose, that's Accounts and Transfers).
 3. The **concurrent write cap** (`WriteCapacity.cs`) sets how many writes the service accepts at once. If no slot frees up within 1 s, you get a fast **503** instead of a request that hangs until it times out.
 
@@ -14,7 +14,7 @@ None of this needs a new framework. It's `Microsoft.AspNetCore.RateLimiting`, tw
 |---|---|---|---|
 | `RateLimit:Global` | every non-exempt route | per caller | 600 per 60 s |
 | `RateLimit:Write` | operations that require `Idempotency-Key` (deposit, withdrawal, card, transfer, order, payout, etc.), on top of the global rule | per caller | 120 per 60 s |
-| `RateLimit:Login`, `RateLimit:Register`, `RateLimit:Refresh`, `RateLimit:Confirm` and `RateLimit:Resend` | Identity only, fixed window per address | per address | 10, 5, 30, 10 and 3 per 60 s |
+| `RateLimit:Login`, `RateLimit:Register`, `RateLimit:Refresh`, `RateLimit:Confirm` and `RateLimit:Resend` | Identity only, per address: a fixed window in memory, or GCRA in Redis with the shared limit | per address | 10, 5, 30, 10 and 3 per 60 s |
 
 The write rule comes straight from the contract. The marker that already generates the `Idempotency-Key` header in the OpenAPI (`RequiresIdempotencyKey`) is the same one that turns on the stricter window, so a new write operation inherits the limit without anyone having to remember to configure it.
 
@@ -40,15 +40,16 @@ In Compose, Identity gets 300 per minute on the global rule, because login and r
 
 ### A limit shared across replicas
 
-In memory, each replica only counts what went through it, so two replicas let the same caller make twice the calls, and the test `Without_the_shared_store_two_instances_let_the_same_caller_through_twice_the_limit` shows exactly that. With `RateLimit:Distributed:Enabled=true`, the `Global` and `Write` rules are counted in Redis by a single Lua script (the GCRA algorithm, with one key per caller and per rule), so a caller with a limit of six gets a 429 on the seventh call no matter which replica it lands on. The rules, the caller key, the exemptions and the 429 body stay the same; only the place where the count lives changes. Identity, with its per-address limits, stays in memory.
+In memory, each replica only counts what went through it, so two replicas let the same caller make twice the calls, and the test `Without_the_shared_store_two_instances_let_the_same_caller_through_twice_the_limit` shows exactly that. With `RateLimit:Distributed:Enabled=true`, the `Global` and `Write` rules are counted in Redis by a single Lua script (the GCRA algorithm, with one key per caller and per rule), so a caller with a limit of six gets a 429 on the seventh call no matter which replica it lands on. The rules, the caller key, the exemptions and the 429 body stay the same; only the place where the count lives changes. Identity's per-address limits (login, registration, refresh, confirmation and password reset) go to the same Redis through the same script, and every response decided there says, in `RateLimit-Policy` and `RateLimit`, what the rule is, how many calls still fit and in how many seconds the whole `permit` is back.
 
-When Redis doesn't answer within 250 ms, the route decides what happens. The default is `local`, which falls back to the replica's in-memory limiter, so the limit still holds, just N times over. A route can ask for `open`, which lets the call through with no limit, or `closed`, which answers 503 `rate_limit_unavailable` and does nothing. Today only creating a statement export fails closed, because each request becomes an expensive job and retrying later costs nothing. Deposits, withdrawals, card purchases and transfers stay on `local`, because a Redis outage must not stop payments.
+When Redis doesn't answer within 250 ms, the route decides what happens. The default is `local`, which falls back to the replica's in-memory limiter with 1/N of each rule, where N is `RateLimit:Distributed:Replicas`, so the N replicas together still add up to the limit rather than N times it. A route can ask for `open`, which lets the call through without the per-caller limit (Identity's per-address limits never open and fall back to `local` instead), or `closed`, which answers 503 `rate_limit_unavailable` and does nothing. Today only creating a statement export fails closed, because each request becomes an expensive job and retrying later costs nothing. Deposits, withdrawals, card purchases and transfers stay on `local`, because a Redis outage must not stop payments.
 
 | Compose variable | Key | Default |
 |---|---|---|
-| `RATE_LIMIT_DISTRIBUTED_ENABLED` | `RateLimit:Distributed:Enabled` | `true` for Accounts and Transfers in Compose, `false` in code |
+| `RATE_LIMIT_DISTRIBUTED_ENABLED` | `RateLimit:Distributed:Enabled` | `true` for Accounts, Transfers, Identity and the BFF in Compose and in the demo's Compose file, `false` in code |
 | `RATE_LIMIT_REDIS` | `RateLimit:Distributed:Redis` (else `Redis:ConnectionString`) | `redis:6379` |
 | `RATE_LIMIT_WHEN_STORE_UNAVAILABLE` | `RateLimit:Distributed:WhenStoreUnavailable` | `local` |
+| `RATE_LIMIT_REPLICAS` | `RateLimit:Distributed:Replicas` | 1 |
 | (no variable) | `RateLimit:Distributed:StoreTimeoutMs`, `RateLimit:Distributed:BreakSeconds` | 250, 5 |
 
 Why this algorithm, how `Retry-After` is computed, what clocks do to it, the worst-case burst and what the tests leave out are all in [DISTRIBUTED-RATE-LIMIT.md](en/DISTRIBUTED-RATE-LIMIT.md).
@@ -150,8 +151,8 @@ With `Transfers:WaitingRoom:Enabled` on, as in Compose, the refusal becomes a pl
 ## What this does not do
 
 - The BFF uses the same limiters, but there unsafe methods on `/api/*` count as writes (`WritesOnUnsafeMethods`), not only the operations that require `Idempotency-Key`. Services behind the BFF see the BFF as the caller. Identity, on the other hand, receives the real IP in `X-Forwarded-For` (and only trusts it when it comes from the BFF's network), which is why the per-IP login limit still applies per person. Details in [BFF.md](BFF.md).
-- The per-caller limit is only shared across replicas where `RateLimit:Distributed:Enabled` is on, that is, Accounts and Transfers in Compose. In the BFF, in Identity, in the other services, on the public demo and in the Kubernetes manifests it still lives in each instance's memory and is worth N times over with N replicas, which is also what happens in any service while the limit's Redis is down. Reads have no tenant quota.
-- The quota sends no remaining-quota headers on accepted responses. Only a refusal tells you how long to wait.
+- The per-caller limit is only shared across replicas where `RateLimit:Distributed:Enabled` is on, that is, Accounts, Transfers, Identity and the BFF, in Compose and in the demo's Compose file, which reaches the server with the next deploy. In the other services and in the Kubernetes manifests it still lives in each instance's memory and is worth N times over with N replicas. While the limit's Redis is down each replica keeps 1/N, and that only adds up to the limit if `RATE_LIMIT_REPLICAS` is right. Identity's per-e-mail limit (`Auth:EmailMaxPerHour`) still lives in memory. Reads have no tenant quota.
+- The per-tenant quota sends no remaining-quota headers on accepted responses, and only a refusal tells you how long to wait. The `RateLimit-Policy` and `RateLimit` fields describe the per-caller and per-address limits, not the tenant's quota.
 - The Compose Redis runs with `allkeys-lru` and 128 MB. Under memory pressure it can evict a bucket's key, which then comes back full; that loosens the quota but never refuses more than it should. A Redis dedicated to the quota, with `noeviction`, would avoid this.
 - The two-instance test runs both instances in the same process against the same Redis. It hasn't been measured with replicas on different machines or under load.
 - The public demo (`deploy/vps`) and the Kubernetes manifests don't turn the quota on, so it only applies in local Compose and in CI.

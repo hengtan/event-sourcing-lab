@@ -21,7 +21,7 @@ Aqui você descobre o que sobe na demo pública, como subir, como zerar e o que 
 | `eventstore` | EventStoreDB | 768 MB (cache de chunks e de stream reduzidos) |
 | `mongo` | projeções e revogação (cache WiredTiger de 0,25 GB) | 512 MB |
 | `postgres` | estado do saga | 256 MB |
-| `redis` | sessões do BFF e cache quente | 96 MB (`maxmemory` 64 MB) |
+| `redis` | sessões do BFF, cache quente e contadores do limite de taxa compartilhado | 96 MB (`maxmemory` 64 MB) |
 | `mailpit` | caixa de entrada do SMTP do Identity, só rede interna | 64 MB |
 
 Os tetos somam cerca de 2,8 GB, mas o consumo medido logo depois do deploy e do smoke ficou em cerca de 1 GB. O `ledger-migrate` (192 MB) não fica de pé: é um job de uma vez só, que o deploy roda e remove, como explica [Papéis do razão no Postgres que já existe](#papéis-do-razão-no-postgres-que-já-existe).

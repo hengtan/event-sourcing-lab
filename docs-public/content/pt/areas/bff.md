@@ -24,7 +24,7 @@ O BFF não publica eventos de domínio, mas exporta as métricas `lab.bff.sessio
 
 ## Erros e solução de problemas
 
-Uma requisição sem o cabeçalho CSRF ou vinda de uma origem desconhecida recebe 403 `csrf.rejected`. Se o armazenamento de sessões estiver fora do ar, a resposta é 503 `bff.session_store_unavailable` com `Retry-After`, já que o BFF não recorre à memória como plano B. Qualquer outro erro vem do serviço por trás e chega ao console exatamente como o serviço escreveu, com o status e o documento de problema, mesmo quando o serviço não mandou corpo nenhum.
+Uma requisição sem o cabeçalho CSRF ou vinda de uma origem desconhecida recebe 403 `csrf.rejected`. Se o armazenamento de sessões estiver fora do ar, a resposta é 503 `bff.session_store_unavailable` com `Retry-After`, já que o BFF não recorre à memória como plano B. O limite por chamador do próprio BFF conta uma vez só no Redis para todas as réplicas dele, e cada resposta que ele decidiu traz os cabeçalhos `RateLimit-Policy` e `RateLimit`. Qualquer outro erro vem do serviço por trás e chega ao console exatamente como o serviço escreveu, com o status e o documento de problema, mesmo quando o serviço não mandou corpo nenhum.
 
 ## Escopo e limites
 
