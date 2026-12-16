@@ -105,6 +105,8 @@ jobs:
         run: python3 scripts/ci-test-coverage.py
       - name: Demo seed timeline meets its targets
         run: make seed-check
+      - name: Onboarding scripts (make bootstrap is idempotent, make doctor names what is missing)
+        run: python3 -m unittest discover -s tests/Scripts -v
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -326,6 +328,45 @@ jobs:
       - if: failure()
         run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
 
+  onboarding:
+    name: Onboarding, make lab from a fresh clone to a seeded console, timed, then run again to show it changes nothing
+    needs: images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: ./.github/actions/lab-stack
+        with:
+          stack: images
+          images: ${{ needs.images.outputs.images }}
+          fork: ${{ needs.images.outputs.fork }}
+      - name: Nothing is prepared beforehand, as on a fresh clone (no .env, no node_modules, no container running)
+        run: |
+          test ! -e .env
+          test ! -e clients/web/node_modules
+          test ! -e clients/typescript/node_modules
+          test -z "$(docker ps -q)"
+      - name: make lab, timed until a seeded user signs in through the console
+        run: |
+          make lab
+          echo "make lab on a fresh clone: ready in $(cat .lab/ready-seconds) s (service images pulled by digest, not built)" >> "$GITHUB_STEP_SUMMARY"
+      - name: A second run keeps .env byte for byte, seeds nothing and reuses the running console
+        run: |
+          before=$(sha256sum .env)
+          make bootstrap
+          test "$(sha256sum .env)" = "$before"
+          make lab | tee /tmp/lab-second-run.log
+          test "$(sha256sum .env)" = "$before"
+          grep -q "already seeded" /tmp/lab-second-run.log
+          grep -q "already running" /tmp/lab-second-run.log
+          echo "second make lab: ready in $(cat .lab/ready-seconds) s" >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: |
+          cat .lab/web.log || true
+          docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
+
   docs-live:
     name: Docs portal against the running services (Schemathesis, examples, snippets, Try it)
     needs: images
@@ -442,7 +483,7 @@ jobs:
   promote:
     name: Promote the tested images (main tag and release.json)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image]
+    needs: [images, checks, build-and-unit, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image]
     runs-on: ubuntu-latest
     permissions:
       contents: read

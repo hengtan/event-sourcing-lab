@@ -2,12 +2,13 @@ name: Lab stack
 description: >
   Starts the lab on this runner. "infra" brings up EventStoreDB, MongoDB, Postgres, Kafka, Redis and MinIO and waits until each really
   answers. "full" also gets every service image while the infrastructure boots, then starts checkout, transfers, ledger, identity and the
-  BFF and waits for every health endpoint, so a missing service fails here instead of skipping tests later. With "images" (the map the
-  images job publishes) the service images are pulled by digest and never built here. Only on a fork pull request (fork "true") is
+  BFF and waits for every health endpoint, so a missing service fails here instead of skipping tests later. The "images" stack starts
+  nothing and only pins the service images, for a job that brings the lab up itself, as the onboarding job does with make lab. With the
+  images input (the map the images job publishes) the service images are pulled by digest and never built here. Only on a fork pull request (fork "true") is
   an empty map allowed, and then they are built on this runner in one parallel build.
 inputs:
   stack:
-    description: infra or full
+    description: infra, full or images
     required: true
   images:
     description: JSON map from image name to ghcr.io reference pinned by digest, as the images job outputs it. Empty means build here.
@@ -23,7 +24,7 @@ runs:
   using: composite
   steps:
     - name: Refuse to build the service images here unless this is a fork pull request
-      if: inputs.stack == 'full' && inputs.images == ''
+      if: inputs.stack != 'infra' && inputs.images == ''
       shell: bash
       env:
         FORK: ${{ inputs.fork }}
@@ -34,7 +35,7 @@ runs:
         fi
         echo "fork pull request: no images were pushed, so the service images are built on this runner"
     - name: Pin every service image to the digest the images job pushed
-      if: inputs.stack == 'full' && inputs.images != ''
+      if: inputs.stack != 'infra' && inputs.images != ''
       shell: bash
       env:
         IMAGES: ${{ inputs.images }}
@@ -52,6 +53,7 @@ runs:
         echo "UP_BUILD=--no-build" >> "$GITHUB_ENV"
         echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
     - name: Start the infrastructure, and pull or build the service images at the same time
+      if: inputs.stack != 'images'
       shell: bash
       run: |
         make up-infra &
@@ -74,6 +76,7 @@ runs:
         fi
         wait "$infra"
     - name: Wait until every port, EventStoreDB, MinIO and Kafka answer
+      if: inputs.stack != 'images'
       shell: bash
       run: |
         for port in 2113 27017 5432 9092 6379 9000; do

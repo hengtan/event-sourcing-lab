@@ -64,12 +64,13 @@ def image_problems(text):
     if "images" not in all_jobs or "promote" not in all_jobs:
         return ["the workflow needs an images job and a promote job"]
     for name, job in all_jobs.items():
-        if "stack: full" in job:
+        stacks = len(re.findall(r"stack: (?:full|images)\n", job))
+        if stacks:
             if "images" not in needs(job):
                 problems.append(f"job {name} starts the full stack but does not wait for the images job")
-            if job.count("images: ${{ needs.images.outputs.images }}") != job.count("stack: full"):
+            if job.count("images: ${{ needs.images.outputs.images }}") != stacks:
                 problems.append(f"job {name} starts the full stack without passing the image digests, so it would build them again")
-            if job.count("fork: ${{ needs.images.outputs.fork }}") != job.count("stack: full"):
+            if job.count("fork: ${{ needs.images.outputs.fork }}") != stacks:
                 problems.append(f"job {name} starts the full stack without passing the fork flag, so an empty image map could not fail it")
     promote = all_jobs["promote"]
     missing = sorted(set(all_jobs) - {"promote"} - needs(promote))
