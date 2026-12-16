@@ -1,7 +1,8 @@
-import { ArrowLeftRight, Check, LoaderCircle, TriangleAlert, Undo2, Receipt } from "lucide-react";
+import { ArrowLeftRight, Check, ListOrdered, LoaderCircle, TriangleAlert, Undo2, Receipt } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TransferState } from "@lab/api-client";
 import type { AccountsApi, LabStreams, TransfersApi } from "../../lib/lab";
+import { useDetailsShown } from "../../lib/claims";
 import { t } from "../../lib/i18n";
 import { localeFor } from "../../lib/money";
 import { useWatch } from "../../lib/poll";
@@ -9,6 +10,7 @@ import { useStream, type StreamOpener } from "../../lib/useStream";
 import { Amount, Badge, Button, CopyButton, Description, ErrorState, Notice, PageGrid, PageHeader, Section, Skeleton, type Tone } from "../../ui";
 import { maskOf } from "../account/useAccounts";
 import { draftOf } from "./draft";
+import { SagaLog } from "./SagaLog";
 import { SagaTimeline } from "./SagaTimeline";
 import { failureText, headline, isFinal, outcome, type TransferView } from "./model";
 
@@ -94,6 +96,10 @@ export function TransferRun({ api, id, wait, streams }: Props) {
   const currency = useCurrency(api, draft?.currency, [from, to]);
   const when = startedAt ? new Date(startedAt).toLocaleString(localeFor(currency), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "") : undefined;
   const moved = status === "Completed";
+  const details = useDetailsShown();
+  const [log, setLog] = useState(false);
+  const logOpener = useRef<HTMLButtonElement>(null);
+  const entries = value?.history.length ?? 0;
 
   const aside = (
     <Section title={t("transfer.receipt")} first>
@@ -136,10 +142,15 @@ export function TransferRun({ api, id, wait, streams }: Props) {
             {from && to && <p className="receipt-line">{t("transfer.sentLine", { from: maskOf(from), to: maskOf(to), when: when ?? "" })}</p>}
           </section>
         )}
-        <Section title={t("transfer.stepByStep")} first={!value}>
+        <Section title={t("transfer.stepByStep")} first={!value} lead={t("transfer.stepsLead")}>
           {value ? (
             <>
               <SagaTimeline history={value.history} steps={value.steps} running={!settled} currency={currency} />
+              {details && entries > 0 && (
+                <div>
+                  <Button ref={logOpener} variant="link" icon={ListOrdered} onClick={() => setLog(true)} data-testid="saga-log-open">{entries === 1 ? t("transfer.logOpenOne") : t("transfer.logOpen", { count: entries })}</Button>
+                </div>
+              )}
               {why && <Notice tone="info">{why}</Notice>}
               {!settled && !error && <p className="following" aria-live="polite">{polling || streaming ? t("transfer.following") : t("transfer.notDone")}</p>}
               {!settled && !error && !polling && !streaming && <div><Button onClick={() => void refresh()}>{t("common.refreshNow")}</Button></div>}
@@ -156,6 +167,7 @@ export function TransferRun({ api, id, wait, streams }: Props) {
           {value && error && <Notice tone="error">{error}</Notice>}
         </Section>
       </PageGrid>
+      {value && details && <SagaLog open={log} onOpenChange={setLog} history={value.history} steps={value.steps} correlationId={value.correlationId} currency={currency} onCloseAutoFocus={(event) => { event.preventDefault(); logOpener.current?.focus(); }} />}
     </>
   );
 }
