@@ -200,7 +200,7 @@ O `npm run budget` compila com o manifest do Vite, mede o inicial e o que cada t
 | JavaScript total, inicial e sob demanda | 762.259 bytes | 776.369 bytes |
 | Arquivos JavaScript | 1 | 31 |
 
-Os dois lados foram medidos com o mesmo `scripts/bundle-budget.mjs`, com gzip nível 9 do Node, e o CI publica os números de cada commit. O que sobra no arquivo inicial é sobretudo o React DOM (cerca de 207 KB), os dois dicionários de idioma (cerca de 64 KB), o `sonner` dos avisos e os componentes Radix do shell. Ele ainda passa dos 500 kB, por isso o Vite continua avisando sobre chunk grande no build. Os próximos cortes seriam carregar só o idioma ativo e trazer a barra de comandos e os avisos sob demanda, e nenhum deles foi feito.
+Os dois lados foram medidos com o mesmo `scripts/bundle-budget.mjs`, com gzip nível 9 do Node, e o CI publica os números de cada commit. As tabelas comparam a divisão com a base dela, `5af9d3e`. Depois do merge com as mudanças do console que entraram no `main` em seguida, o inicial mediu 511.546 bytes (159.359 com gzip) e a tela que mais se aproximou do limite foi `TransferRun`, com 99.804 bytes somados contra 101.000, ainda dentro do orçamento; o relatório do CI de cada commit é a fonte atual. O que sobra no arquivo inicial é sobretudo o React DOM (cerca de 207 KB), os dois dicionários de idioma (cerca de 64 KB), o `sonner` dos avisos e os componentes Radix do shell. Ele ainda passa dos 500 kB, por isso o Vite continua avisando sobre chunk grande no build. Os próximos cortes seriam carregar só o idioma ativo e trazer a barra de comandos e os avisos sob demanda, e nenhum deles foi feito.
 
 ### O que prova e o que falta
 
