@@ -98,9 +98,22 @@ Ramifique sempre pelo `title`, que é o código estável do erro. O `detail` é 
 | 422 | Regra de negócio, por exemplo saldo insuficiente, ou chave reutilizada com outro corpo |
 | 503 | O serviço está no limite (`service_saturated`), o event store não respondeu uma leitura a tempo (`store.unavailable`) ou não confirmou uma escrita a tempo (`store.outcome_unknown`). Em todos os casos, repita a mesma requisição com a mesma `Idempotency-Key` depois do `Retry-After`. Com `store.outcome_unknown` a escrita pode já ter entrado, então nunca troque a chave: no depósito, no saque e na compra no cartão do Accounts, a repetição com a mesma chave nunca aplica duas vezes; nas outras escritas, confira o recurso antes de mandar um pedido novo para a mesma intenção |
 
+Os erros que o próprio framework responde, antes de chegar ao handler, seguem o mesmo formato e também trazem um código estável no `title`. Assim o front trata um token vencido ou um corpo malformado do mesmo jeito que trata uma regra de negócio:
+
+| Status | `title` | Quando |
+|---|---|---|
+| 400 | `request.invalid` | O corpo JSON ou um parâmetro não bate com o que a operação recebe |
+| 401 | `auth.unauthenticated` | Token ausente, vencido, revogado ou inválido, ou `X-Admin-Key` errada. O header `WWW-Authenticate` continua na resposta |
+| 403 | `auth.forbidden` | O token é válido, mas o papel não permite a operação |
+| 404 | `route.not_found` | Nenhuma operação responde nesse caminho |
+| 405 | `request.method_not_allowed` | O caminho existe, mas não aceita esse método. O header `Allow` lista os que aceita |
+| 415 | `request.unsupported_media_type` | O corpo não veio como `application/json` |
+
+Um status sem código próprio ganha `http.{status}`, por exemplo `http.410`. O middleware fica em `src/BuildingBlocks/Lab.Web/FrameworkProblems.cs` e só escreve o documento quando a resposta saiu sem corpo e sem `Content-Type`, por isso um erro que o serviço já escreveu mantém o próprio código. O BFF repassa o status e o corpo do serviço exatamente como chegaram. A prova está em `FrameworkProblemsTests` e em `ProxyTests`.
+
 Cada recurso tem o seu código de 404: `aggregate.not_found` (conta), `transfer.not_found`, `order.not_found`, `payment.not_found`, `invoice.not_found`, `fraud_flag.not_found`, `stock.not_found` e `projection.not_found`.
 
-Para pedidos, um 404 em pagamento ou nota fiscal logo depois do `POST /orders` não é erro: é o serviço ainda não ter processado, ou nunca vir a processar (pedido cancelado por falta de estoque não gera pagamento nem nota). Trate como "ainda não" e consulte de novo até o pedido chegar a `Completed` ou `Cancelled`. Já o 404 de `/flags/{orderId}` é ambíguo, porque pode significar "sem alerta de fraude" ou "ainda não analisado", e o contrato não permite distinguir. A única exceção ao `problem+json` é o 404 sem corpo de `/admin/projections/{name}/rebuild` quando o servidor não tem chave admin configurada, e isso é de propósito, para a rota não revelar que existe.
+Para pedidos, um 404 em pagamento ou nota fiscal logo depois do `POST /orders` não é erro: é o serviço ainda não ter processado, ou nunca vir a processar (pedido cancelado por falta de estoque não gera pagamento nem nota). Trate como "ainda não" e consulte de novo até o pedido chegar a `Completed` ou `Cancelled`. Já o 404 de `/flags/{orderId}` é ambíguo, porque pode significar "sem alerta de fraude" ou "ainda não analisado", e o contrato não permite distinguir. Quando o servidor não tem chave admin configurada, `/admin/projections/{name}/rebuild` e `/admin/reconciliation` respondem 404 `route.not_found`, igual a um caminho que não existe, e isso é de propósito, para a rota não revelar que existe. A única exceção ao `problem+json` é o 400 que o Kestrel devolve antes de a aplicação rodar, quando a linha do pedido ou um header vem malformado (um `X-Correlation-Id` com caractere de controle, por exemplo): esse sai sem corpo, porque nenhum middleware chega a vê-lo.
 
 ### Consistência eventual
 O sistema é assíncrono de verdade, por isso o front precisa distinguir dois tipos de resposta:

@@ -271,6 +271,7 @@ Esforço: P (poucos dias), M (cerca de uma semana), G (mais de uma semana), no m
 |---|---|---|---|
 | Os serviços da demo pública são publicados à mão por `scripts/deploy-vps.sh`; não há pipeline que leve uma mudança dos serviços à VPS, então a demo pode ficar atrás do `main` | [DEPLOY.md](DEPLOY.md) | M | Em parte |
 | `POST /transfers` sem `Idempotency-Key` responde 401 (a autenticação roda antes) em vez do erro de cabeçalho que o contrato declara | `docs-site/CONTRACT-FINDINGS.md` | P | Em parte |
+| Os erros que o próprio framework responde (400 de corpo que não casa, 401, 403, 404 de rota, 405 e 415) saíam sem corpo e sem `Content-Type`, embora o contrato prometa `application/problem+json`; agora saem com o documento e um código estável no `title` (`FrameworkProblemsTests`). Fica de fora o 400 que o Kestrel devolve antes da aplicação, para linha ou cabeçalho malformado | `docs/FRONT-CONTRACT.md`, `docs-site/CONTRACT-FINDINGS.md` | M | Feito |
 | O teto de e-mails por endereço é por processo e em memória; com N réplicas vale N vezes | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | P | Em parte |
 | Contas pendentes nunca expiravam; agora uma varredura apaga as mais velhas que `Auth:PendingAccountDays` e libera o e-mail | [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md) | P | Feito |
 | As projeções do Accounts rodam numa réplica só, sem eleição de líder; se ela cai, o read model e o SSE param até ela voltar | [GATEWAY.md](GATEWAY.md) | M | Só desenho |

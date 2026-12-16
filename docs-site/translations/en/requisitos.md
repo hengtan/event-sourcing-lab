@@ -271,6 +271,7 @@ Effort: S (a few days), M (about a week), L (more than a week), on the same scal
 |---|---|---|---|
 | The services of the public demo are published by hand with `scripts/deploy-vps.sh`; no pipeline takes a service change to the VPS, so the demo can fall behind `main` | [DEPLOY.md](DEPLOY.md) | M | Partially |
 | `POST /transfers` without an `Idempotency-Key` answers 401 (authentication runs first) instead of the header error the contract declares | `docs-site/CONTRACT-FINDINGS.md` | S | Partially |
+| Errors the framework answers by itself (a 400 for a body that doesn't bind, 401, 403, a 404 for an unknown route, 405 and 415) left with no body and no `Content-Type`, although the contract promises `application/problem+json`; they now carry the document with a stable code in `title` (`FrameworkProblemsTests`). The 400 that Kestrel answers before the application runs, for a malformed request line or header, stays out | `docs/FRONT-CONTRACT.md`, `docs-site/CONTRACT-FINDINGS.md` | M | Done |
 | The cap of e-mails per address is per process and in memory; with N replicas it is N times larger | [SEGURANCA-IDENTIDADE.md](SEGURANCA-IDENTIDADE.md) | S | Partially |
 | Pending accounts used to live forever; a sweep now deletes the ones older than `Auth:PendingAccountDays` and frees the e-mail | [RECUPERACAO-DE-SENHA.md](RECUPERACAO-DE-SENHA.md) | S | Done |
 | Accounts projections run on one replica only, with no leader election; if it goes down, the read model and SSE stop until it comes back | [GATEWAY.md](en/GATEWAY.md) | M | Design only |
