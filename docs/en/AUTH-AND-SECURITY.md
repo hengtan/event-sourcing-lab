@@ -72,6 +72,7 @@ What exists:
 
 - `DELETE /sessions/current` (operation `logout`) requires a valid token, writes the `jti` of the token you used into a revocation list and returns 204. Calling it again with the same token still returns 204, so it's idempotent. Because the `jti` comes from the authenticated token and never from the body, nobody can revoke someone else's session.
 - Every bearer validation (Identity, Accounts, Transfers, Ledger, Orders and the others that use `AddLabWeb`) checks the same list in the `OnTokenValidated` event, and that code lives in one place, `Lab.Auth/TokenRevocation.cs`. A revoked token gets 401.
+- Every 401 and 403 the authentication layer answers carries an `application/problem+json` body, so you branch on `title` here too: `auth.unauthenticated` for a missing, expired, revoked or invalid token (the `WWW-Authenticate` challenge stays on the response) and `auth.forbidden` for a valid token whose role doesn't allow the operation. The same middleware gives the other errors the framework answers by itself a stable code (`request.invalid`, `route.not_found`, `request.method_not_allowed`, `request.unsupported_media_type`), and `FrameworkProblemsTests` proves each one. The full table is in [FRONT-CONTRACT.md](../FRONT-CONTRACT.md#erros).
 - The list is an interface (`ITokenRevocationStore`) with two implementations: in memory (`Lab.Auth`) and Mongo (`Lab.Auth.Mongo`, database `auth`, collection `revoked_tokens`). Mongo stores `_id = jti` and `expiresAt = token exp + 30 s` with a TTL index, so Mongo deletes the entry on its own once the token would have expired anyway. Reads filter on `expiresAt > now`, which means an expired entry never counts as revoked, even before the TTL monitor (about every 60 s) removes it.
 - The access token lifetime is configurable (`Auth:SessionMinutes`, default 5). It was 30 before the refresh token existed, so the window for a stolen token shrank to one sixth.
 
@@ -240,7 +241,7 @@ The proxy does several things on each call:
 
 - It sets `Authorization: Bearer` from the session, so the client's `Cookie` and `Authorization` never go any further.
 - It forwards only an allow-list of request headers (`Accept`, `Content-Type`, `Idempotency-Key`, `traceparent`, `Last-Event-ID`, `X-Correlation-Id`, `If-Match` and a few more) and of response headers.
-- It returns the service status and `application/problem+json` untouched, except that a relative `Location` gets the `/api/{service}` prefix.
+- It returns the service status and `application/problem+json` untouched, including a status that came back without a body, which the BFF never turns into a problem of its own (`RelayAsIs`). The one exception is that a relative `Location` gets the `/api/{service}` prefix.
 - It forwards the client IP in `X-Forwarded-For`, so Identity's per-IP limit keeps working. Identity trusts that header only from the compose network (`Proxy:TrustedNetworks`).
 - It passes SSE through without buffering (`ResponseHeadersRead`, flush per chunk, cancellation propagated, `Last-Event-ID` and the 15 s heartbeat intact).
 - It continues the trace (`traceparent`), so Jaeger shows the BFF and the service in one tree.

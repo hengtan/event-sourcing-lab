@@ -12,9 +12,16 @@ curl -i -H $'X-Correlation-Id: a\x01b' http://localhost:5080/health
 
 The middleware now goes through `CorrelationContext.Accept`: an id of 1 to 64 characters from `A-Za-z0-9._:-` is kept as sent, anything else (control characters, spaces, a value that is too long, empty) is replaced by a new id, so nothing unvalidated reaches logs, events or outbox rows. The contract still declares the header as any string, which is how Schemathesis kept generating it. `tests/contract/correlation.test.mjs` is no longer a `todo`: it runs on every build and fails if a service answers 5xx again. The `Server error` class left the intermittent list of the four services that had it in `known-findings.json`, so the ratchet fails if it comes back.
 
-## 2. Empty error bodies where the contract promises problem+json
+## 2. Empty error bodies where the contract promises problem+json (fixed in the application, not in Kestrel)
 
-Many 4xx answers come from the framework (invalid UUID in a path gives a bare 404, malformed bodies and rejected headers give a bare 400, a missing token gives a bare 401) with no body and no `Content-Type`, while the contract lists `application/problem+json`. Schemathesis reports this as "Missing Content-Type header" and "JSON deserialization error" on all eleven services.
+Many 4xx answers used to come from the framework (invalid UUID in a path gave a bare 404, a malformed body a bare 400, a missing token a bare 401) with no body and no `Content-Type`, while the contract lists `application/problem+json`. `src/BuildingBlocks/Lab.Web/FrameworkProblems.cs` now writes the problem document for any 4xx or 5xx that leaves the pipeline bare, with a stable code in `title` (`request.invalid`, `auth.unauthenticated`, `auth.forbidden`, `route.not_found`, `request.method_not_allowed`, `request.unsupported_media_type`, or `http.{status}` for the rest), and the contracts now declare that body on the 401 and 403 that named none. `FrameworkProblemsTests` proves each status.
+
+Schemathesis still reports "Missing Content-Type header" and "JSON deserialization error" on all eleven services, and that is expected: every empty 400 left in the run carries a header value Kestrel refuses, an `X-Correlation-Id` with a control or non-ASCII character or, where the report masks the value, an `Idempotency-Key` on a request with nothing else the application could refuse. Kestrel answers those before the application pipeline runs, so no middleware can write a body. The classes stay in `known-findings.json` for that reason only. Declaring a `pattern` on those headers would not help, because the service replaces an invalid correlation id instead of refusing it, and the negative run would then report the header as accepted.
+
+Fixing the empty bodies also unmasked two cases the empty 400 used to hide, both fixed at the source:
+
+- `PUT /stock/{sku}` with `{}` answered 200 and set the stock to zero, because a missing `int` defaults to 0. `available` is now `[JsonRequired]` (`SetStockRequestTests`), so the body is a 400 `request.invalid`.
+- Identity's password reset routes answered 429 to the negative run, because their per-address limits (3 and 10 a minute) had no Compose variable and the CI could not raise them like the other Identity limits. `RATE_LIMIT_PASSWORD_RESET_REQUEST_PERMIT` and `RATE_LIMIT_PASSWORD_RESET_PERMIT` now exist with the same defaults, and the CI environment raises them.
 
 ## 3. Schemas that accept what the services reject
 

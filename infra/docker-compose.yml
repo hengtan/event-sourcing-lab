@@ -184,6 +184,8 @@ services:
       RateLimit__Refresh__Permit: ${RATE_LIMIT_REFRESH_PERMIT:-30}
       RateLimit__Confirm__Permit: ${RATE_LIMIT_CONFIRM_PERMIT:-10}
       RateLimit__Resend__Permit: ${RATE_LIMIT_RESEND_PERMIT:-3}
+      RateLimit__PasswordResetRequest__Permit: ${RATE_LIMIT_PASSWORD_RESET_REQUEST_PERMIT:-3}
+      RateLimit__PasswordReset__Permit: ${RATE_LIMIT_PASSWORD_RESET_PERMIT:-10}
       Email__Provider: ${EMAIL_PROVIDER:-smtp}
       Email__From: ${EMAIL_FROM:-no-reply@lab.local}
       Email__Smtp__Host: ${EMAIL_SMTP_HOST:-mailpit}
