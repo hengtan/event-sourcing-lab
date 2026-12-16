@@ -103,6 +103,8 @@ jobs:
         run: scripts/secret-scan.sh --all
       - name: Every test project is run by some CI job
         run: python3 scripts/ci-test-coverage.py
+      - name: make init writes a complete .env and never replaces a value that is set
+        run: make init-test
       - name: Demo seed timeline meets its targets
         run: make seed-check
       - uses: actions/setup-node@v4
