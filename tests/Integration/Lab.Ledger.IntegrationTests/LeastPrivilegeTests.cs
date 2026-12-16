@@ -707,7 +707,10 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
         await store.PostAsync(Fund("fund-b", tenant, b, 10_00), default);
         await TamperAsync(book.Owner, "DELETE FROM ledger_balances WHERE account = @a", ("a", AccountCode.Wallet(tenant, b, "GBP")));
         await TamperAsync(book.Owner, "UPDATE ledger_postings SET amount = -500 WHERE account = @a", ("a", AccountCode.Wallet(tenant, a, "GBP")));
+        await TamperAsync(book.Owner, "UPDATE ledger_postings SET amount = 500 WHERE account = @a AND journal_id = (SELECT id FROM ledger_journals WHERE tenant_id = @t AND reference = 'fund-a')",
+            ("a", AccountCode.Clearing(tenant, "GBP")), ("t", tenant));
         var before = await CheckOf(book.App, tenant);
+        before.Unbalanced.ShouldBeEmpty();
 
         var rebuild = await LedgerBookRepair.RebuildBalancesAsync(book.Owner, default);
 
@@ -734,7 +737,9 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
 
         await store.PostAsync(Journal.Create("take-back-7", tenant, "GBP", "incident", Now,
             [new(wallet, -7_00), new(AccountCode.Clearing(tenant, "GBP"), 7_00)]).Value, default);
-        (await LedgerBookRepair.RebuildBalancesAsync(book.Owner, default)).Rebuilt.ShouldHaveSingleItem().Moved.ShouldBe((Int128)7_00);
+        (await LedgerBookRepair.RebuildBalancesAsync(book.Owner, default)).Refusals.ShouldBe(
+            [$"the postings of {wallet} include journal fund-a of tenant {tenant}, which does not add up to zero; correct it with correct-journal first"]);
+        (await store.BalanceAsync(wallet, default)).ShouldBe(93_00);
         await ResolveAsync(ops, opsStore, tenant, "journal:fund-a", "Took the 7.00 back with take-back-7.");
         (await check.RunAsync(default)).Opened.ShouldBe(1);
         (await CheckOf(book.App, tenant)).Unbalanced.ShouldHaveSingleItem().Sum.ShouldBe(7_00);
@@ -749,10 +754,12 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
         var output = new StringWriter();
         var exit = await LedgerRepairCommand.RunAsync(["accept-journal", tenant, "fund-a", "Incident", "42:", "line", "edited", "by", "+7.00,", "taken", "back", "by", "take-back-7"], configuration, output, default);
 
-        exit.ShouldBe(0);
+        exit.ShouldBe(2);
         output.ToString().ShouldContain($"accepted journal fund-a (");
         output.ToString().ShouldContain($"of tenant {tenant} with 2 lines adding up to +700; a change to its lines reports it again");
         (await ScalarAsync(book.Owner, "SELECT COUNT(*) FROM ledger_accepted_journals WHERE reason = 'Incident 42: line edited by +7.00, taken back by take-back-7' AND accepted_by = 'lab'")).ShouldBe(1);
+        (await CheckOf(book.App, tenant)).ShouldSatisfyAllConditions(t => t.Unbalanced.ShouldBeEmpty(), t => t.Drifts.ShouldBe([new BalanceDrift(wallet, 93_00, 100_00)]));
+        (await LedgerBookRepair.RebuildBalancesAsync(book.Owner, default)).Rebuilt.ShouldHaveSingleItem().Moved.ShouldBe((Int128)7_00);
         (await CheckOf(book.App, tenant)).Clean.ShouldBeTrue();
         await ResolveAsync(ops, opsStore, tenant, "journal:fund-a", "Accepted by the owner after take-back-7.");
         (await check.RunAsync(default)).Opened.ShouldBe(0);
@@ -764,6 +771,212 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
         (await check.RunAsync(default)).Opened.ShouldBe(2);
         (await opsStore.ListAsync(tenant, null, default)).Single(i => i.Subject == "journal:fund-a").Status.ShouldNotBe(OpsStatus.Resolved);
     }
+
+    [RequiresLedgerPostgresFact]
+    public async Task The_rebuild_refuses_to_turn_an_edited_line_into_money_before_the_journal_is_corrected()
+    {
+        await using var book = await FreshBookAsync("mint");
+        var tenant = NewTenant();
+        var customer = Guid.NewGuid();
+        var wallet = AccountCode.Wallet(tenant, customer, "GBP");
+        var store = new PostgresJournalStore(book.App);
+        await store.PostAsync(Fund("fund-a", tenant, customer, 100_00), default);
+        await TamperAsync(book.Owner, "UPDATE ledger_postings SET amount = amount + 700 WHERE account = @a", ("a", wallet));
+        var before = await CheckOf(book.App, tenant);
+        before.Drifts.ShouldBe([new BalanceDrift(wallet, 100_00, 107_00)]);
+        before.Unbalanced.ShouldHaveSingleItem().Sum.ShouldBe(7_00);
+
+        var rebuild = await LedgerBookRepair.RebuildBalancesAsync(book.Owner, default);
+
+        rebuild.Succeeded.ShouldBeFalse();
+        rebuild.Refusals.ShouldBe([$"the postings of {wallet} include journal fund-a of tenant {tenant}, which does not add up to zero; correct it with correct-journal first"]);
+        (await store.BalanceAsync(wallet, default)).ShouldBe(100_00);
+
+        var output = new StringWriter();
+        var exit = await LedgerRepairCommand.RunAsync(["repair-balances"], OwnerConfiguration(book), output, default);
+
+        exit.ShouldBe(1);
+        output.ToString().ShouldContain("outcome: refused, the transaction was rolled back and no balance changed");
+        (await store.BalanceAsync(wallet, default)).ShouldBe(100_00);
+        (await CheckOf(book.App, tenant)).ShouldBeEquivalentTo(before);
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task The_rebuild_refuses_an_account_whose_lines_lost_their_journal()
+    {
+        await using var book = await FreshBookAsync("orphan");
+        var tenant = NewTenant();
+        var customer = Guid.NewGuid();
+        var wallet = AccountCode.Wallet(tenant, customer, "GBP");
+        var store = new PostgresJournalStore(book.App);
+        await store.PostAsync(Fund("fund-a", tenant, customer, 100_00), default);
+        await store.PostAsync(Journal.Create("spend", tenant, "GBP", "spend", Now, [new(wallet, -40_00), new(AccountCode.Clearing(tenant, "GBP"), 40_00)]).Value, default);
+        await TamperAsync(book.Owner, "UPDATE ledger_balances SET balance = balance + 1 WHERE account = @a", ("a", wallet));
+        await TamperAsync(book.Owner, "DELETE FROM ledger_journals WHERE tenant_id = @t AND reference = 'fund-a'", ("t", tenant));
+
+        var rebuild = await LedgerBookRepair.RebuildBalancesAsync(book.Owner, default);
+
+        rebuild.Refusals.ShouldBe([$"the postings of {wallet} include lines whose journal is gone"]);
+        (await store.BalanceAsync(wallet, default)).ShouldBe(60_01);
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task The_rebuild_adds_no_balance_row_for_an_account_whose_postings_add_up_to_zero()
+    {
+        await using var book = await FreshBookAsync("zero");
+        var tenant = NewTenant();
+        var customer = Guid.NewGuid();
+        var wallet = AccountCode.Wallet(tenant, customer, "GBP");
+        var store = new PostgresJournalStore(book.App);
+        await store.PostAsync(Fund("fund-a", tenant, customer, 10_00), default);
+        await store.PostAsync(Journal.Create("spend", tenant, "GBP", "spend", Now, [new(wallet, -10_00), new(AccountCode.Clearing(tenant, "GBP"), 10_00)]).Value, default);
+        await TamperAsync(book.Owner, "DELETE FROM ledger_balances WHERE account = @a", ("a", wallet));
+        (await CheckOf(book.App, tenant)).Clean.ShouldBeTrue();
+
+        var rebuild = await LedgerBookRepair.RebuildBalancesAsync(book.Owner, default);
+
+        rebuild.Succeeded.ShouldBeTrue();
+        rebuild.Rebuilt.ShouldBeEmpty();
+        (await ScalarAsync(book.Owner, "SELECT COUNT(*) FROM ledger_balances WHERE account = @a", ("a", wallet))).ShouldBe(0);
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task Correct_journal_takes_an_edited_line_back_into_suspense_without_ever_moving_the_balance_the_customer_spends()
+    {
+        await using var book = await FreshBookAsync("correct");
+        var tenant = NewTenant();
+        var customer = Guid.NewGuid();
+        var wallet = AccountCode.Wallet(tenant, customer, "GBP");
+        var clearing = AccountCode.Clearing(tenant, "GBP");
+        var suspense = AccountCode.Suspense(tenant, "GBP");
+        var store = new PostgresJournalStore(book.App);
+        await store.PostAsync(Fund("fund-a", tenant, customer, 100_00), default);
+        await TamperAsync(book.Owner, "UPDATE ledger_postings SET amount = amount + 700 WHERE account = @a", ("a", wallet));
+        var opsStore = new PostgresOpsStore(book.App);
+        var ops = new OpsService(opsStore, TimeProvider.System);
+        var check = new BookIntegrityCheck(new PostgresJournalStore(book.App), ops, TimeProvider.System);
+        (await check.RunAsync(default)).Opened.ShouldBe(2);
+
+        (await Should.ThrowAsync<PostgresException>(() => LedgerBookRepair.CorrectJournalAsync(book.App, tenant, "fund-a", wallet, "quietly", TimeProvider.System, default)))
+            .SqlState.ShouldBe(InsufficientPrivilege);
+
+        var output = new StringWriter();
+        var exit = await LedgerRepairCommand.RunAsync(["correct-journal", tenant, "fund-a", wallet, "Incident", "42:", "line", "edited", "by", "+7.00"], OwnerConfiguration(book), output, default);
+
+        exit.ShouldBe(0);
+        var text = output.ToString();
+        text.ShouldContain($"booked correction:fund-a: -700 on {wallet} and +700 on {suspense}");
+        text.ShouldContain($"  account {wallet}: the stored balance already matched its postings and did not move");
+        text.ShouldContain($"  account {suspense}: the missing balance row was added from its postings");
+        text.ShouldContain($"accepted journal fund-a (");
+        text.ShouldContain($"of tenant {tenant} with 2 lines adding up to +700, corrected by correction:fund-a; a change to its lines reports it again");
+        text.ShouldContain("outcome: clean");
+        (await store.BalanceAsync(wallet, default)).ShouldBe(100_00);
+        (await store.BalanceAsync(suspense, default)).ShouldBe(7_00);
+        (await store.BalanceAsync(clearing, default)).ShouldBe(-100_00);
+        (await ScalarAsync(book.Owner, "SELECT COUNT(*) FROM ledger_accepted_journals WHERE reason = 'Incident 42: line edited by +7.00 (corrected by correction:fund-a)' AND accepted_by = 'lab'")).ShouldBe(1);
+        (await store.ByReferenceAsync(tenant, "correction:fund-a", default)).ShouldNotBeNull().Postings.ShouldBe([new Posting(wallet, -7_00), new Posting(suspense, 7_00)]);
+        (await CheckOf(book.App, tenant)).Clean.ShouldBeTrue();
+        foreach (var item in (await opsStore.ListAsync(tenant, null, default)).Where(i => i.Status != OpsStatus.Resolved))
+        {
+            await ResolveAsync(ops, opsStore, tenant, item.Subject, "Corrected by the owner with correct-journal.");
+        }
+
+        (await check.RunAsync(default)).Opened.ShouldBe(0);
+
+        var again = new StringWriter();
+        (await LedgerRepairCommand.RunAsync(["correct-journal", tenant, "fund-a", wallet, "again"], OwnerConfiguration(book), again, default)).ShouldBe(1);
+        again.ToString().ShouldContain($"refused: journal fund-a of tenant {tenant} was already accepted with the lines it has now");
+        (await store.BalanceAsync(suspense, default)).ShouldBe(7_00);
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task Correct_journal_brings_back_a_balance_edited_along_with_its_line_and_records_money_taken_away_as_negative_suspense()
+    {
+        await using var book = await FreshBookAsync("taken");
+        var tenant = NewTenant();
+        var customer = Guid.NewGuid();
+        var wallet = AccountCode.Wallet(tenant, customer, "GBP");
+        var suspense = AccountCode.Suspense(tenant, "GBP");
+        var store = new PostgresJournalStore(book.App);
+        await store.PostAsync(Fund("fund-a", tenant, customer, 100_00), default);
+        await TamperAsync(book.Owner, "UPDATE ledger_postings SET amount = amount - 300 WHERE account = @a", ("a", wallet));
+        await TamperAsync(book.Owner, "UPDATE ledger_balances SET balance = balance - 300 WHERE account = @a", ("a", wallet));
+        (await CheckOf(book.App, tenant)).Drifts.ShouldBeEmpty();
+
+        var (corrected, refusal) = await LedgerBookRepair.CorrectJournalAsync(book.Owner, tenant, "fund-a", wallet, "Incident 43", TimeProvider.System, default);
+
+        refusal.ShouldBeNull();
+        corrected.ShouldNotBeNull().TakenBack.ShouldBe(3_00);
+        corrected.Balances.ShouldBe([new RebuiltBalance(wallet, tenant, 97_00, tenant, 100_00), new RebuiltBalance(suspense, null, null, tenant, -3_00)]);
+        (await store.BalanceAsync(wallet, default)).ShouldBe(100_00);
+        (await store.BalanceAsync(suspense, default)).ShouldBe(-3_00);
+        (await CheckOf(book.App, tenant)).Clean.ShouldBeTrue();
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task Correct_journal_refuses_what_it_cannot_vouch_for_and_changes_nothing()
+    {
+        await using var book = await FreshBookAsync("refuse");
+        var tenant = NewTenant();
+        var (a, b) = (Guid.NewGuid(), Guid.NewGuid());
+        var wallet = AccountCode.Wallet(tenant, a, "GBP");
+        var clearing = AccountCode.Clearing(tenant, "GBP");
+        var store = new PostgresJournalStore(book.App);
+        await store.PostAsync(Fund("fund-a", tenant, a, 5_00), default);
+        await store.PostAsync(Fund("fund-a2", tenant, a, 1_00), default);
+        await store.PostAsync(Fund("fund-b", tenant, b, 5_00), default);
+        await store.PostAsync(Fund("fund-c", tenant, b, 1_00), default);
+        await TamperAsync(book.Owner, "UPDATE ledger_postings SET amount = amount + 700 WHERE account = @a AND journal_id = (SELECT id FROM ledger_journals WHERE tenant_id = @t AND reference = 'fund-a')",
+            ("a", clearing), ("t", tenant));
+        await TamperAsync(book.Owner, "UPDATE ledger_postings SET amount = amount + 1 WHERE account = @a AND journal_id = (SELECT id FROM ledger_journals WHERE tenant_id = @t AND reference = 'fund-b')",
+            ("a", AccountCode.Wallet(tenant, b, "GBP")), ("t", tenant));
+        await TamperAsync(book.Owner, "UPDATE ledger_postings SET amount = amount + 2 WHERE account = @a AND journal_id = (SELECT id FROM ledger_journals WHERE tenant_id = @t AND reference = 'fund-c')",
+            ("a", AccountCode.Wallet(tenant, b, "GBP")), ("t", tenant));
+        var before = await CheckOf(book.App, tenant);
+
+        async Task<string?> Refused(string reference, string account, string reason = "incident") =>
+            (await LedgerBookRepair.CorrectJournalAsync(book.Owner, tenant, reference, account, reason, TimeProvider.System, default)).Refusal;
+
+        (await Refused("fund-a", wallet, " ")).ShouldBe("give the reason for the correction, naming the incident");
+        (await Refused("nowhere", wallet)).ShouldBe($"tenant {tenant} has no journal nowhere");
+        (await Refused("fund-a2", wallet)).ShouldBe($"journal fund-a2 of tenant {tenant} adds up to zero, so there is nothing to correct");
+        (await Refused("fund-a", AccountCode.Wallet(tenant, b, "GBP"))).ShouldBe($"journal fund-a of tenant {tenant} has no line on {AccountCode.Wallet(tenant, b, "GBP")}; name the account whose line was changed");
+        (await Refused("fund-a", wallet)).ShouldBe($"the postings of {wallet} would add up to a negative balance after the correction, which that account may never hold");
+        (await Refused("fund-b", AccountCode.Wallet(tenant, b, "GBP"))).ShouldBe(
+            $"the postings of {AccountCode.Wallet(tenant, b, "GBP")} include journal fund-c of tenant {tenant}, which does not add up to zero; correct it with correct-journal first");
+
+        var output = new StringWriter();
+        (await LedgerRepairCommand.RunAsync(["correct-journal", tenant, "fund-a", wallet, "incident"], OwnerConfiguration(book), output, default)).ShouldBe(1);
+        output.ToString().ShouldContain("outcome: refused, the transaction was rolled back and nothing was booked");
+        (await CheckOf(book.App, tenant)).ShouldBeEquivalentTo(before);
+        (await ScalarAsync(book.Owner, "SELECT COUNT(*) FROM ledger_journals WHERE reference LIKE 'correction:%'")).ShouldBe(0);
+        (await ScalarAsync(book.Owner, "SELECT COUNT(*) FROM ledger_accepted_journals")).ShouldBe(0);
+    }
+
+    [RequiresLedgerPostgresFact]
+    public async Task An_accepted_journal_rewritten_into_lines_that_spell_the_same_text_is_reported_again()
+    {
+        await using var book = await FreshBookAsync("spell");
+        var tenant = NewTenant();
+        var customer = Guid.NewGuid();
+        var wallet = AccountCode.Wallet(tenant, customer, "GBP");
+        var clearing = AccountCode.Clearing(tenant, "GBP");
+        await new PostgresJournalStore(book.App).PostAsync(Fund("fund-a", tenant, customer, 100_00), default);
+        await TamperAsync(book.Owner, "UPDATE ledger_postings SET amount = amount + 700 WHERE account = @a", ("a", wallet));
+        (await LedgerBookRepair.AcceptJournalAsync(book.Owner, tenant, "fund-a", "Incident 44", default)).Accepted.ShouldNotBeNull();
+        (await CheckOf(book.App, tenant)).Unbalanced.ShouldBeEmpty();
+
+        await TamperAsync(book.Owner, """
+            DELETE FROM ledger_postings WHERE line = 1 AND journal_id = (SELECT id FROM ledger_journals WHERE tenant_id = @t AND reference = 'fund-a');
+            UPDATE ledger_postings SET account = @w || ':10700,1:' || @c, amount = -10000 WHERE line = 0 AND journal_id = (SELECT id FROM ledger_journals WHERE tenant_id = @t AND reference = 'fund-a');
+            """, ("t", tenant), ("w", wallet), ("c", clearing));
+
+        (await CheckOf(book.App, tenant)).Unbalanced.ShouldHaveSingleItem().ShouldSatisfyAllConditions(j => j.Reference.ShouldBe("fund-a"), j => j.Sum.ShouldBe(-100_00), j => j.Lines.ShouldBe(1));
+    }
+
+    private static IConfiguration OwnerConfiguration(Book book) =>
+        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Postgres:MigrationConnectionString"] = book.OwnerConnection }).Build();
 
     private Task<TenantBookCheck> CheckOf(string tenant) => CheckOf(db.App, tenant);
 

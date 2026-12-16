@@ -7,7 +7,8 @@ using Npgsql;
 namespace Lab.Ledger.Infrastructure;
 
 /// <summary>
-/// <c>repair-balances</c> and <c>accept-journal &lt;tenant&gt; &lt;reference&gt; &lt;reason&gt;</c>, run from the Ledger binary as the migration
+/// <c>correct-journal &lt;tenant&gt; &lt;reference&gt; &lt;account&gt; &lt;reason&gt;</c>, <c>repair-balances</c> and
+/// <c>accept-journal &lt;tenant&gt; &lt;reference&gt; &lt;reason&gt;</c>, run from the Ledger binary as the migration
 /// owner (Postgres:MigrationConnectionString), the same one-shot job that runs <c>migrate</c>. Each one prints what it changed as a difference,
 /// never as a balance, and then runs the same check as <c>verify</c> on the result. Exit code 0 means the book is clean afterwards, 2 means the
 /// command ran but something is still reported, and 1 means it was refused and nothing changed.
@@ -48,6 +49,26 @@ public static class LedgerRepairCommand
             await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
                 $"rebuilt {BookIntegrityCheck.Counted(rebuild.Rebuilt.Count, "balance row", "balance rows")} from the postings; no journal or line changed"));
         }
+        else if (args[0] == "correct-journal")
+        {
+            var (corrected, why) = await LedgerBookRepair.CorrectJournalAsync(owner, args[1], args[2], args[3], string.Join(' ', args.Skip(4)), TimeProvider.System, ct);
+            if (corrected is null)
+            {
+                await output.WriteLineAsync($"refused: {why}");
+                await output.WriteLineAsync("outcome: refused, the transaction was rolled back and nothing was booked");
+                return 1;
+            }
+
+            await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
+                $"booked {corrected.CorrectionReference}: {Signed(corrected.TakenBack)} on {corrected.Account} and {Signed(-(Int128)corrected.TakenBack)} on {corrected.Suspense}"));
+            foreach (var row in corrected.Balances)
+            {
+                await output.WriteLineAsync(Describe(row));
+            }
+
+            await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
+                $"accepted journal {corrected.Accepted.Reference} ({corrected.Accepted.JournalId:N}) of tenant {args[1]} with {BookIntegrityCheck.Counted(corrected.Accepted.Lines, "line", "lines")} adding up to {Signed(corrected.Accepted.Sum)}, corrected by {corrected.CorrectionReference}; a change to its lines reports it again"));
+        }
         else
         {
             var (accepted, why) = await LedgerBookRepair.AcceptJournalAsync(owner, args[1], args[2], string.Join(' ', args.Skip(3)), ct);
@@ -68,9 +89,9 @@ public static class LedgerRepairCommand
     /// <summary>Why the command cannot run, before anything connects. Null when it can.</summary>
     public static string? Refusal(IReadOnlyList<string> args, IConfiguration configuration)
     {
-        if (args is not ["repair-balances"] && args is not ["accept-journal", _, _, _, ..])
+        if (args is not ["repair-balances"] && args is not ["accept-journal", _, _, _, ..] && args is not ["correct-journal", _, _, _, _, ..])
         {
-            return "use repair-balances, or accept-journal <tenant> <reference> <reason>";
+            return "use repair-balances, correct-journal <tenant> <reference> <account> <reason>, or accept-journal <tenant> <reference> <reason>";
         }
 
         if (LedgerCellTopology.Read(configuration, TenantCatalog.From(configuration)) is not null)
@@ -89,6 +110,11 @@ public static class LedgerRepairCommand
         if (row.Stored is null)
         {
             return $"  account {row.Account}: the missing balance row was added from its postings";
+        }
+
+        if (row.Moved == 0 && string.Equals(row.StoredTenant, row.TenantId, StringComparison.Ordinal))
+        {
+            return $"  account {row.Account}: the stored balance already matched its postings and did not move";
         }
 
         var moved = row.Moved == 0 ? string.Empty : $"moved by {Signed(row.Moved)}";

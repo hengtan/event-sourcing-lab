@@ -135,16 +135,16 @@ public class BookIntegrityCheckTests
     }
 
     [Theory]
-    [InlineData(2, 700, "Journal fund-a (00000000000000000000000000000000) has 2 lines that add up to 700 instead of zero. Its lines were changed outside the service. Book a correcting journal that takes the difference back, then accept this one as the owner with accept-journal, naming the incident and that journal.")]
-    [InlineData(1, -3, "Journal fund-a (00000000000000000000000000000000) has 1 line that adds up to -3 instead of zero. Its lines were changed outside the service. Book a correcting journal that takes the difference back, then accept this one as the owner with accept-journal, naming the incident and that journal.")]
-    [InlineData(0, 0, "Journal fund-a (00000000000000000000000000000000) has no lines left. Its lines were deleted outside the service. Insert them back from a backup as the owner, since the book refuses changes but not additions, or book a correcting journal and accept this one as the owner with accept-journal.")]
+    [InlineData(2, 700, "Journal fund-a (00000000000000000000000000000000) has 2 lines that add up to 700 instead of zero. Its lines were changed outside the service. Find the account whose line was changed, then run correct-journal as the owner: in one transaction it takes the difference back off that account into the tenant's suspense account, sets both balances to their postings and accepts this journal.")]
+    [InlineData(1, -3, "Journal fund-a (00000000000000000000000000000000) has 1 line that adds up to -3 instead of zero. Its lines were changed outside the service. Find the account whose line was changed, then run correct-journal as the owner: in one transaction it takes the difference back off that account into the tenant's suspense account, sets both balances to their postings and accepts this journal.")]
+    [InlineData(0, 0, "Journal fund-a (00000000000000000000000000000000) has no lines left. Its lines were deleted outside the service. Insert them back from a backup as the owner, since the book refuses changes but not additions.")]
     public void An_unbalanced_journal_reads_right_for_one_line_and_for_none(int lines, long sum, string expected) =>
         BookIntegrityCheck.Describe(new UnbalancedJournal(Guid.Empty, "fund-a", sum, lines)).ShouldBe(expected);
 
     [Fact]
     public void A_drift_item_says_a_correcting_journal_cannot_clear_it_and_names_the_owner_repair()
     {
-        const string Repair = " The book was changed outside the service. A correcting journal moves the balance and the postings together, so it cannot clear this: once you know how it happened, rebuild the balance from its postings as the owner with repair-balances.";
+        const string Repair = " The book was changed outside the service. A journal booked through the service moves the balance and the postings together, so it cannot clear this. If a journal of the same tenant is reported as not adding up to zero, close that one first with correct-journal, since repair-balances refuses to sum an edited line into money. Once you know the postings are right, run repair-balances as the owner: it rebuilds every drifted balance in the database from its postings, with the book locked while it runs.";
 
         BookIntegrityCheck.Describe(new BalanceDrift("uk:wallet:a:GBP", 80_00, 87_00)).ShouldBe("The stored balance of uk:wallet:a:GBP is 8000, but its postings add up to 8700." + Repair);
         BookIntegrityCheck.Describe(new BalanceDrift("uk:wallet:a:GBP", null, 5_00)).ShouldBe("uk:wallet:a:GBP has postings that add up to 500, but no stored balance." + Repair);
@@ -222,6 +222,7 @@ public class LedgerCommandTests
     [InlineData(new string[0], "use repair-balances")]
     [InlineData(new[] { "repair-balances", "now" }, "use repair-balances")]
     [InlineData(new[] { "accept-journal", "uk", "fund-a" }, "accept-journal <tenant> <reference> <reason>")]
+    [InlineData(new[] { "correct-journal", "uk", "fund-a", "uk:wallet:a:GBP" }, "correct-journal <tenant> <reference> <account> <reason>")]
     public void A_repair_with_the_wrong_arguments_is_refused_before_it_connects(string[] args, string reason) =>
         LedgerRepairCommand.Refusal(args, BookIntegrityScheduleTests.Config(("Postgres:MigrationConnectionString", Owner))).ShouldNotBeNull().ShouldContain(reason);
 
@@ -230,6 +231,9 @@ public class LedgerCommandTests
     {
         LedgerRepairCommand.Refusal(["repair-balances"], BookIntegrityScheduleTests.Config(("Postgres:MigrationConnectionString", Owner))).ShouldBeNull();
         LedgerRepairCommand.Refusal(["accept-journal", "uk", "fund-a", "incident", "42"], BookIntegrityScheduleTests.Config(("Postgres:MigrationConnectionString", Owner))).ShouldBeNull();
+        LedgerRepairCommand.Refusal(["correct-journal", "uk", "fund-a", "uk:wallet:a:GBP", "incident", "42"], BookIntegrityScheduleTests.Config(("Postgres:MigrationConnectionString", Owner))).ShouldBeNull();
+        LedgerRepairCommand.Refusal(["correct-journal", "uk", "fund-a", "uk:wallet:a:GBP", "incident"], BookIntegrityScheduleTests.Config(("Postgres:ConnectionString", App)))
+            .ShouldNotBeNull().ShouldContain("the service's own role may not repair the book");
         LedgerRepairCommand.Refusal(["repair-balances"], BookIntegrityScheduleTests.Config(("Postgres:ConnectionString", App)))
             .ShouldNotBeNull().ShouldContain("the service's own role may not repair the book");
         LedgerRepairCommand.Refusal(["repair-balances"], BookIntegrityScheduleTests.Config(
