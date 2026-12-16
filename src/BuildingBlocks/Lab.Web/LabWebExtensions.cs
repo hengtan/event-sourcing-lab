@@ -27,6 +27,7 @@ public static class LabWebExtensions
         services.AddProblemDetails();
         services.AddExceptionHandler<StoreOutcomeUnknownHandler>();
         services.AddExceptionHandler<BadRequestExceptionHandler>();
+        services.AddExceptionHandler<UnhandledExceptionHandler>();
         services.AddLabOpenApi();
         if (configuration.IsEnabled())
         {

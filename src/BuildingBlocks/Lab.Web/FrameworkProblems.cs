@@ -96,3 +96,22 @@ public sealed class BadRequestExceptionHandler : IExceptionHandler
         return true;
     }
 }
+
+/// <summary>
+/// The last exception handler in the chain. Any exception no handler before it claimed (a null reference, a driver error no service maps)
+/// becomes the 500 problem document with the stable code server.error, instead of the framework's default title, which is not a code.
+/// The exception is still logged by the exception handler middleware; nothing about it reaches the client.
+/// </summary>
+public sealed class UnhandledExceptionHandler : IExceptionHandler
+{
+    public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
+    {
+        if (httpContext.Response.HasStarted)
+        {
+            return false;
+        }
+
+        await FrameworkProblems.For(StatusCodes.Status500InternalServerError).ExecuteAsync(httpContext);
+        return true;
+    }
+}
