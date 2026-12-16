@@ -370,12 +370,12 @@ class WorkflowHygiene(unittest.TestCase):
         self.assertOneProblem(self.workflow(broken), "`actions/checkout@v4` is not pinned to a full commit SHA")
 
     def test_a_pin_without_the_release_in_a_comment_is_refused(self):
-        broken = swap(CI, "uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0\n", "uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4\n")
+        broken = swap(CI, "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0\n", "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4\n")
 
         self.assertOneProblem(self.workflow(broken), "does not say which release the SHA is")
 
     def test_a_short_sha_is_not_a_pin(self):
-        broken = swap(CI, "uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0\n", "uses: docker/bake-action@5be5f02 # v6.10.0\n")
+        broken = swap(CI, "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0\n", "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02 # v6.10.0\n")
 
         self.assertOneProblem(self.workflow(broken), "not pinned to a full commit SHA")
 
