@@ -224,7 +224,7 @@ export const en: Record<Key, string> = {
   "order.price": "Unit price",
   "order.submit": "Place the order",
   "order.restock": "Restock (10)",
-  "order.note": "Without stock, the order is cancelled and nothing is charged. Restock to see the happy path.",
+  "order.note": "Without stock, the order is cancelled and nothing is charged. Restocking takes a staff account (operator or admin); with one, restock to see the happy path.",
   "order.stockLevel": "Stock of {sku}: {available} units.",
   "order.invalidEmail": "Enter a valid email.",
   "order.needSku": "Enter the product SKU.",

@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Lab.Auth;
+using Lab.Checkout.Contracts;
 using Lab.Identity.Host;
+using Lab.Inventory;
 using Lab.Inventory.Host;
 using Lab.Web;
 using Microsoft.AspNetCore.Builder;
@@ -18,7 +21,9 @@ namespace Lab.Bff.IntegrationTests;
 /// <summary>
 /// The whole path a browser takes: a real customer signs up and logs in on the real Identity, the BFF holds the token behind a cookie and
 /// forwards it, and the real Inventory decides. Setting stock is a staff write, so the customer gets 403 even though the BFF lets the call
-/// through. The Inventory runs without its Kafka consumers, which this decision never reaches.
+/// through. The Inventory runs without its Kafka consumers, which this decision never reaches, and over an in-memory stock, so the test can
+/// see that a refused write left nothing behind. A recorder in front of the Inventory shows the 403 is the Inventory's own answer and not
+/// the BFF's CSRF check, which also answers 403.
 /// </summary>
 public sealed class StaffOnlyWriteTests
 {
@@ -46,7 +51,7 @@ public sealed class StaffOnlyWriteTests
             },
             WebHost: b => b.UseUrls("http://127.0.0.1:0"))));
 
-    private static Task<(WebApplication App, string Url)> StartInventoryAsync() =>
+    private static Task<(WebApplication App, string Url)> StartInventoryAsync(InMemoryStock stock, ConcurrentQueue<string> answered) =>
         StartAsync(InventoryService.Build([], new HostOverrides(
             Config: new Dictionary<string, string?>
             {
@@ -55,7 +60,33 @@ public sealed class StaffOnlyWriteTests
                 ["RateLimit:Write:Permit"] = "100000",
             },
             WebHost: b => b.UseUrls("http://127.0.0.1:0"),
-            Services: s => s.RemoveAll<IHostedService>())));
+            Services: s =>
+            {
+                s.RemoveAll<IHostedService>();
+                s.RemoveAll<IStockRepository>();
+                s.AddSingleton<IStockRepository>(stock);
+                s.AddSingleton<IStartupFilter>(new AnswerRecorder(answered));
+            })));
+
+    private static string Token(TokenIssuer issuer, string role) => issuer.Issue(Guid.NewGuid().ToString(), role, TimeSpan.FromMinutes(5), "default").Value;
+
+    private static Task<HttpResponseMessage> PutStockAsync(HttpClient http, string? token, int available)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Put, "/stock/x") { Content = JsonContent.Create(new { available }) };
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        return http.SendAsync(request);
+    }
+
+    private static Task<HttpResponseMessage> GetStockAsync(HttpClient http, string token)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/stock/x");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return http.SendAsync(request);
+    }
 
     private static async Task ConfirmAsync(string identityUrl, string email)
     {
@@ -72,7 +103,9 @@ public sealed class StaffOnlyWriteTests
     {
         var (identity, identityUrl) = await StartIdentityAsync();
         await using var _ = identity;
-        var (inventory, inventoryUrl) = await StartInventoryAsync();
+        var stock = new InMemoryStock();
+        var answered = new ConcurrentQueue<string>();
+        var (inventory, inventoryUrl) = await StartInventoryAsync(stock, answered);
         await using var __ = inventory;
         await using var unused = await FakeUpstream.StartAsync();
         await using var bff = await RunningBff.StartAsync(unused, new()
@@ -89,24 +122,69 @@ public sealed class StaffOnlyWriteTests
         var write = await browser.SendAsync("PUT", "/api/inventory/stock/x", new { available = 5 });
 
         write.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        answered.ShouldContain("PUT /stock/x 403");
+        stock.Levels.ShouldBeEmpty();
+        (await browser.SendAsync("GET", "/api/inventory/stock/x")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        answered.ShouldContain("GET /stock/x 404");
         unused.Requests.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task Straight_to_the_inventory_no_token_is_401_and_a_customer_token_is_403()
+    public async Task Straight_to_the_inventory_no_token_is_401_a_customer_or_service_token_is_403_and_only_staff_writes()
     {
-        var (inventory, inventoryUrl) = await StartInventoryAsync();
+        var stock = new InMemoryStock();
+        var (inventory, inventoryUrl) = await StartInventoryAsync(stock, new ConcurrentQueue<string>());
         await using var _ = inventory;
         using var http = new HttpClient { BaseAddress = new Uri(inventoryUrl) };
         var issuer = new TokenIssuer(new AuthSettings(SigningKey), TimeProvider.System);
 
-        (await http.PutAsJsonAsync("/stock/x", new { available = 5 })).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await PutStockAsync(http, null, 5)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await http.GetAsync("/stock/x")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await PutStockAsync(http, Token(issuer, LabRoles.Customer), 5)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await PutStockAsync(http, Token(issuer, LabRoles.Service), 5)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        stock.Levels.ShouldBeEmpty();
 
-        using var asCustomer = new HttpRequestMessage(HttpMethod.Put, "/stock/x") { Content = JsonContent.Create(new { available = 5 }) };
-        asCustomer.Headers.Authorization = new AuthenticationHeaderValue("Bearer", issuer.Issue(Guid.NewGuid().ToString(), LabRoles.Customer, TimeSpan.FromMinutes(5), "default").Value);
-        (await http.SendAsync(asCustomer)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await PutStockAsync(http, Token(issuer, LabRoles.Operator), 7)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var read = await GetStockAsync(http, Token(issuer, LabRoles.Customer));
+        read.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await read.Content.ReadFromJsonAsync<StockResponse>())!.Available.ShouldBe(7);
 
         (await http.GetAsync("/health")).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    /// <summary>Writes what the Inventory answered, after its whole pipeline ran, as "METHOD /path status".</summary>
+    private sealed class AnswerRecorder(ConcurrentQueue<string> answered) : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (context, pipeline) =>
+            {
+                await pipeline();
+                answered.Enqueue($"{context.Request.Method} {context.Request.Path} {context.Response.StatusCode}");
+            });
+            next(app);
+        };
+    }
+
+    /// <summary>The stock levels a write set, so a test can see that a refused write left nothing behind. Only the HTTP routes use it.</summary>
+    private sealed class InMemoryStock : IStockRepository
+    {
+        private readonly ConcurrentDictionary<string, int> _levels = new(StringComparer.Ordinal);
+
+        public IReadOnlyDictionary<string, int> Levels => _levels;
+
+        public Task<IReadOnlyDictionary<string, int>> LockAsync(IReadOnlyCollection<string> skus, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task ReserveAsync(Guid orderId, IReadOnlyList<OrderLine> lines, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<bool> ReleaseAsync(Guid orderId, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task SetAsync(string sku, int available, CancellationToken ct)
+        {
+            _levels[sku] = available;
+            return Task.CompletedTask;
+        }
+
+        public Task<int?> GetAsync(string sku, CancellationToken ct) => Task.FromResult(_levels.TryGetValue(sku, out var available) ? available : (int?)null);
     }
 }

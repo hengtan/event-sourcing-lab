@@ -222,7 +222,7 @@ export const pt = {
   "order.price": "Preço unitário",
   "order.submit": "Fazer o pedido",
   "order.restock": "Repor estoque (10)",
-  "order.note": "Sem estoque, o pedido é cancelado e nada é cobrado. Reponha o estoque para ver o caminho feliz.",
+  "order.note": "Sem estoque, o pedido é cancelado e nada é cobrado. Repor o estoque exige uma conta da equipe (operator ou admin); com ela, reponha para ver o caminho feliz.",
   "order.stockLevel": "Estoque de {sku}: {available} unidades.",
   "order.invalidEmail": "Informe um e-mail válido.",
   "order.needSku": "Informe o SKU do produto.",
