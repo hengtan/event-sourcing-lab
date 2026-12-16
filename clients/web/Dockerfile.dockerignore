@@ -1,0 +1,9 @@
+*
+!clients/typescript
+!clients/web
+**/node_modules
+clients/typescript/dist
+clients/web/dist
+clients/web/test-results
+clients/web/playwright-report
+**/.env*
