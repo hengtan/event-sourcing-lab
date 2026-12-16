@@ -58,6 +58,9 @@ bicep-check:
 .PHONY: fetch-release-test
 fetch-release-test:
 	bash tests/Scripts/fetch-release.test.sh
+.PHONY: verify-signatures-test
+verify-signatures-test:
+	bash tests/Scripts/verify-signatures.test.sh
 hooks:
 	git config core.hooksPath .githooks
 	@echo "pre-commit hook active"

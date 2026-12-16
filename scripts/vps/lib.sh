@@ -188,6 +188,19 @@ MSG
   printf '%s\n' "$sha" > "$out.sha"
 }
 
+verify_release_signatures() {
+  local file="$1" ref
+  local refs=()
+  if [ -n "${LAB_SKIP_SIGNATURE_CHECK:-}" ]; then
+    echo "SIGNATURE CHECK SKIPPED: LAB_SKIP_SIGNATURE_CHECK=1, so the signatures of these images were NOT verified on this deploy" >&2
+    return 0
+  fi
+  [ -s "$file.sha" ] || { echo "$file.sha is missing, so there is no commit to check the signatures against" >&2; return 1; }
+  while IFS= read -r ref; do refs+=("$ref"); done < <(cut -d= -f2- "$file")
+  [ "${#refs[@]}" -gt 0 ] || { echo "$file lists no image, so there is nothing to verify" >&2; return 1; }
+  "$(dirname "${BASH_SOURCE[0]}")/../verify-signatures.sh" --optional --repo "$LAB_REPO" --ref refs/heads/main --sha "$(cat "$file.sha")" "${refs[@]}"
+}
+
 pull_images() {
   local file="$1" log; shift
   if log=$(compose_with "$file" "pull --quiet ${*}" 2>&1); then return 0; fi

@@ -196,6 +196,8 @@ fi
 if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   say "Resolve the release CI promoted (LAB_RELEASE=${LAB_RELEASE:-latest green main})"
   resolve_release "$images_file"
+  say "Verify that every image of the release was signed by CI on main for that commit and carries its SBOM (skipped, and said so, without cosign here)"
+  verify_release_signatures "$images_file"
   commit=$(cat "$images_file.sha")
   if [ "$LAB_SSH" = local ]; then
     if [ "$(cat .lab-release-commit 2>/dev/null || true)" != "$commit" ]; then

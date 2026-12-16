@@ -284,3 +284,13 @@ A imagem de uma tela na home da documentação fica velha no dia em que alguém 
 Por isso o `make screenshots` dirige o console num navegador com os mesmos dados fixos de demonstração e o mesmo relógio travado que os testes de navegador usam, nas duas línguas e nos dois temas, e grava duas impressões digitais ao lado das imagens: uma para cada arquivo do repositório que as telas capturadas e o shell em volta delas executam, e uma para cada imagem. A checagem da documentação recalcula as duas em todo pull request e falha, dizendo qual arquivo, quando uma tela mudou depois da captura.
 
 O preço é que as imagens mostram o console desenhando dados de demonstração, não os serviços de verdade respondendo, e que qualquer mudança numa tela capturada, mesmo uma que não mexe em nada visível, pede uma captura nova, enquanto a atualização de um pacote de terceiros, que o lockfile trava, não pede. Os detalhes estão na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).
+
+## As imagens são assinadas sem chave e conferidas antes da promoção {#keyless-signing}
+
+@ruled-out Uma chave do cosign de longa duração guardada como segredo do repositório, que precisa ser protegida e girada e só prova quem tinha a chave, e as atestações de SBOM e provenance que o próprio buildx sabe gerar, que embrulham cada imagem num índice e mudam o digest que o pipeline testa e promove.
+
+O digest prova que o servidor roda o que o CI testou, mas nada provava quem empurrou aquele digest nem o que havia dentro dele, então qualquer um com escrita no registry poderia ter posto uma imagem lá.
+
+Por isso um job próprio, o único que recebe token OIDC, gera um SBOM SPDX de cada digest publicado, assina o digest com o cosign por meio de um certificado de curta duração do Sigstore que registra o workflow, o ref e o commit, e anexa o SBOM como atestação assinada. O passo de promoção confere as duas coisas contra o `ci.yml` no `main` e o commit do push antes de gravar o registro da release, e o deploy roda a mesma conferência quando a estação de trabalho tem o cosign.
+
+O preço é cerca de oito minutos de runner em cada execução, em paralelo com os jobs de pilha, e a dependência dos serviços públicos do Sigstore: se eles caírem, nada é promovido. As imagens ainda não carregam provenance do build, e nenhuma varredura de CVE lê os SBOMs por enquanto. Os detalhes estão na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).
