@@ -39,8 +39,8 @@ public sealed class OutboxProcessor(IOutboxStore store, IMessagePublisher publis
 
         foreach (var message in pending)
         {
-            await publisher.PublishAsync(message, ct);
             await store.MarkPublishedAsync(message.Id, ct);
+            await publisher.PublishAsync(message, ct);
             LabMetrics.OutboxRelayed();
             published++;
         }
