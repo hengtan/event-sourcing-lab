@@ -3,6 +3,8 @@
 .side-sheet { position: static; width: 100%; height: 100%; box-shadow: none; }
 .brand { flex: none; height: var(--top-h); display: flex; align-items: center; gap: 8px; padding: 0 8px; font-weight: 600; letter-spacing: -0.01em; }
 .brand-mark { display: grid; place-items: center; width: 24px; height: 24px; color: var(--t1); }
+.brand-link { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin-inline: -8px; padding-inline: 8px; border-radius: var(--r-ctl); color: inherit; transition: background var(--t-fast) var(--ease); }
+.brand-link:hover { background: var(--sunk); }
 .nav { display: flex; flex-direction: column; gap: 16px; flex: 1; min-height: 0; }
 .nav-group { display: flex; flex-direction: column; }
 .nav-label { height: 32px; display: flex; align-items: center; padding: 0 8px; font-size: var(--fs-sm); line-height: 20px; font-weight: 500; color: var(--t3); }
@@ -12,6 +14,7 @@
 .nav-link[aria-current="page"] { background: var(--raised); color: var(--t1); box-shadow: var(--sh-xs), var(--hi); }
 .nav-link[aria-current="page"] svg { color: var(--accent); }
 .side-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding-bottom: 16px; }
+.side-exit { align-self: flex-start; margin-left: 8px; }
 
 .me-btn { display: flex; align-items: center; gap: 8px; width: 100%; height: 56px; padding: 0 8px; border-radius: var(--r-ctl); text-align: left; transition: background var(--t-fast) var(--ease); }
 .me-btn:hover, .me-btn[data-state="open"] { background: var(--sunk); }
@@ -75,6 +78,7 @@
   .cmd-kbd { display: none; }
   .nav-link { height: 44px; }
   .me-btn { height: 56px; }
+  .brand-link { min-height: 44px; }
 }
 .avatar::after { content: attr(data-initials); }
 

@@ -16,7 +16,8 @@ import { EventTimeline, filterOptions } from "./EventTimeline";
 import { InlineNotice } from "./InlineNotice";
 import { LineDrawer } from "./LineDrawer";
 import { TimeTravelSlider } from "./TimeTravelSlider";
-import { matchJournal, useJournal } from "./journal";
+import { matchJournal, summarizeJournals, useJournal } from "./journal";
+import { JournalTally } from "./JournalStamp";
 import type { Filter } from "./statement";
 import { withBalance } from "./statement";
 import { useAccount } from "./useAccount";
@@ -94,8 +95,9 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
   const totals = history.summary;
   const merchants = useMemo(() => new Map(lines.flatMap((l, i) => (l.merchant ? [[i, l.merchant] as [number, string]] : []))), [lines]);
   const entries = useMemo(() => withBalance(lines), [lines]);
-  const journal = useJournal(api, id, open !== undefined && details, lines.length);
+  const journal = useJournal(api, id, details && (open !== undefined || tab === "details"), lines.length);
   const matched = useMemo(() => (journal.entries ? matchJournal(lines, journal.entries) : new Map()), [lines, journal.entries]);
+  const tally = useMemo(() => (details && journal.entries && journal.entries.length > 0 ? summarizeJournals(lines, journal.entries, id) : undefined), [details, lines, journal.entries, id]);
 
   const selectLine = (index: number | undefined) => setPosition(index === undefined || index >= last ? undefined : index);
 
@@ -222,6 +224,7 @@ export function AccountScreen({ api, id, wait, streams }: Props) {
                         { term: t("account.currency"), value: snapshot.currency },
                         { term: t("account.status"), value: statementDown ? <Badge tone="warn" dot>{t("cash.statementDown")}</Badge> : <Badge tone={synced ? "ok" : "warn"} dot>{synced ? t("account.synced") : t("account.syncing")}</Badge> },
                         { term: t("account.events"), value: statement === "ready" ? lines.length : "–" },
+                        ...(tally ? [{ term: t("journal.term"), value: <JournalTally summary={tally} currency={snapshot.currency} /> }] : []),
                         ...(opened ? [{ term: t("account.openedAt"), value: new Date(opened).toLocaleDateString(localeFor(snapshot.currency), { day: "numeric", month: "long", year: "numeric" }) }] : []),
                         { term: t("account.versionLabel"), value: snapshot.version },
                       ]}
