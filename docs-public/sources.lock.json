@@ -8,7 +8,7 @@
       },
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
-        "README.md": "82a24c7ae596ce20300af3acad3603afc7ecc5337493f42dc47176563548c1bc"
+        "README.md": "e9cb5c48120687b526ef97605476115e7bc1b3b67fe9a9c3d8fe10e53a1f1f92"
       }
     },
     "requirements": {
@@ -26,7 +26,7 @@
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
         "docs/REQUISITOS.md": "f887fdabb544cc5386dd0df021c194701a8d2eb1d7eec9b57571c2dfe9e4e67a",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
-        "README.md": "82a24c7ae596ce20300af3acad3603afc7ecc5337493f42dc47176563548c1bc"
+        "README.md": "e9cb5c48120687b526ef97605476115e7bc1b3b67fe9a9c3d8fe10e53a1f1f92"
       }
     },
     "overview": {
@@ -36,7 +36,7 @@
       },
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
-        "README.md": "82a24c7ae596ce20300af3acad3603afc7ecc5337493f42dc47176563548c1bc"
+        "README.md": "e9cb5c48120687b526ef97605476115e7bc1b3b67fe9a9c3d8fe10e53a1f1f92"
       }
     },
     "architecture": {
@@ -46,7 +46,7 @@
       },
       "sources": {
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
-        "README.md": "82a24c7ae596ce20300af3acad3603afc7ecc5337493f42dc47176563548c1bc"
+        "README.md": "e9cb5c48120687b526ef97605476115e7bc1b3b67fe9a9c3d8fe10e53a1f1f92"
       }
     },
     "reference": {
@@ -78,7 +78,7 @@
       "sources": {
         "docs/ROADMAP-PRODUTO.md": "89a7f7f0af8cb90512d21fbf26c5bd380a07fa2191e77a40565e7b14afc32b8d",
         "docs/ROADMAP.md": "b51bd7bd82cdbfaf5d08719a401da95f2e0d1a987aae8f67a87e15bbd84a2b50",
-        "README.md": "82a24c7ae596ce20300af3acad3603afc7ecc5337493f42dc47176563548c1bc"
+        "README.md": "e9cb5c48120687b526ef97605476115e7bc1b3b67fe9a9c3d8fe10e53a1f1f92"
       }
     },
     "decisions": {
@@ -116,9 +116,9 @@
       "sources": {
         "docs-site/content/manifest.json": "c9834ad1b2700def147c6da2cfcc379027331d8bdba8059d17583ce5837046f5",
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
-        "docs/DEPLOY.md": "5aa29265874ff969e6338b77f0c251afaf845175e5da18d026f5eaf5c9970aa4",
+        "docs/DEPLOY.md": "12f750ffcf85f5f30468473dcdf5b15eda6df5215a0a571a11d26395312993d1",
         "docs/imagens/live-console-light.png": "49e99e126902937559d7379a9fa7977811478038725ab0b2f3e31eda814010b0",
-        "README.md": "82a24c7ae596ce20300af3acad3603afc7ecc5337493f42dc47176563548c1bc"
+        "README.md": "e9cb5c48120687b526ef97605476115e7bc1b3b67fe9a9c3d8fe10e53a1f1f92"
       }
     },
     "tour/2-system-at-a-glance": {
@@ -129,7 +129,7 @@
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
         "docs/diagramas/fontes/system-overview.json": "a3c267b224aa8d2fca85ecda3826590cb88cff9209625ebae19be4b1acddf4e6",
-        "README.md": "82a24c7ae596ce20300af3acad3603afc7ecc5337493f42dc47176563548c1bc"
+        "README.md": "e9cb5c48120687b526ef97605476115e7bc1b3b67fe9a9c3d8fe10e53a1f1f92"
       }
     },
     "tour/3-the-money-path": {
@@ -216,7 +216,7 @@
         "docs/en/KEDA-SCALING.md": "235fbde075c649ae8340c16d8c94027f04e5663b15dd5f200ca05f881e1fb034",
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
         "docs/ROADMAP-PRODUTO.md": "89a7f7f0af8cb90512d21fbf26c5bd380a07fa2191e77a40565e7b14afc32b8d",
-        "README.md": "82a24c7ae596ce20300af3acad3603afc7ecc5337493f42dc47176563548c1bc"
+        "README.md": "e9cb5c48120687b526ef97605476115e7bc1b3b67fe9a9c3d8fe10e53a1f1f92"
       }
     },
     "areas/accounts": {
