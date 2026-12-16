@@ -207,5 +207,27 @@
       "pt-BR": "Os treze itens do backlog em agora, depois e mais tarde, cada um marcado como construído, em parte ou só desenho.",
       "en": "The thirteen backlog items as now, next and later, each marked built, partly built or design only."
     }
+  },
+  "delivery-pipeline": {
+    "icon": "container",
+    "title": {
+      "pt-BR": "Do commit à produção",
+      "en": "From commit to production"
+    },
+    "text": {
+      "pt-BR": "Os portões que uma mudança atravessa: guardrails, um build por commit, testes e assinatura pelo digest, o ci-ok, a promoção no main e o deploy automático, que está pronto, mas ainda não ligado.",
+      "en": "The gates a change passes: guardrails, one build per commit, tests and signatures by digest, ci-ok, promotion on main and the automatic deploy, which is ready but not enabled yet."
+    }
+  },
+  "delivery-deploy": {
+    "icon": "service",
+    "title": {
+      "pt-BR": "Um deploy, do runner ao servidor",
+      "en": "One deploy, from the runner to the server"
+    },
+    "text": {
+      "pt-BR": "O job de deploy só pede deploy <sha> e status; o hook do servidor busca a release promovida, implanta pelo digest e volta pelo digest se o smoke falhar.",
+      "en": "The deploy job only asks for deploy <sha> and status; the server hook fetches the promoted release, deploys by digest and rolls back by digest if the smoke fails."
+    }
   }
 }
