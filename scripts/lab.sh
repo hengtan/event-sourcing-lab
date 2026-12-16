@@ -50,7 +50,8 @@ else
   step "Installing the console and starting it in the background"
   [ -d clients/typescript/node_modules ] || (cd clients/typescript && npm ci --no-audit --no-fund)
   [ -d clients/web/node_modules ] || (cd clients/web && npm ci --no-audit --no-fund)
-  (cd clients/web && nohup ./node_modules/.bin/vite > "../../$STATE/web.log" 2>&1 & echo $! > "../../$STATE/web.pid")
+  (cd clients/web && exec nohup ./node_modules/.bin/vite) > "$STATE/web.log" 2>&1 &
+  echo $! > "$STATE/web.pid"
   wait_for console "$CONSOLE/" 120
 fi
 
