@@ -30,7 +30,8 @@ namespace Lab.ArchitectureTests;
 /// Deny by default, proven from the routing table. Every host built on the shared web stack (<c>AddLabWeb</c> or <c>AddLabAuth</c>) is booted
 /// with authentication on, every endpoint it maps is read from its <see cref="EndpointDataSource"/>, and each one must either carry an
 /// authorization policy or be anonymous on purpose and listed in <see cref="ReviewedAnonymous"/> with the reason. The fallback policy refuses a
-/// forgotten route at run time; this rule refuses it at build time, before it ships.
+/// forgotten route at run time; this rule refuses it at build time, before it ships. The same hosts are also booted with no authentication
+/// configured, outside Development: none of them may run open by omission, so each one either keeps the same policies or does not start.
 /// </summary>
 public sealed class EndpointAuthorizationRules
 {
@@ -70,11 +71,15 @@ public sealed class EndpointAuthorizationRules
     public static TheoryData<string> Hosts() =>
         ["accounts", "ledger", "agenttools", "identity", "transfers", "orders", "inventory", "payments", "invoices", "notifications", "antifraud", "bff"];
 
-    private static readonly ConcurrentDictionary<string, Lazy<Task<HostSnapshot>>> Snapshots = new();
+    /// <summary>Identity and the agent tools are missing on purpose: without a signing key they do not start at all.</summary>
+    public static TheoryData<string> HostsThatStartWithoutAKey() =>
+        ["accounts", "ledger", "transfers", "orders", "inventory", "payments", "invoices", "notifications", "antifraud", "bff"];
+
+    private static readonly ConcurrentDictionary<(string Host, bool Signed), Lazy<Task<HostSnapshot>>> Snapshots = new();
 
     private sealed record Route(string Key, bool Anonymous, bool Authorized);
 
-    private sealed record HostSnapshot(IReadOnlyList<Route> Routes, AuthorizationPolicy? Fallback);
+    private sealed record HostSnapshot(IReadOnlyList<Route> Routes, AuthorizationPolicy? Fallback, IReadOnlyDictionary<string, AuthorizationPolicy?> Policies);
 
     [Theory]
     [MemberData(nameof(Hosts))]
@@ -114,20 +119,97 @@ public sealed class EndpointAuthorizationRules
         fallback.AuthenticationSchemes.ShouldContain(AuthExtensions.Scheme);
     }
 
+    [Theory]
+    [MemberData(nameof(HostsThatStartWithoutAKey))]
+    public async Task With_no_authentication_configured_outside_Development_the_host_keeps_every_policy_closed(string host)
+    {
+        var snapshot = await SnapshotAsync(host, signed: false);
+        snapshot.Routes.Count.ShouldBeGreaterThan(Probes.Length, $"{host} mapped no routes of its own; the walk is not seeing the host.");
+
+        snapshot.Fallback.ShouldNotBeNull($"{host} started without authentication and has no fallback policy, so a route without metadata would be open.");
+        snapshot.Fallback.Requirements.OfType<DenyAnonymousAuthorizationRequirement>().ShouldNotBeEmpty();
+        foreach (var (name, policy) in snapshot.Policies)
+        {
+            policy.ShouldNotBeNull($"{host} has no {name} policy.");
+            policy.Requirements.OfType<DenyAnonymousAuthorizationRequirement>()
+                .ShouldNotBeEmpty($"{host} started without authentication and its {name} policy admits any caller.");
+        }
+    }
+
+    [Fact]
+    public void Identity_and_the_agent_tools_do_not_start_without_a_signing_key()
+    {
+        Should.Throw<InvalidOperationException>(() => IdentityHost.Build([], Overrides(signed: false))).Message.ShouldContain("Auth:SigningKey");
+
+        using var factory = new WebApplicationFactory<agenttools::Program>();
+        using var unsigned = factory.WithWebHostBuilder(b =>
+        {
+            foreach (var (key, value) in Config(signed: false))
+            {
+                b.UseSetting(key, value);
+            }
+        });
+        Should.Throw<InvalidOperationException>(() => unsigned.Services).Message.ShouldContain("Auth:SigningKey");
+    }
+
+    /// <summary>
+    /// Running open takes Development or the explicit test setting, so no file that deploys or starts the lab may name either one. A host
+    /// opened by a compose file, a manifest or a script would pass every other rule in this class.
+    /// </summary>
+    [Fact]
+    public void No_file_that_deploys_or_starts_the_lab_asks_a_host_to_run_open()
+    {
+        var root = RepositoryRoot();
+        var data = $"{Path.DirectorySeparatorChar}data{Path.DirectorySeparatorChar}";
+        var files = new[] { "infra", "deploy", ".github", "scripts" }
+            .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(root, folder), "*", SearchOption.AllDirectories))
+            .Where(file => !file.Contains(data, StringComparison.Ordinal))
+            .Append(Path.Combine(root, ".env.example"))
+            .ToList();
+        files.ShouldContain(Path.Combine(root, "infra", "docker-compose.yml"));
+        files.ShouldContain(Path.Combine(root, "deploy", "vps", "docker-compose.yml"));
+        files.ShouldContain(Path.Combine(root, "deploy", "k8s", "ledger.yaml"));
+
+        var offenders = files
+            .SelectMany(file => File.ReadLines(file).Where(OpensAHost).Select(line => $"{Path.GetRelativePath(root, file)}: {line.Trim()}"))
+            .ToList();
+
+        offenders.ShouldBeEmpty("These lines would start a host with every policy admitting any caller. Configure authentication instead.");
+    }
+
+    private static bool OpensAHost(string line) =>
+        line.Contains("OpenWhenUnconfigured", StringComparison.OrdinalIgnoreCase)
+        || (line.Contains("_ENVIRONMENT", StringComparison.OrdinalIgnoreCase) && line.Contains("Development", StringComparison.OrdinalIgnoreCase));
+
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "EventSourcingLab.sln")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("EventSourcingLab.sln was not found above the test binaries.");
+    }
+
     private static bool IsReviewed(string key) =>
         ReviewedAnonymous.ContainsKey(key) || Probes.Any(p => key.EndsWith(" " + p, StringComparison.Ordinal) && key.Split(' ').Length == 3);
 
-    private static Task<HostSnapshot> SnapshotAsync(string host) =>
-        Snapshots.GetOrAdd(host, h => new Lazy<Task<HostSnapshot>>(() => BootAsync(h))).Value;
+    private static Task<HostSnapshot> SnapshotAsync(string host, bool signed = true) =>
+        Snapshots.GetOrAdd((host, signed), k => new Lazy<Task<HostSnapshot>>(() => BootAsync(k.Host, k.Signed))).Value;
 
-    private static Dictionary<string, string?> Config(params (string Key, string? Value)[] extra)
+    private static Dictionary<string, string?> Config(bool signed, params (string Key, string? Value)[] extra)
     {
         var config = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            ["Auth:SigningKey"] = SigningKey,
             ["Privacy:MasterKey"] = Convert.ToBase64String(new byte[32]),
-            ["ASPNETCORE_ENVIRONMENT"] = "Development",
+            ["ASPNETCORE_ENVIRONMENT"] = signed ? "Development" : "Production",
         };
+        if (signed)
+        {
+            config["Auth:SigningKey"] = SigningKey;
+        }
+
         foreach (var (key, value) in extra)
         {
             config[key] = value;
@@ -136,50 +218,58 @@ public sealed class EndpointAuthorizationRules
         return config;
     }
 
-    private static async Task<HostSnapshot> BootAsync(string host) =>
+    private static async Task<HostSnapshot> BootAsync(string host, bool signed) =>
         host switch
         {
-            "accounts" => await FromFactoryAsync(host, new WebApplicationFactory<accounts::Program>()),
-            "ledger" => await FromFactoryAsync(host, new WebApplicationFactory<ledger::Program>()),
-            "agenttools" => await FromFactoryAsync(host, new WebApplicationFactory<agenttools::Program>()),
+            "accounts" => await FromFactoryAsync(host, new WebApplicationFactory<accounts::Program>(), signed),
+            "ledger" => await FromFactoryAsync(host, new WebApplicationFactory<ledger::Program>(), signed),
+            "agenttools" => await FromFactoryAsync(host, new WebApplicationFactory<agenttools::Program>(), signed),
             "identity" => await FromAppAsync(host, IdentityHost.Build([], Overrides(
+                signed,
                 (Es256KeyRing.KeysSetting, $"a1:{Es256KeyRing.ExportPkcs8(Es256KeyRing.Generate("a1"))}"),
                 ("Email:Provider", "fake"),
                 ("Email:DevOutbox", "true")))),
-            "transfers" => await FromAppAsync(host, TransfersService.Build([], Overrides())),
-            "orders" => await FromAppAsync(host, OrdersService.Build([], Overrides())),
-            "inventory" => await FromAppAsync(host, InventoryService.Build([], Overrides())),
-            "payments" => await FromAppAsync(host, PaymentsService.Build([], Overrides())),
-            "invoices" => await FromAppAsync(host, InvoicesService.Build([], Overrides())),
-            "notifications" => await FromAppAsync(host, NotificationsService.Build([], Overrides())),
-            "antifraud" => await FromAppAsync(host, AntifraudService.Build([], Overrides())),
-            "bff" => await FromAppAsync(host, BffHost.Build([], Overrides((BffHost.SessionKeyKey, "architecture-rules-session-key-0123456789")))),
+            "transfers" => await FromAppAsync(host, TransfersService.Build([], Overrides(signed))),
+            "orders" => await FromAppAsync(host, OrdersService.Build([], Overrides(signed))),
+            "inventory" => await FromAppAsync(host, InventoryService.Build([], Overrides(signed))),
+            "payments" => await FromAppAsync(host, PaymentsService.Build([], Overrides(signed))),
+            "invoices" => await FromAppAsync(host, InvoicesService.Build([], Overrides(signed))),
+            "notifications" => await FromAppAsync(host, NotificationsService.Build([], Overrides(signed))),
+            "antifraud" => await FromAppAsync(host, AntifraudService.Build([], Overrides(signed))),
+            "bff" => await FromAppAsync(host, BffHost.Build([], Overrides(signed, (BffHost.SessionKeyKey, "architecture-rules-session-key-0123456789")))),
             _ => throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host"),
         };
 
-    private static HostOverrides Overrides(params (string Key, string? Value)[] extra) =>
-        new(Config: Config(extra));
+    private static HostOverrides Overrides(bool signed, params (string Key, string? Value)[] extra) =>
+        new(Config: Config(signed, extra));
+
+    private static HostSnapshot Snapshot(string host, IEnumerable<Endpoint> routes, IServiceProvider services)
+    {
+        var options = services.GetRequiredService<IOptions<AuthorizationOptions>>().Value;
+        var policies = new[] { LabPolicies.Authenticated, LabPolicies.Staff, LabPolicies.TenantAdmin }.ToDictionary(name => name, options.GetPolicy, StringComparer.Ordinal);
+        return new HostSnapshot(Describe(host, routes), options.FallbackPolicy, policies);
+    }
 
     private static async Task<HostSnapshot> FromAppAsync(string host, WebApplication app)
     {
         await using (app)
         {
             var routes = ((IEndpointRouteBuilder)app).DataSources.SelectMany(s => s.Endpoints).ToList();
-            return new HostSnapshot(Describe(host, routes), app.Services.GetRequiredService<IOptions<AuthorizationOptions>>().Value.FallbackPolicy);
+            return Snapshot(host, routes, app.Services);
         }
     }
 
-    private static async Task<HostSnapshot> FromFactoryAsync<TEntry>(string host, WebApplicationFactory<TEntry> factory) where TEntry : class
+    private static async Task<HostSnapshot> FromFactoryAsync<TEntry>(string host, WebApplicationFactory<TEntry> factory, bool signed) where TEntry : class
     {
         await using var configured = factory.WithWebHostBuilder(b =>
         {
-            foreach (var (key, value) in Config())
+            foreach (var (key, value) in Config(signed))
             {
                 b.UseSetting(key, value);
             }
         });
         var routes = configured.Services.GetRequiredService<EndpointDataSource>().Endpoints.ToList();
-        var snapshot = new HostSnapshot(Describe(host, routes), configured.Services.GetRequiredService<IOptions<AuthorizationOptions>>().Value.FallbackPolicy);
+        var snapshot = Snapshot(host, routes, configured.Services);
         await factory.DisposeAsync();
         return snapshot;
     }

@@ -124,7 +124,9 @@ public sealed class StaffOnlyWriteTests
         write.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         answered.ShouldContain("PUT /stock/x 403");
         stock.Levels.ShouldBeEmpty();
-        (await browser.SendAsync("GET", "/api/inventory/stock/x")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var read = await browser.SendAsync("GET", "/api/inventory/stock/x");
+        read.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await read.ProblemTitleAsync()).ShouldBe("stock.not_found");
         answered.ShouldContain("GET /stock/x 404");
         unused.Requests.ShouldBeEmpty();
     }

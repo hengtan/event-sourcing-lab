@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using System.Text.Encodings.Web;
 using Lab.SharedKernel;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
@@ -9,6 +11,8 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -27,10 +31,25 @@ public static class AuthExtensions
     public const string JwksUrlSetting = "Auth:JwksUrl";
     public const string JwksPath = "/.well-known/jwks.json";
     public const string SharedKeyRolesSetting = "Auth:Es256:SharedKeyRoles";
+    public const string OpenWhenUnconfiguredSetting = "Auth:OpenWhenUnconfigured";
 
     public static bool IsEnabled(this IConfiguration configuration) =>
         !string.IsNullOrWhiteSpace(configuration["Auth:SigningKey"]) || !string.IsNullOrWhiteSpace(configuration["Auth:Authority"])
         || !string.IsNullOrWhiteSpace(configuration[JwksUrlSetting]) || !string.IsNullOrWhiteSpace(configuration[Es256KeyRing.KeysSetting]);
+
+    /// <summary>
+    /// True when the host has no authentication configured and may run with every policy admitting any caller: only in Development, or when
+    /// a test host says so with <c>Auth:OpenWhenUnconfigured=true</c>. Missing configuration alone never opens a host, and a host that has
+    /// authentication configured never runs open, whatever the environment or that setting say.
+    /// </summary>
+    public static bool RunsOpen(this IConfiguration configuration) =>
+        !configuration.IsEnabled() && (IsDevelopment(configuration) || configuration.GetValue(OpenWhenUnconfiguredSetting, false));
+
+    private static bool IsDevelopment(IConfiguration configuration) =>
+        string.Equals(
+            configuration["ASPNETCORE_ENVIRONMENT"] ?? configuration["DOTNET_ENVIRONMENT"] ?? configuration["environment"],
+            "Development",
+            StringComparison.OrdinalIgnoreCase);
 
     public const string KeycloakScheme = "Keycloak";
     public const string InternalScheme = "Internal";
@@ -53,8 +72,9 @@ public static class AuthExtensions
 
     /// <summary>
     /// With a signing key the service validates bearer tokens and denies by default: an endpoint without a policy of its own falls back to
-    /// requiring an authenticated caller, so only a route marked <c>AllowAnonymous</c> is open. Without a key nothing is enforced, which only
-    /// suits tests and a bare dev run.
+    /// requiring an authenticated caller, so only a route marked <c>AllowAnonymous</c> is open. Without any authentication configured the
+    /// host fails closed: the same policies stay in place over a scheme that authenticates nobody, so every route that is not anonymous
+    /// answers 401. Nothing is enforced only where <see cref="RunsOpen"/> says so, in Development or in a test host that asked for it.
     /// </summary>
     public static IServiceCollection AddLabAuth(this IServiceCollection services, IConfiguration configuration)
     {
@@ -94,6 +114,12 @@ public static class AuthExtensions
         services.AddSingleton(TimeProvider.System);
         if (!internalTokens && !oidc)
         {
+            if (!configuration.RunsOpen())
+            {
+                services.AddAuthentication(Scheme).AddScheme<AuthenticationSchemeOptions, AuthenticatesNobody>(Scheme, _ => { });
+                return services.AddDenyByDefault();
+            }
+
             services.AddAuthorization(o =>
             {
                 o.AddPolicy(LabPolicies.Authenticated, p => p.RequireAssertion(_ => true));
@@ -151,6 +177,11 @@ public static class AuthExtensions
             });
         }
 
+        return services.AddDenyByDefault();
+    }
+
+    private static IServiceCollection AddDenyByDefault(this IServiceCollection services)
+    {
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, UnmatchedPathPassesThrough>();
         services.AddAuthorization(o =>
         {
@@ -365,9 +396,18 @@ public static class AuthExtensions
 
     public static WebApplication UseLabAuth(this WebApplication app)
     {
-        if (app.Configuration.IsEnabled())
+        if (!app.Configuration.RunsOpen())
         {
             app.UseAuthentication();
+        }
+
+        if (!app.Configuration.IsEnabled() && !app.Configuration.RunsOpen())
+        {
+            app.Logger.LogInformation(
+                "No authentication is configured, so this host answers 401 on every route that is not anonymous. Set Auth:SigningKey, Auth:Authority, {JwksUrl} or {Es256Keys} to validate tokens. Only Development, or a test host with {OpenWhenUnconfigured}=true, runs open.",
+                JwksUrlSetting,
+                Es256KeyRing.KeysSetting,
+                OpenWhenUnconfiguredSetting);
         }
 
         app.UseAuthorization();
@@ -416,8 +456,10 @@ public static class AuthExtensions
 /// <summary>
 /// The fallback policy also reaches a request that matched none of the app's routes: either no path matched, or the path matched but the
 /// method did not, and routing put its own 405 endpoint in place. Neither runs an app handler, so both are let through to the plain 404 or
-/// to the 405 with its Allow header, instead of a 401 that would hide the real answer and only tell a scanner which paths exist. Every
-/// request that reached a mapped route is decided by its policy as usual.
+/// to the 405 with its Allow header. The reasons are HTTP correctness, since those are the true answers, and the contract fuzzer, whose
+/// unsupported methods check expects the 405. It is not a defence: letting them through is what lets a scanner tell an existing path from
+/// a missing one, where a 401 for everything would hide both. That costs nothing here only because the OpenAPI document is already
+/// anonymous and lists every route. Every request that reached a mapped route is decided by its policy as usual.
 /// </summary>
 internal sealed class UnmatchedPathPassesThrough : IAuthorizationMiddlewareResultHandler
 {
@@ -429,4 +471,21 @@ internal sealed class UnmatchedPathPassesThrough : IAuthorizationMiddlewareResul
     /// <summary>Routing's own 405 endpoint is a bare endpoint with no metadata; every route the app maps is a route endpoint.</summary>
     private static bool IsRoutingRejection(Endpoint? endpoint) =>
         endpoint is null || (endpoint is not RouteEndpoint && endpoint.Metadata.Count == 0);
+}
+
+/// <summary>
+/// The only scheme of a host that has no authentication configured and may not run open. It authenticates nobody, so every policy ends in
+/// a challenge and the caller gets a 401 whatever token it sends.
+/// </summary>
+internal sealed class AuthenticatesNobody(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync() => Task.FromResult(AuthenticateResult.NoResult());
+
+    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        Response.StatusCode = StatusCodes.Status401Unauthorized;
+        Response.Headers.WWWAuthenticate = AuthExtensions.Scheme;
+        return Task.CompletedTask;
+    }
 }
