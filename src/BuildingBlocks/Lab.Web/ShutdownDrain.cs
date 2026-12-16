@@ -120,8 +120,8 @@ public static class ShutdownDrainExtensions
 
     public static IEndpointRouteBuilder MapHealthEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = c => !c.Tags.Contains(ReadyTag) }).WithName("health").WithTags("Ops");
-        app.MapHealthChecks(ReadyPath, new HealthCheckOptions { Predicate = c => c.Tags.Contains(ReadyTag) }).WithName("ready").WithTags("Ops");
+        app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = c => !c.Tags.Contains(ReadyTag) }).WithName("health").WithTags("Ops").AllowAnonymous();
+        app.MapHealthChecks(ReadyPath, new HealthCheckOptions { Predicate = c => c.Tags.Contains(ReadyTag) }).WithName("ready").WithTags("Ops").AllowAnonymous();
         return app;
     }
 }

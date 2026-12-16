@@ -2,6 +2,7 @@ using Lab.SharedKernel;
 using Lab.Checkout.Contracts;
 using Lab.Choreography;
 using Lab.Postgres;
+using Lab.Auth;
 using Lab.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -35,6 +36,7 @@ public static class AntifraudService
                 : Error.NotFound("fraud_flag.not_found", $"No fraud flag for order '{orderId}'.").ToProblem())
             .Produces<FraudFlagResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireCustomer()
             .WithName("getFraudFlag");
 }
 

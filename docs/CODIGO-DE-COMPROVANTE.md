@@ -54,7 +54,7 @@ A consulta passa pelo mesmo limitador de todas as rotas, a janela deslizante por
 
 ## A chave
 
-A chave vem de `Transfers:Receipts:CodeKey`, com pelo menos 32 bytes. Sem ela, é derivada de `Auth:SigningKey` com um rótulo fixo, então réplicas que dividem a chave de autenticação geram os mesmos códigos sem segredo novo. Sem nenhuma das duas, como num `dotnet run` sem autenticação, a chave é aleatória e vive enquanto o processo vive. Os códigos já emitidos continuam valendo, porque estão gravados, e um código novo que bata com um antigo é trocado pelo índice único.
+A chave vem de `Transfers:Receipts:CodeKey`, com pelo menos 32 bytes. Sem ela, é derivada de `Auth:SigningKey` com um rótulo fixo, então réplicas que dividem a chave de autenticação geram os mesmos códigos sem segredo novo. Sem nenhuma das duas, como num `dotnet run` sem chave nenhuma, a chave é aleatória e vive enquanto o processo vive. Os códigos já emitidos continuam valendo, porque estão gravados, e um código novo que bata com um antigo é trocado pelo índice único.
 
 ## No console
 

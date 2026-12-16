@@ -63,6 +63,20 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationResponse"][];
                 };
             };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The token is valid but may not act on this resource. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
             429: {
                 headers: {
