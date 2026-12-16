@@ -30,6 +30,13 @@ public class BrokerChaosTests(ITestOutputHelper output)
     private static readonly TimeSpan WriteEvery = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan Settle = TimeSpan.FromMinutes(4);
 
+    /// <summary>The writer places about 240 orders a minute from one address, twice the default write limit per caller.</summary>
+    private static readonly Dictionary<string, string?> Unthrottled = new()
+    {
+        ["RateLimit:Write:Permit"] = "100000",
+        ["RateLimit:Global:Permit"] = "100000",
+    };
+
     private sealed class RecordingGateway : IPaymentGateway
     {
         private readonly LimitPaymentGateway _inner = new(10_000m);
@@ -93,7 +100,7 @@ public class BrokerChaosTests(ITestOutputHelper output)
     public async Task Killing_the_broker_for_a_minute_under_continuous_orders_loses_nothing_charges_once_and_drains_the_outbox()
     {
         var gateway = new RecordingGateway();
-        await using var checkout = await StartAsync(antifraud: false, paymentServices: services => Replace(services, gateway));
+        await using var checkout = await StartAsync(antifraud: false, paymentServices: services => Replace(services, gateway), extraConfig: Unthrottled);
         await checkout.SeedStockAsync(Sku, Stock);
         var warmup = await checkout.PlaceOrderAsync(Sku, 1, UnitPrice);
         await checkout.OrderInAsync(warmup, "Completed");
@@ -149,7 +156,7 @@ public class BrokerChaosTests(ITestOutputHelper output)
     public async Task A_payments_instance_frozen_mid_charge_and_resumed_as_a_zombie_never_charges_an_order_twice()
     {
         var healthy = new RecordingGateway();
-        await using var checkout = await StartAsync(antifraud: false, paymentServices: services => Replace(services, healthy));
+        await using var checkout = await StartAsync(antifraud: false, paymentServices: services => Replace(services, healthy), extraConfig: Unthrottled);
         await checkout.SeedStockAsync(Sku, Stock);
         var warmup = await checkout.PlaceOrderAsync(Sku, 1, UnitPrice);
         await checkout.OrderInAsync(warmup, "Completed");

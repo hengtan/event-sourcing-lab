@@ -34,8 +34,13 @@ internal sealed class CheckoutHarness : IAsyncDisposable
     private readonly string _masterKey = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     private readonly List<WebApplication> _apps = [];
     private readonly decimal _paymentLimit;
+    private readonly IReadOnlyDictionary<string, string?> _extraConfig;
 
-    private CheckoutHarness(decimal paymentLimit) => _paymentLimit = paymentLimit;
+    private CheckoutHarness(decimal paymentLimit, IReadOnlyDictionary<string, string?>? extraConfig)
+    {
+        _paymentLimit = paymentLimit;
+        _extraConfig = extraConfig ?? new Dictionary<string, string?>();
+    }
 
     public HttpClient Orders { get; private set; } = null!;
 
@@ -56,9 +61,9 @@ internal sealed class CheckoutHarness : IAsyncDisposable
 
     public static async Task<CheckoutHarness> StartAsync(
         Action<IServiceCollection>? invoiceServices = null, bool antifraud = true, decimal paymentLimit = 10_000m,
-        Action<IServiceCollection>? paymentServices = null)
+        Action<IServiceCollection>? paymentServices = null, IReadOnlyDictionary<string, string?>? extraConfig = null)
     {
-        var harness = new CheckoutHarness(paymentLimit);
+        var harness = new CheckoutHarness(paymentLimit, extraConfig);
         harness.Orders = await harness.StartServiceAsync("orders", OrdersService.Build);
         harness.Inventory = await harness.StartServiceAsync("inventory", InventoryService.Build);
         harness.Payments = await harness.StartServiceAsync("payments", PaymentsService.Build, paymentServices);
@@ -229,6 +234,11 @@ internal sealed class CheckoutHarness : IAsyncDisposable
         {
             config["Broker:Provider"] = "ServiceBusSimulated";
             config["Broker:ServiceBus:BaseUrl"] = LabBroker.ServiceBusUrl;
+        }
+
+        foreach (var (key, value) in _extraConfig)
+        {
+            config[key] = value;
         }
 
         return config;
