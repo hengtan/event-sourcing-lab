@@ -79,7 +79,6 @@ export const errorCodes = [
   "fx.invalid_amount",
   "fx.invalid_pair",
   "fx.no_quote",
-  "http.{status}",
   "idempotency.in_progress",
   "idempotency.key_reuse",
   "identity.confirmation_rate_limited",
@@ -221,10 +220,20 @@ export const errorCodes = [
   "webhook.wrong_subject",
 ] as const;
 
+/** Codes with a placeholder, such as http.{status}: a service answers each with the placeholder filled in, for example http.408. */
+export const errorCodeTemplates = [
+  "http.{status}",
+] as const;
+
 /** A stable error code: the title of an application/problem+json answer from any service. */
-export type ErrorCode = (typeof errorCodes)[number];
+export type ErrorCode = (typeof errorCodes)[number] | `http.${number}`;
 
 const known: ReadonlySet<string> = new Set(errorCodes);
 
-/** True when the value is a code of the catalog, so a client can branch on it with a typed switch. */
-export const isErrorCode = (value: unknown): value is ErrorCode => typeof value === "string" && known.has(value);
+const templatePatterns: readonly RegExp[] = [
+  /^http\.\d{3}$/,
+];
+
+/** True when the value is a code of the catalog, or fills in one of its templates, so a client can branch on it with a typed switch. */
+export const isErrorCode = (value: unknown): value is ErrorCode =>
+  typeof value === "string" && (known.has(value) || templatePatterns.some((pattern) => pattern.test(value)));

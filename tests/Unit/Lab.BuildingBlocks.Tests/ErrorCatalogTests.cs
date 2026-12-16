@@ -24,12 +24,6 @@ public sealed partial class ErrorCatalogTests
     [GeneratedRegex("^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$")]
     private static partial Regex DomainReason();
 
-    private static readonly HashSet<string> LegacyFlat =
-    [
-        "queue_token_expired", "queue_token_invalid", "rate_limit_unavailable", "rate_limited", "service_saturated", "tenant_quota_exceeded",
-        "tenant_quota_unavailable", "transfer_queued",
-    ];
-
     private static string RepositoryRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -41,13 +35,19 @@ public sealed partial class ErrorCatalogTests
         return dir?.FullName ?? throw new InvalidOperationException("EventSourcingLab.sln not found above the test binaries.");
     }
 
-    private static Dictionary<string, int[]> Catalog()
+    private sealed record CatalogEntry(int[] Status, bool Legacy, bool Template);
+
+    private static bool Flag(JsonElement entry, string name) => entry.TryGetProperty(name, out var value) && value.GetBoolean();
+
+    private static Dictionary<string, CatalogEntry> Entries()
     {
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), CatalogPath)));
         return document.RootElement.GetProperty("codes").EnumerateArray().ToDictionary(
             c => c.GetProperty("code").GetString()!,
-            c => c.GetProperty("status").EnumerateArray().Select(s => s.GetInt32()).ToArray());
+            c => new CatalogEntry(c.GetProperty("status").EnumerateArray().Select(s => s.GetInt32()).ToArray(), Flag(c, "legacy"), Flag(c, "template")));
     }
+
+    private static Dictionary<string, int[]> Catalog() => Entries().ToDictionary(e => e.Key, e => e.Value.Status);
 
     private static IEnumerable<(string Owner, string Name, string Value)> CodeConstants(params Assembly[] assemblies) =>
         from type in assemblies.SelectMany(a => a.GetTypes())
@@ -91,15 +91,20 @@ public sealed partial class ErrorCatalogTests
         catalog[FrameworkProblems.CodeFor(status)].ShouldContain(status);
     }
 
+    /// <summary>
+    /// The frozen list of flat codes lives only in scripts/error-catalog.py (LEGACY_FLAT), which flags each one as legacy in the catalog.
+    /// This test holds the generated catalog to that flag instead of keeping a second copy of the list.
+    /// </summary>
     [Fact]
-    public void Every_cataloged_code_is_domain_dot_reason_or_one_of_the_frozen_legacy_codes()
+    public void Every_cataloged_code_is_domain_dot_reason_or_flagged_as_frozen_legacy_or_template()
     {
-        var offending = Catalog().Keys
-            .Where(code => code != "http.{status}" && !DomainReason().IsMatch(code) && !LegacyFlat.Contains(code))
-            .ToList();
+        var entries = Entries();
+        var offending = entries.Where(e => !e.Value.Legacy && !e.Value.Template && !DomainReason().IsMatch(e.Key)).Select(e => e.Key).ToList();
 
         offending.ShouldBeEmpty();
-        Catalog().Keys.Where(code => !code.Contains('.', StringComparison.Ordinal)).ToHashSet().SetEquals(LegacyFlat).ShouldBeTrue();
+        entries.Where(e => e.Value.Legacy).Select(e => e.Key).ShouldAllBe(code => !code.Contains('.', StringComparison.Ordinal));
+        entries.Where(e => e.Value.Legacy).Count().ShouldBeGreaterThan(0);
+        entries.Where(e => e.Value.Template).Select(e => e.Key).ShouldBe(["http.{status}"]);
     }
 
     [Fact]

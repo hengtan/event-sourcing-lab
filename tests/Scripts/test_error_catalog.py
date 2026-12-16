@@ -76,7 +76,7 @@ class ScanTests(unittest.TestCase):
             "Services/Accounts/Lab.Accounts.Api/AccountEndpoints.cs": ENDPOINTS,
         })
         self.addCleanup(self.source.close)
-        self.relays = {("Services/Accounts/Lab.Accounts.Api/AccountEndpoints.cs", "error.Code"): "relays an Error made elsewhere"}
+        self.relays = {("Services/Accounts/Lab.Accounts.Api/AccountEndpoints.cs", "error.Code"): (1, "relays an Error made elsewhere")}
 
     def write(self, name, text):
         path = self.source.root / name
@@ -100,6 +100,37 @@ class ScanTests(unittest.TestCase):
 
         self.assertNotIn("account.commented_out", result.entries)
 
+    def test_a_quote_inside_a_char_literal_does_not_hide_a_comment_or_a_code(self):
+        self.write("Services/Accounts/Lab.Accounts.Api/StatementCsv.cs", """
+public static class StatementCsv
+{
+    private static readonly char[] Q = [',', '"'];
+    // public static readonly Error Retired = Error.NotFound("demo.retired", "old");
+    public static readonly Error Escaped = Error.Validation(Pick('\\'', "demo.escaped"), "Escaped.");
+    public static readonly Error Live = Error.Validation("demo.live", "Still answered.");
+}
+""")
+
+        result = self.source.scan(self.relays)
+
+        self.assertNotIn("demo.retired", result.entries)
+        self.assertIn("demo.live", result.entries)
+        self.assertEqual(1, len(result.problems), result.problems)
+        self.assertIn("StatementCsv.cs:6: the code", result.problems[0])
+        self.assertIn("demo.escaped", result.problems[0])
+
+    def test_a_new_dynamic_code_in_a_file_that_already_relays_one_fails(self):
+        self.write("Services/Accounts/Lab.Accounts.Api/AccountEndpoints.cs",
+                   ENDPOINTS.replace("    public static IResult Write(",
+                                     "    public static IResult Other(Error error) => Error.NotFound(error.Code, \"x\").ToProblem();\n\n    public static IResult Write("))
+
+        failing = self.source.scan(self.relays)
+        relays = {key: (2, reason) for key, (_, reason) in self.relays.items()}
+        passing = self.source.scan(relays)
+
+        self.assertTrue(any("RELAYS allows 1 use(s)" in p and "the sources have 2" in p for p in failing.problems), failing.problems)
+        self.assertEqual([], passing.problems)
+
     def test_a_dynamic_code_that_is_not_declared_as_a_relay_fails(self):
         result = self.source.scan()
 
@@ -108,7 +139,7 @@ class ScanTests(unittest.TestCase):
 
     def test_a_relay_that_no_longer_exists_fails_so_the_list_cannot_rot(self):
         relays = dict(self.relays)
-        relays[("Services/Accounts/Lab.Accounts.Api/Gone.cs", "code")] = "removed"
+        relays[("Services/Accounts/Lab.Accounts.Api/Gone.cs", "code")] = (1, "removed")
 
         result = self.source.scan(relays)
 
@@ -236,6 +267,37 @@ class CheckTests(unittest.TestCase):
 
         self.assertEqual(1, code)
         self.assertIn("account.retired is in the catalog but no code answers it any more", err)
+
+    def test_a_template_is_a_pattern_in_the_client_and_a_frozen_flat_code_is_flagged(self):
+        path = self.source.root / "BuildingBlocks/Lab.Web/FrameworkProblems.cs"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("""
+public static class FrameworkProblems
+{
+    public static string CodeFor(int status) => status switch
+    {
+        _ => $"http.{status}",
+    };
+    public static IResult For(int status) => Results.Problem(title: CodeFor(status), statusCode: status);
+    public static IResult Busy() => Results.Problem(title: "rate_limited", statusCode: StatusCodes.Status429TooManyRequests);
+}
+""", encoding="utf-8")
+        catalog.LEGACY_FLAT = {"rate_limited"}
+
+        self.assertEqual(0, self.run_main()[0])
+
+        client = self.patched["TYPESCRIPT"].read_text(encoding="utf-8")
+        codes = {c["code"]: c for c in self.committed()["codes"]}
+        literals = client.split("export const errorCodes = [", 1)[1].split("] as const;", 1)[0]
+        self.assertIn('"rate_limited"', literals)
+        self.assertNotIn("http.{status}", literals)
+        self.assertIn("export const errorCodeTemplates = [\n  \"http.{status}\",\n] as const;", client)
+        self.assertIn("| `http.${number}`;", client)
+        self.assertIn("/^http\\.\\d{3}$/,", client)
+        self.assertTrue(codes["http.{status}"]["template"])
+        self.assertTrue(codes["rate_limited"]["legacy"])
+        self.assertNotIn("legacy", codes["account.frozen"])
+        self.assertNotIn("template", codes["account.frozen"])
 
     def test_a_stale_client_union_or_doc_table_fails(self):
         self.run_main()

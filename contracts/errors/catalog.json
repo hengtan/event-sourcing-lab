@@ -982,7 +982,8 @@
       ],
       "sources": [
         "src/BuildingBlocks/Lab.Web/FrameworkProblems.cs"
-      ]
+      ],
+      "template": true
     },
     {
       "code": "idempotency.in_progress",
@@ -2027,7 +2028,8 @@
       ],
       "sources": [
         "src/Services/Transfers/Lab.Transfers.Host/TransferGate.cs"
-      ]
+      ],
+      "legacy": true
     },
     {
       "code": "queue_token_invalid",
@@ -2039,7 +2041,8 @@
       ],
       "sources": [
         "src/Services/Transfers/Lab.Transfers.Host/TransferGate.cs"
-      ]
+      ],
+      "legacy": true
     },
     {
       "code": "rate_limit_unavailable",
@@ -2051,7 +2054,8 @@
       ],
       "sources": [
         "src/BuildingBlocks/Lab.Web/DistributedRateLimiting.cs"
-      ]
+      ],
+      "legacy": true
     },
     {
       "code": "rate_limited",
@@ -2065,7 +2069,8 @@
       "sources": [
         "src/BuildingBlocks/Lab.Web/RateLimiting.cs",
         "src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs"
-      ]
+      ],
+      "legacy": true
     },
     {
       "code": "read.invalid_min_position",
@@ -2344,7 +2349,8 @@
       "sources": [
         "src/BuildingBlocks/Lab.Web/WriteCapacity.cs",
         "src/Services/Transfers/Lab.Transfers.Host/TransferAdmission.cs"
-      ]
+      ],
+      "legacy": true
     },
     {
       "code": "session.expired",
@@ -2520,7 +2526,8 @@
       ],
       "sources": [
         "src/BuildingBlocks/Lab.Web/TenantQuota.cs"
-      ]
+      ],
+      "legacy": true
     },
     {
       "code": "tenant_quota_unavailable",
@@ -2532,7 +2539,8 @@
       ],
       "sources": [
         "src/BuildingBlocks/Lab.Web/TenantQuota.cs"
-      ]
+      ],
+      "legacy": true
     },
     {
       "code": "transfer.forbidden",
@@ -2580,7 +2588,8 @@
       ],
       "sources": [
         "src/Services/Transfers/Lab.Transfers.Host/TransferGate.cs"
-      ]
+      ],
+      "legacy": true
     },
     {
       "code": "webhook.bad_signature",

@@ -12,7 +12,8 @@ A code is any value that reaches a client as the title of an application/problem
 
 An argument that is a constant is resolved to its value, and a call to a method of the same file (FrameworkProblems.CodeFor) is
 resolved to every code that method returns. An argument that is neither, such as error.Code, which relays a code set elsewhere,
-has to be listed in RELAYS with the reason it is safe, so a new dynamic code cannot slip in unseen. A title that is a sentence
+has to be listed in RELAYS with the number of places it is used and the reason it is safe, so a new dynamic code cannot slip in
+unseen, not even in a file that already relays one. A title that is a sentence
 instead of a code has to be listed in LEGACY_TITLES for the same reason. A code is domain.reason (lowercase words joined by _,
 segments joined by .); the few codes that predate the domain prefix are frozen in LEGACY_FLAT, and a new one without a domain fails.
 
@@ -56,11 +57,11 @@ KIND_STATUS = {
 }
 
 RELAYS = {
-    ("BuildingBlocks/Lab.Web/LabWebExtensions.cs", "error.Code"): "ToProblem writes the code of an Error, which is cataloged where the Error is made.",
-    ("BuildingBlocks/Lab.Web/RateLimiting.cs", "title"): "Retryable writes the code its caller passes, which is cataloged at each call.",
-    ("BuildingBlocks/Lab.Web/StoreOutcomeUnknown.cs", "code"): "Picks StoreOutcomeUnknownException.Code or StoreUnavailableException.Code, both cataloged constants.",
-    ("Services/Transfers/Lab.Transfers.Host/HttpAccountsGateway.cs", "code"): "Relays the code the Accounts service answered, which is cataloged in Accounts.",
-    ("Services/Bff/Lab.Bff.Host/BffProblems.cs", "error.Code"): "Writes the code of an Error made by the session service, which is cataloged there.",
+    ("BuildingBlocks/Lab.Web/LabWebExtensions.cs", "error.Code"): (3, "ToProblem writes the code of an Error, which is cataloged where the Error is made."),
+    ("BuildingBlocks/Lab.Web/RateLimiting.cs", "title"): (1, "Retryable writes the code its caller passes, which is cataloged at each call."),
+    ("BuildingBlocks/Lab.Web/StoreOutcomeUnknown.cs", "code"): (1, "Picks StoreOutcomeUnknownException.Code or StoreUnavailableException.Code, both cataloged constants."),
+    ("Services/Transfers/Lab.Transfers.Host/HttpAccountsGateway.cs", "code"): (2, "Relays the code the Accounts service answered, which is cataloged in Accounts."),
+    ("Services/Bff/Lab.Bff.Host/BffProblems.cs", "error.Code"): (1, "Writes the code of an Error made by the session service, which is cataloged there."),
 }
 
 LEGACY_TITLES = {
@@ -95,7 +96,7 @@ class Entry:
 class Scan:
     entries: dict[str, Entry] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
-    relays_seen: set[tuple[str, str]] = field(default_factory=set)
+    relays_seen: dict[tuple[str, str], int] = field(default_factory=dict)
     legacy_seen: set[tuple[str, str]] = field(default_factory=set)
 
     def add(self, code: str, source: str, status: int | None) -> None:
@@ -125,10 +126,23 @@ def strip_comments(text: str) -> str:
             j = skip_string(text, i)
             out.append(text[i:j])
             i = j
+        elif c == "'":
+            j = skip_char(text, i)
+            out.append(text[i:j])
+            i = j
         else:
             out.append(c)
             i += 1
     return "".join(out)
+
+
+def skip_char(text: str, i: int) -> int:
+    """The offset just past the char literal that opens at i, such as '"', '\\'' or '\\u0022', so a quote inside it opens no string."""
+    j = i + 1
+    j += 2 if text.startswith("\\", j) else 1
+    while j < len(text) and text[j] != "'":
+        j += 1
+    return min(j + 1, len(text))
 
 
 def skip_string(text: str, i: int) -> int:
@@ -162,6 +176,11 @@ def call_arguments(text: str, open_paren: int) -> tuple[list[str], int]:
         c = text[i]
         if c == '"' or (c in "$@" and i + 1 < len(text) and text[i + 1] in '"$@'):
             j = skip_string(text, i)
+            current.append(text[i:j])
+            i = j
+            continue
+        if c == "'":
+            j = skip_char(text, i)
             current.append(text[i:j])
             i = j
             continue
@@ -277,7 +296,7 @@ def scan(
         if values is None:
             key = (rel, expression.strip())
             if key in relays:
-                result.relays_seen.add(key)
+                result.relays_seen[key] = result.relays_seen.get(key, 0) + 1
                 return
             result.problems.append(f"{rel}:{line}: the code {expression.strip()!r} is not a literal or a constant; make it one or add it to RELAYS")
             return
@@ -345,9 +364,12 @@ def scan(
             result.problems.append(f"{code} has no domain; name it domain.reason, for example transfer.{code}")
     for code in sorted(legacy_flat - set(result.entries)):
         result.problems.append(f"LEGACY_FLAT lists {code} but no code answers it any more; remove the entry")
-    for key in relays:
-        if key not in result.relays_seen:
+    for key, (uses, _) in relays.items():
+        seen = result.relays_seen.get(key, 0)
+        if seen == 0:
             result.problems.append(f"RELAYS lists {key} but the sources no longer have it; remove the entry")
+        elif seen != uses:
+            result.problems.append(f"RELAYS allows {uses} use(s) of {key} but the sources have {seen}; review each one and update the count")
     for key in legacy_titles:
         if key not in result.legacy_seen:
             result.problems.append(f"LEGACY_TITLES lists {key} but the sources no longer have it; remove the entry")
@@ -359,36 +381,76 @@ def service_of(source: str) -> str:
     return "shared" if parts[0] == "BuildingBlocks" else parts[1].lower()
 
 
-def catalog(result: Scan) -> dict:
+def catalog(result: Scan, legacy_flat: set[str] = LEGACY_FLAT) -> dict:
     codes = []
     for code in sorted(result.entries):
         entry = result.entries[code]
-        codes.append({
+        item = {
             "code": code,
             "status": sorted(entry.statuses),
             "services": sorted({service_of(s) for s in entry.sources}),
             "sources": sorted(f"src/{s}" for s in entry.sources),
-        })
+        }
+        if "{" in code:
+            item["template"] = True
+        if code in legacy_flat:
+            item["legacy"] = True
+        codes.append(item)
     return {
         "description": "Every stable error code a service can answer, as the title of an application/problem+json body. Generated by scripts/error-catalog.py from src/; do not edit by hand.",
         "codes": codes,
     }
 
 
+PLACEHOLDERS = {
+    "status": ("${number}", r"\d{3}"),
+}
+
+
+def placeholder(name: str) -> tuple[str, str]:
+    """The TypeScript template type and the pattern that a placeholder such as {status} stands for."""
+    return PLACEHOLDERS.get(name, ("${string}", "[a-z0-9_]+"))
+
+
+def template_type(code: str) -> str:
+    """http.{status} becomes `http.${number}`, a type every concrete code of the template satisfies."""
+    return "`" + re.sub(r"\{(\w+)\}", lambda m: placeholder(m.group(1))[0], code) + "`"
+
+
+def template_pattern(code: str) -> str:
+    """http.{status} becomes /^http\\.\\d{3}$/, which accepts http.408 and refuses the template itself."""
+    parts = re.split(r"(\{\w+\})", code)
+    body = "".join(placeholder(p[1:-1])[1] if p.startswith("{") else re.escape(p) for p in parts)
+    return f"/^{body}$/"
+
+
 def typescript(data: dict) -> str:
+    codes = [c["code"] for c in data["codes"] if not c.get("template")]
+    templates = [c["code"] for c in data["codes"] if c.get("template")]
+    union = " | ".join(["(typeof errorCodes)[number]", *[template_type(t) for t in templates]])
     lines = [
         "/** Generated by scripts/error-catalog.py from contracts/errors/catalog.json. Do not edit by hand. */",
         "export const errorCodes = [",
-        *[f'  "{c["code"]}",' for c in data["codes"]],
+        *[f'  "{c}",' for c in codes],
+        "] as const;",
+        "",
+        "/** Codes with a placeholder, such as http.{status}: a service answers each with the placeholder filled in, for example http.408. */",
+        "export const errorCodeTemplates = [",
+        *[f'  "{t}",' for t in templates],
         "] as const;",
         "",
         "/** A stable error code: the title of an application/problem+json answer from any service. */",
-        "export type ErrorCode = (typeof errorCodes)[number];",
+        f"export type ErrorCode = {union};",
         "",
         "const known: ReadonlySet<string> = new Set(errorCodes);",
         "",
-        "/** True when the value is a code of the catalog, so a client can branch on it with a typed switch. */",
-        "export const isErrorCode = (value: unknown): value is ErrorCode => typeof value === \"string\" && known.has(value);",
+        "const templatePatterns: readonly RegExp[] = [",
+        *[f"  {template_pattern(t)}," for t in templates],
+        "];",
+        "",
+        "/** True when the value is a code of the catalog, or fills in one of its templates, so a client can branch on it with a typed switch. */",
+        "export const isErrorCode = (value: unknown): value is ErrorCode =>",
+        "  typeof value === \"string\" && (known.has(value) || templatePatterns.some((pattern) => pattern.test(value)));",
         "",
     ]
     return "\n".join(lines)
@@ -435,7 +497,7 @@ def main(argv: list[str]) -> int:
             print(f"error-catalog: {problem}", file=sys.stderr)
         return 1
 
-    data = catalog(result)
+    data = catalog(result, LEGACY_FLAT)
     if not check:
         for path, content in outputs(data).items():
             path.parent.mkdir(parents=True, exist_ok=True)

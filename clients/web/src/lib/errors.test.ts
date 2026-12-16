@@ -1,4 +1,4 @@
-import { errorCodes, isErrorCode } from "@lab/api-client";
+import { type ErrorCode, errorCodeTemplates, errorCodes, isErrorCode } from "@lab/api-client";
 import { describe, expect, it } from "vitest";
 import { messageFor } from "./errors";
 import { setLocale } from "./i18n";
@@ -27,6 +27,17 @@ describe("error translations against the generated catalog", () => {
     for (const code of ["rate_limited", "tenant_quota_exceeded", "service_saturated", "tenant_quota_unavailable", "session.expired"]) {
       expect(errorCodes).toContain(code);
     }
+  });
+
+  it("accepts the code a template answers, such as http.408, and never the template itself", () => {
+    const timeout: ErrorCode = "http.408";
+    expect(errorCodeTemplates).toContain("http.{status}");
+    expect(errorCodes).not.toContain("http.{status}");
+    expect(isErrorCode(timeout)).toBe(true);
+    expect(isErrorCode("http.502")).toBe(true);
+    expect(isErrorCode("http.{status}")).toBe(false);
+    expect(isErrorCode("http.timeout")).toBe(false);
+    expect(isErrorCode("http.4080")).toBe(false);
   });
 
   it("refuses a value that is not in the catalog", () => {
