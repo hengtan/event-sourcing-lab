@@ -20,6 +20,7 @@ public static class ServiceCollectionExtensions
     {
         services.TryAddSingleton(TenantCatalog.Demo());
         services.TryAddSingleton<IFaultPoint>(NoFaultPoint.Instance);
+        services.TryAddSingleton<IKeyJournals>(NoKeyJournals.Instance);
         services.TryAddScoped<IBankingProviderRegistry>(sp => new SingleBankRegistry(sp.GetRequiredService<IBankingProvider>()));
         return services
             .AddEventSourcing(typeof(TermDeposit).Assembly)
@@ -31,6 +32,7 @@ public static class ServiceCollectionExtensions
             .AddScoped<LedgerExecutor<CardPayment>>()
             .AddScoped<LedgerExecutor<Payout>>()
             .AddScoped<LedgerExecutor<FundHold>>()
+            .AddScoped<KeyedEffects>()
             .AddScoped<FundHoldHandlers>()
             .AddScoped<FundHoldExpiry>()
             .AddScoped<DepositHandlers>()

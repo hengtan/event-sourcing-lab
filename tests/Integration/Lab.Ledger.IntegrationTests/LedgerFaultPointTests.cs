@@ -1,305 +1,185 @@
-using Lab.Application;
 using Lab.Banking;
 using Lab.CardNetwork;
-using Lab.EventSourcing;
 using Lab.Ledger.Application;
+using Lab.Ledger.Contracts;
 using Lab.Ledger.Domain;
-using Lab.Ledger.Infrastructure;
 using Lab.SharedKernel;
 using Lab.TestSupport;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 using LedgerServices = Lab.Ledger.Application.ServiceCollectionExtensions;
 
 namespace Lab.Ledger.IntegrationTests;
 
 /// <summary>
-/// Every money command of the ledger, stopped at every named <see cref="LedgerFaultPoint"/> against EventStoreDB and Postgres while a
-/// rival command on the same money runs in another process. A crash never comes back and the command is retried by a fresh process; a
-/// pause lets the rival finish first and then resumes. Either way the book and the streams must end up telling the same story: every
-/// journal is explained by exactly one event, every event by exactly one journal, and every stored balance equals its postings.
+/// Every money route of the ledger that crosses a named <see cref="LedgerFaultPoint"/>, and the hold expiry worker, stopped at each point
+/// against EventStoreDB and Postgres while a rival request on the same money runs in another process. A crash never comes back and the
+/// same request, with the same Idempotency-Key, reaches a fresh process after the lease; a pause lets the rival finish first and then
+/// resumes. Either way the caller must get the answer the request would have given had it never stopped, the same bytes on every repeat,
+/// and the book and the streams must end up telling the same story: every journal explained by exactly one event, every event by exactly
+/// one journal, every stored balance equal to its postings.
 /// </summary>
-public sealed class LedgerFaultPointTests
+public sealed partial class LedgerFaultPointTests
 {
-    private const string Postgres = "Host=localhost;Username=lab;Password=lab;Database=ledger";
-    private const string Tenant = "uk";
-    private const string Ccy = "GBP";
-    private const string Ok = "ok";
-    private const int HoldSeconds = 600;
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
-    private static readonly InMemoryCardDirectory Cards = new();
-    private static readonly Lazy<Task> Schema = new(EnsureSchemaAsync);
-
-    public enum FaultMode { Crash, Pause }
-
     /// <summary>
-    /// Fires once, at the first time the process reaches <paramref name="point"/>. A crash waits on a task nobody will ever complete, so
-    /// nothing after the point runs in that process again; a pause waits for the test to let it go.
-    /// </summary>
-    private sealed class ScriptedFault(LedgerFaultPoint point, FaultMode mode) : IFaultPoint
-    {
-        private int _fired;
-
-        public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public async ValueTask ReachAsync(LedgerFaultPoint at, Guid aggregateId, CancellationToken ct)
-        {
-            if (at != point || Interlocked.Exchange(ref _fired, 1) == 1)
-            {
-                return;
-            }
-
-            Reached.TrySetResult();
-            await (mode == FaultMode.Crash ? new TaskCompletionSource().Task : Resume.Task);
-        }
-    }
-
-    private sealed class Clock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
-    private sealed class StubBank : IBankingProvider
-    {
-        public Task<BankTransfer> CreateTransferAsync(BankTransferRequest request, CancellationToken ct) =>
-            Task.FromResult(new BankTransfer($"tr-{request.Reference}", request.Reference, BankTransferStatus.Pending, request.AmountMinor, request.Currency));
-
-        public Task<BankTransfer?> GetTransferAsync(string reference, CancellationToken ct) => Task.FromResult<BankTransfer?>(null);
-
-        public Task<IReadOnlyList<BankStatementLine>> GetStatementAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<BankStatementLine>>([]);
-    }
-
-    private static async Task EnsureSchemaAsync()
-    {
-        await using var data = NpgsqlDataSource.Create(Postgres);
-        await PostgresJournalStore.EnsureAsync(data, default);
-        await PostgresFundHoldSchedule.EnsureAsync(data, default);
-        await PostgresOpsStore.EnsureAsync(data, default);
-    }
-
-    private static async Task<ServiceProvider> StartAsync(DateTimeOffset now, IFaultPoint? fault = null)
-    {
-        await Schema.Value;
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["EventStore:Provider"] = "EventStoreDb",
-            ["EventStore:ConnectionString"] = RequiresInfraFactAttribute.EventStoreConnection,
-            ["Postgres:ConnectionString"] = Postgres,
-        }).Build();
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddSingleton<IConfiguration>(configuration);
-        services.AddSingleton<TimeProvider>(new Clock(now));
-        services.AddLedgerApplication();
-        services.AddLedgerInfrastructure(configuration);
-        services.AddSingleton<IBankingProviderRegistry>(new SingleBankRegistry(new StubBank()));
-        services.AddSingleton<ICardDirectory>(Cards);
-        if (fault is not null)
-        {
-            services.AddSingleton(fault);
-        }
-
-        return services.BuildServiceProvider();
-    }
-
-    private static async Task<string> Send<TCommand, TResult>(ServiceProvider sp, TCommand command) where TCommand : ICommand<TResult>
-    {
-        await using var scope = sp.CreateAsyncScope();
-        var result = await scope.ServiceProvider.GetRequiredService<ICommandHandler<TCommand, TResult>>().HandleAsync(command, default);
-        return result.IsSuccess ? Ok : result.Error.Code;
-    }
-
-    private static async Task<TResult> Must<TCommand, TResult>(ServiceProvider sp, TCommand command) where TCommand : ICommand<TResult>
-    {
-        await using var scope = sp.CreateAsyncScope();
-        var result = await scope.ServiceProvider.GetRequiredService<ICommandHandler<TCommand, TResult>>().HandleAsync(command, default);
-        result.IsSuccess.ShouldBeTrue(result.IsFailure ? result.Error.Code : null);
-        return result.Value;
-    }
-
-    private static async Task<string> Expire(ServiceProvider sp, FundHoldDue due)
-    {
-        await using var scope = sp.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<FundHoldExpiry>().ProcessAsync(due, default) ?? "pending";
-    }
-
-    private static string Key() => Guid.NewGuid().ToString();
-
-    /// <summary>The money one case works on: a fresh customer and merchant, and every aggregate the case may have created.</summary>
-    private sealed class Book(DateTimeOffset start)
-    {
-        public DateTimeOffset Start { get; } = start;
-
-        public Guid Customer { get; } = Guid.NewGuid();
-
-        public string Merchant { get; } = "fp" + Guid.NewGuid().ToString("N")[..10];
-
-        public List<Guid> Payments { get; } = [];
-
-        public List<Guid> Holds { get; } = [];
-
-        public List<Guid> Deposits { get; } = [];
-
-        public List<Guid> Payouts { get; } = [];
-
-        public List<string> Fundings { get; } = [];
-
-        public async Task FundAsync(ServiceProvider sp, long amount)
-        {
-            var key = Key();
-            await Must<FundWalletCommand, Unit>(sp, new FundWalletCommand(Tenant, Customer, Ccy, amount, key));
-            Fundings.Add($"fund:{Tenant}:{key}");
-        }
-
-        public AuthorizeCardCommand Authorization(long amount)
-        {
-            var command = new AuthorizeCardCommand(Tenant, Customer, Ccy, amount, Merchant, Key());
-            Payments.Add(DerivedId.For("card-payment", Tenant, command.IdempotencyKey));
-            return command;
-        }
-
-        public PlaceFundHoldCommand Placement(long amount)
-        {
-            var command = new PlaceFundHoldCommand(Tenant, Customer, Ccy, amount, Merchant, HoldSeconds, Key());
-            Holds.Add(FundHoldIds.For(Tenant, command.IdempotencyKey));
-            return command;
-        }
-
-        public OpenDepositCommand Opening(long principal)
-        {
-            var command = new OpenDepositCommand(Tenant, Customer, Ccy, principal, 30, 250, Merchant, Key());
-            Deposits.Add(DerivedId.For("term-deposit", Tenant, command.IdempotencyKey));
-            return command;
-        }
-
-        public RequestPayoutCommand PayoutRequest(long amount)
-        {
-            var command = new RequestPayoutCommand(Tenant, Customer, Ccy, amount, "GB29NWBK60161331926819", Key());
-            Payouts.Add(DerivedId.For("payout", Tenant, command.IdempotencyKey));
-            return command;
-        }
-    }
-
-    /// <summary>
-    /// What a case runs once its setup is in the book. The victim is the command the fault stops; the rival races it on the same money
-    /// from another process. Each process may run at its own time, so the expiry worker can be past the due time while a capture is not.
+    /// What a case runs once its setup is in the book. The victim is what the fault stops; the rival races it on the same money from
+    /// another process. <see cref="Expect"/> lists the answers each of them gives, in the order a caller sees them, and the last one
+    /// stands for every repeat after it.
     /// </summary>
     private sealed record Race(
-        Func<ServiceProvider, Task<string>> Victim,
-        Func<ServiceProvider, Task<string>> Rival,
+        Func<Process, Task<Answer>> Victim,
+        Func<Process, Task<Answer>> Rival,
+        Func<LedgerFaultPoint, Expect> Expect,
+        string? Resource = null,
+        string? Key = null,
         TimeSpan VictimAt = default,
-        TimeSpan RivalAt = default,
-        TimeSpan RestartAt = default);
+        TimeSpan RestartAt = default)
+    {
+        public static Race Between(Call victim, Call rival, Func<LedgerFaultPoint, Expect> expect) =>
+            new(Http(victim), Http(rival), expect, victim.Resource, victim.Key);
+    }
+
+    private sealed record Expect(string[] Victim, string[] Rival);
 
     private static readonly LedgerFaultPoint[] WritePath = [LedgerFaultPoint.AfterJournalPost, LedgerFaultPoint.BeforeEventAppend, LedgerFaultPoint.AfterEventAppend];
 
-    private static readonly TimeSpan PastDue = TimeSpan.FromSeconds(HoldSeconds + 1);
+    private static bool EventLanded(LedgerFaultPoint point) => point == LedgerFaultPoint.AfterEventAppend;
 
     /// <summary>
-    /// Every money command, with the setup it needs and the rival that competes with it for the same money. Capture and reverse also leave
-    /// a second authorization on the same hold account, so a close that wrongly moves money twice is not stopped by the hold running dry.
+    /// Every command, the setup it needs, the rival that competes with it for the same money and the exact answers both get at each point.
+    /// Capture and reverse also leave a second authorization on the same hold account, so a close that wrongly moves money twice is not
+    /// stopped by the hold running dry. A refusal is not kept by the key: its repeat is judged against the state it finds, which is why some
+    /// refusals name a different reason the second time and none of them ever turns the first answer of a winner around.
     /// </summary>
-    private static readonly Dictionary<string, (LedgerFaultPoint[] Points, Func<ServiceProvider, Book, Task<Race>> Arrange)> Commands = new()
+    private static readonly Dictionary<string, (LedgerFaultPoint[] Points, Func<Process, Book, Task<Race>> Arrange)> Commands = new()
     {
-        ["authorizeCard"] = (WritePath, async (sp, b) =>
+        ["authorizeCard"] = (WritePath, async (p, b) =>
         {
-            await b.FundAsync(sp, 100_00);
-            var victim = b.Authorization(60_00);
-            var rival = b.Authorization(60_00);
-            return new(p => Send<AuthorizeCardCommand, Guid>(p, victim), p => Send<AuthorizeCardCommand, Guid>(p, rival));
+            await b.FundAsync(p, 100_00);
+            return Race.Between(b.Authorization(60_00), b.Authorization(60_00), _ => new(["201 Authorized"], ["422 ledger.insufficient_funds"]));
         }),
-        ["captureCard"] = (WritePath, async (sp, b) =>
+        ["captureCard"] = (WritePath, async (p, b) =>
         {
-            await b.FundAsync(sp, 100_00);
-            var id = await Must<AuthorizeCardCommand, Guid>(sp, b.Authorization(40_00));
-            await Must<AuthorizeCardCommand, Guid>(sp, b.Authorization(40_00));
-            var capture = new CaptureCardCommand(id, 25_00, Key());
-            var reverse = new ReverseCardCommand(id, Key());
-            return new(p => Send<CaptureCardCommand, Unit>(p, capture), p => Send<ReverseCardCommand, Unit>(p, reverse));
+            await b.FundAsync(p, 100_00);
+            var payment = await MustAsync(p, b.Authorization(40_00));
+            await MustAsync(p, b.Authorization(40_00));
+            return Race.Between(b.Capture(payment, 25_00), b.Step(payment, "reverse"), point => EventLanded(point)
+                ? new(["200 Captured"], ["409 card.wrong_state"])
+                : new(["200 Captured"], ["409 card.already_closed", "409 card.wrong_state"]));
         }),
-        ["reverseCard"] = (WritePath, async (sp, b) =>
+        ["reverseCard"] = (WritePath, async (p, b) =>
         {
-            await b.FundAsync(sp, 100_00);
-            var id = await Must<AuthorizeCardCommand, Guid>(sp, b.Authorization(40_00));
-            await Must<AuthorizeCardCommand, Guid>(sp, b.Authorization(40_00));
-            var reverse = new ReverseCardCommand(id, Key());
-            var capture = new CaptureCardCommand(id, 25_00, Key());
-            return new(p => Send<ReverseCardCommand, Unit>(p, reverse), p => Send<CaptureCardCommand, Unit>(p, capture));
+            await b.FundAsync(p, 100_00);
+            var payment = await MustAsync(p, b.Authorization(40_00));
+            await MustAsync(p, b.Authorization(40_00));
+            return Race.Between(b.Step(payment, "reverse"), b.Capture(payment, 25_00), point => EventLanded(point)
+                ? new(["200 Reversed"], ["409 card.wrong_state"])
+                : new(["200 Reversed"], ["409 card.already_closed", "409 card.wrong_state"]));
         }),
-        ["settleCard"] = (WritePath, async (sp, b) =>
+        ["settleCard"] = (WritePath, async (p, b) =>
         {
-            await b.FundAsync(sp, 100_00);
-            var id = await Must<AuthorizeCardCommand, Guid>(sp, b.Authorization(40_00));
-            await Must<CaptureCardCommand, Unit>(sp, new CaptureCardCommand(id, 25_00, Key()));
-            var settle = new SettleCardCommand(id, Key());
-            var refund = new RefundCardCommand(id, Key());
-            return new(p => Send<SettleCardCommand, Unit>(p, settle), p => Send<RefundCardCommand, Unit>(p, refund));
+            await b.FundAsync(p, 100_00);
+            var payment = await MustAsync(p, b.Authorization(40_00));
+            await MustAsync(p, b.Capture(payment, 25_00));
+            return Race.Between(b.Step(payment, "settle", staff: true), b.Step(payment, "refund", staff: true), point => EventLanded(point)
+                ? new(["200 Settled"], ["409 card.wrong_state"])
+                : new(["200 Settled"], ["422 ledger.insufficient_funds", "409 card.wrong_state"]));
         }),
-        ["refundCard"] = (WritePath, async (sp, b) =>
+        ["refundCard"] = (WritePath, async (p, b) =>
         {
-            await b.FundAsync(sp, 100_00);
-            var id = await Must<AuthorizeCardCommand, Guid>(sp, b.Authorization(40_00));
-            await Must<CaptureCardCommand, Unit>(sp, new CaptureCardCommand(id, 25_00, Key()));
-            var refund = new RefundCardCommand(id, Key());
-            var settle = new SettleCardCommand(id, Key());
-            return new(p => Send<RefundCardCommand, Unit>(p, refund), p => Send<SettleCardCommand, Unit>(p, settle));
+            await b.FundAsync(p, 100_00);
+            var payment = await MustAsync(p, b.Authorization(40_00));
+            await MustAsync(p, b.Capture(payment, 25_00));
+            return Race.Between(b.Step(payment, "refund", staff: true), b.Step(payment, "settle", staff: true), point => EventLanded(point)
+                ? new(["200 Refunded"], ["409 card.wrong_state"])
+                : new(["200 Refunded"], ["422 ledger.insufficient_funds", "409 card.wrong_state"]));
         }),
-        ["placeFundHold"] = (WritePath, async (sp, b) =>
+        ["placeFundHold"] = (WritePath, async (p, b) =>
         {
-            await b.FundAsync(sp, 100_00);
-            var victim = b.Placement(60_00);
-            var rival = b.Placement(60_00);
-            return new(p => Send<PlaceFundHoldCommand, Guid>(p, victim), p => Send<PlaceFundHoldCommand, Guid>(p, rival));
+            await b.FundAsync(p, 100_00);
+            return Race.Between(b.Placement(60_00), b.Placement(60_00), _ => new(["201 Active"], ["422 ledger.insufficient_funds"]));
         }),
-        ["captureFundHold"] = (WritePath, async (sp, b) =>
+        ["captureFundHold"] = (WritePath, async (p, b) =>
         {
-            await b.FundAsync(sp, 100_00);
-            var id = await Must<PlaceFundHoldCommand, Guid>(sp, b.Placement(40_00));
-            var capture = new CaptureFundHoldCommand(id, 25_00, Key());
-            var release = new ReleaseFundHoldCommand(id, Key());
-            return new(p => Send<CaptureFundHoldCommand, Unit>(p, capture), p => Send<ReleaseFundHoldCommand, Unit>(p, release));
+            await b.FundAsync(p, 100_00);
+            var hold = await MustAsync(p, b.Placement(40_00));
+            return Race.Between(b.Capture(hold, 25_00), b.Step(hold, "release"), point => EventLanded(point)
+                ? new(["200 Captured"], ["409 fund_hold.wrong_state"])
+                : new(["200 Captured"], ["409 fund_hold.already_closed", "409 fund_hold.wrong_state"]));
         }),
-        ["releaseFundHold"] = (WritePath, async (sp, b) =>
+        ["releaseFundHold"] = (WritePath, async (p, b) =>
         {
-            await b.FundAsync(sp, 100_00);
-            var id = await Must<PlaceFundHoldCommand, Guid>(sp, b.Placement(40_00));
-            var release = new ReleaseFundHoldCommand(id, Key());
-            var capture = new CaptureFundHoldCommand(id, 25_00, Key());
-            return new(p => Send<ReleaseFundHoldCommand, Unit>(p, release), p => Send<CaptureFundHoldCommand, Unit>(p, capture));
+            await b.FundAsync(p, 100_00);
+            var hold = await MustAsync(p, b.Placement(40_00));
+            return Race.Between(b.Step(hold, "release"), b.Capture(hold, 25_00), point => EventLanded(point)
+                ? new(["200 Released"], ["409 fund_hold.wrong_state"])
+                : new(["200 Released"], ["409 fund_hold.already_closed", "409 fund_hold.wrong_state"]));
         }),
-        ["expireFundHold"] = ([LedgerFaultPoint.ExpiryBeforeClose, .. WritePath], async (sp, b) =>
+        ["expireFundHold"] = ([LedgerFaultPoint.ExpiryBeforeClose, .. WritePath], async (p, b) =>
         {
-            await b.FundAsync(sp, 100_00);
-            var place = b.Placement(40_00);
-            var id = await Must<PlaceFundHoldCommand, Guid>(sp, place);
-            var due = new FundHoldDue(id, Tenant, b.Customer, Ccy, place.AmountMinor, b.Merchant, b.Start, b.Start.AddSeconds(HoldSeconds));
-            var capture = new CaptureFundHoldCommand(id, 25_00, Key());
-            return new(p => Expire(p, due), p => Send<CaptureFundHoldCommand, Unit>(p, capture), VictimAt: PastDue, RestartAt: PastDue);
+            await b.FundAsync(p, 100_00);
+            var hold = await MustAsync(p, b.Placement(40_00));
+            var due = await b.DueAsync(p, hold);
+            return new(
+                process => ExpireAsync(process, due),
+                Http(b.Capture(hold, 25_00)),
+                point => point switch
+                {
+                    LedgerFaultPoint.ExpiryBeforeClose => new([FundHoldOutcomes.Captured], ["200 Captured"]),
+                    LedgerFaultPoint.AfterEventAppend => new([FundHoldOutcomes.Expired], ["422 fund_hold.expired"]),
+                    _ => new([FundHoldOutcomes.Expired], ["409 fund_hold.already_closed", "422 fund_hold.expired"]),
+                },
+                VictimAt: PastDue,
+                RestartAt: PastDue);
         }),
-        ["openDeposit"] = (WritePath, async (sp, b) =>
+        ["openDeposit"] = (WritePath, async (p, b) =>
         {
-            await b.FundAsync(sp, 1_500_00);
-            var victim = b.Opening(1_000_00);
-            var rival = b.Opening(1_000_00);
-            return new(p => Send<OpenDepositCommand, Guid>(p, victim), p => Send<OpenDepositCommand, Guid>(p, rival));
+            await b.FundAsync(p, 1_500_00);
+            return Race.Between(b.Opening(1_000_00), b.Opening(1_000_00), point => point == LedgerFaultPoint.AfterJournalPost
+                ? new(["201 Active"], ["422 ledger.insufficient_funds", "422 deposit.cancelled"])
+                : new(["422 ledger.insufficient_funds", "422 deposit.cancelled"], ["201 Active"]));
         }),
-        ["redeemDeposit"] = (WritePath, async (sp, b) =>
+        ["advanceDeposit"] = (WritePath, async (p, b) =>
         {
-            await b.FundAsync(sp, 1_500_00);
-            var id = await Must<OpenDepositCommand, Guid>(sp, b.Opening(1_000_00));
-            var victim = new RedeemDepositCommand(id, Key());
-            var rival = new RedeemDepositCommand(id, Key());
-            return new(p => Send<RedeemDepositCommand, Unit>(p, victim), p => Send<RedeemDepositCommand, Unit>(p, rival));
+            await b.FundAsync(p, 1_500_00);
+            var deposit = await b.StuckDepositAsync(events: 1);
+            return Race.Between(b.Step(deposit, "advance"), b.Step(deposit, "advance"), _ => new(["200 Active"], ["200 Active"]));
         }),
-        ["requestPayout"] = (WritePath, async (sp, b) =>
+        ["redeemDeposit"] = (WritePath, async (p, b) =>
         {
-            await b.FundAsync(sp, 300_00);
-            var victim = b.PayoutRequest(200_00);
-            var rival = b.PayoutRequest(200_00);
-            return new(p => Send<RequestPayoutCommand, Guid>(p, victim), p => Send<RequestPayoutCommand, Guid>(p, rival));
+            await b.FundAsync(p, 1_500_00);
+            var deposit = await MustAsync(p, b.Opening(1_000_00));
+            return Race.Between(b.Step(deposit, "redeem"), b.Step(deposit, "redeem"), point => EventLanded(point)
+                ? new(["200 Redeemed"], ["409 deposit.wrong_state"])
+                : new(["200 Redeemed"], ["200 Redeemed"]));
+        }),
+        ["cancelDeposit"] = (WritePath, async (p, b) =>
+        {
+            await b.FundAsync(p, 1_500_00);
+            var deposit = await b.StuckDepositAsync(events: 2);
+            return Race.Between(b.Step(deposit, "cancel"), b.Step(deposit, "cancel"), point => EventLanded(point)
+                ? new(["200 Cancelled"], ["409 deposit.wrong_state"])
+                : new(["200 Cancelled"], ["200 Cancelled"]));
+        }),
+        ["cancelUnfundedDeposit"] = ([LedgerFaultPoint.BeforeEventAppend, LedgerFaultPoint.AfterEventAppend], async (p, b) =>
+        {
+            await b.FundAsync(p, 1_500_00);
+            var deposit = await b.StuckDepositAsync(events: 1);
+            return Race.Between(b.Step(deposit, "cancel"), b.Step(deposit, "cancel"), point => EventLanded(point)
+                ? new(["200 Cancelled"], ["409 deposit.wrong_state"])
+                : new(["409 deposit.wrong_state"], ["200 Cancelled"]));
+        }),
+        ["requestPayout"] = (WritePath, async (p, b) =>
+        {
+            await b.FundAsync(p, 300_00);
+            return Race.Between(b.PayoutRequest(200_00), b.PayoutRequest(200_00), _ => new(["201 Submitted"], ["422 ledger.insufficient_funds"]));
+        }),
+        ["advancePayout"] = ([LedgerFaultPoint.BeforeEventAppend, LedgerFaultPoint.AfterEventAppend], async (p, b) =>
+        {
+            await b.FundAsync(p, 300_00);
+            b.Bank.Open = false;
+            var payout = await MustAsync(p, b.PayoutRequest(200_00));
+            b.Bank.Open = true;
+            return Race.Between(b.Step(payout, "advance"), b.Step(payout, "advance"), _ => new(["200 Submitted"], ["200 Submitted"]));
         }),
     };
 
@@ -318,46 +198,382 @@ public sealed class LedgerFaultPointTests
         return data;
     }
 
+    private static async Task<Answer> ExpireAsync(Process process, FundHoldDue due)
+    {
+        await using var scope = process.Services.CreateAsyncScope();
+        var outcome = await scope.ServiceProvider.GetRequiredService<FundHoldExpiry>().ProcessAsync(due, default);
+        return new Answer(0, null, null, [], false, outcome ?? "pending");
+    }
+
+    private static string[] Repeating(string[] answers, int count) => [.. Enumerable.Range(0, count).Select(i => answers[Math.Min(i, answers.Length - 1)])];
+
     [RequiresInfraTheory(2113, 5432)]
     [MemberData(nameof(Matrix))]
-    public async Task A_money_command_stopped_at_a_fault_point_while_a_rival_runs_leaves_book_and_streams_in_agreement(
+    public async Task A_money_command_stopped_at_a_fault_point_while_a_rival_runs_answers_as_if_it_never_stopped_and_moves_the_money_once(
         string command, LedgerFaultPoint point, FaultMode mode)
     {
-        var book = new Book(DateTimeOffset.UtcNow);
-        Race race;
-        await using (var setup = await StartAsync(book.Start))
+        var book = new Book();
+        await using var others = Start(book);
+        var race = await Commands[command].Arrange(others, book);
+        var expected = race.Expect(point);
+        var victim = new List<Answer>();
+        var rival = new List<Answer>();
+
+        using var fault = new ScriptedFault(point, mode);
+        var stopped = Start(book, race.VictimAt, fault);
+        await using var restarted = Start(book, race.RestartAt + PastLease);
+        try
         {
-            race = await Commands[command].Arrange(setup, book);
+            var first = Task.Run(() => race.Victim(stopped));
+            (await Task.WhenAny(fault.Reached.Task, first).WaitAsync(Patience)).ShouldBe(fault.Reached.Task, $"{command} answered without reaching {point}");
+
+            rival.Add(await race.Rival(others).WaitAsync(Patience));
+            if (mode == FaultMode.Pause)
+            {
+                fault.Resume.SetResult();
+                victim.Add(await first.WaitAsync(Patience));
+            }
+
+            victim.Add(await race.Victim(restarted).WaitAsync(Patience));
+            victim.Add(await race.Victim(restarted).WaitAsync(Patience));
+            rival.Add(await race.Rival(restarted).WaitAsync(Patience));
+
+            await fault.BuryAsync();
+            if (mode == FaultMode.Crash)
+            {
+                (await LateAsync(first).WaitAsync(Patience)).ShouldNotBeInRange(200, 299, "the process that died answered after all");
+            }
+        }
+        finally
+        {
+            await fault.BuryAsync();
+            await stopped.DisposeAsync();
         }
 
-        var fault = new ScriptedFault(point, mode);
-        var victimProcess = await StartAsync(book.Start + race.VictimAt, fault);
-        var victim = Task.Run(() => race.Victim(victimProcess));
-        var first = await Task.WhenAny(fault.Reached.Task, victim).WaitAsync(Patience);
-        first.ShouldBe(fault.Reached.Task, $"{command} finished ({(victim.IsCompleted ? await victim : "?")}) without reaching {point}");
+        victim.Add(await race.Victim(restarted).WaitAsync(Patience));
 
-        string rivalAnswer;
-        await using (var rivalProcess = await StartAsync(book.Start + race.RivalAt))
+        var context = $"victim answered [{string.Join(", ", victim)}], rival answered [{string.Join(", ", rival)}]";
+        victim.Select(a => a.ToString()).ShouldBe(Repeating(expected.Victim, victim.Count), context);
+        rival.Select(a => a.ToString()).ShouldBe(Repeating(expected.Rival, rival.Count), context);
+        await AssertOneAnswerAsync(restarted, book, race, victim);
+        await AssertBookAndStreamsAgreeAsync(restarted.Services, book);
+    }
+
+    /// <summary>
+    /// A success is one answer for good: every later answer is the same status, Location, content type and bytes, marked as a replay, the
+    /// key holds exactly those bytes, and they are the resource as it stands in the store. A request that was refused leaves a key that
+    /// never completed.
+    /// </summary>
+    private static async Task AssertOneAnswerAsync(Process process, Book book, Race race, List<Answer> victim)
+    {
+        if (race.Key is null)
         {
-            rivalAnswer = await race.Rival(rivalProcess).WaitAsync(Patience);
+            return;
         }
 
-        if (mode == FaultMode.Pause)
+        var key = await KeyOf(process.Services, race.Key);
+        var answered = victim.SkipWhile(a => !a.Succeeded).ToList();
+        if (answered.Count == 0)
         {
-            fault.Resume.SetResult();
-            (await victim.WaitAsync(Patience)).ShouldNotBe("aggregate.concurrency", $"the rival answered {rivalAnswer}");
+            key?.Status.ShouldNotBe("completed");
+            return;
         }
 
-        await victimProcess.DisposeAsync();
+        var original = answered[0];
+        original.Replayed.ShouldBeFalse();
+        foreach (var repeat in answered.Skip(1))
+        {
+            repeat.Status.ShouldBe(original.Status);
+            repeat.Location.ShouldBe(original.Location);
+            repeat.ContentType.ShouldBe(original.ContentType);
+            repeat.Body.ShouldBe(original.Body);
+            repeat.Replayed.ShouldBeTrue();
+        }
 
-        await using var restarted = await StartAsync(book.Start + race.RestartAt);
-        var retried = await race.Victim(restarted).WaitAsync(Patience);
-        var again = await race.Victim(restarted).WaitAsync(Patience);
-        await race.Rival(restarted).WaitAsync(Patience);
+        original.Location.ShouldBe(original.Status == 201 ? race.Resource : null);
+        original.Body.ShouldBe((await book.ViewAsync(process, race.Resource!)).Body);
+        key.ShouldNotBeNull();
+        key.Status.ShouldBe("completed");
+        key.Body.ShouldBe(original.Body);
+        foreach (var reference in key.Journals)
+        {
+            (await CountOf(process.Services, reference)).ShouldBe(1);
+        }
+    }
 
-        retried.ShouldNotBe("aggregate.concurrency", $"the rival answered {rivalAnswer}");
-        (again == Ok).ShouldBe(retried == Ok, $"a second retry flipped from {retried} to {again}");
-        await AssertBookAndStreamsAgreeAsync(restarted, book);
+    public static TheoryData<string, string> ClosesThatDie() => new() { { "capture", "Captured" }, { "reverse", "Reversed" } };
+
+    /// <summary>
+    /// The close that wins the book and dies before its event leaves a payment whose money moved and whose stream still says Authorized.
+    /// The close it beat is the one that finds out: the book refuses its lines, and before it answers it records the event the journal
+    /// already in the book stands for. The winner is never retried here, so nothing else could have written that event.
+    /// </summary>
+    [RequiresInfraTheory(2113, 5432)]
+    [MemberData(nameof(ClosesThatDie))]
+    public async Task A_close_that_died_after_its_journal_is_recorded_from_the_book_by_the_close_it_beat(string winner, string recorded)
+    {
+        var book = new Book();
+        await using var others = Start(book);
+        await book.FundAsync(others, 100_00);
+        var payment = await MustAsync(others, book.Authorization(40_00));
+        var capture = book.Capture(payment, 25_00);
+        var reverse = book.Step(payment, "reverse");
+        var (wins, loses) = winner == "capture" ? (capture, reverse) : (reverse, capture);
+
+        using var fault = new ScriptedFault(LedgerFaultPoint.AfterJournalPost, FaultMode.Crash);
+        var dying = Start(book, fault: fault);
+        try
+        {
+            var lost = Task.Run(() => SendAsync(dying.Client, wins.Request));
+            await fault.Reached.Task.WaitAsync(Patience);
+            (await book.ViewAsync(others, payment)).What.ShouldBe("Authorized");
+
+            var refused = await SendAsync(others.Client, loses.Request);
+
+            refused.ToString().ShouldBe("409 card.already_closed");
+            lost.IsCompleted.ShouldBeFalse();
+            (await book.ViewAsync(others, payment)).What.ShouldBe(recorded);
+            (await Events(others.Services, LedgerServices.CardCategory, book.Payments[0])).Select(e => e.GetType().Name)
+                .ShouldBe([nameof(CardAuthorized), winner == "capture" ? nameof(CardCaptured) : nameof(CardReversed)]);
+            await AssertBookAndStreamsAgreeAsync(others.Services, book);
+        }
+        finally
+        {
+            await fault.BuryAsync();
+            await dying.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// The answer of a keyed step is the resource as that step left it. A capture that died after its event is retried only after another
+    /// request settled the payment: the retry still answers Captured, the bytes the capture would have answered, and the same key with a
+    /// different amount is refused as a different request.
+    /// </summary>
+    [RequiresInfraFact(2113, 5432)]
+    public async Task A_capture_that_died_after_its_event_still_answers_with_the_capture_when_the_payment_settled_before_the_retry()
+    {
+        var book = new Book();
+        await using var others = Start(book);
+        await book.FundAsync(others, 100_00);
+        var payment = await MustAsync(others, book.Authorization(40_00));
+        var capture = book.Capture(payment, 25_00);
+        Answer retried;
+        Answer replayed;
+
+        using var fault = new ScriptedFault(LedgerFaultPoint.AfterEventAppend, FaultMode.Crash);
+        var dying = Start(book, fault: fault);
+        await using var restarted = Start(book, PastLease);
+        try
+        {
+            var lost = Task.Run(() => SendAsync(dying.Client, capture.Request));
+            await fault.Reached.Task.WaitAsync(Patience);
+            await MustAsync(others, book.Step(payment, "settle", staff: true));
+
+            retried = await SendAsync(restarted.Client, capture.Request);
+            replayed = await SendAsync(restarted.Client, capture.Request);
+        }
+        finally
+        {
+            await fault.BuryAsync();
+            await dying.DisposeAsync();
+        }
+
+        retried.ToString().ShouldBe("200 Captured");
+        retried.Replayed.ShouldBeFalse();
+        System.Text.Json.JsonSerializer.Deserialize<CardPaymentResponse>(retried.Body, System.Text.Json.JsonSerializerOptions.Web)
+            .ShouldBe(new CardPaymentResponse(book.Payments[0], book.Customer, Tenant, Ccy, 40_00, 25_00, book.Merchant, "Captured"));
+        replayed.Body.ShouldBe(retried.Body);
+        replayed.Replayed.ShouldBeTrue();
+        (await book.ViewAsync(restarted, payment)).What.ShouldBe("Settled");
+        (await SendAsync(restarted.Client, Post($"{payment}/capture", Staff, new CaptureCardRequest(30_00), capture.Key))).ToString().ShouldBe("422 idempotency.key_reuse");
+        await AssertBookAndStreamsAgreeAsync(restarted.Services, book);
+    }
+
+    /// <summary>
+    /// A request that dies after event number <see cref="Events"/> of its own, what moves the resource on before anybody retries it, the
+    /// answer the retry owes and the state a plain read shows by then.
+    /// </summary>
+    private sealed record Outlived(Call Request, int Events, Func<Process, Task> MovesOn, string Answer, string Now);
+
+    private static async Task SettleByTheBankAsync(Process process, Book book, long amount)
+    {
+        var reference = book.Payouts[0].ToString("N");
+        (await Send<ApplyBankEventCommand, Unit>(process.Services, new(BankEventTypes.Settled, reference, $"tr-{reference}", amount, Ccy, NewKey()))).ShouldBe(Ok);
+    }
+
+    private static readonly Dictionary<string, Func<Process, Book, Task<Outlived>>> Outliving = new()
+    {
+        ["authorizeCard"] = async (p, b) =>
+        {
+            await b.FundAsync(p, 100_00);
+            var authorize = b.Authorization(40_00);
+            return new(authorize, 1, o => MustAsync(o, b.Step(authorize.Resource, "reverse")), "201 Authorized", "Reversed");
+        },
+        ["placeFundHold"] = async (p, b) =>
+        {
+            await b.FundAsync(p, 100_00);
+            var place = b.Placement(40_00);
+            return new(place, 1, o => MustAsync(o, b.Step(place.Resource, "release")), "201 Active", "Released");
+        },
+        ["openDeposit"] = async (p, b) =>
+        {
+            await b.FundAsync(p, 1_500_00);
+            var open = b.Opening(1_000_00);
+            return new(open, 3, o => MustAsync(o, b.Step(open.Resource, "redeem")), "201 Active", "Redeemed");
+        },
+        ["advanceDeposit"] = async (p, b) =>
+        {
+            await b.FundAsync(p, 1_500_00);
+            var deposit = await b.StuckDepositAsync(events: 1);
+            return new(b.Step(deposit, "advance"), 2, o => MustAsync(o, b.Step(deposit, "redeem")), "200 Active", "Redeemed");
+        },
+        ["requestPayout"] = async (p, b) =>
+        {
+            await b.FundAsync(p, 300_00);
+            return new(b.PayoutRequest(200_00), 2, o => SettleByTheBankAsync(o, b, 200_00), "201 Submitted", "Settled");
+        },
+        ["advancePayout"] = async (p, b) =>
+        {
+            await b.FundAsync(p, 300_00);
+            b.Bank.Open = false;
+            var payout = await MustAsync(p, b.PayoutRequest(200_00));
+            b.Bank.Open = true;
+            return new(b.Step(payout, "advance"), 1, o => SettleByTheBankAsync(o, b, 200_00), "200 Submitted", "Settled");
+        },
+    };
+
+    public static TheoryData<string> RequestsTheirResourceOutlives() => [.. Outliving.Keys];
+
+    /// <summary>
+    /// The same rule on every route whose resource can still move after the request: opening, authorizing, placing, advancing and
+    /// requesting. The request dies after its last event, another request or the bank moves the resource on, and the retry still answers
+    /// with the resource as the request left it, then replays those bytes.
+    /// </summary>
+    [RequiresInfraTheory(2113, 5432)]
+    [MemberData(nameof(RequestsTheirResourceOutlives))]
+    public async Task A_request_that_died_after_its_last_event_answers_with_the_resource_as_it_left_it_whatever_happened_since(string command)
+    {
+        var book = new Book();
+        await using var others = Start(book);
+        await AssertRetryAnswersAsync(book, others, await Outliving[command](others, book));
+    }
+
+    private static readonly Dictionary<string, Func<Process, Book, Task<Outlived>>> FinishedByAnother = new()
+    {
+        ["openDeposit"] = async (p, b) =>
+        {
+            await b.FundAsync(p, 1_500_00);
+            var open = b.Opening(1_000_00);
+            return new(open, 1, async o =>
+            {
+                await MustAsync(o, b.Step(open.Resource, "advance"));
+                await MustAsync(o, b.Step(open.Resource, "redeem"));
+            }, "201 Active", "Redeemed");
+        },
+        ["requestPayout"] = async (p, b) =>
+        {
+            await b.FundAsync(p, 300_00);
+            var request = b.PayoutRequest(200_00);
+            return new(request, 1, async o =>
+            {
+                await MustAsync(o, b.Step(request.Resource, "advance"));
+                await SettleByTheBankAsync(o, b, 200_00);
+            }, "201 Submitted", "Settled");
+        },
+    };
+
+    public static TheoryData<string> RequestsAnotherRequestFinishes() => [.. FinishedByAnother.Keys];
+
+    /// <summary>
+    /// An opening and a payout request take several events. The request dies after the first one, another request's advance writes the
+    /// rest, and the resource moves on again before the retry. The retry answers what the request would have answered had it run to its
+    /// end: the deposit Active, the payout Submitted, not the half-done state its own last event left nor the state it finds.
+    /// </summary>
+    [RequiresInfraTheory(2113, 5432)]
+    [MemberData(nameof(RequestsAnotherRequestFinishes))]
+    public async Task A_request_that_died_after_its_first_event_and_was_finished_by_an_advance_answers_as_if_it_had_finished_itself(string command)
+    {
+        var book = new Book();
+        await using var others = Start(book);
+        await AssertRetryAnswersAsync(book, others, await FinishedByAnother[command](others, book));
+    }
+
+    private static async Task AssertRetryAnswersAsync(Book book, Process others, Outlived outlived)
+    {
+        Answer retried;
+        Answer replayed;
+
+        using var fault = new ScriptedFault(LedgerFaultPoint.AfterEventAppend, FaultMode.Crash, skip: outlived.Events - 1);
+        var dying = Start(book, fault: fault);
+        await using var restarted = Start(book, PastLease);
+        try
+        {
+            var lost = Task.Run(() => SendAsync(dying.Client, outlived.Request.Request));
+            await fault.Reached.Task.WaitAsync(Patience);
+            await outlived.MovesOn(others);
+
+            retried = await SendAsync(restarted.Client, outlived.Request.Request);
+            replayed = await SendAsync(restarted.Client, outlived.Request.Request);
+        }
+        finally
+        {
+            await fault.BuryAsync();
+            await dying.DisposeAsync();
+        }
+
+        retried.ToString().ShouldBe(outlived.Answer);
+        retried.Replayed.ShouldBeFalse();
+        replayed.Status.ShouldBe(retried.Status);
+        replayed.Location.ShouldBe(retried.Location);
+        replayed.Body.ShouldBe(retried.Body);
+        replayed.Replayed.ShouldBeTrue();
+        (await book.ViewAsync(restarted, outlived.Request.Resource)).What.ShouldBe(outlived.Now);
+        await AssertBookAndStreamsAgreeAsync(restarted.Services, book);
+    }
+
+    /// <summary>
+    /// A release posts its journal and dies, the hold comes due, and the expiry worker finds the money already back: it records the hold as
+    /// expired over the release's own journal. The release's retry is not refused for that. Its key posted the journal that closed the hold,
+    /// so it answers success, with the hold as the stream recorded it, and keeps answering those bytes.
+    /// </summary>
+    [RequiresInfraFact(2113, 5432)]
+    public async Task A_release_that_died_after_its_journal_and_was_recorded_as_an_expiry_by_the_worker_answers_its_retry_as_done()
+    {
+        var book = new Book();
+        await using var others = Start(book);
+        await book.FundAsync(others, 100_00);
+        var hold = await MustAsync(others, book.Placement(40_00));
+        var due = await book.DueAsync(others, hold);
+        var release = book.Step(hold, "release");
+        Answer retried;
+        Answer replayed;
+
+        using var fault = new ScriptedFault(LedgerFaultPoint.AfterJournalPost, FaultMode.Crash);
+        var dying = Start(book, fault: fault);
+        await using var later = Start(book, PastDue + PastLease);
+        try
+        {
+            var lost = Task.Run(() => SendAsync(dying.Client, release.Request));
+            await fault.Reached.Task.WaitAsync(Patience);
+            (await ExpireAsync(later, due)).What.ShouldBe(FundHoldOutcomes.Expired);
+
+            retried = await SendAsync(later.Client, release.Request);
+            replayed = await SendAsync(later.Client, release.Request);
+        }
+        finally
+        {
+            await fault.BuryAsync();
+            await dying.DisposeAsync();
+        }
+
+        retried.ToString().ShouldBe("200 Expired");
+        retried.Replayed.ShouldBeFalse();
+        retried.Body.ShouldBe((await book.ViewAsync(later, hold)).Body);
+        replayed.Body.ShouldBe(retried.Body);
+        replayed.Replayed.ShouldBeTrue();
+        (await KeyOf(later.Services, release.Key))!.Journals.ShouldBe([Books.CloseReference(book.Holds[0])]);
+        (await later.Services.GetRequiredService<IJournalStore>().BalanceAsync(AccountCode.Wallet(Tenant, book.Customer, Ccy), default)).ShouldBe(100_00);
+        await AssertBookAndStreamsAgreeAsync(later.Services, book);
     }
 
     /// <summary>
@@ -368,28 +584,27 @@ public sealed class LedgerFaultPointTests
     [RequiresInfraFact(2113, 5432)]
     public async Task A_network_capture_refused_by_the_book_after_passing_every_check_opens_card_unapplied()
     {
-        var book = new Book(DateTimeOffset.UtcNow);
+        var book = new Book();
         var token = "tok-" + Guid.NewGuid().ToString("N");
         var networkRef = "nr-" + Guid.NewGuid().ToString("N");
         Cards.Register(token, new CardHolder(Tenant, book.Customer));
         var paymentId = CardNetworkProcessor.PaymentIdFor(Tenant, networkRef);
         book.Payments.Add(paymentId);
-        await using (var setup = await StartAsync(book.Start))
+        await using var network = Start(book);
+        await book.FundAsync(network, 100_00);
+        await using (var scope = network.Services.CreateAsyncScope())
         {
-            await book.FundAsync(setup, 100_00);
-            await using var scope = setup.CreateAsyncScope();
             (await scope.ServiceProvider.GetRequiredService<CardNetworkProcessor>()
                 .ApplyAsync(new NetworkAuthorization(networkRef, token, 40_00, Ccy, book.Merchant), default)).ShouldBe(NetworkOutcome.Applied);
         }
 
-        var fault = new ScriptedFault(LedgerFaultPoint.AfterJournalPost, FaultMode.Pause);
-        await using var reverser = await StartAsync(book.Start, fault);
-        var reverse = Task.Run(() => Send<ReverseCardCommand, Unit>(reverser, new ReverseCardCommand(paymentId, Key())));
+        using var fault = new ScriptedFault(LedgerFaultPoint.AfterJournalPost, FaultMode.Pause);
+        await using var reverser = Start(book, fault: fault);
+        var reverse = Task.Run(() => Send<ReverseCardCommand, Unit>(reverser.Services, new ReverseCardCommand(paymentId, NewKey())));
         await fault.Reached.Task.WaitAsync(Patience);
 
-        await using var network = await StartAsync(book.Start);
         NetworkOutcome clearing;
-        await using (var scope = network.CreateAsyncScope())
+        await using (var scope = network.Services.CreateAsyncScope())
         {
             clearing = await scope.ServiceProvider.GetRequiredService<CardNetworkProcessor>()
                 .ApplyAsync(Tenant, new NetworkClearing("clr-" + Guid.NewGuid().ToString("N"), networkRef, 25_00, Ccy), default);
@@ -399,14 +614,14 @@ public sealed class LedgerFaultPointTests
 
         clearing.ShouldBe(NetworkOutcome.Flagged);
         (await reverse.WaitAsync(Patience)).ShouldBe(Ok);
-        var unapplied = await network.GetRequiredService<IOpsStore>()
+        var unapplied = await network.Services.GetRequiredService<IOpsStore>()
             .GetAsync(OpsItem.IdFor(Tenant, NetworkOpsKinds.Unapplied, $"{networkRef}:clearing"), default);
         unapplied.ShouldNotBeNull();
         unapplied.Status.ShouldBe(OpsStatus.Open);
         unapplied.Detail.ShouldContain(CardErrors.AlreadyClosed.Code);
-        (await Load<CardPayment>(network, LedgerServices.CardCategory, paymentId))!.Status.ShouldBe(CardPaymentStatus.Reversed);
-        (await network.GetRequiredService<IJournalStore>().BalanceAsync(AccountCode.Wallet(Tenant, book.Customer, Ccy), default)).ShouldBe(100_00);
-        await AssertBookAndStreamsAgreeAsync(network, book);
+        (await Load<CardPayment>(network.Services, paymentId))!.Status.ShouldBe(CardPaymentStatus.Reversed);
+        (await network.Services.GetRequiredService<IJournalStore>().BalanceAsync(AccountCode.Wallet(Tenant, book.Customer, Ccy), default)).ShouldBe(100_00);
+        await AssertBookAndStreamsAgreeAsync(network.Services, book);
     }
 
     /// <summary>
@@ -417,230 +632,27 @@ public sealed class LedgerFaultPointTests
     [RequiresInfraFact(2113, 5432)]
     public async Task A_close_under_the_legacy_capture_reference_is_adopted_from_the_real_book_before_anything_else_can_close_the_payment()
     {
-        var book = new Book(DateTimeOffset.UtcNow);
+        var book = new Book();
         Guid id;
-        await using (var setup = await StartAsync(book.Start))
+        await using (var setup = Start(book))
         {
             await book.FundAsync(setup, 100_00);
-            id = await Must<AuthorizeCardCommand, Guid>(setup, book.Authorization(40_00));
-            var payment = (await Load<CardPayment>(setup, LedgerServices.CardCategory, id))!;
+            await MustAsync(setup, book.Authorization(40_00));
+            id = book.Payments[0];
+            var payment = (await Load<CardPayment>(setup.Services, id))!;
             var current = Books.Capture(payment, 25_00, 0, book.Start).Value;
             var legacy = Journal.Create(Books.LegacyCardCloseReferences(id)[0], Tenant, Ccy, current.Memo, current.At, current.Postings).Value;
-            (await setup.GetRequiredService<IJournalStore>().PostAsync(legacy, default)).IsSuccess.ShouldBeTrue();
+            (await setup.Services.GetRequiredService<IJournalStore>().PostAsync(legacy, default)).IsSuccess.ShouldBeTrue();
         }
 
-        await using var restarted = await StartAsync(book.Start);
-        (await Send<ReverseCardCommand, Unit>(restarted, new ReverseCardCommand(id, Key()))).ShouldBe(CardErrors.AlreadyClosed.Code);
-        (await Send<CaptureCardCommand, Unit>(restarted, new CaptureCardCommand(id, 25_00, Key()))).ShouldBe("card.wrong_state");
+        await using var restarted = Start(book);
+        (await Send<ReverseCardCommand, Unit>(restarted.Services, new ReverseCardCommand(id, NewKey()))).ShouldBe(CardErrors.AlreadyClosed.Code);
+        (await Send<CaptureCardCommand, Unit>(restarted.Services, new CaptureCardCommand(id, 25_00, NewKey()))).ShouldBe("card.wrong_state");
 
-        var adopted = (await Load<CardPayment>(restarted, LedgerServices.CardCategory, id))!;
+        var adopted = (await Load<CardPayment>(restarted.Services, id))!;
         adopted.Status.ShouldBe(CardPaymentStatus.Captured);
         adopted.Captured.ShouldBe(25_00);
-        (await References(restarted, id)).ShouldBe([$"card:{id}:authorize", $"card:{id}:capture"], ignoreOrder: true);
-        (await restarted.GetRequiredService<IJournalStore>().BalanceAsync(AccountCode.Wallet(Tenant, book.Customer, Ccy), default)).ShouldBe(75_00);
-    }
-
-    private static async Task<T?> Load<T>(ServiceProvider sp, string category, Guid id) where T : AggregateRoot<Guid>
-    {
-        await using var scope = sp.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<IAggregateRepository<T, Guid>>().LoadAsync(id, default);
-    }
-
-    private static async Task<List<object>> Events(ServiceProvider sp, string category, Guid id) =>
-        [.. (await sp.GetRequiredService<IEventStore>().ReadStreamAsync(StreamId.For(category, id), 0, default)).Select(e => e.Data)];
-
-    private static async Task<List<string>> References(ServiceProvider sp, Guid id)
-    {
-        await using var command = sp.GetRequiredService<NpgsqlDataSource>().CreateCommand(
-            "SELECT reference FROM ledger_journals WHERE tenant_id = @t AND reference LIKE '%' || @id || '%'");
-        command.Parameters.AddWithValue("t", Tenant);
-        command.Parameters.AddWithValue("id", id.ToString());
-        var references = new List<string>();
-        await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            references.Add(reader.GetString(0));
-        }
-
-        return references;
-    }
-
-    /// <summary>The journal each event in a stream stands for, rebuilt with the same <see cref="Books"/> the handlers use.</summary>
-    private static async Task<List<Journal>> ExpectedJournalsAsync(ServiceProvider sp, Book book)
-    {
-        var at = book.Start;
-        var expected = new List<Journal>();
-        void Add(Result<Journal> journal) => expected.Add(journal.Value);
-
-        foreach (var id in book.Payments)
-        {
-            var events = await Events(sp, LedgerServices.CardCategory, id);
-            if (await Load<CardPayment>(sp, LedgerServices.CardCategory, id) is not { } p)
-            {
-                continue;
-            }
-
-            Add(Books.Hold(p, at));
-            if (events.OfType<CardCaptured>().Any())
-            {
-                Add(Books.Capture(p, p.Captured, 0, at));
-            }
-
-            if (events.OfType<CardReversed>().Any())
-            {
-                Add(Books.Release(p, at));
-            }
-
-            if (events.OfType<CardSettled>().Any())
-            {
-                Add(Books.Settle(p, at));
-            }
-
-            if (events.OfType<CardRefunded>().Any())
-            {
-                Add(Books.Refund(p, at));
-            }
-        }
-
-        foreach (var id in book.Holds)
-        {
-            var events = await Events(sp, LedgerServices.FundHoldCategory, id);
-            if (await Load<FundHold>(sp, LedgerServices.FundHoldCategory, id) is not { } h)
-            {
-                continue;
-            }
-
-            Add(Books.PlaceHold(h, at));
-            if (events.OfType<FundHoldCaptured>().Any())
-            {
-                Add(Books.CaptureHold(h, h.Captured, at));
-            }
-
-            if (events.OfType<FundHoldReleased>().Any() || events.OfType<FundHoldExpired>().Any())
-            {
-                Add(Books.ReturnHold(h, events.OfType<FundHoldExpired>().Any(), at));
-            }
-        }
-
-        foreach (var id in book.Deposits)
-        {
-            var events = await Events(sp, LedgerServices.DepositCategory, id);
-            if (await Load<TermDeposit>(sp, LedgerServices.DepositCategory, id) is not { } d)
-            {
-                continue;
-            }
-
-            if (events.OfType<TermDepositFunded>().Any())
-            {
-                Add(Books.LockPrincipal(d, at));
-            }
-
-            if (events.OfType<TermDepositActivated>().Any() && Books.PayReward(d, at).Value is { } reward)
-            {
-                expected.Add(reward);
-            }
-
-            if (events.OfType<TermDepositRedeemed>().SingleOrDefault() is { } redeemed)
-            {
-                Add(Books.ReleasePrincipal(d, redeemed.Early, at));
-            }
-
-            if (events.OfType<TermDepositCancelled>().SingleOrDefault() is { WasFunded: true })
-            {
-                Add(Books.RefundPrincipal(d, at));
-            }
-        }
-
-        foreach (var id in book.Payouts)
-        {
-            var events = await Events(sp, LedgerServices.PayoutCategory, id);
-            if (await Load<Payout>(sp, LedgerServices.PayoutCategory, id) is not { } p)
-            {
-                continue;
-            }
-
-            Add(Books.HoldPayout(p, at));
-            if (events.OfType<PayoutSettled>().Any())
-            {
-                Add(Books.SettlePayout(p, at));
-            }
-
-            if (events.OfType<PayoutFailed>().Any())
-            {
-                Add(Books.ReleasePayout(p, at));
-            }
-        }
-
-        return expected;
-    }
-
-    /// <summary>
-    /// The book and the streams tell the same story. No stream holds the same kind of event twice; every event stands for exactly one
-    /// journal with exactly its lines; no journal of the case's aggregates or of the customer is left without an event; and every stored
-    /// balance of the customer and the merchant equals the sum of its postings.
-    /// </summary>
-    private static async Task AssertBookAndStreamsAgreeAsync(ServiceProvider sp, Book book)
-    {
-        var categories = book.Payments.Select(id => (LedgerServices.CardCategory, id))
-            .Concat(book.Holds.Select(id => (LedgerServices.FundHoldCategory, id)))
-            .Concat(book.Deposits.Select(id => (LedgerServices.DepositCategory, id)))
-            .Concat(book.Payouts.Select(id => (LedgerServices.PayoutCategory, id)));
-        var aggregateReferences = new List<string>();
-        foreach (var (category, id) in categories)
-        {
-            var types = (await Events(sp, category, id)).Select(e => e.GetType().Name).ToList();
-            types.ShouldBe(types.Distinct().ToList(), $"stream {category}-{id} holds an event twice");
-            aggregateReferences.AddRange(await References(sp, id));
-        }
-
-        var journals = sp.GetRequiredService<IJournalStore>();
-        var expected = await ExpectedJournalsAsync(sp, book);
-        aggregateReferences.ShouldBe(expected.Select(j => j.Reference).ToList(), ignoreOrder: true, "the journals of the case's aggregates are not the ones their events stand for");
-        foreach (var journal in expected)
-        {
-            var posted = await journals.ByReferenceAsync(Tenant, journal.Reference, default);
-            posted.ShouldNotBeNull($"{journal.Reference} has an event and no journal");
-            JournalRules.SameLines(posted, journal).ShouldBeTrue($"{journal.Reference} in the book is not what its event says");
-        }
-
-        var data = sp.GetRequiredService<NpgsqlDataSource>();
-        await using (var command = data.CreateCommand(
-            """
-            SELECT j.reference, count(*) OVER (PARTITION BY j.reference) FROM ledger_journals j
-             WHERE j.tenant_id = @t AND EXISTS (SELECT 1 FROM ledger_postings p WHERE p.journal_id = j.id AND p.account LIKE '%' || @c || '%')
-            """))
-        {
-            command.Parameters.AddWithValue("t", Tenant);
-            command.Parameters.AddWithValue("c", book.Customer.ToString("N"));
-            await using var reader = await command.ExecuteReaderAsync();
-            var explained = expected.Select(j => j.Reference).Concat(book.Fundings).ToHashSet(StringComparer.Ordinal);
-            while (await reader.ReadAsync())
-            {
-                reader.GetInt64(1).ShouldBe(1L, $"{reader.GetString(0)} is in the book more than once");
-                explained.ShouldContain(reader.GetString(0), $"{reader.GetString(0)} moved the customer's money with no event behind it");
-            }
-        }
-
-        await using (var command = data.CreateCommand(
-            """
-            SELECT p.account, sum(p.amount)::bigint FROM ledger_postings p
-             WHERE p.account LIKE '%' || @c || '%' OR p.account LIKE '%:' || @m || ':%'
-             GROUP BY p.account
-            """))
-        {
-            command.Parameters.AddWithValue("c", book.Customer.ToString("N"));
-            command.Parameters.AddWithValue("m", book.Merchant);
-            await using var reader = await command.ExecuteReaderAsync();
-            while (await reader.ReadAsync())
-            {
-                var account = reader.GetString(0);
-                var stored = await journals.BalanceAsync(account, default);
-                stored.ShouldBe(reader.GetInt64(1), $"{account} stores a balance its postings do not add up to");
-                if (AccountCode.MustStayNonNegative(account))
-                {
-                    stored.ShouldBeGreaterThanOrEqualTo(0L, account);
-                }
-            }
-        }
+        (await References(restarted.Services, id)).ShouldBe([$"card:{id}:authorize", $"card:{id}:capture"], ignoreOrder: true);
+        (await restarted.Services.GetRequiredService<IJournalStore>().BalanceAsync(AccountCode.Wallet(Tenant, book.Customer, Ccy), default)).ShouldBe(75_00);
     }
 }

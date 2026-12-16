@@ -24,7 +24,8 @@ public static class FundHoldIds
 }
 
 public sealed class FundHoldHandlers(
-    LedgerExecutor<FundHold> executor, IAggregateRepository<FundHold, Guid> holds, IJournalStore journals, IFundHoldSchedule schedule, TenantCatalog tenants, TimeProvider time)
+    LedgerExecutor<FundHold> executor, IAggregateRepository<FundHold, Guid> holds, IJournalStore journals, IFundHoldSchedule schedule, TenantCatalog tenants, TimeProvider time,
+    KeyedEffects effects)
     : ICommandHandler<PlaceFundHoldCommand, Guid>,
       ICommandHandler<CaptureFundHoldCommand, Unit>,
       ICommandHandler<ReleaseFundHoldCommand, Unit>
@@ -143,6 +144,11 @@ public sealed class FundHoldHandlers(
             var journal = Books.ReturnHold(h, expired: false, now);
             return journal.IsFailure ? journal.Error : journal.Value;
         }, Meta(c.IdempotencyKey), ct);
+
+        if (result.IsFailure && result.Error.Code == "fund_hold.wrong_state")
+        {
+            result = await effects.OrAppliedAsync(result, KeyedSteps.ReleaseFundHold, c.HoldId, c.IdempotencyKey, ct);
+        }
 
         return await AfterCloseAsync(c.HoldId, result, FundHoldOutcomes.Released, ct);
     }

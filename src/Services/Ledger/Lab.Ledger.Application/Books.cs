@@ -10,8 +10,10 @@ public static class Books
         Journal.Create(reference, tenant, currency, "Funds received from the bank", now,
             [new(AccountCode.Wallet(tenant, customer, currency), amount), new(AccountCode.Clearing(tenant, currency), -amount)]);
 
+    public static string DepositFundReference(Guid depositId) => $"deposit:{depositId}:fund";
+
     public static Result<Journal> LockPrincipal(TermDeposit d, DateTimeOffset now) =>
-        Journal.Create($"deposit:{d.Id}:fund", d.TenantId, d.Currency, "Principal locked in a term deposit", now,
+        Journal.Create(DepositFundReference(d.Id), d.TenantId, d.Currency, "Principal locked in a term deposit", now,
             [new(AccountCode.Wallet(d.TenantId, d.CustomerId, d.Currency), -d.Principal), new(AccountCode.TermDeposit(d.TenantId, d.CustomerId, d.Currency), d.Principal)]);
 
     public static Result<Journal?> PayReward(TermDeposit d, DateTimeOffset now)
@@ -27,6 +29,10 @@ public static class Books
         return journal.IsFailure ? journal.Error : journal.Value;
     }
 
+    public static string DepositReleaseReference(Guid depositId) => $"deposit:{depositId}:release";
+
+    public static string DepositRefundReference(Guid depositId) => $"deposit:{depositId}:refund";
+
     public static Result<Journal> ReleasePrincipal(TermDeposit d, bool early, DateTimeOffset now)
     {
         var clawback = early ? d.Reward : 0;
@@ -40,11 +46,11 @@ public static class Books
             postings.Add(new(AccountCode.RewardFunding(d.TenantId, d.Merchant, d.Currency), clawback));
         }
 
-        return Journal.Create($"deposit:{d.Id}:release", d.TenantId, d.Currency, early ? "Early redemption, reward taken back" : "Term deposit redeemed", now, postings);
+        return Journal.Create(DepositReleaseReference(d.Id), d.TenantId, d.Currency, early ? "Early redemption, reward taken back" : "Term deposit redeemed", now, postings);
     }
 
     public static Result<Journal> RefundPrincipal(TermDeposit d, DateTimeOffset now) =>
-        Journal.Create($"deposit:{d.Id}:refund", d.TenantId, d.Currency, "Funded deposit cancelled", now,
+        Journal.Create(DepositRefundReference(d.Id), d.TenantId, d.Currency, "Funded deposit cancelled", now,
             [new(AccountCode.TermDeposit(d.TenantId, d.CustomerId, d.Currency), -d.Principal), new(AccountCode.Wallet(d.TenantId, d.CustomerId, d.Currency), d.Principal)]);
 
     /// <summary>Capture and reverse of a card payment both book under this one reference, so the book takes the first and refuses the other: only one of them can ever release the authorization.</summary>
@@ -53,12 +59,18 @@ public static class Books
     /// <summary>The references capture and reverse used before they shared one. A payment closed under one of them before the change still counts as closed.</summary>
     public static IReadOnlyList<string> LegacyCardCloseReferences(Guid paymentId) => [$"card:{paymentId}:capture", $"card:{paymentId}:reverse"];
 
+    public static string CardAuthorizeReference(Guid paymentId) => $"card:{paymentId}:authorize";
+
+    public static string CardSettleReference(Guid paymentId) => $"card:{paymentId}:settle";
+
+    public static string CardRefundReference(Guid paymentId) => $"card:{paymentId}:refund";
+
     /// <summary>What a card close in the book says was captured: the merchant line, or zero for a reversal.</summary>
     public static long CapturedBy(Journal close, CardPayment c) =>
         close.Postings.Where(p => p.Account == AccountCode.Merchant(c.TenantId, c.Merchant, c.Currency)).Sum(p => p.Amount);
 
     public static Result<Journal> Hold(CardPayment c, DateTimeOffset now) =>
-        Journal.Create($"card:{c.Id}:authorize", c.TenantId, c.Currency, $"Card authorization at {c.Merchant}", now,
+        Journal.Create(CardAuthorizeReference(c.Id), c.TenantId, c.Currency, $"Card authorization at {c.Merchant}", now,
             [new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), -c.Authorized), new(AccountCode.Hold(c.TenantId, c.CustomerId, c.Currency), c.Authorized)]);
 
     /// <summary>
@@ -95,7 +107,7 @@ public static class Books
     }
 
     public static Result<Journal> Settle(CardPayment c, DateTimeOffset now) =>
-        Journal.Create($"card:{c.Id}:settle", c.TenantId, c.Currency, $"Settlement to {c.Merchant}", now,
+        Journal.Create(CardSettleReference(c.Id), c.TenantId, c.Currency, $"Settlement to {c.Merchant}", now,
             [new(AccountCode.Merchant(c.TenantId, c.Merchant, c.Currency), -c.Captured), new(AccountCode.Clearing(c.TenantId, c.Currency), c.Captured)]);
 
     public static Result<Journal> Release(CardPayment c, DateTimeOffset now) =>
@@ -103,7 +115,7 @@ public static class Books
             [new(AccountCode.Hold(c.TenantId, c.CustomerId, c.Currency), -c.Authorized), new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), c.Authorized)]);
 
     public static Result<Journal> Refund(CardPayment c, DateTimeOffset now) =>
-        Journal.Create($"card:{c.Id}:refund", c.TenantId, c.Currency, $"Refund from {c.Merchant}", now,
+        Journal.Create(CardRefundReference(c.Id), c.TenantId, c.Currency, $"Refund from {c.Merchant}", now,
             [new(AccountCode.Merchant(c.TenantId, c.Merchant, c.Currency), -c.Captured), new(AccountCode.Wallet(c.TenantId, c.CustomerId, c.Currency), c.Captured)]);
 
     public static string PlaceReference(Guid holdId) => $"fund-hold:{holdId}:place";
