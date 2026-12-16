@@ -3,6 +3,8 @@ title: Uma plataforma de dinheiro que você acompanha **evento a evento**
 lead: Event Sourcing, razão em partidas dobradas, sagas e ferramentas seguras para agentes, tudo em .NET 9. O que fica fora da plataforma é simulado, e cada página deixa claro onde.
 sources:
   - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
   - docs/ARQUITETURA.md
 ---
 ## Toda mudança é um evento

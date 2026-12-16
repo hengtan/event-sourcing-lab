@@ -5,6 +5,8 @@ sources:
   - docs/ROADMAP-PRODUTO.md
   - docs/ROADMAP.md
   - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
 ---
 ## 2026-12-15 | ledger | Uma repetição depois de um reinício recebe a resposta original byte a byte, e a chave é gravada junto com o dinheiro que moveu
 

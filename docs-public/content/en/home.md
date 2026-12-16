@@ -3,6 +3,8 @@ title: A money platform you can follow, **event by event**
 lead: Event sourcing, a double-entry ledger, sagas and agent-safe tooling on .NET 9. Everything outside the platform is simulated, and every page says where.
 sources:
   - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
   - docs/ARQUITETURA.md
 ---
 ## Every change is an event

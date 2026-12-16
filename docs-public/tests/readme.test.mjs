@@ -15,7 +15,7 @@ const EDITIONS = {
     statuses: ["Proven", "Simulated", "Not proven"],
     matrixHeading: "## The matrix",
     summaryHeading: "## What is proven",
-    words: 1400,
+    words: 1300,
   },
   pt: {
     readme: "README.pt-BR.md",
@@ -27,11 +27,11 @@ const EDITIONS = {
     statuses: ["Provado", "Simulado", "Não provado"],
     matrixHeading: "## A matriz",
     summaryHeading: "## O que está provado",
-    words: 1500,
+    words: 1450,
   },
 };
 
-const BUDGET = { lines: 130, heroLines: 26 };
+const BUDGET = { lines: 120, heroLines: 26 };
 
 const read = (path) => readFileSync(join(REPO, path), "utf8");
 const lines = (text) => text.replace(/\n$/, "").split("\n");
@@ -148,6 +148,16 @@ test("the two READMEs have the same shape", () => {
   assert.deepEqual(shape(EDITIONS.pt.readme), shape(EDITIONS.en.readme));
 });
 
+function facts(cell) {
+  const plain = cell.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`[^`]*`/g, "code");
+  return {
+    sentences: plain.split(/\.\s+(?=\p{Lu})/u).filter(Boolean).length,
+    links: (cell.match(/\]\(/g) ?? []).length,
+    code: (cell.match(/`[^`]*`/g) ?? []).sort(),
+    numbers: (plain.match(/\d{2,}/g) ?? []).sort(),
+  };
+}
+
 test("the proof matrix has the same areas, with the same cells filled, in both languages", () => {
   const cells = (edition) => tableRows(section(read(edition.matrix), edition.matrixHeading));
   const en = cells(EDITIONS.en);
@@ -157,4 +167,9 @@ test("the proof matrix has the same areas, with the same cells filled, in both l
   for (const rows of [en, pt]) rows.forEach((row) => assert.equal(row.length, 4, `the row "${row[0]}" must have an area and three status cells`));
   const filled = (rows) => rows.map((row) => row.map((cell) => (cell === "" ? "empty" : "filled")).join(" "));
   assert.deepEqual(filled(pt), filled(en), "a cell that is empty in one language must be empty in the other, row by row");
+  const columns = ["area", ...EDITIONS.en.statuses];
+  en.forEach((row, i) => row.forEach((cell, j) => {
+    if (j === 0) return;
+    assert.deepEqual(facts(pt[i][j]), facts(cell), `the "${columns[j]}" cell of "${row[0]}" says something in one language that the other leaves out: sentences, links, code and numbers must match`);
+  }));
 });

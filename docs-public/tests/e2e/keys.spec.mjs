@@ -98,7 +98,7 @@ test("the mobile drawer opens and closes with the keyboard and the scrim", async
 
 test("the live demo link stays in the header on a phone, and no control is squeezed or pushed off screen", async ({ page }) => {
   const pages = [["en/", "Live demo"], ["pt/", "Demo ao vivo"], ["en/tour/3-the-money-path/", "Live demo"], ["pt/architecture/ledger/", "Demo ao vivo"], ["en/reference/", "Live demo"]];
-  for (const width of [390, 360]) {
+  for (const width of [390, 360, 320]) {
     await page.setViewportSize({ width, height: 844 });
     for (const [path, name] of pages) {
       const where = `${path} at ${width} px`;
