@@ -96,6 +96,33 @@ test("the mobile drawer opens and closes with the keyboard and the scrim", async
   await expect(page.locator("#sidebar")).toBeHidden();
 });
 
+test("the live demo link stays in the header on a phone, and no control is squeezed or pushed off screen", async ({ page }) => {
+  const pages = [["en/", "Live demo"], ["pt/", "Demo ao vivo"], ["en/tour/3-the-money-path/", "Live demo"], ["pt/architecture/ledger/", "Demo ao vivo"], ["en/reference/", "Live demo"]];
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [path, name] of pages) {
+      const where = `${path} at ${width} px`;
+      await page.goto(`/docs/${path}`);
+      const demo = page.locator("header.top").getByRole("link", { name, exact: true });
+      await expect(demo, where).toBeVisible();
+      await expect(demo, where).toHaveAttribute("href", "https://lab.mocktstudio.com");
+      await expect(demo, where).toBeInViewport({ ratio: 1 });
+      await expect(page.locator("header.top a.brand"), where).toHaveAccessibleName("Event Sourcing Lab");
+      const header = await page.evaluate(() => {
+        const controls = [...document.querySelectorAll(".top-in .burger, .top-in .brand, .top-in .search-btn, .top-in .top-demo, .top-in [data-theme-toggle], .top-in .lang")]
+          .map((el) => ({ el, box: el.getBoundingClientRect() }))
+          .filter(({ el, box }) => getComputedStyle(el).display !== "none" && box.width > 0)
+          .map(({ el, box }) => ({ name: el.className || el.tagName, min: el.matches(".brand") ? 24 : 36, left: Math.round(box.left), right: Math.round(box.right), width: Math.round(box.width), height: Math.round(box.height) }))
+          .sort((a, b) => a.left - b.left);
+        return { controls, viewport: document.documentElement.clientWidth, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      });
+      expect(header.overflow, `horizontal overflow on ${where}`).toBeLessThanOrEqual(0);
+      expect(header.controls.filter((c) => c.width < c.min || c.height < c.min), `squeezed header controls on ${where}`).toEqual([]);
+      expect(header.controls.filter((c, i) => c.left < 0 || c.right > header.viewport || (i > 0 && c.left < header.controls[i - 1].right)), `header controls that overlap or leave the screen on ${where}`).toEqual([]);
+    }
+  }
+});
+
 test("diagram buttons open a full size view and copy blocks work", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(step(4));

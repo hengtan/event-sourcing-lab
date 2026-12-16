@@ -45,7 +45,7 @@ export function makeShell({ base, tryit, demoHint, v = {} }) {
 <details class="menu"><summary>${esc(t.docs)}${I.chevron}</summary><div class="menu-pop">${docsMenu}</div></details>
 <a href="${href(loc, "reference/")}"${page.section === "reference" ? ' aria-current="page"' : ""}>${esc(t.apiReference)}</a>
 <a href="${repoUrl}" rel="noopener" target="_blank">${esc(t.source)}${I.ext}</a>
-<a class="btn btn-solid" href="${demoUrl}" rel="noopener" target="_blank">${esc(t.demo)}</a>
+<a class="btn btn-solid top-demo" href="${demoUrl}" rel="noopener" target="_blank"><span class="demo-long">${esc(t.demo)}</span><span class="demo-short" aria-hidden="true">${esc(t.demoShort)}</span></a>
 </nav>
 <button class="icon-btn" type="button" data-theme-toggle aria-label="${esc(t.theme)}"><span class="only-light">${I.moon}</span><span class="only-dark">${I.sun}</span></button>
 <a class="lang" href="${href(other(loc), page.path)}" hreflang="${other(loc) === "pt" ? "pt-BR" : "en"}" lang="${other(loc) === "pt" ? "pt-BR" : "en"}" data-lang="${other(loc)}" aria-label="${esc(t.languageShort)}: ${esc(t.languageLabel)}">${esc(t.languageShort)}</a>
