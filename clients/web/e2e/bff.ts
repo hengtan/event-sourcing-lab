@@ -30,17 +30,17 @@ export interface User {
   customerId: string;
 }
 
-export async function registerConfirmed(http: APIRequestContext, email: string, password: string): Promise<void> {
-  await http.post("/api/identity/customers", { data: { email, password } });
+export async function registerConfirmed(http: APIRequestContext, email: string, password: string, tenant?: string): Promise<void> {
+  await http.post("/api/identity/customers", { data: { email, password, tenant } });
   const confirmed = await http.post("/api/identity/customers/confirm", { data: { token: await confirmationToken(email) } });
   if (confirmed.status() !== 204) throw new Error(`confirming ${email} answered ${confirmed.status()}`);
 }
 
-export async function registerAndSignIn(page: Page, prefix = "e2e", locale = "pt-BR"): Promise<User> {
+export async function registerAndSignIn(page: Page, prefix = "e2e", locale = "pt-BR", tenant?: string): Promise<User> {
   const email = `${prefix}-${crypto.randomUUID().slice(0, 8)}@example.com`;
   const password = `e2e ${crypto.randomUUID()}`;
   const http = throughBff(page.request);
-  await registerConfirmed(http, email, password);
+  await registerConfirmed(http, email, password, tenant);
   const login = await http.post("/bff/session", { data: { email, password } });
   if (login.status() !== 200) throw new Error(`login through the BFF answered ${login.status()}`);
   const profile = (await login.json()) as { customerId: string };
