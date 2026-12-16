@@ -50,6 +50,8 @@ jobs:
         run: scripts/compose-check.sh
       - name: Every public page was reviewed after its sources changed
         run: scripts/docs-check.sh
+      - name: Every error code the services answer is in the generated catalog, and the catalog lists no dead code
+        run: make error-catalog-check
 
   images:
     name: Build every image once and push it by commit
