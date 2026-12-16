@@ -261,7 +261,7 @@
         "docs-site/openapi-examples/transfers.json": "7454c3cf94ef34e705cf4707b6c606c0f9ca2c2b04ff4238753330eeb86abde1",
         "docs/en/CONCURRENCY-AND-PARALLELISM.md": "c3004e1f8f16de4df408448c54d74e120d1bc57ffbdee6d035ad7e0e55722869",
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "dc0b97581285eb18f091082215fb2e1297226987619c706ceeecfde1afcb5c45",
-        "docs/en/RECEIPT-CODES.md": "50f828775c5804d9a1f8aff9b09055c46e2550ed7ada417e8af10751103c0411",
+        "docs/en/RECEIPT-CODES.md": "708bc2a1fd397d077e2de1719287884c3cc54ee159ef8d31ee39b38e31dc3422",
         "docs/LIMITES-E-DEGRADACAO.md": "3ae272c057e0887ef1db177a2119753848e2441a305c9f835bea9228ff4bd164",
         "src/Services/Transfers": "bc353832e4dd5cade70965c72dffd180b8325fe62a3358db840fcfcda9cd0a19"
       }
