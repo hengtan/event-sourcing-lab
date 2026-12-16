@@ -206,6 +206,28 @@ services:
       postgres: {condition: service_healthy}
       accounts-api: {condition: service_started}
 
+  ledger-migrate:
+    profiles: [migrate]
+    build:
+      context: ../..
+      dockerfile: src/Services/Dockerfile
+      target: ledger
+    image: ${LAB_IMAGE_LEDGER:-lab/ledger:local}
+    command: ["migrate"]
+    restart: "no"
+    networks: [internal]
+    mem_limit: 192m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    environment:
+      DOTNET_gcServer: "0"
+      Postgres__MigrationConnectionString: Host=postgres;Port=5432;Username=lab;Password=${POSTGRES_PASSWORD};Database=ledger
+      Postgres__ConnectionString: Host=postgres;Port=5432;Username=ledger_app;Password=${LEDGER_APP_PASSWORD:-};Database=ledger
+    depends_on:
+      postgres: {condition: service_healthy}
+
   bff:
     <<: *dotnet
     build:

@@ -78,7 +78,7 @@ public sealed class DivergenceEvidenceService(
         var currency = query.Currency?.ToUpperInvariant();
         if (query.ItemId is { } itemId)
         {
-            if (await ops.GetAsync(itemId, ct) is not { } found || found.TenantId != tenantId)
+            if (await ops.GetAsync(tenantId, itemId, ct) is not { } found || found.TenantId != tenantId)
             {
                 return OpsErrors.NotFound;
             }

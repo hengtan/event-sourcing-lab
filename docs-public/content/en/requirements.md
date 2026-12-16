@@ -66,7 +66,7 @@ The lab is an event-sourced, multi-tenant banking core. It exists to show, with 
 1. **Sign-up and sign-in:** Customers confirm their e-mail before signing in, use a rotating refresh token and can add TOTP.
 2. **Accounts in the tenant's currency:** Customers open accounts, deposit, withdraw and follow the balance in real time.
 3. **Transfers between accounts:** A transfer runs as a saga, insufficient funds stop at the first step, a restart never debits twice, and the receipt carries a short code that only its owner can look up.
-4. **A double-entry ledger:** Wallets, term deposits, card payments and payouts post balanced journals, and the trial balance always sums to zero. A card capture and a reverse that race book under one close reference, so exactly one wins and the other gets 409 `card.already_closed`.
+4. **A double-entry ledger:** Wallets, term deposits, card payments and payouts post balanced journals, and the trial balance always sums to zero. A card capture and a reverse that race book under one close reference, so exactly one wins and the other gets 409 `card.already_closed`. The service writes through a Postgres role that can only append to the book, and a daily check opens an ops item for any balance that no longer matches its postings.
 5. **Reconciliation:** Operators reconcile with the bank and work a queue of items with an owner and a deadline.
 6. **Read-only AI agents:** Agents read balances and reconciliation over MCP with a scoped token, and every call lands in a hash-chained audit log.
 :::

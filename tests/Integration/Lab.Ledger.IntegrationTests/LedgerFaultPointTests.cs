@@ -659,7 +659,7 @@ public sealed partial class LedgerFaultPointTests
         clearing.ShouldBe(NetworkOutcome.Flagged);
         (await reverse.WaitAsync(Patience)).ShouldBe(Ok);
         var unapplied = await network.Services.GetRequiredService<IOpsStore>()
-            .GetAsync(OpsItem.IdFor(Tenant, NetworkOpsKinds.Unapplied, $"{networkRef}:clearing"), default);
+            .GetAsync(Tenant, OpsItem.IdFor(Tenant, NetworkOpsKinds.Unapplied, $"{networkRef}:clearing"), default);
         unapplied.ShouldNotBeNull();
         unapplied.Status.ShouldBe(OpsStatus.Open);
         unapplied.Detail.ShouldContain(CardErrors.AlreadyClosed.Code);

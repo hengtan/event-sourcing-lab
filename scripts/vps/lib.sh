@@ -7,7 +7,7 @@ LAB_DIR="${LAB_DIR:-/srv/lab}"
 LAB_PROXY_DIR="${LAB_PROXY_DIR:-/srv/proxy}"
 LAB_MIN_AVAILABLE_MB="${LAB_MIN_AVAILABLE_MB:-7000}"
 LAB_REPO="${LAB_REPO:-hengtan/event-sourcing-lab}"
-LAB_DEPLOY_IMAGES=(accounts identity transfers bff docs study)
+LAB_DEPLOY_IMAGES=(accounts identity transfers bff docs study ledger)
 
 remote() { ssh -o ConnectTimeout=15 "$LAB_SSH" "$@"; }
 say() { printf '\n== %s\n' "$*"; }

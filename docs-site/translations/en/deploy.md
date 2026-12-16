@@ -24,7 +24,7 @@ It's a Docker Compose stack in `/srv/lab` (project `lab`), with what is in `depl
 | `redis` | BFF sessions and hot cache | 96 MB (`maxmemory` 64 MB) |
 | `mailpit` | inbox for Identity's SMTP, internal network only | 64 MB |
 
-The caps add up to about 2.8 GB, but the consumption measured right after the deploy and the smoke run was about 1 GB.
+The caps add up to about 2.8 GB, but the consumption measured right after the deploy and the smoke run was about 1 GB. `ledger-migrate` (192 MB) doesn't stay up: it's a one-off job that the deploy runs and removes, as [Ledger roles on the Postgres that already exists](#ledger-roles-on-the-postgres-that-already-exists) explains.
 
 Kafka, Debezium, the six checkout services (orders, inventory, payments, invoices, notifications, antifraud), Ledger, FakeBank, AgentTools and observability don't come up. Because the orders, inventory and privacy screens depend on checkout, the public console is built with `VITE_LAB_COMMERCE=off`, which removes those items from the menu. The operations screen (Ledger) only appears for staff and isn't available. All of these services remain in the repository and in the local stack.
 
@@ -59,7 +59,7 @@ A few things matter here:
 - Every .NET service runs with `ASPNETCORE_ENVIRONMENT=Production`. The `fake` email provider and `/dev/outbox` refuse to start in Production, so they aren't enabled (the endpoint answers 404 inside the network).
 - With `Bff:SecureCookies=true`, the cookie is `__Host-lab_session`, `HttpOnly`, `Secure`, `SameSite=Strict`, with no `Domain`.
 - HSTS, CSP and the other headers come from `deploy/vps/edge/Caddyfile` (the same ones as in `clients/web/deploy/Caddyfile`).
-- The secrets `AUTH_SIGNING_KEY`, `BFF_SESSION_KEY`, `ADMIN_API_KEY`, `POSTGRES_PASSWORD` and `DEMO_PASSWORD` are generated on the server on the first run and live in `/srv/lab/.env` (mode 600, owned by the deploy user). None of this goes into git. To read the demo password, run `ssh darktube "grep DEMO_PASSWORD /srv/lab/.env"`.
+- The secrets `AUTH_SIGNING_KEY`, `BFF_SESSION_KEY`, `ADMIN_API_KEY`, `POSTGRES_PASSWORD`, `LEDGER_APP_PASSWORD` and `DEMO_PASSWORD` are generated on the server on the first run and live in `/srv/lab/.env` (mode 600, owned by the deploy user). None of this goes into git. To read the demo password, run `ssh darktube "grep DEMO_PASSWORD /srv/lab/.env"`.
 - The limits are on and tighter than on the laptop: login 6 per minute per IP, sign-up 2, Identity global 120, BFF global 600 and writes 60 per minute, write concurrency 32, at most 200 transfers in flight (100 per tenant), 3 SSE streams per client and 3 emails per hour per address.
 
 ## Email and sign-up in the demo
@@ -113,11 +113,37 @@ Mailpit stays on the internal network only, with no port and no public route, an
 scripts/deploy-vps.sh
 ```
 
-The script is idempotent and runs in this order: it finds the release CI promoted, checks out that commit cleanly into a temporary directory, takes the deploy lock on the server, checks the available memory (and stops if there is less than 7 GB of headroom and the stack doesn't exist yet), builds the console, syncs the code with `rsync`, generates the missing secrets, writes the digests to `/srv/lab/images.env` and pulls the images, brings up the stack with `--no-build`, waits for the health checks, seeds the users (once), adds the proxy block and runs `scripts/smoke-public.sh` against the public address. The variables are `LAB_SSH` (default `darktube`), `LAB_HOST`, `LAB_DIR`, `LAB_RELEASE`, `LAB_WAIT_MINUTES`, `LAB_ALLOW_TAG_FALLBACK`, `LAB_BUILD_ON_VPS` and `LAB_ALLOW_DIRTY`.
+The script is idempotent and runs in this order: it finds the release CI promoted, checks out that commit cleanly into a temporary directory, takes the deploy lock on the server, checks the available memory (and stops if there is less than 7 GB of headroom and the stack doesn't exist yet), builds the console, syncs the code with `rsync`, generates the missing secrets, writes the digests to `/srv/lab/images.env` and pulls the images, brings up the stack with `--no-build`, waits for the health checks, applies the Ledger roles to Postgres and checks the book, seeds the users (once), adds the proxy block and runs `scripts/smoke-public.sh` against the public address. The variables are `LAB_SSH` (default `darktube`), `LAB_HOST`, `LAB_DIR`, `LAB_RELEASE`, `LAB_WAIT_MINUTES`, `LAB_ALLOW_TAG_FALLBACK`, `LAB_BUILD_ON_VPS` and `LAB_ALLOW_DIRTY`.
 
 This digest path is written but hasn't run against the server yet. Nothing is compiled on the VPS. Without `LAB_RELEASE`, the script takes the latest successful CI run for a push to `main`; with `LAB_RELEASE=<sha>`, it takes that commit's run and stops if it didn't pass. The digests come from the run's `release.json`, and if it can't be read the script stops; only with `LAB_ALLOW_TAG_FALLBACK=1` does it accept the digests the `sha-<commit>` tags point at now, which may have moved. The console, the compose file, the Caddyfile and the seed come from a clean checkout of the release commit (`git worktree add` into a temporary directory that is removed at the end), so no uncommitted file from your tree reaches the VPS. `images.env` is only replaced after the pull succeeds. If the anonymous pull fails because the GHCR packages are private, the script stops and explains the two ways out: make the packages public, or run `docker login ghcr.io` on the VPS with a token that has only `read:packages`. As an emergency path, `LAB_BUILD_ON_VPS=1 scripts/deploy-vps.sh` builds the images on the server from the current `HEAD`, one at a time under `nice` and `ionice`, and deletes `images.env` only after the build succeeds. It refuses a dirty working tree unless you pass `LAB_ALLOW_DIRTY=1`. The whole flow is in [PIPELINE-DE-CI.md](PIPELINE-DE-CI.md).
 
 On your machine you need Node.js with npm, plus `ssh` and `rsync`. The console is built locally by `scripts/vps/build-console.sh`, which runs `npm ci` in `clients/typescript` and `clients/web` whenever `node_modules` is missing or `package-lock.json` changed since the last install. That matters because the console imports the typed client straight from `clients/typescript/src`, so a clean checkout without the client's dependencies used to fail the build with `TS2307` on `openapi-fetch`. You can run the script on its own to check the build without touching the server.
+
+## Ledger roles on the Postgres that already exists
+
+The VPS Postgres already holds data, because the Accounts statement search and the saga state live in the `ledger` database. The deploy applies the Ledger role split to it ([LEDGER.md](en/LEDGER.md#least-privilege-in-postgres-and-the-book-check)) without wiping anything. The next run of `scripts/deploy-vps.sh` does the following, and every later run repeats it with no side effect:
+
+1. It writes `LEDGER_APP_PASSWORD` to `/srv/lab/.env` if it isn't there yet (`openssl rand -hex 24`). The password is never printed.
+2. It adds the `ledger` image to the ones read from `release.json` and to the pull by digest, which now writes `LAB_IMAGE_LEDGER` to `/srv/lab/images.env`.
+3. Once the stack is healthy, it runs `docker compose --profile migrate run --rm -T ledger-migrate` against the same `postgres-data` volume. The job connects as `lab` and, in a single transaction, creates the Ledger tables that are missing, the append-only and `TRUNCATE` triggers, the `ledger_app` role and its privileges. Tables that already exist, like the `statement_search_*` ones, don't change, and `ledger_app` gets nothing on them. The job also revokes any membership `ledger_app` holds in another role and takes `TEMPORARY` on the `ledger` database away from `PUBLIC`, which affects no service on the VPS, because every other one connects as `lab`, a superuser. If the job refuses, the deploy stops with the stack up and the database as it was.
+4. It runs `verify` as `ledger_app`, read only, and prints the result per tenant. A drift becomes a warning in the deploy log and doesn't take the demo down.
+
+`ledger-migrate` lives in the `migrate` profile, so the usual `up -d` neither starts it nor leaves anything of it running. The deploy only runs steps 3 and 4 when the release's compose file defines the service, so rolling back to an older release keeps working, and the tables and the role stay where they are. To repeat it by hand on the server, with the images of the release that is live:
+
+```bash
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate'
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate verify'
+```
+
+When `verify` reports a drift, no journal booked through the service clears it, and the ops item reopens every night. The runbook is in [Closing an incident](en/LEDGER.md#closing-an-incident), and the owner's commands run through the same job, once you've investigated. For an edited line, `correct-journal` books the correction onto the tenant's suspense account, sets the balances and accepts the journal in one transaction. `repair-balances` is only for a balance edited on its own, and refuses while an edited journal is left uncorrected. `accept-journal` is for a journal whose money was already settled some other way:
+
+```bash
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate correct-journal TENANT REFERENCE ACCOUNT "incident"'
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate repair-balances'
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate accept-journal TENANT REFERENCE "incident and how its money was settled"'
+```
+
+To check the role without opening `.env`, run `ssh darktube "cd /srv/lab/app/deploy/vps && docker compose --env-file /srv/lab/.env -p lab exec -T postgres psql -U lab -d ledger -c '\du ledger_app'"`. The output has to show the role without `Superuser`, `Create role` and `Create DB`, and swapping `\du ledger_app` for `\drg ledger_app` must list no membership at all. If the role ever has to go, run this as `lab` in the `ledger` database: `DROP OWNED BY ledger_app; DROP ROLE ledger_app;`.
 
 ## Reset and removal
 
@@ -141,6 +167,6 @@ To run Playwright against the public URL: `cd clients/web && DEMO_PASSWORD=... n
 - The data is demo data and can be wiped at any time (`reset-vps.sh`). There's no backup.
 - Anyone with the demo password logs in as the three users and changes the same balances. That's on purpose, and the caps above limit the damage.
 - Email delivery to real providers hasn't been exercised, only SMTP up to Mailpit.
-- There's no Kafka, checkout, Ledger or observability on the VPS, so what the demo shows is the accounts and transfers part with event sourcing.
+- There's no Kafka, checkout, Ledger or observability on the VPS, so what the demo shows is the accounts and transfers part with event sourcing. The Ledger migration job runs there on every deploy, but it only prepares the database and the `ledger_app` role, and so far the path has been proven in CI and against a local Postgres 16, not on the VPS.
 - The VPS proxy has no Cloudflare in front of this host (direct DNS). If the Cloudflare proxy is turned on, the client IP rule changes (see `Cf-Connecting-Ip`).
 - No load test or offensive security test was run against the public URL.
