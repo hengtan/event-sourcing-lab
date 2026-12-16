@@ -334,6 +334,36 @@ class WorkflowLint(Repository):
         self.assertEqual(done.returncode, 1)
         self.assertIn(".github/actions/sample/action.yml:8: the script interpolates an expression", done.stderr)
 
+    def test_a_checkout_only_its_owner_can_read_is_still_linted(self):
+        """The image runs as its own user, which cannot enter a folder with mode 0700 on Linux, so the lint has to run as whoever called it."""
+        os.chmod(self.repo, 0o700)
+
+        clean = self.lint()
+        broken = self.lint(workflow="export NOW=\"$(date)\"")
+
+        self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+        self.assertEqual(broken.returncode, 1, broken.stdout + broken.stderr)
+        self.assertIn("SC2155", broken.stdout)
+
+    def test_each_container_runs_as_the_caller_without_network_and_reads_only(self):
+        write(self.repo, ".github/workflows/sample.yml", self.WORKFLOW.replace("{command}", "echo ok"))
+        write(self.repo, ".github/actions/sample/action.yml", self.ACTION.replace("{command}", "echo ok"))
+        stub = self.repo / "stub"
+        calls = self.repo / "calls"
+        write(self.repo, "stub/docker", "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$DOCKER_CALLS\"\n")
+        os.chmod(stub / "docker", 0o755)
+
+        done = run("actionlint.sh", cwd=self.repo, env=dict(os.environ, PATH=f"{stub}{os.pathsep}{os.environ['PATH']}", DOCKER_CALLS=str(calls)))
+
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        lines = calls.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 2)
+        for line in lines:
+            with self.subTest(call=line):
+                self.assertIn(f"--user {os.getuid()}:{os.getgid()} ", line)
+                self.assertIn("--network none ", line)
+                self.assertRegex(line, r"-v \S+:ro ")
+
 
 class ComposeFiles(Repository):
     SERVICE = "services:\n  app:\n    image: busybox:1\n    environment:\n      VALUE: {value}\n"
