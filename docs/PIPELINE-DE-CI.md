@@ -108,6 +108,8 @@ Os testes em `tests/Scripts/test_onboarding.py` rodam no `checks` e cobrem o `bo
 
 O job `onboarding` prova o comando inteiro a cada push. Ele começa de um checkout limpo, confere que não há `.env`, `node_modules` nem contêiner rodando, roda `make lab` e escreve o tempo no resumo do run. Depois roda `make bootstrap` e `make lab` de novo e confere que o hash do `.env` não mudou, que a saída diz que os bancos já tinham dados (nada foi semeado duas vezes) e que o console em execução foi reaproveitado.
 
+No run 49800806236, o primeiro em que o job passou, o `make lab` ficou pronto em 63 s a partir do checkout limpo: o `.env` e o `doctor` em menos de 1 s, a infraestrutura e os doze serviços respondendo ao `/health` aos 52 s (com as imagens puxadas nesse intervalo), o console instalado e de pé aos 59 s, e o seed e o login aos 63 s. A segunda execução terminou em 4 s, sem gerar segredo, sem semear e reaproveitando o console. O job inteiro, do início ao fim, levou 80 s.
+
 O CI não prova tudo, e vale dizer o quê:
 
 - No CI, as imagens dos serviços são puxadas pelo digest que o job `images` publicou (a `lab-stack` com `stack: images` só fixa os digests e não sobe nada). Num notebook, a primeira execução constrói essas imagens, então o tempo do CI não é o tempo de quem clona pela primeira vez.

@@ -108,6 +108,8 @@ The tests in `tests/Scripts/test_onboarding.py` run in `checks` and cover `boots
 
 The `onboarding` job proves the whole command on every push. It starts from a fresh checkout, checks that there's no `.env`, no `node_modules` and no running container, runs `make lab` and writes the time to the run summary. Then it runs `make bootstrap` and `make lab` again and checks that the hash of `.env` didn't change, that the output says the banks were already seeded (nothing was seeded twice) and that the running console was reused.
 
+In run 49800806236, the first one where the job passed, `make lab` was ready 63 s after the fresh checkout: `.env` and `doctor` took under a second, the infrastructure and the twelve services answered `/health` at 52 s (with the images pulled in that window), the console was installed and up at 59 s, and the seed and the sign-in finished at 63 s. The second run finished in 4 s, generating no secret, seeding nothing and reusing the console. The whole job took 80 s from start to end.
+
 CI doesn't prove everything, and here's what it leaves out:
 
 - In CI the service images are pulled by the digest the `images` job published (`lab-stack` with `stack: images` only pins the digests and starts nothing). On a laptop the first run builds those images, so the CI time isn't what a first-time clone takes.
