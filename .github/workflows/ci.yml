@@ -48,6 +48,8 @@ jobs:
         run: scripts/actionlint.sh
       - name: The lab compose file and the one the VPS runs both resolve
         run: scripts/compose-check.sh
+      - name: VPS compose file is hardened and every third-party image is pinned by digest
+        run: make vps-policy
       - name: Every public page was reviewed after its sources changed
         run: scripts/docs-check.sh
 
@@ -568,10 +570,40 @@ jobs:
           path: /tmp/pw-docs-*
           if-no-files-found: ignore
 
+  vps-boot:
+    name: VPS compose file boots hardened (read-only, no capabilities, no root), seeds and passes the public smoke
+    needs: images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull access to the images job digests (built here on a fork pull request)
+        env:
+          IMAGES: ${{ needs.images.outputs.images }}
+          FORK: ${{ needs.images.outputs.fork }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$IMAGES" ]; then
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          elif [ "$FORK" != true ]; then
+            echo "the images job published no digest and this is not a fork pull request, so building here would hide a broken images job" >&2
+            exit 1
+          else
+            docker buildx bake --load accounts identity transfers bff docs study
+          fi
+      - name: Boot deploy/vps/docker-compose.yml with the deploy library, check the hardening of every container, seed and run the smoke
+        env:
+          IMAGES_JSON: ${{ needs.images.outputs.images }}
+          SEED_DAYS: "7"
+        run: scripts/vps/ci-boot.sh
+      - if: failure()
+        run: |
+          docker ps -a
+          docker compose --project-directory deploy/vps -f deploy/vps/docker-compose.yml --env-file /srv/lab/.env -p lab logs --tail 80
+
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image]
+    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -584,7 +616,7 @@ jobs:
   promote:
     name: Promote the tested images (main tag and release.json)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, ci-ok]
+    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]
     runs-on: ubuntu-latest
     permissions:
       contents: read

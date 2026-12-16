@@ -60,18 +60,7 @@ rsync -az --delete --exclude .git --exclude node_modules --exclude bin --exclude
 if [ -z "${LAB_SKIP_WEB:-}" ]; then rsync -az --delete "$src/clients/web/dist/" "$LAB_SSH:$LAB_DIR/web/"; fi
 
 say "Secrets and settings (generated once on the server, never in git)"
-remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
-set -euo pipefail
-env_file="$LAB_DIR/.env"
-touch "$env_file"; chmod 600 "$env_file"
-ensure() { grep -q "^$1=" "$env_file" || printf '%s=%s\n' "$1" "$2" >> "$env_file"; }
-ensure AUTH_SIGNING_KEY "$(openssl rand -base64 48 | tr -d '\n')"
-ensure BFF_SESSION_KEY "$(openssl rand -base64 48 | tr -d '\n')"
-ensure PASSWORD_PEPPER "$(openssl rand -base64 32 | tr -d '\n')"
-ensure ADMIN_API_KEY "$(openssl rand -hex 24)"
-ensure POSTGRES_PASSWORD "$(openssl rand -hex 24)"
-ensure DEMO_PASSWORD "lab-$(openssl rand -hex 6)"
-REMOTE
+ensure_secrets
 ensure_study_auth
 
 if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
@@ -104,21 +93,11 @@ fi
 REMOTE
 wait_healthy
 
+say "Every container runs hardened: read-only root, no capability, no new privileges, limits, no root process"
+hardening_check
+
 say "Seed the demo customers (first deploy or after a reset)"
-if [ -z "$(remote "test -f $LAB_DIR/.seeded && echo yes || true")" ]; then
-  echo "Accounts and Identity go into seed mode (internal network only, relaxed limits) for the length of the seed"
-  seed_env="LAB_SEED_CLOCK=true ACCOUNTS_WRITE_PERMIT=5000 ACCOUNTS_GLOBAL_PERMIT=20000 IDENTITY_REGISTER_PERMIT=50 IDENTITY_LOGIN_PERMIT=200 IDENTITY_GLOBAL_PERMIT=2000 IDENTITY_CONFIRM_PERMIT=100"
-  remote "$(images_env)cd $LAB_DIR/app/deploy/vps && $seed_env docker compose --env-file $LAB_DIR/.env -p lab up -d --no-build --force-recreate accounts-api identity"
-  wait_healthy
-  remote "set -a; . $LAB_DIR/.env; set +a; docker run --rm --network lab_internal -e DEMO_PASSWORD -e AUTH_SIGNING_KEY -v $LAB_DIR/app/scripts/seed-demo.py:/seed.py:ro python:3.12-alpine python -u /seed.py"
-  echo "Back to normal mode: seed clock off, production limits"
-  compose "up -d --force-recreate accounts-api identity"
-  wait_healthy
-  remote "set -a; . $LAB_DIR/.env; set +a; docker run --rm --network lab_internal -e DEMO_PASSWORD -e SEED_VERIFY=1 -v $LAB_DIR/app/scripts/seed-demo.py:/seed.py:ro python:3.12-alpine python -u /seed.py"
-  remote "touch $LAB_DIR/.seeded"
-else
-  echo "already seeded"
-fi
+seed_demo
 
 say "Route the public host through the existing proxy (backup, validate, reload, rollback on failure)"
 caddy_apply add
