@@ -1,12 +1,12 @@
-import { Check, RotateCw } from "lucide-react";
+import { Check, RotateCw, TriangleAlert } from "lucide-react";
 import { t } from "../../lib/i18n";
 import { formatMoneyExact, localeFor } from "../../lib/money";
 import { Amount, Badge, Button, Description, EmptyState, Labeled, Money, Notice, Skeleton } from "../../ui";
-import { describeLine } from "./describe";
+import { describeKind } from "./describe";
 import type { JournalView } from "./journal";
 import { JournalStamp, JournalTally, problemText } from "./JournalStamp";
 import type { Line } from "./model";
-import { customerStatement, technicalStatement, type BlockState, type StatementVersion, type TechnicalBlock } from "./statementVersions";
+import { customerStatement, technicalStatement, type BlockState, type CustomerStatement as CustomerView, type StatementVersion, type TechnicalBlock } from "./statementVersions";
 import { maskOf } from "./useAccounts";
 
 interface Props {
@@ -32,8 +32,7 @@ const time = (at: string, currency: string): string =>
 
 const count = (n: number, one: Parameters<typeof t>[0], many: Parameters<typeof t>[0]): string => t(n === 1 ? one : many, { count: n });
 
-function CustomerStatement({ lines, streamVersion, currency }: Pick<Props, "lines" | "streamVersion" | "currency">) {
-  const view = customerStatement(lines, streamVersion);
+function CustomerStatement({ view, currency }: { view: CustomerView; currency: string }) {
   const period = view.from && view.to ? t("stmt.period", { from: periodStart(view.from, view.to, currency), to: fullDate(view.to, currency) }) : "–";
   return (
     <section className="stmt" aria-label={t("stmt.customer.label")} data-testid="statement-customer">
@@ -66,10 +65,10 @@ function CustomerStatement({ lines, streamVersion, currency }: Pick<Props, "line
       ) : (
         <ol className="stmt-rows" aria-label={t("stmt.customer.movements")}>
           {view.rows.map(({ line, balance }) => {
-            const described = describeLine(line);
+            const described = describeKind(line.kind, line.merchant, line.counterparty);
             const tone = line.amount < 0 ? "out" : "in";
             return (
-              <li key={line.id} className="stmt-row" data-tone={tone}>
+              <li key={line.key} className="stmt-row" data-tone={tone}>
                 <time className="stmt-date" dateTime={line.at}>{shortDate(line.at, currency)}</time>
                 <span className="what">
                   <span className="kind">{described.title}</span>
@@ -92,7 +91,23 @@ const stateLabel: Record<Exclude<BlockState, "checked">, Parameters<typeof t>[0]
   "no-postings": "stmt.tech.noPostings",
   "journal-pending": "stmt.tech.journalPending",
   "statement-pending": "stmt.tech.statementPending",
+  "journal-gap": "journal.off",
+  "statement-gap": "journal.off",
 };
+
+const stateNote: Partial<Record<BlockState, Parameters<typeof t>[0]>> = {
+  "journal-pending": "stmt.tech.journalPendingText",
+  "statement-pending": "stmt.tech.statementPendingText",
+  "journal-gap": "stmt.tech.journalGapText",
+  "statement-gap": "stmt.tech.statementGapText",
+};
+
+const isGap = (state: BlockState): boolean => state === "journal-gap" || state === "statement-gap";
+
+function StateBadge({ state }: { state: Exclude<BlockState, "checked"> }) {
+  if (isGap(state)) return <Badge tone="err" icon={TriangleAlert} data-testid="statement-block-state">{t(stateLabel[state])}</Badge>;
+  return <Badge tone={state === "no-postings" ? "neutral" : "warn"} data-testid="statement-block-state">{t(stateLabel[state])}</Badge>;
+}
 
 function Block({ block, currency }: { block: TechnicalBlock; currency: string }) {
   const { entry, check, line } = block;
@@ -104,7 +119,7 @@ function Block({ block, currency }: { block: TechnicalBlock; currency: string })
           <span className="evt">{block.eventType}</span>
           <span className="meta">{fullDate(block.at, currency)} · {time(block.at, currency)}{line && line.amount !== 0 ? " · " : ""}{line && line.amount !== 0 ? <Money value={line.amount} currency={currency} signed /> : null}</span>
         </span>
-        {block.state === "checked" ? <JournalStamp problem={check?.problem} /> : <Badge tone={block.state === "no-postings" ? "neutral" : "warn"} data-testid="statement-block-state">{t(stateLabel[block.state])}</Badge>}
+        {block.state === "checked" ? <JournalStamp problem={check?.problem} /> : <StateBadge state={block.state} />}
       </div>
       {entry && check && (
         <div className="stmt-postings">
@@ -124,8 +139,7 @@ function Block({ block, currency }: { block: TechnicalBlock; currency: string })
           {check.problem && <p className="lg-problem" data-testid="statement-block-problem">{problemText(check.problem, check.difference, currency)}</p>}
         </div>
       )}
-      {block.state === "statement-pending" && <p className="stmt-block-note">{t("stmt.tech.statementPendingText")}</p>}
-      {block.state === "journal-pending" && <p className="stmt-block-note">{t("stmt.tech.journalPendingText")}</p>}
+      {stateNote[block.state] && <p className="stmt-block-note">{t(stateNote[block.state]!)}</p>}
       {block.correlationId && <p className="stmt-corr"><span>{t("drawer.correlation")}</span> <code>{block.correlationId}</code></p>}
     </li>
   );
@@ -151,6 +165,11 @@ function TechnicalStatement({ lines, streamVersion, currency, accountId, journal
   return (
     <section className="stmt" aria-label={t("stmt.tech.label")} data-testid="statement-technical">
       <p className="stmt-lead">{t("stmt.tech.lead")}</p>
+      {view.gaps > 0 && (
+        <Notice tone="error" className="stmt-pending">
+          <span data-testid="statement-gaps">{count(view.gaps, "stmt.tech.gapOne", "stmt.tech.gapMany")}</span>
+        </Notice>
+      )}
       {view.statementPending > 0 && (
         <Notice tone="info" className="stmt-pending">
           <span data-testid="statement-pending">{count(view.statementPending, "stmt.tech.behindOne", "stmt.tech.behindMany")}</span>
@@ -181,12 +200,13 @@ function TechnicalStatement({ lines, streamVersion, currency, accountId, journal
 }
 
 /**
- * The account statement in two versions. The customer version is built from the statement lines alone and never renders
- * an event type, a reference, a stream version, a correlation id or a ledger account, so text copied or printed from it
- * holds nothing internal. The technical version joins each line with its journal entry and is only mounted when the
+ * The account statement in two versions. The customer version is built from the statement lines alone, and the lines
+ * are projected down to `CustomerLine` before it is drawn, so the component that draws it never receives an event type,
+ * a reference, a stream version, a correlation id, a full account id or a ledger account, and text copied or printed
+ * from it holds nothing internal. The technical version joins each line with its journal entry and is only mounted when the
  * engineering details are on, which is also the only case in which the journal is read.
  */
 export function AccountStatement(props: Props) {
   const { version, ...rest } = props;
-  return version === "technical" ? <TechnicalStatement {...rest} /> : <CustomerStatement lines={rest.lines} streamVersion={rest.streamVersion} currency={rest.currency} />;
+  return version === "technical" ? <TechnicalStatement {...rest} /> : <CustomerStatement view={customerStatement(rest.lines, rest.streamVersion)} currency={rest.currency} />;
 }

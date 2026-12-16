@@ -730,6 +730,10 @@ export const en: Record<Key, string> = {
   "stmt.tech.statementPending": "Not in the statement yet",
   "stmt.tech.statementPendingText": "The journal already has this entry and the statement projection has not shown it yet, so it is checked on its own postings.",
   "stmt.tech.journalPendingText": "The statement already shows this movement and the journal projection has not written its entry yet.",
+  "stmt.tech.gapOne": "1 stream version is missing from a side that has already moved past it. Projections apply events in order, so this is a gap, not lag.",
+  "stmt.tech.gapMany": "{count} stream versions are missing from a side that has already moved past them. Projections apply events in order, so this is a gap, not lag.",
+  "stmt.tech.journalGapText": "The journal already holds entries for later versions and has none for this one. The projection applies events in order, so this isn't lag: the entry was lost or overwritten.",
+  "stmt.tech.statementGapText": "The statement already shows later versions and has no line for this one. The projection applies events in order, so this isn't lag: the line was lost or overwritten, and the entry has no line to be compared with.",
   "stmt.tech.journalFailed": "The journal could not be read right now, so the technical statement is not available.",
   "stmt.tech.reload": "Read the journal again",
 };

@@ -1,12 +1,39 @@
 import { FINE, checkJournal, fine, summarizeJournals, type JournalCheck, type JournalSummary, type JournalView } from "./journal";
-import type { Line } from "./model";
+import { kindOf, type Line } from "./model";
+import { maskOf } from "./useAccounts";
 
 export type StatementVersion = "customer" | "technical";
 
+/**
+ * What the customer version is allowed to know about a line: its position, the kind in the customer's terms, the amount,
+ * the time, the merchant and the other account already masked. A statement line is projected down to this before the
+ * customer version is drawn, so the part of the screen that draws it never holds an event type, a reference, a stream
+ * version, a correlation id or a full account id, not even in memory.
+ */
+export interface CustomerLine {
+  key: number;
+  kind: string;
+  amount: number;
+  at: string;
+  merchant?: string;
+  counterparty?: string;
+}
+
 export interface CustomerRow {
-  line: Line;
+  line: CustomerLine;
   balance: number;
 }
+
+const highest = (lines: readonly Line[]): number => lines.reduce((high, line, index) => Math.max(high, line.revision ?? index), -1);
+
+const customerLine = (line: Line, key: number): CustomerLine => ({
+  key,
+  kind: kindOf(line),
+  amount: line.amount,
+  at: line.at,
+  ...(line.merchant ? { merchant: line.merchant } : {}),
+  ...(line.counterpartyAccountId ? { counterparty: maskOf(line.counterpartyAccountId) } : {}),
+});
 
 export interface CustomerStatement {
   from?: string;
@@ -21,8 +48,9 @@ export interface CustomerStatement {
 /**
  * Builds the statement a customer reads: only the lines that move money, oldest first, each with the balance after it,
  * plus the money in, money out and closing balance of the whole history. It reads nothing but the statement projection,
- * so it never carries an event type, a reference, a stream version or a ledger account. `pending` counts the events the
- * stream already has and the projection has not shown yet, so the screen can say why the closing balance is behind.
+ * and each row holds a `CustomerLine`, so the result never carries an event type, a reference, a stream version, a
+ * correlation id, a full account id or a ledger account. `pending` counts the stream versions above the highest one
+ * the statement holds, so the screen can say why the closing balance is behind.
  * Sums run in ten-thousandths of the unit, like the journal check, so a long history adds up without float drift.
  */
 export function customerStatement(lines: readonly Line[], version: number): CustomerStatement {
@@ -30,14 +58,14 @@ export function customerStatement(lines: readonly Line[], version: number): Cust
   let inflow = 0;
   let outflow = 0;
   const rows: CustomerRow[] = [];
-  for (const line of lines) {
+  lines.forEach((line, index) => {
     const amount = fine(line.amount);
     balance += amount;
-    if (amount === 0) continue;
+    if (amount === 0) return;
     if (amount > 0) inflow += amount;
     else outflow += amount;
-    rows.push({ line, balance: balance / FINE });
-  }
+    rows.push({ line: customerLine(line, index), balance: balance / FINE });
+  });
   return {
     from: lines[0]?.at,
     to: lines[lines.length - 1]?.at,
@@ -45,11 +73,11 @@ export function customerStatement(lines: readonly Line[], version: number): Cust
     outflow: outflow / FINE,
     closing: balance / FINE,
     rows,
-    pending: Math.max(0, version - (lines.length - 1)),
+    pending: Math.max(0, version - highest(lines)),
   };
 }
 
-export type BlockState = "checked" | "no-postings" | "journal-pending" | "statement-pending";
+export type BlockState = "checked" | "no-postings" | "journal-pending" | "statement-pending" | "journal-gap" | "statement-gap";
 
 export interface TechnicalBlock {
   id: string;
@@ -71,29 +99,37 @@ export interface TechnicalStatement {
   summary: JournalSummary;
   statementPending: number;
   journalPending: number;
+  gaps: number;
 }
 
 /**
  * Builds the statement an engineer or an auditor reads: one block per stream version, joining the statement line and
- * the journal entry that share an id. Both sides are projections of the same stream and either can be behind, so a
- * block says which side is still missing instead of reporting a mismatch: a line that moves money and has no entry yet
- * is `journal-pending`, an entry the statement has not reached is `statement-pending`, and a line that moves nothing,
- * such as the opening, is `no-postings`. Every entry present is checked with the same rules as the line drawer, and
- * the debit and credit totals are summed in ten-thousandths of the unit.
+ * the journal entry that share an id. Both sides are projections of the same stream, and each applies the events of
+ * the category one at a time in position order, so a side that already holds a later version of this account has
+ * already passed every earlier one. A missing counterpart is therefore lag only above the highest version that side
+ * holds: a line that moves money with no entry is `journal-pending` when its version is above the journal's highest
+ * entry and `journal-gap` otherwise, and an entry with no line is `statement-pending` when its version is above the
+ * statement's highest line and `statement-gap` otherwise. A gap is a hole in a projection that has moved past it, so
+ * the screen reports it as a failed check, never as lag. A line that moves nothing, such as the opening, is
+ * `no-postings`. Every entry present is checked with the same rules as the line drawer, and the debit and credit
+ * totals are summed in ten-thousandths of the unit.
  */
 export function technicalStatement(lines: readonly Line[], entries: readonly JournalView[], accountId: string, version: number): TechnicalStatement {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const seen = new Set<string>();
+  const journalHigh = entries.reduce((high, entry) => Math.max(high, entry.revision), -1);
+  const statementHigh = highest(lines);
   const blocks: TechnicalBlock[] = lines.map((line, index) => {
     const entry = byId.get(line.id);
-    const base = { id: line.id, revision: line.revision ?? index, at: line.at, eventType: line.eventType || entry?.eventType || "", kind: line.kind, correlationId: line.correlationId ?? entry?.correlationId ?? null, line };
-    if (!entry) return { ...base, state: fine(line.amount) === 0 ? "no-postings" : "journal-pending" };
+    const revision = line.revision ?? index;
+    const base = { id: line.id, revision, at: line.at, eventType: line.eventType || entry?.eventType || "", kind: line.kind, correlationId: line.correlationId ?? entry?.correlationId ?? null, line };
+    if (!entry) return { ...base, state: fine(line.amount) === 0 ? "no-postings" : revision > journalHigh ? "journal-pending" : "journal-gap" };
     seen.add(entry.id);
     return { ...base, entry, check: checkJournal(entry, { accountId, amount: line.amount }), state: "checked" };
   });
   for (const entry of entries) {
     if (seen.has(entry.id)) continue;
-    blocks.push({ id: entry.id, revision: entry.revision, at: entry.at, eventType: entry.eventType, kind: entry.kind, correlationId: entry.correlationId, entry, check: checkJournal(entry), state: "statement-pending" });
+    blocks.push({ id: entry.id, revision: entry.revision, at: entry.at, eventType: entry.eventType, kind: entry.kind, correlationId: entry.correlationId, entry, check: checkJournal(entry), state: entry.revision > statementHigh ? "statement-pending" : "statement-gap" });
   }
   blocks.sort((a, b) => a.revision - b.revision);
 
@@ -111,7 +147,8 @@ export function technicalStatement(lines: readonly Line[], entries: readonly Jou
     debit: debit / FINE,
     credit: credit / FINE,
     summary: summarizeJournals(lines, entries, accountId),
-    statementPending: Math.max(0, version - (lines.length - 1)),
+    statementPending: Math.max(0, version - statementHigh),
     journalPending: blocks.filter((b) => b.state === "journal-pending").length,
+    gaps: blocks.filter((b) => b.state === "journal-gap" || b.state === "statement-gap").length,
   };
 }

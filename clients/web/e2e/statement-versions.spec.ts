@@ -92,5 +92,20 @@ for (const [device, viewport] of sizes) {
       await expect(page.getByTestId("statement-technical")).toHaveCount(0);
       expect(stubbed.unexpected).toEqual([]);
     });
+
+    test("an entry missing below the journal's highest entry is a failed check, not lag", async ({ page }) => {
+      await page.setViewportSize(viewport);
+      const holed = { ...current, entries: current.entries.filter((entry) => entry.revision !== 3) };
+      const { stubbed } = await open(page, { accounts: [holed, savings], engineering: true });
+      const statement = page.getByTestId("statement-technical");
+      const hole = statement.locator('[data-testid="statement-block"][data-revision="3"]');
+      await expect(hole).toHaveAttribute("data-state", "journal-gap");
+      await expect(hole.getByTestId("statement-block-state")).toHaveText("Não confere");
+      await expect(statement.getByTestId("statement-gaps")).toHaveText("1 versão do fluxo falta num lado que já passou dela. As projeções aplicam os eventos em ordem, então isso é uma lacuna, não atraso.");
+      await expect(statement.getByTestId("journal-pending")).toHaveCount(0);
+      expect(await fitsTheWidth(page)).toBe(true);
+      await accessible(page, `technical gap ${device}`);
+      expect(stubbed.unexpected).toEqual([]);
+    });
   });
 }

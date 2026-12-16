@@ -728,6 +728,10 @@ export const pt = {
   "stmt.tech.statementPending": "Ainda fora do extrato",
   "stmt.tech.statementPendingText": "O diário já tem este lançamento e a projeção do extrato ainda não o mostrou, por isso a conferência usa só as partidas dele.",
   "stmt.tech.journalPendingText": "O extrato já mostra esta movimentação e a projeção do diário ainda não gravou o lançamento dela.",
+  "stmt.tech.gapOne": "1 versão do fluxo falta num lado que já passou dela. As projeções aplicam os eventos em ordem, então isso é uma lacuna, não atraso.",
+  "stmt.tech.gapMany": "{count} versões do fluxo faltam num lado que já passou delas. As projeções aplicam os eventos em ordem, então isso é uma lacuna, não atraso.",
+  "stmt.tech.journalGapText": "O diário já gravou lançamentos de versões depois desta e não tem o desta. Como a projeção aplica os eventos em ordem, isso não é atraso: o lançamento se perdeu ou foi sobrescrito.",
+  "stmt.tech.statementGapText": "O extrato já mostra versões depois desta e não tem a linha desta. Como a projeção aplica os eventos em ordem, isso não é atraso: a linha se perdeu ou foi sobrescrita, e o lançamento fica sem a linha com que seria comparado.",
   "stmt.tech.journalFailed": "Não foi possível ler o diário agora, por isso o extrato técnico não está disponível.",
   "stmt.tech.reload": "Ler o diário de novo",
 } as const;

@@ -39,9 +39,29 @@ describe("customerStatement", () => {
     expect(view.rows[2]?.balance).toBe(0.3);
   });
 
+  it("hands the customer version a line with nothing internal in it, not even in memory", () => {
+    const other = "7d1e5a90-3c2b-4f6a-8e1d-2a9b4c6d9911";
+    const correlation = "c0ffee00-1111-4222-8333-444455556666";
+    const lines = [
+      opened,
+      line(1, "deposit", 100, { reference: "transfer:abc:credit", counterpartyAccountId: other, correlationId: correlation }),
+      line(2, "card-purchase", -20, { eventType: "CardPurchaseAuthorized", reference: "card:xyz", merchant: "Corner Coffee", correlationId: correlation }),
+    ];
+    const view = customerStatement(lines, 2);
+    expect(view.rows.map((r) => r.line)).toEqual([
+      { key: 1, kind: "transfer-in", amount: 100, at: lines[1]!.at, counterparty: "•••• 9911" },
+      { key: 2, kind: "card-purchase", amount: -20, at: lines[2]!.at, merchant: "Corner Coffee" },
+    ]);
+    const held = JSON.stringify(view);
+    for (const internal of [account, other, correlation, "MoneyDeposited", "CardPurchaseAuthorized", "transfer:abc:credit", "card:xyz", "revision"]) {
+      expect(held).not.toContain(internal);
+    }
+  });
+
   it("counts the events the stream has and the projection has not shown yet", () => {
     expect(customerStatement([opened, line(1, "deposit", 10)], 3).pending).toBe(2);
     expect(customerStatement([opened, line(1, "deposit", 10)], 1).pending).toBe(0);
+    expect(customerStatement([opened, line(1, "deposit", 10), line(3, "deposit", 5)], 3).pending).toBe(0);
   });
 });
 
@@ -54,14 +74,44 @@ describe("technicalStatement", () => {
     expect(view.summary).toEqual({ total: 1, balanced: 1, first: undefined });
   });
 
-  it("names the side that is behind instead of reporting a mismatch", () => {
-    const lines = [opened, line(1, "deposit", 100)];
-    const entries = [entry(2, [cash(40, 0), own(0, 40)])];
-    const view = technicalStatement(lines, entries, account, 2);
-    expect(view.blocks.map((b) => [b.revision, b.state])).toEqual([[0, "no-postings"], [1, "journal-pending"], [2, "statement-pending"]]);
+  it("names the journal as behind when a line is above the journal's highest entry", () => {
+    const lines = [opened, line(1, "deposit", 100), line(2, "deposit", 50)];
+    const view = technicalStatement(lines, [entry(1, [cash(100, 0), own(0, 100)])], account, 2);
+    expect(view.blocks.map((b) => [b.revision, b.state])).toEqual([[0, "no-postings"], [1, "checked"], [2, "journal-pending"]]);
     expect(view.journalPending).toBe(1);
+    expect(view.gaps).toBe(0);
+  });
+
+  it("names the statement as behind when an entry is above the statement's highest line and checks it on its own postings", () => {
+    const entries = [entry(1, [cash(100, 0), own(0, 100)]), entry(2, [cash(40, 0), own(0, 40)])];
+    const view = technicalStatement([opened, line(1, "deposit", 100)], entries, account, 2);
+    expect(view.blocks.map((b) => [b.revision, b.state])).toEqual([[0, "no-postings"], [1, "checked"], [2, "statement-pending"]]);
     expect(view.statementPending).toBe(1);
+    expect(view.gaps).toBe(0);
     expect(view.blocks[2]?.check?.problem).toBeUndefined();
+  });
+
+  it("reports a hole in the middle of the journal as a gap, because the journal has already passed it", () => {
+    const lines = [opened, line(1, "deposit", 100), line(2, "deposit", 50)];
+    const view = technicalStatement(lines, [entry(2, [cash(50, 0), own(0, 50)])], account, 2);
+    expect(view.blocks.map((b) => [b.revision, b.state])).toEqual([[0, "no-postings"], [1, "journal-gap"], [2, "checked"]]);
+    expect(view.journalPending).toBe(0);
+    expect(view.gaps).toBe(1);
+  });
+
+  it("reports a hole in the middle of the statement as a gap, because the statement has already passed it", () => {
+    const entries = [entry(1, [cash(100, 0), own(0, 100)]), entry(2, [cash(40, 0), own(0, 40)]), entry(3, [cash(5, 0), own(0, 5)])];
+    const view = technicalStatement([opened, line(1, "deposit", 100), line(3, "deposit", 5)], entries, account, 3);
+    expect(view.blocks.map((b) => [b.revision, b.state])).toEqual([[0, "no-postings"], [1, "checked"], [2, "statement-gap"], [3, "checked"]]);
+    expect(view.gaps).toBe(1);
+    expect(view.statementPending).toBe(0);
+  });
+
+  it("treats an entry at the statement's highest line as a gap, not as an entry still on its way", () => {
+    const lines = [opened, line(1, "deposit", 100, { id: "other-id" })];
+    const view = technicalStatement(lines, [entry(1, [cash(100, 0), own(0, 100)])], account, 1);
+    expect(view.blocks.filter((b) => b.revision === 1).map((b) => b.state).sort()).toEqual(["journal-gap", "statement-gap"]);
+    expect(view.gaps).toBe(2);
   });
 
   it("names the rule an unbalanced entry breaks and counts it out of the total", () => {

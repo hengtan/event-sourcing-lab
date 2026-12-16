@@ -101,6 +101,26 @@ describe("AccountStatement, the technical version", () => {
     expect(screen.getByTestId("statement-pending")).toHaveTextContent("A projeção do extrato está 1 versão atrás do fluxo.");
   });
 
+  it("reports an entry missing below the journal's highest entry as a failed check, not as lag", () => {
+    technical({ entries: [entries[0]!, entries[2]!], failed: false, reload: vi.fn() });
+    const hole = screen.getAllByTestId("statement-block").find((b) => b.dataset.revision === "2")!;
+    expect(hole.dataset.state).toBe("journal-gap");
+    expect(within(hole).getByTestId("statement-block-state")).toHaveTextContent("Não confere");
+    expect(within(hole).getByText(/isso não é atraso: o lançamento se perdeu ou foi sobrescrito/)).toBeInTheDocument();
+    expect(screen.getByTestId("statement-gaps")).toHaveTextContent("1 versão do fluxo falta num lado que já passou dela.");
+    expect(screen.queryByTestId("journal-pending")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ler o diário de novo" })).not.toBeInTheDocument();
+  });
+
+  it("reports a line missing below the statement's highest line as a failed check, not as lag", () => {
+    technical({ entries, failed: false }, [lines[0]!, lines[1]!, lines[3]!], 3);
+    const hole = screen.getAllByTestId("statement-block").find((b) => b.dataset.revision === "2")!;
+    expect(hole.dataset.state).toBe("statement-gap");
+    expect(within(hole).getByTestId("statement-block-state")).toHaveTextContent("Não confere");
+    expect(screen.getByTestId("statement-gaps")).toHaveTextContent("1 versão do fluxo falta");
+    expect(screen.queryByTestId("statement-pending")).not.toBeInTheDocument();
+  });
+
   it("says the journal could not be read instead of showing an empty statement", () => {
     technical({ failed: true });
     expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível ler o diário agora");
