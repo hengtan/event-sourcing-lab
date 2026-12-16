@@ -129,10 +129,10 @@
   var input = $("#search-input");
   var list = $("#search-list");
   var index = null;
-  var ui = { guides: "", operations: "", decisions: "", recommended: "", empty: "" };
+  var ui = { guides: "", operations: "", decisions: "", failures: "", recommended: "", empty: "" };
   var UI = {
-    en: { guides: "Guides", operations: "Operations", decisions: "Decisions", recommended: "Recommended", empty: "No results. Try a service name, an endpoint or a term like saga." },
-    pt: { guides: "Guias", operations: "Operações", decisions: "Decisões", recommended: "Recomendados", empty: "Nada encontrado. Tente o nome de um serviço, um endpoint ou um termo como saga." }
+    en: { guides: "Guides", operations: "Operations", decisions: "Decisions", failures: "Failures", recommended: "Recommended", empty: "No results. Try a service name, an endpoint or a term like saga." },
+    pt: { guides: "Guias", operations: "Operações", decisions: "Decisões", failures: "Falhas", recommended: "Recomendados", empty: "Nada encontrado. Tente o nome de um serviço, um endpoint ou um termo como saga." }
   }[loc];
   var REC = {
     en: [["Start the tour", "tour/1-what-this-is/"], ["API reference", "reference/"], ["Scope and limits", "tour/9-scope-and-limits/"]],
@@ -158,7 +158,7 @@
         if (s > 0) scored.push({ e: e, s: s });
       });
       scored.sort(function (a, b) { return b.s - a.s; });
-      var groups = ["guides", "decisions", "operations"];
+      var groups = ["guides", "decisions", "failures", "operations"];
       groups.forEach(function (g) {
         var part = scored.filter(function (x) { return x.e.g === g; }).slice(0, 6);
         if (!part.length) return;
@@ -176,7 +176,7 @@
       out = '<div class="s-group">' + UI.recommended + "</div>";
       res.forEach(function (r, i) { out += row(r, i); });
     } else {
-      ["guides", "decisions", "operations"].forEach(function (g) {
+      ["guides", "decisions", "failures", "operations"].forEach(function (g) {
         var part = res.filter(function (r) { return r.g === g; });
         if (!part.length) return;
         out += '<div class="s-group">' + UI[g] + "</div>";
