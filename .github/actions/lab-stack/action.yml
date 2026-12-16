@@ -3,8 +3,8 @@ description: >
   Starts the lab on this runner. "infra" brings up EventStoreDB, MongoDB, Postgres, Kafka, Redis and MinIO and waits until each really
   answers. "full" also gets every service image while the infrastructure boots, then starts checkout, transfers, ledger, identity and the
   BFF and waits for every health endpoint, so a missing service fails here instead of skipping tests later. With "images" (the map the
-  images job publishes) the service images are pulled by digest and never built here; without it, on a fork pull request, they are built
-  on this runner in one parallel build.
+  images job publishes) the service images are pulled by digest and never built here. Only on a fork pull request (fork "true") is
+  an empty map allowed, and then they are built on this runner in one parallel build.
 inputs:
   stack:
     description: infra or full
@@ -13,9 +13,26 @@ inputs:
     description: JSON map from image name to ghcr.io reference pinned by digest, as the images job outputs it. Empty means build here.
     required: false
     default: ""
+  fork:
+    description: >
+      "true" only on a pull request from a fork, as the images job outputs it. A full stack with an empty images map fails unless this is
+      "true", so a broken images job cannot turn into a silent rebuild on a same repository run.
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
+    - name: Refuse to build the service images here unless this is a fork pull request
+      if: inputs.stack == 'full' && inputs.images == ''
+      shell: bash
+      env:
+        FORK: ${{ inputs.fork }}
+      run: |
+        if [ "$FORK" != true ]; then
+          echo "the images map is empty and this is not a fork pull request: the images job should have published every digest" >&2
+          exit 1
+        fi
+        echo "fork pull request: no images were pushed, so the service images are built on this runner"
     - name: Pin every service image to the digest the images job pushed
       if: inputs.stack == 'full' && inputs.images != ''
       shell: bash

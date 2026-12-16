@@ -6,7 +6,8 @@ name each project they run, start the infrastructure, so a project left out of t
 the gates from the test sources and the commands from the workflow, so it needs no stack. It looks only at real `dotnet test` command lines,
 refuses a filter that could leave a gated test out, wants Keycloak tests in the step that starts Keycloak and Service Bus tests in the step
 that switches the broker, and refuses a step whose `if:` matches no matrix entry. It also keeps the images built once: every job that starts
-the full stack must wait for the images job and pass its digests to the lab-stack action, and promote must wait for every other job.
+the full stack must wait for the images job and pass its digests and its fork flag to the lab-stack action, and promote must wait for every
+other job and run under exactly PROMOTE_IF, so no status function such as always() can promote images after a failed or skipped job.
 """
 import pathlib
 import re
@@ -25,6 +26,8 @@ KNOWN_SKIPPED = {
     "tests/Integration/Lab.Messaging.IntegrationTests": "the Debezium tests need the connect image, which CI does not pull",
     "tests/Integration/Lab.Observability.IntegrationTests": "Loki, Alertmanager and the alert sink are not started in CI",
 }
+
+PROMOTE_IF = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
 
 
 def integration_section(text):
@@ -66,9 +69,16 @@ def image_problems(text):
                 problems.append(f"job {name} starts the full stack but does not wait for the images job")
             if job.count("images: ${{ needs.images.outputs.images }}") != job.count("stack: full"):
                 problems.append(f"job {name} starts the full stack without passing the image digests, so it would build them again")
-    missing = sorted(set(all_jobs) - {"promote"} - needs(all_jobs["promote"]))
+            if job.count("fork: ${{ needs.images.outputs.fork }}") != job.count("stack: full"):
+                problems.append(f"job {name} starts the full stack without passing the fork flag, so an empty image map could not fail it")
+    promote = all_jobs["promote"]
+    missing = sorted(set(all_jobs) - {"promote"} - needs(promote))
     if missing:
         problems.append(f"promote does not wait for {', '.join(missing)}")
+    conditions = re.findall(r"\n    if: (.*)\n", promote)
+    if conditions != [PROMOTE_IF]:
+        found = conditions[0].strip() if conditions else "no if"
+        problems.append(f"promote must run under exactly `if: {PROMOTE_IF}`, found `{found}`, which could promote after a failed or skipped job")
     return problems
 
 

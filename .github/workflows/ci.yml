@@ -13,7 +13,8 @@ concurrency:
 # The images job builds every image once, in one bake that shares the compile, and pushes it to GHCR tagged with the commit. The jobs that
 # run the services wait for it and pull those exact digests; every other job starts at once and brings up its own infrastructure. On a
 # push to main, promote runs after everything passed, moves the main tag and records the digests in release.json, which is what the VPS
-# deploy pulls. A fork pull request gets no package write token, so there the images job pushes nothing and each stack job builds its own.
+# deploy pulls. A fork pull request gets no package write token, so there the images job pushes nothing, flags the run as a fork and each
+# stack job builds its own; anywhere else an empty image map fails the stack job.
 # No check was dropped: scripts/ci-test-coverage.py fails the run if a test project stops being run by some job.
 
 permissions:
@@ -33,6 +34,7 @@ jobs:
       packages: write
     outputs:
       images: ${{ steps.digests.outputs.images }}
+      fork: ${{ steps.mode.outputs.fork }}
     steps:
       - name: Decide whether this run can push (a fork pull request cannot)
         id: mode
@@ -41,9 +43,11 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
             echo "push=false" >> "$GITHUB_OUTPUT"
+            echo "fork=true" >> "$GITHUB_OUTPUT"
             echo "Pull request from a fork: no package write token, so every stack job builds its own images." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "push=true" >> "$GITHUB_OUTPUT"
+            echo "fork=false" >> "$GITHUB_OUTPUT"
           fi
           echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
@@ -235,6 +239,7 @@ jobs:
         with:
           stack: full
           images: ${{ needs.images.outputs.images }}
+          fork: ${{ needs.images.outputs.fork }}
       - name: Contracts are up to date and complete for the front
         run: |
           OPENAPI_STRICT=1 ./scripts/openapi.sh
@@ -294,6 +299,7 @@ jobs:
         with:
           stack: full
           images: ${{ needs.images.outputs.images }}
+          fork: ${{ needs.images.outputs.fork }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -330,6 +336,7 @@ jobs:
         with:
           stack: full
           images: ${{ needs.images.outputs.images }}
+          fork: ${{ needs.images.outputs.fork }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -387,12 +394,16 @@ jobs:
         env:
           STUDY: ${{ fromJSON(needs.images.outputs.images || '{}').study }}
           DOCS: ${{ fromJSON(needs.images.outputs.images || '{}').docs }}
+          FORK: ${{ needs.images.outputs.fork }}
           GHCR_TOKEN: ${{ github.token }}
         run: |
           if [ -n "$STUDY" ] && [ -n "$DOCS" ]; then
             echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             docker pull --quiet "$STUDY"
             docker pull --quiet "$DOCS"
+          elif [ "$FORK" != true ]; then
+            echo "the images job published no study or docs digest and this is not a fork pull request, so building here would hide a broken images job" >&2
+            exit 1
           else
             docker buildx bake --load study docs
             STUDY=lab/study:local
