@@ -20,6 +20,8 @@ export const I = {
   globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'),
 };
 
+export const COPY_ICON = `<span class="copy-ic" aria-hidden="true">${svg('<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/>', "ic ic-copy")}${svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>', "ic ic-done")}</span>`;
+
 export const mark = `<svg class="mark" viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M3 14h22" stroke-linecap="round"/><circle cx="6" cy="14" r="2.6" fill="var(--bg)"/><circle cx="12" cy="14" r="2.6" fill="var(--bg)"/><circle cx="18" cy="14" r="2.6" fill="var(--bg)"/><circle cx="24" cy="14" r="2.8" fill="currentColor" stroke="none"/></svg>`;
 
 export function makeShell({ base, tryit, demoHint, v = {} }) {

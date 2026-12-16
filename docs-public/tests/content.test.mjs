@@ -59,7 +59,7 @@ test("the content has no denied terms, dashes or secret-looking strings", () => 
 test("the build output has no denied terms either", () => {
   const out = buildInto();
   const bad = [];
-  for (const f of walk(out).filter((x) => /\.(html|json|css|js)$/.test(x) && !/scalar\.js$/.test(x) && !/openapi\//.test(x))) {
+  for (const f of walk(out).filter((x) => /\.(html|json|css|js|md|txt)$/.test(x) && !/scalar\.js$/.test(x) && !/openapi\//.test(x))) {
     const text = readFileSync(f, "utf8");
     for (const [re, why] of DENY) {
       if (why === "credential assignment") continue;
@@ -98,6 +98,9 @@ test("English and Portuguese have the same pages, ids, sources and structure", (
     assert.equal(count(b.body, /^```/gm), count(a.body, /^```/gm), `${f}: code fences differ`);
     assert.equal(count(b.body, /^## /gm), count(a.body, /^## /gm), `${f}: section count differs`);
     assert.equal(count(b.body, /^@(example|operations)/gm), count(a.body, /^@(example|operations)/gm), `${f}: directives differ`);
+    const chain = (body) => [...body.matchAll(/^@(supersedes|superseded-by) ([\w-]+)$/gm)].map((m) => `${m[1]} ${m[2]}`);
+    assert.deepEqual(chain(b.body), chain(a.body), `${f}: superseded decisions differ`);
+    assert.equal(count(b.body, /^@ruled-out /gm), count(a.body, /^@ruled-out /gm), `${f}: ruled-out lines differ`);
     const figures = (body) => [...body.matchAll(/^@figure ([\w-]+)$/gm)].map((m) => m[1]);
     assert.deepEqual(figures(b.body), figures(a.body), `${f}: figures differ`);
     assert.equal(count(b.body, /^:::box /gm), count(a.body, /^:::box /gm), `${f}: boxes differ`);
