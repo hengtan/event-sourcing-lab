@@ -6,7 +6,7 @@ import { isPlainEmail, isSafeSegment, isUuid, requireUuid } from "./ids";
 import { sanitizeKnownAccounts } from "./knownAccounts";
 import { requestGuard } from "./requestGuard";
 import { EMPTY_STYLE_HASH, SONNER_2_0_8_STYLE_HASH } from "./styleHashes";
-import { safeHttpUrl } from "./urls";
+import { safeHttpUrl, safeLinkUrl } from "./urls";
 
 const id = "0b0c3f2e-0a4f-4d3c-9d3e-8b7d6a5c4b3a";
 
@@ -78,6 +78,27 @@ describe("links", () => {
   it("never lets a link carry a script scheme", () => {
     expect(safeHttpUrl("javascript:alert(1)", "http://fallback")).toBe("http://fallback");
     expect(safeHttpUrl("https://jaeger.example.com/", "http://fallback")).toBe("https://jaeger.example.com");
+  });
+
+  it("keeps a path on the console's own origin and an absolute web address", () => {
+    expect(safeLinkUrl("/docs/", "")).toBe("/docs/");
+    expect(safeLinkUrl(" /docs/en/?tab=1#top ", "")).toBe("/docs/en/?tab=1#top");
+    expect(safeLinkUrl("https://example.com/guide/demo.md#users", "")).toBe("https://example.com/guide/demo.md#users");
+    expect(safeLinkUrl(undefined, "/fallback")).toBe("/fallback");
+    expect(safeLinkUrl("   ", "/fallback")).toBe("/fallback");
+  });
+
+  it.each([
+    "javascript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "//evil.example/docs",
+    "/\\evil.example/docs",
+    "/\t/evil.example/docs",
+    "\\\\evil.example",
+    "docs/",
+    "mailto:someone@example.com",
+  ])("refuses %j as a link target", (raw) => {
+    expect(safeLinkUrl(raw, "/fallback")).toBe("/fallback");
   });
 });
 

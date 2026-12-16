@@ -17,6 +17,24 @@ export function formatMoney(value: number, currency: string = tenantCurrency()):
   return format.format(value);
 }
 
+const exactFormats = new Map<string, Intl.NumberFormat>();
+
+/**
+ * Money with up to four decimal places, for the rare figure that must not be rounded away, such as a remainder
+ * smaller than one cent.
+ */
+export function formatMoneyExact(value: number, currency: string = tenantCurrency()): string {
+  const locale = intlLocale(currency);
+  const key = `${locale}:${currency}`;
+  let format = exactFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 4 });
+    exactFormats.set(key, format);
+  }
+
+  return format.format(value);
+}
+
 export function parseAmount(raw: string): number | undefined {
   const text = raw.trim();
   const cleaned = getLocale() === "pt-BR" ? text.replace(/\./g, "").replace(",", ".") : text.replace(/,/g, "");

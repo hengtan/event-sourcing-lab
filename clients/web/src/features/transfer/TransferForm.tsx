@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import type { AccountsApi, TransfersApi } from "../../lib/lab";
 import { messageFor } from "../../lib/errors";
 import { t } from "../../lib/i18n";
-import { currencySymbol, formatMoney, isAccountId, parseAmount, toCents } from "../../lib/money";
+import { currencySymbol, formatMoney, isAccountId, localeFor, parseAmount, toCents } from "../../lib/money";
 import type { KnownAccount } from "../../lib/storage";
 import { useStart } from "../../lib/useStart";
 import { Button, ErrorState, Input, MoneyInput, Notice, PageGrid, PageHeader, Select, Skeleton, type SelectOption } from "../../ui";
@@ -24,13 +24,16 @@ interface Props {
   from?: string;
   onStarted: (transferId: string) => void;
   wait?: (ms: number) => Promise<void>;
+  now?: () => number;
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const OTHER = "other";
 
-export function TransferForm({ api, known, from: preset, onStarted, wait = sleep }: Props) {
+const STALE_AFTER_MS = 60_000;
+
+export function TransferForm({ api, known, from: preset, onStarted, wait = sleep, now = Date.now }: Props) {
   const { rows, loading, failed, retry } = useAccountRows(api, known);
   const own = useMemo(() => rows.filter((r) => r.own), [rows]);
   const hasOwn = own.length > 0;
@@ -150,6 +153,19 @@ export function TransferForm({ api, known, from: preset, onStarted, wait = sleep
 
   const after = (balance: number | undefined, sign: 1 | -1): number | undefined => (balance === undefined || amount === undefined ? undefined : (toCents(balance) + sign * toCents(amount)) / 100);
 
+  const remaining = after(sourceRow?.balance, -1);
+  const readAt = sourceRow?.readAt;
+  const stale = remaining !== undefined && readAt !== undefined && now() - readAt > STALE_AFTER_MS;
+  const amountHint =
+    sourceRow === undefined ? undefined : (
+      <span className="hint-lines" data-testid="amount-hint">
+        {sourceRow.balance !== undefined && <span>{t("transfer.available", { amount: formatMoney(sourceRow.balance, sourceRow.currency) })}</span>}
+        {remaining !== undefined && remaining >= 0 && <span data-testid="amount-after">{t("transfer.afterThis", { amount: formatMoney(remaining, currency) })}</span>}
+        {remaining !== undefined && remaining < 0 && <span className="hint-short" data-testid="amount-short">{t("transfer.short", { amount: formatMoney(-remaining, currency) })}</span>}
+        {stale && readAt !== undefined && <span data-testid="amount-read-at">{t("transfer.readAt", { time: new Date(readAt).toLocaleTimeString(localeFor(currency), { hour: "2-digit", minute: "2-digit" }) })}</span>}
+      </span>
+    );
+
   return (
     <>
       <PageHeader title={t("transfer.formTitle")} description={t("transfer.formLede")} />
@@ -180,7 +196,7 @@ export function TransferForm({ api, known, from: preset, onStarted, wait = sleep
                 <Input label={t("transfer.toLabel")} value={target} onChange={(e) => setTarget(e.target.value)} autoComplete="off" />
               </>
             )}
-            <MoneyInput large label={t("transfer.amount")} currency={currencySymbol(currency)} placeholder={t("common.zeroAmount")} value={value} onChange={(e) => setValue(e.target.value)} hint={sourceRow?.balance === undefined ? undefined : t("transfer.available", { amount: formatMoney(sourceRow.balance, sourceRow.currency) })} />
+            <MoneyInput large label={t("transfer.amount")} currency={currencySymbol(currency)} placeholder={t("common.zeroAmount")} value={value} onChange={(e) => setValue(e.target.value)} hint={amountHint} />
             <div>
               <Button variant="primary" size="lg" type="submit">{t("transfer.review")}</Button>
             </div>
