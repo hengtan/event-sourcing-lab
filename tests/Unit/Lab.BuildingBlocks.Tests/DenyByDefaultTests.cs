@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging;
 
 namespace Lab.BuildingBlocks.Tests;
@@ -16,8 +18,8 @@ namespace Lab.BuildingBlocks.Tests;
 /// <summary>
 /// The shared service host denies by default: with authentication on, a route that forgot to ask for a policy still refuses an anonymous
 /// caller, and only a route marked AllowAnonymous (health, the contract, JWKS, signed webhooks) answers without a token. A host with no
-/// authentication configured fails closed the same way, refusing every caller, and runs open only in Development or when a test host
-/// asks for it.
+/// authentication configured fails closed the same way, refusing every caller, and runs open only when the host itself is in Development
+/// or when a test host asks for it. A configuration key that says Development does not put the host there.
 /// </summary>
 public sealed class DenyByDefaultTests
 {
@@ -27,6 +29,13 @@ public sealed class DenyByDefaultTests
     private static readonly AuthSettings Settings = new(new string('d', 48));
 
     private static readonly string[] Protected = ["/unmarked", "/customer", "/staff", "/tenant-admin"];
+
+    private static readonly string[] InDevelopment = ["--environment", "Development"];
+
+    private static HostingEnvironment HostIn(string environment) => new() { EnvironmentName = environment };
+
+    private static bool RunsOpen(Dictionary<string, string?> settings, string hostEnvironment) =>
+        new ConfigurationBuilder().AddInMemoryCollection(settings).Build().RunsOpen(HostIn(hostEnvironment));
 
     private static Task<(WebApplication App, HttpClient Client)> StartAsync(bool authOn) =>
         StartAsync(authOn ? [("Auth:SigningKey", Settings.SigningKey)] : [(AuthExtensions.OpenWhenUnconfiguredSetting, "true")]);
@@ -139,15 +148,64 @@ public sealed class DenyByDefaultTests
     }
 
     [Fact]
-    public async Task In_Development_a_host_with_no_authentication_configured_runs_open_for_a_bare_dev_run()
+    public async Task A_host_started_in_Development_with_no_authentication_configured_runs_open_for_a_bare_dev_run()
     {
-        var (app, client) = await StartAsync(Unconfigured("Development"));
+        var (app, client) = await StartAsync([], args: InDevelopment);
         await using var _ = app;
         using var __ = client;
 
+        app.Environment.IsDevelopment().ShouldBeTrue();
         foreach (var path in Protected)
         {
             (await client.SendAsync(Get(path))).StatusCode.ShouldBe(HttpStatusCode.OK, path);
+        }
+    }
+
+    [Theory]
+    [InlineData("ASPNETCORE_ENVIRONMENT")]
+    [InlineData("DOTNET_ENVIRONMENT")]
+    [InlineData("environment")]
+    public async Task A_configuration_key_that_says_Development_does_not_open_a_host_that_is_itself_in_Production(string key)
+    {
+        var (app, client) = await StartAsync([(key, "Development")]);
+        await using var _ = app;
+        using var __ = client;
+
+        app.Environment.IsProduction().ShouldBeTrue();
+        app.Configuration[key].ShouldBe("Development");
+        foreach (var path in Protected)
+        {
+            foreach (var role in new[] { null, LabRoles.Customer, LabRoles.Admin })
+            {
+                var refused = await client.SendAsync(Get(path, role));
+                refused.StatusCode.ShouldBe(HttpStatusCode.Unauthorized, $"{path} as {role ?? "anonymous"}");
+                (await refused.Content.ReadAsStringAsync()).ShouldNotContain("reached");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_plain_ENVIRONMENT_variable_that_says_Development_does_not_open_a_host_that_is_itself_in_Production()
+    {
+        const string variable = "ENVIRONMENT";
+        var before = Environment.GetEnvironmentVariable(variable);
+        Environment.SetEnvironmentVariable(variable, "Development");
+        try
+        {
+            var (app, client) = await StartAsync([]);
+            await using var _ = app;
+            using var __ = client;
+
+            app.Environment.IsProduction().ShouldBeTrue();
+            app.Configuration["environment"].ShouldBe("Development");
+            foreach (var path in Protected)
+            {
+                (await client.SendAsync(Get(path))).StatusCode.ShouldBe(HttpStatusCode.Unauthorized, path);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, before);
         }
     }
 
@@ -195,9 +253,12 @@ public sealed class DenyByDefaultTests
     [InlineData(AuthExtensions.OpenWhenUnconfiguredSetting, "true")]
     public async Task Neither_Development_nor_the_open_setting_weakens_a_host_that_has_authentication_configured(string key, string value)
     {
-        var (app, client) = await StartAsync([("Auth:SigningKey", Settings.SigningKey), (key, value)]);
+        var development = key == EnvironmentKey;
+        var (app, client) = await StartAsync([("Auth:SigningKey", Settings.SigningKey), (key, value)], args: development ? InDevelopment : null);
         await using var _ = app;
         using var __ = client;
+
+        app.Environment.IsDevelopment().ShouldBe(development);
 
         foreach (var path in Protected)
         {
@@ -238,7 +299,7 @@ public sealed class DenyByDefaultTests
             settings[AuthExtensions.OpenWhenUnconfiguredSetting] = "true";
         }
 
-        new ConfigurationBuilder().AddInMemoryCollection(settings).Build().RunsOpen().ShouldBe(open);
+        RunsOpen(settings, environment ?? "Production").ShouldBe(open);
     }
 
     [Theory]
@@ -260,7 +321,27 @@ public sealed class DenyByDefaultTests
             ["environment"] = host,
         };
 
-        new ConfigurationBuilder().AddInMemoryCollection(settings).Build().RunsOpen().ShouldBe(open);
+        RunsOpen(settings, "Development").ShouldBe(open);
+    }
+
+    [Theory]
+    [InlineData("Development", null, true)]
+    [InlineData("development", null, true)]
+    [InlineData("Development", "Development", true)]
+    [InlineData("Production", "Development", false)]
+    [InlineData("Staging", "Development", false)]
+    [InlineData("Production", null, false)]
+    [InlineData("Development", "Production", false)]
+    public void Only_the_environment_of_the_host_itself_makes_it_Development_and_no_configuration_key_stands_in_for_it(string hostEnvironment, string? keys, bool open)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            [EnvironmentKey] = keys,
+            ["DOTNET_ENVIRONMENT"] = keys,
+            ["environment"] = keys,
+        };
+
+        RunsOpen(settings, hostEnvironment).ShouldBe(open);
     }
 
     [Fact]
@@ -280,10 +361,10 @@ public sealed class DenyByDefaultTests
     [Fact]
     public async Task A_host_that_refuses_every_caller_says_why_once_at_startup_and_the_others_stay_silent()
     {
-        async Task<int> NoticesAsync(params (string Key, string? Value)[] settings)
+        async Task<int> NoticesAsync((string Key, string? Value)[] settings, string[]? args = null)
         {
             var logs = new CapturingLoggerProvider();
-            var (app, client) = await StartAsync(settings, logs);
+            var (app, client) = await StartAsync(settings, logs, args);
             await using var _ = app;
             using var __ = client;
             (await client.SendAsync(Get("/unmarked"))).StatusCode.ShouldNotBe(HttpStatusCode.InternalServerError);
@@ -291,8 +372,9 @@ public sealed class DenyByDefaultTests
         }
 
         (await NoticesAsync(Unconfigured("Production"))).ShouldBe(1);
-        (await NoticesAsync(Unconfigured("Development"))).ShouldBe(0);
+        (await NoticesAsync(Unconfigured("Development"))).ShouldBe(1);
+        (await NoticesAsync([], InDevelopment)).ShouldBe(0);
         (await NoticesAsync(Unconfigured("Production", (AuthExtensions.OpenWhenUnconfiguredSetting, "true")))).ShouldBe(0);
-        (await NoticesAsync(("Auth:SigningKey", Settings.SigningKey), (EnvironmentKey, "Production"))).ShouldBe(0);
+        (await NoticesAsync([("Auth:SigningKey", Settings.SigningKey), (EnvironmentKey, "Production")])).ShouldBe(0);
     }
 }

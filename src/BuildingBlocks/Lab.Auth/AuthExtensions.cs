@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Routing;
@@ -38,25 +39,26 @@ public static class AuthExtensions
         || !string.IsNullOrWhiteSpace(configuration[JwksUrlSetting]) || !string.IsNullOrWhiteSpace(configuration[Es256KeyRing.KeysSetting]);
 
     /// <summary>
-    /// True when the host has no authentication configured and may run with every policy admitting any caller: only in Development, or when
-    /// a test host says so with <c>Auth:OpenWhenUnconfigured=true</c>. Missing configuration alone never opens a host, and a host that has
-    /// authentication configured never runs open, whatever the environment or that setting say.
+    /// True when the host has no authentication configured and may run with every policy admitting any caller: only when the host itself is
+    /// in Development, or when a test host says so with <c>Auth:OpenWhenUnconfigured=true</c>. Missing configuration alone never opens a
+    /// host, and a host that has authentication configured never runs open, whatever the environment or that setting say.
     /// </summary>
-    public static bool RunsOpen(this IConfiguration configuration) =>
-        !configuration.IsEnabled() && (IsDevelopment(configuration) || configuration.GetValue(OpenWhenUnconfiguredSetting, false));
+    public static bool RunsOpen(this IConfiguration configuration, IHostEnvironment environment) =>
+        !configuration.IsEnabled() && (IsDevelopment(configuration, environment) || configuration.GetValue(OpenWhenUnconfiguredSetting, false));
 
     private static readonly string[] EnvironmentKeys = ["ASPNETCORE_ENVIRONMENT", "DOTNET_ENVIRONMENT", "environment"];
 
     /// <summary>
-    /// The environment reaches configuration under three keys: the two variables and <c>environment</c>, which is where the host puts
-    /// <c>--environment</c> and what a test factory sets. They can disagree, as when the variable says Development and the command line says
-    /// Production, so the host counts as Development only when at least one of them names it and none names anything else.
+    /// The host's own <see cref="IHostEnvironment"/> decides, because it is what the host resolved from its two variables and from
+    /// <c>--environment</c>. A configuration key cannot stand in for it: an unprefixed <c>ENVIRONMENT</c> variable, a settings file or any
+    /// other source can put Development under one of these keys while the host is in Production. The keys only take the answer away: when
+    /// the host says Development and one of them names anything else, as when a variable says Production and the command line says
+    /// Development, the host does not count as Development.
     /// </summary>
-    private static bool IsDevelopment(IConfiguration configuration)
-    {
-        var named = EnvironmentKeys.Select(key => configuration[key]).Where(value => !string.IsNullOrWhiteSpace(value)).ToList();
-        return named.Count > 0 && named.TrueForAll(value => string.Equals(value, "Development", StringComparison.OrdinalIgnoreCase));
-    }
+    private static bool IsDevelopment(IConfiguration configuration, IHostEnvironment environment) =>
+        environment.IsDevelopment()
+        && EnvironmentKeys.Select(key => configuration[key]).Where(value => !string.IsNullOrWhiteSpace(value))
+            .All(value => string.Equals(value, "Development", StringComparison.OrdinalIgnoreCase));
 
     public const string KeycloakScheme = "Keycloak";
     public const string InternalScheme = "Internal";
@@ -81,9 +83,10 @@ public static class AuthExtensions
     /// With a signing key the service validates bearer tokens and denies by default: an endpoint without a policy of its own falls back to
     /// requiring an authenticated caller, so only a route marked <c>AllowAnonymous</c> is open. Without any authentication configured the
     /// host fails closed: the same policies stay in place over a scheme that authenticates nobody, so every route that is not anonymous
-    /// answers 401. Nothing is enforced only where <see cref="RunsOpen"/> says so, in Development or in a test host that asked for it.
+    /// answers 401. Nothing is enforced only where <see cref="RunsOpen"/> says so, in a host that is itself in Development or in a test host
+    /// that asked for it.
     /// </summary>
-    public static IServiceCollection AddLabAuth(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddLabAuth(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         services.Configure<OpenApiOptions>("v1", o =>
         {
@@ -121,7 +124,7 @@ public static class AuthExtensions
         services.AddSingleton(TimeProvider.System);
         if (!internalTokens && !oidc)
         {
-            if (!configuration.RunsOpen())
+            if (!configuration.RunsOpen(environment))
             {
                 services.AddAuthentication(Scheme).AddScheme<AuthenticationSchemeOptions, AuthenticatesNobody>(Scheme, _ => { });
                 return services.AddDenyByDefault();
@@ -403,15 +406,16 @@ public static class AuthExtensions
 
     public static WebApplication UseLabAuth(this WebApplication app)
     {
-        if (!app.Configuration.RunsOpen())
+        var open = app.Configuration.RunsOpen(app.Environment);
+        if (!open)
         {
             app.UseAuthentication();
         }
 
-        if (!app.Configuration.IsEnabled() && !app.Configuration.RunsOpen())
+        if (!app.Configuration.IsEnabled() && !open)
         {
             app.Logger.LogInformation(
-                "No authentication is configured, so this host answers 401 on every route that is not anonymous. Set Auth:SigningKey, Auth:Authority, {JwksUrl} or {Es256Keys} to validate tokens. Only Development, or a test host with {OpenWhenUnconfigured}=true, runs open.",
+                "No authentication is configured, so this host answers 401 on every route that is not anonymous. Set Auth:SigningKey, Auth:Authority, {JwksUrl} or {Es256Keys} to validate tokens. Only a host that is itself in Development, or a test host with {OpenWhenUnconfigured}=true, runs open.",
                 JwksUrlSetting,
                 Es256KeyRing.KeysSetting,
                 OpenWhenUnconfiguredSetting);

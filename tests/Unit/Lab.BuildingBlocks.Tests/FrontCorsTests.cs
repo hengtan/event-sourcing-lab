@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
 
 namespace Lab.BuildingBlocks.Tests;
 
@@ -11,7 +13,7 @@ public class FrontCorsTests
     private static async Task<IReadOnlyList<string>> AllowedOriginsAsync(Dictionary<string, string?> settings)
     {
         var services = new ServiceCollection().AddLogging();
-        services.AddLabWeb(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
+        services.AddLabWeb(new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), new HostingEnvironment { EnvironmentName = Environments.Production });
         var policy = await services.BuildServiceProvider().GetRequiredService<ICorsPolicyProvider>().GetPolicyAsync(new DefaultHttpContext(), "frontend");
         return policy!.Origins.ToList();
     }
