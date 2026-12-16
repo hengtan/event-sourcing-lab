@@ -159,7 +159,7 @@
                       "type": "string"
                     },
                     "title": {
-                      "description": "Stable, machine-readable error code.",
+                      "description": "Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json.",
                       "nullable": true,
                       "type": "string"
                     },
@@ -237,7 +237,7 @@
                       "type": "string"
                     },
                     "title": {
-                      "description": "Stable, machine-readable error code.",
+                      "description": "Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json.",
                       "nullable": true,
                       "type": "string"
                     },
@@ -334,7 +334,7 @@
                       "type": "string"
                     },
                     "title": {
-                      "description": "Stable, machine-readable error code.",
+                      "description": "Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json.",
                       "nullable": true,
                       "type": "string"
                     },
@@ -412,7 +412,7 @@
                       "type": "string"
                     },
                     "title": {
-                      "description": "Stable, machine-readable error code.",
+                      "description": "Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json.",
                       "nullable": true,
                       "type": "string"
                     },
@@ -568,7 +568,7 @@
                       "type": "string"
                     },
                     "title": {
-                      "description": "Stable, machine-readable error code.",
+                      "description": "Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json.",
                       "nullable": true,
                       "type": "string"
                     },

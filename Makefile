@@ -64,7 +64,7 @@ hooks:
 secret-scan:
 	scripts/secret-scan.sh --all
 
-.PHONY: guardrails guards-test actionlint workflow-hygiene compose-check docs-check
+.PHONY: guardrails guards-test actionlint workflow-hygiene compose-check docs-check error-catalog error-catalog-check
 guardrails:
 	scripts/secret-scan.sh --all
 	python3 scripts/ci-test-coverage.py
@@ -72,6 +72,12 @@ guardrails:
 	python3 scripts/workflow-hygiene.py
 	scripts/compose-check.sh
 	scripts/docs-check.sh
+	$(MAKE) error-catalog-check
+error-catalog:
+	python3 scripts/error-catalog.py
+error-catalog-check:
+	python3 scripts/error-catalog.py --check
+	python3 tests/Scripts/test_error_catalog.py
 guards-test:
 	python3 tests/Scripts/ci-guards.test.py
 actionlint:
