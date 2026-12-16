@@ -4,6 +4,7 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 real_rsync="$(command -v rsync)"
 real_python="$(command -v python3)"
+real_sed="$(command -v sed)"
 root="$(mktemp -d)"
 trap 'rm -rf "$root"; git -C "$repo" worktree prune' EXIT
 failures=0
@@ -27,6 +28,23 @@ while [ "$#" -gt 0 ]; do
     *) shift; break ;;
   esac
 done
+if [ -n "${FAKE_SSH_FAIL_MATCH:-}" ] && [[ "$*" == *"$FAKE_SSH_FAIL_MATCH"* ]]; then
+  echo "ssh: connect to host darktube port 22: Network is unreachable" >&2
+  exit 255
+fi
+if [ -n "${FAKE_SSH_FAIL_STDIN:-}" ] && [[ "$*" == *"bash -s"* ]]; then
+  script=$(mktemp)
+  cat > "$script"
+  if grep -qF -- "$FAKE_SSH_FAIL_STDIN" "$script"; then
+    rm -f "$script"
+    echo "ssh: connection to darktube closed" >&2
+    exit 255
+  fi
+  rc=0
+  bash -c "$*" < "$script" || rc=$?
+  rm -f "$script"
+  exit "$rc"
+fi
 exec bash -c "$*"
 SH
   cat > "$bin/rsync" <<SH
@@ -91,6 +109,7 @@ case "$1" in
     if [ "$2" = lab-edge ]; then if broken; then exit 1; fi; fi
     exit 0 ;;
   restart) echo "restart $2" >> "$state/docker.log" ;;
+  run) if [ -n "${FAKE_DOCKER_RUN_FAIL:-}" ]; then echo "fake docker run failed" >&2; exit 1; fi ;;
   ps) echo "abc123" ;;
   network) exit 0 ;;
   *) echo "fake docker: unexpected $*" >&2; exit 1 ;;
@@ -106,6 +125,30 @@ case "\${1:-}" in
     echo "smoke ok"; exit 0 ;;
 esac
 exec "$real_python" "\$@"
+SH
+  cat > "$bin/curl" <<'SH'
+#!/usr/bin/env bash
+url="${*: -1}"
+case "$url" in
+  */estudo/*|*/estudo/api) printf 401 ;;
+  *) printf 200 ;;
+esac
+SH
+  cat > "$bin/npm" <<'SH'
+#!/usr/bin/env bash
+case "$1" in
+  ci) mkdir -p node_modules ;;
+  run) mkdir -p dist; echo "${FAKE_CONSOLE:-console}" > dist/index.html ;;
+esac
+SH
+  cat > "$bin/pgrep" <<'SH'
+#!/usr/bin/env bash
+exit 1
+SH
+  cat > "$bin/sed" <<SH
+#!/usr/bin/env bash
+if [ "\${1:-}" = -i ] && ! "$real_sed" --version >/dev/null 2>&1; then shift; exec "$real_sed" -i '' "\$@"; fi
+exec "$real_sed" "\$@"
 SH
   chmod +x "$bin"/*
 }
@@ -138,6 +181,37 @@ deploy() {
   env PATH="$dir/bin:$PATH" LAB_DIR="$dir/srv" LAB_PROXY_DIR="$dir/proxy" LAB_SKIP_WEB=1 LAB_HEALTH_TRIES=2 LAB_WAIT_MINUTES=0 \
     FAKE_STATE="$dir/state" FAKE_RELEASE_SHA="$sha" "$@" bash "$repo/scripts/deploy-vps.sh" > "$dir/out.log" 2>&1 || rc=$?
   echo "$rc"
+}
+
+docs_deploy() {
+  local dir="$1"; shift
+  local rc=0
+  env PATH="$dir/bin:$PATH" LAB_DIR="$dir/srv" LAB_PROXY_DIR="$dir/proxy" LAB_HEALTH_TRIES=2 LAB_WAIT_MINUTES=0 \
+    FAKE_STATE="$dir/state" DOCS_DEPLOY_SKIP_CHECK=1 "$@" bash "$repo/scripts/deploy-docs-vps.sh" > "$dir/out.log" 2>&1 || rc=$?
+  echo "$rc"
+}
+
+signal_run() {
+  local dir="$1" script="$2" version="$3" marker="$4" sig="$5"; shift 5
+  release_json "$version" "$dir/state/release.json" "$sha"
+  env PATH="$dir/bin:$PATH" LAB_DIR="$dir/srv" LAB_PROXY_DIR="$dir/proxy" LAB_SKIP_WEB=1 LAB_HEALTH_TRIES=2 LAB_WAIT_MINUTES=0 \
+    FAKE_STATE="$dir/state" FAKE_RELEASE_SHA="$sha" DOCS_DEPLOY_SKIP_CHECK=1 "$@" \
+    "$real_python" - "$repo/scripts/$script" "$dir/out.log" "$marker" "$sig" <<'PY'
+import os, signal, subprocess, sys, time
+script, log, marker, sig = sys.argv[1:5]
+with open(log, "w") as out:
+    p = subprocess.Popen(["bash", script], stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+    deadline = time.time() + 120
+    while time.time() < deadline and p.poll() is None:
+        with open(log) as f:
+            if marker in f.read():
+                break
+        time.sleep(0.2)
+    time.sleep(2)
+    if p.poll() is None:
+        os.killpg(p.pid, getattr(signal, "SIG" + sig))
+    print(p.wait())
+PY
 }
 
 transfers_of() { grep '^LAB_IMAGE_TRANSFERS=' "$1" | sed 's/.*@sha256://'; }
@@ -515,6 +589,222 @@ rc=$(deploy "$dir" A)
 expect_eq "$rc" 0 "exit code"
 expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live"
 expect_grep "could not be appended to .*releases.log" "$dir/out.log" "message"
+finish "$before"
+
+scenario "LAB_ROLLBACK=1 whose snapshot of the live release fails changes nothing and exits 1"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+running_before=$(cat "$dir/state/running")
+lines_before=$(wc -l < "$dir/srv/releases.log" | tr -d ' ')
+rc=$(deploy "$dir" B LAB_ROLLBACK=1 FAKE_BROKEN_HEALTH="$a" FAKE_SSH_FAIL_STDIN="mv running.tmp running")
+expect_eq "$rc" 1 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "B is still live"
+expect_eq "$(cat "$dir/state/running")" "$running_before" "the stack was not touched"
+expect_eq "$(proven_marker "$dir")" yes "B is still marked as proven"
+expect_eq "$(target_of "$dir")" "$a" "the rollback target still holds A"
+expect_eq "$(wc -l < "$dir/srv/releases.log" | tr -d ' ')" "$lines_before" "nothing recorded"
+expect_grep "nothing was rolled back and $sha is still live" "$dir/out.log" "message"
+expect_no_grep "Roll back from" "$dir/out.log" "the rollback never started"
+finish "$before"
+
+scenario "LAB_ROLLBACK=1 stopped by Ctrl-C puts back the release it replaced and exits 2"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+rc=$(signal_run "$dir" deploy-vps.sh B "Roll back from" INT LAB_ROLLBACK=1 FAKE_BROKEN_HEALTH="$a" LAB_HEALTH_TRIES=30 FAKE_REAL_SLEEP=1)
+expect_eq "$rc" 2 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "B is live again"
+expect_eq "$(cat "$dir/state/running")" "transfers=ghcr.io/hengtan/event-sourcing-lab/transfers@sha256:$b override=no" "the stack runs B"
+expect_eq "$(proven_marker "$dir")" yes "B is marked as proven again"
+expect_eq "$(target_of "$dir")" "$a" "the rollback target still holds A"
+expect_eq "$(test -e "$dir/srv/running" && echo yes || echo no)" no "the working snapshot is gone once B is back"
+expect_eq "$(test -e "$dir/srv/.deploy.lock" && echo yes || echo no)" no "the lock is released"
+expect_grep "result=manual-rollback-interrupted	smoke=skipped" "$dir/srv/releases.log" "interrupted line"
+expect_grep "result=manual-rollback-undone	smoke=pass	images=.*$b" "$dir/srv/releases.log" "undone line"
+expect_grep "LAB_ROLLBACK=1 STOPPED: $sha is live again" "$dir/out.log" "message"
+finish "$before"
+
+scenario "a deploy stopped by SIGTERM during the health wait rolls back and exits 2"
+before=$failures
+deploy "$dir" A >/dev/null
+rc=$(signal_run "$dir" deploy-vps.sh B "Start the stack" TERM FAKE_BROKEN_HEALTH="$b" LAB_HEALTH_TRIES=30 FAKE_REAL_SLEEP=1)
+expect_eq "$rc" 2 "exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live again"
+expect_eq "$(proven_marker "$dir")" yes "A is marked as proven again"
+expect_eq "$(test -e "$dir/srv/running" && echo yes || echo no)" no "the working snapshot is gone"
+expect_grep "result=rolled-back	smoke=pass	images=.*$a" "$dir/srv/releases.log" "rolled-back line"
+finish "$before"
+
+scenario "a deploy that stops before the swap and cannot put the files back exits 3, keeps the release it replaced and never promotes it with the wrong files"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B LAB_SKIP_WEB= FAKE_CONSOLE="console of B" >/dev/null
+expect_eq "$(cat "$dir/srv/web/index.html")" "console of B" "the console of B is live"
+echo "# compose of B" >> "$dir/srv/app/deploy/vps/docker-compose.yml"
+echo "# smoke of B" >> "$dir/srv/app/scripts/smoke-public.py"
+rc=$(deploy "$dir" C FAKE_PULL_FAIL=1 FAKE_SSH_FAIL_MATCH="WHAT=files" LAB_SKIP_WEB= FAKE_CONSOLE="console of C")
+expect_eq "$rc" 3 "failed put-back exit code"
+expect_grep "PUT-BACK FAILED" "$dir/out.log" "the failed put-back is reported"
+expect_grep "KEPT: the release that was live when this run started, $sha, stays in" "$dir/out.log" "the kept release is announced"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "the digests of B were never swapped"
+expect_eq "$(proven_marker "$dir")" no "B with the files of C is not marked as proven"
+expect_no_grep "^# compose of B$" "$dir/srv/app/deploy/vps/docker-compose.yml" "the live compose file is the one of C"
+expect_eq "$(cat "$dir/srv/web/index.html")" "console of B" "the console of C is synced only after the swap, so the live console is still the one of B"
+expect_grep "^# compose of B$" "$dir/srv/running/deploy-vps/docker-compose.yml" "the compose file of B is kept"
+rc=$(deploy "$dir" C)
+expect_eq "$rc" 1 "the next deploy refuses to overwrite the kept release"
+expect_grep "an earlier run kept because it did not finish" "$dir/out.log" "refusal message"
+expect_grep "^# compose of B$" "$dir/srv/running/deploy-vps/docker-compose.yml" "the kept release survives the refused deploy"
+expect_eq "$(target_of "$dir")" "$a" "the rollback target still holds A"
+rc=$(deploy "$dir" C LAB_RESTORE_KEPT=1)
+expect_eq "$rc" 0 "LAB_RESTORE_KEPT=1 exit code"
+expect_grep "^# compose of B$" "$dir/srv/app/deploy/vps/docker-compose.yml" "the compose file of B is back"
+expect_grep "^# smoke of B$" "$dir/srv/app/scripts/smoke-public.py" "the smoke of B is back"
+expect_eq "$(proven_marker "$dir")" yes "B is proven again after its checks"
+expect_eq "$(test -e "$dir/srv/running" && echo yes || echo no)" no "the kept copy is gone once B is back"
+expect_grep "result=kept-restored	smoke=pass	images=.*$b" "$dir/srv/releases.log" "kept-restored line"
+rc=$(deploy "$dir" C)
+expect_eq "$rc" 0 "the deploy after the restore exit code"
+expect_eq "$(target_of "$dir")" "$b" "B is the rollback target after C is proven"
+expect_grep "^# compose of B$" "$dir/srv/prev/deploy-vps/docker-compose.yml" "the target keeps the compose file of B"
+expect_grep "^# smoke of B$" "$dir/srv/prev/smoke/smoke-public.py" "the target keeps the smoke of B"
+finish "$before"
+
+scenario "the release kept after a rollback that could not put it back survives LAB_ROLLBACK=1, and LAB_RESTORE_KEPT=1 brings it back"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+rc=$(deploy "$dir" C FAKE_BROKEN_HEALTH="$c" FAKE_SSH_FAIL_MATCH="SLOT=running WHAT=all")
+expect_eq "$rc" 3 "failed rollback exit code"
+expect_grep "the release it replaced is not live again: its digests and files could not be put back" "$dir/out.log" "the message says the put-back failed, not the health checks"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$c" "C is still on the server"
+expect_eq "$(transfers_of "$dir/srv/running/images.env" 2>/dev/null || echo missing)" "$b" "B is kept"
+rc=$(deploy "$dir" C LAB_ROLLBACK=1)
+expect_eq "$rc" 1 "LAB_ROLLBACK=1 refuses while B is kept"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$c" "C is still on the server"
+expect_eq "$(transfers_of "$dir/srv/running/images.env" 2>/dev/null || echo missing)" "$b" "B is still kept"
+rc=$(deploy "$dir" C LAB_RESTORE_KEPT=1)
+expect_eq "$rc" 0 "LAB_RESTORE_KEPT=1 exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$b" "B is live again"
+expect_eq "$(proven_marker "$dir")" yes "B is marked as proven"
+expect_eq "$(target_of "$dir")" "$a" "the rollback target still holds A"
+rc=$(deploy "$dir" C LAB_ROLLBACK=1)
+expect_eq "$rc" 0 "LAB_ROLLBACK=1 after the restore exit code"
+expect_eq "$(transfers_of "$dir/srv/images.env")" "$a" "A is live"
+finish "$before"
+
+scenario "LAB_RESTORE_KEPT=1 refuses when nothing is kept, and a kept release that fails its checks stays kept with exit 3"
+before=$failures
+deploy "$dir" A >/dev/null
+rc=$(deploy "$dir" A LAB_RESTORE_KEPT=1)
+expect_eq "$rc" 1 "nothing kept exit code"
+expect_grep "there is no .*/running on the server, so there is nothing to put back" "$dir/out.log" "message"
+deploy "$dir" B >/dev/null
+deploy "$dir" C FAKE_BROKEN_HEALTH="$c" FAKE_SSH_FAIL_MATCH="SLOT=running WHAT=all" >/dev/null
+rc=$(deploy "$dir" C LAB_RESTORE_KEPT=1 FAKE_BROKEN_HEALTH="$b")
+expect_eq "$rc" 3 "unhealthy kept release exit code"
+expect_grep "LAB_RESTORE_KEPT=1 FAILED" "$dir/out.log" "message"
+expect_eq "$(transfers_of "$dir/srv/running/images.env" 2>/dev/null || echo missing)" "$b" "B is still kept"
+expect_eq "$(proven_marker "$dir")" no "nothing is marked as proven"
+finish "$before"
+
+scenario "a snapshot left by an earlier run is removed when the live release is the same or proven, so it never blocks a deploy"
+before=$failures
+deploy "$dir" A >/dev/null
+rc=$(deploy "$dir" B FAKE_BROKEN_HEALTH="sha256:")
+expect_eq "$rc" 3 "both broken exit code"
+expect_eq "$(test -d "$dir/srv/running" && echo yes || echo no)" yes "the snapshot of A is kept"
+rc=$(deploy "$dir" C)
+expect_eq "$rc" 0 "the next deploy is not blocked by a copy of the live release"
+expect_grep "it holds the same digests and files as the live release" "$dir/out.log" "message"
+deploy "$dir" B >/dev/null
+expect_eq "$(target_of "$dir")" "$c" "C is the rollback target"
+cp -Rp "$dir/srv/prev" "$dir/srv/running"
+rc=$(deploy "$dir" A)
+expect_eq "$rc" 0 "the next deploy is not blocked by a stale copy while the live release is proven"
+expect_grep "the live release passed its health checks and smoke, so nothing needs it" "$dir/out.log" "message"
+expect_eq "$(target_of "$dir")" "$b" "B, the proven release A replaced, is the rollback target"
+finish "$before"
+
+scenario "a failed first deploy by digest over a stack built on the server rolls back to that stack and exits 2"
+before=$failures
+rc=$(deploy "$dir" A LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1)
+expect_eq "$rc" 0 "build on the server exit code"
+echo "# compose of the stack built on the server" >> "$dir/srv/app/deploy/vps/docker-compose.yml"
+rc=$(deploy "$dir" C FAKE_BROKEN_HEALTH="$c")
+expect_eq "$rc" 2 "exit code"
+expect_eq "$(test -f "$dir/srv/images.env" && echo yes || echo no)" no "images.env is gone, so compose starts the images built on the server"
+expect_eq "$(cat "$dir/state/running")" "transfers=none override=no" "the stack runs the images built on the server"
+expect_grep "^# compose of the stack built on the server$" "$dir/srv/app/deploy/vps/docker-compose.yml" "its compose file is back"
+expect_eq "$(proven_marker "$dir")" yes "the stack built on the server is proven again"
+expect_eq "$(target_of "$dir")" none "it never becomes the rollback target"
+expect_grep "result=rolled-back	smoke=pass	images=none, built on the server" "$dir/srv/releases.log" "rolled-back line"
+expect_grep "starts again from its lab/\*:local images" "$dir/out.log" "message"
+finish "$before"
+
+scenario "a failed build on the server over a stack built on the server exits 3 instead of claiming a rollback"
+before=$failures
+deploy "$dir" A LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1 >/dev/null
+rc=$(deploy "$dir" A LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1 FAKE_BROKEN_HEALTH="transfers=none")
+expect_eq "$rc" 3 "exit code"
+expect_grep "this deploy rebuilt the lab/\*:local images that stack ran" "$dir/out.log" "message"
+expect_no_grep "result=rollback-failed" "$dir/srv/releases.log" "no rollback was attempted"
+expect_eq "$(test -e "$dir/srv/running" && echo yes || echo no)" no "the useless snapshot is gone"
+finish "$before"
+
+scenario "LAB_REHEARSE_BROKEN=1 after a docs deploy refuses and says why"
+before=$failures
+deploy "$dir" A >/dev/null
+sed -i.bak '/^LAB_IMAGE_DOCS=/d; /^LAB_IMAGE_STUDY=/d' "$dir/srv/images.env"
+rm -f "$dir/srv/images.env.bak"
+rc=$(deploy "$dir" A LAB_REHEARSE_BROKEN=1)
+expect_eq "$rc" 1 "exit code"
+expect_grep "a docs deploy changed it" "$dir/out.log" "message"
+finish "$before"
+
+scenario "a docs deploy takes the proven mark away, and one whose rollback cannot put the compose file back exits 3"
+before=$failures
+deploy "$dir" A >/dev/null
+deploy "$dir" B >/dev/null
+echo "# compose of B" >> "$dir/srv/app/deploy/vps/docker-compose.yml"
+rc=$(docs_deploy "$dir" FAKE_DOCKER_RUN_FAIL=1)
+expect_eq "$rc" 1 "clean docs rollback exit code"
+expect_grep "^# compose of B$" "$dir/srv/app/deploy/vps/docker-compose.yml" "the compose file of B is back"
+expect_grep "result=docs-rolled-back" "$dir/srv/releases.log" "docs-rolled-back line"
+expect_eq "$(proven_marker "$dir")" no "a release a docs deploy touched is not proven"
+rc=$(docs_deploy "$dir" FAKE_DOCKER_RUN_FAIL=1 FAKE_SSH_FAIL_MATCH="Caddyfile $dir/srv/app/deploy")
+expect_eq "$rc" 3 "incomplete docs rollback exit code"
+expect_grep "DOCS ROLLBACK INCOMPLETE: could not put back the Caddyfile and the compose file" "$dir/out.log" "message"
+expect_grep "result=docs-rollback-failed" "$dir/srv/releases.log" "docs-rollback-failed line"
+expect_no_grep "^# compose of B$" "$dir/srv/app/deploy/vps/docker-compose.yml" "the compose file of the docs deploy stayed"
+rc=$(deploy "$dir" C)
+expect_eq "$rc" 0 "the next deploy exit code"
+expect_eq "$(target_of "$dir")" "$a" "B with the compose file of the docs deploy never becomes the rollback target"
+expect_grep "rollback target unchanged" "$dir/out.log" "message"
+finish "$before"
+
+scenario "a docs deploy whose log line cannot be written still exits 0 and says so"
+before=$failures
+deploy "$dir" A >/dev/null
+rm -f "$dir/srv/releases.log"
+mkdir -p "$dir/srv/releases.log"
+rc=$(docs_deploy "$dir")
+expect_eq "$rc" 0 "exit code"
+expect_grep "the line could not be appended to .*releases.log" "$dir/out.log" "message"
+expect_no_grep "^LAB_IMAGE_DOCS=" "$dir/srv/images.env" "docs runs the image built on the server"
+expect_eq "$(proven_marker "$dir")" no "the release it changed is no longer proven"
+finish "$before"
+
+scenario "a docs deploy stopped by SIGTERM rolls back"
+before=$failures
+deploy "$dir" A >/dev/null
+echo "# compose of A" >> "$dir/srv/app/deploy/vps/docker-compose.yml"
+rc=$(signal_run "$dir" deploy-docs-vps.sh A "Start only docs, study and the edge" TERM FAKE_BROKEN_HEALTH="$a" LAB_HEALTH_TRIES=30 FAKE_REAL_SLEEP=1)
+expect_eq "$rc" 143 "exit code"
+expect_grep "^# compose of A$" "$dir/srv/app/deploy/vps/docker-compose.yml" "the compose file of A is back"
+expect_grep "result=docs-rolled-back" "$dir/srv/releases.log" "docs-rolled-back line"
+expect_eq "$(test -e "$dir/srv/.deploy.lock" && echo yes || echo no)" no "the lock is released"
 finish "$before"
 
 echo

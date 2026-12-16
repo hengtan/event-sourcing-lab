@@ -11,26 +11,56 @@ phase=""
 gate=""
 rehearse="${LAB_REHEARSE_BROKEN:-}"
 swapped_at=""
+current=""
+target=""
 
 on_exit() {
   local rc=$?
   if [ "$rc" -ne 0 ] && [ -n "$LAB_LOCK_HELD" ]; then
     case "$phase" in
       synced)
-        echo "the deploy stopped before the stack was touched, putting the compose file, Caddyfile, console and smoke of the running release back. The rollback target did not move." >&2
-        release_restore running files >&2 || true ;;
+        if release_restore running files >&2; then
+          echo "the deploy stopped before the stack was touched, so the compose file, Caddyfile, console and smoke of the running release are back. The rollback target did not move." >&2
+          LAB_SNAPSHOT_DONE=1
+        else
+          echo "PUT-BACK FAILED: the deploy stopped before the stack was touched, but the compose file, Caddyfile, console and smoke of the running release could not be put back, so the server holds files of $commit next to the containers of the release before it. That release is no longer marked as proven, so it cannot become the rollback target. The lab needs a person now." >&2
+          rc=3
+        fi ;;
       started)
         rc=0
-        rollback_release "$gate" "$commit" "$(previous_smoke running "$work/prev-smoke" "$PWD/scripts/smoke-public.sh")" "$swapped_at" || rc=$?
+        rollback_release "$gate" "$commit" "$(previous_smoke running "$work/prev-smoke" "$PWD/scripts/smoke-public.sh")" "$swapped_at" "${LAB_BUILD_ON_VPS:-}" || rc=$?
         if [ "$gate" = rehearsal-not-broken ] && [ "$rc" -eq 2 ]; then
           echo "the rehearsal override did not break the release, so the rehearsal proved nothing. The previous release is back." >&2
           rc=1
         fi ;;
+      rolling-back)
+        release_log manual-rollback-interrupted skipped "$target" || true
+        echo "LAB_ROLLBACK=1 stopped before $target passed its health checks and smoke, putting back $current" >&2
+        if restore_release running "$(previous_smoke running "$work/running-smoke" "$PWD/scripts/smoke-public.sh")" manual-rollback-undone rollback-failed; then
+          echo "LAB_ROLLBACK=1 STOPPED: $current is live again and its smoke passed. The rollback target did not move." >&2
+          LAB_SNAPSHOT_DONE=1
+          rc=2
+        else
+          echo "LAB_ROLLBACK=1 STOPPED and $current is not live again: $LAB_RESTORE_FAILURE. The lab needs a person now." >&2
+          rc=3
+        fi ;;
+      putting-back)
+        echo "LAB_ROLLBACK=1 stopped while it was putting $current back. The lab needs a person now." >&2
+        rc=3 ;;
+      restoring-kept)
+        echo "LAB_RESTORE_KEPT=1 stopped before the kept release passed its health checks and smoke. It is still kept in $LAB_DIR/running; run LAB_RESTORE_KEPT=1 again once the cause is fixed." >&2
+        rc=3 ;;
     esac
   fi
   if [ -n "$LAB_LOCK_HELD" ]; then
     if [ -n "$rehearse" ]; then remote "rm -f $LAB_REHEARSAL_OVERRIDE" || true; fi
-    if [ -n "$LAB_SNAPSHOT_TAKEN" ] && [ "$rc" -ne 3 ]; then remote "rm -rf $LAB_DIR/running" || true; fi
+    if [ -n "$LAB_SNAPSHOT_TAKEN" ]; then
+      if [ -n "$LAB_SNAPSHOT_DONE" ]; then
+        remote "rm -rf $LAB_DIR/running" || echo "could not remove $LAB_DIR/running on $LAB_SSH, remove it by hand: ssh $LAB_SSH rm -rf $LAB_DIR/running" >&2
+      else
+        echo "KEPT: the release that was live when this run started, $(kept_commit), stays in $LAB_DIR/running. Once the cause is fixed, LAB_RESTORE_KEPT=1 scripts/deploy-vps.sh puts it back and checks it. Until then, a deploy or a LAB_ROLLBACK=1 refuses to overwrite it while the live release differs from it and is not proven." >&2
+      fi
+    fi
   fi
   release_lock
   if [ -n "$src" ] && [ "$src" != "$PWD" ]; then
@@ -41,6 +71,43 @@ on_exit() {
   exit "$rc"
 }
 trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+if [ -n "${LAB_RESTORE_KEPT:-}" ]; then
+  if [ -n "${LAB_ROLLBACK:-}" ] || [ -n "$rehearse" ] || [ -n "${LAB_BUILD_ON_VPS:-}" ]; then
+    echo "LAB_RESTORE_KEPT=1 runs alone, without LAB_ROLLBACK, LAB_REHEARSE_BROKEN or LAB_BUILD_ON_VPS" >&2
+    exit 1
+  fi
+  say "Take the deploy lock on the server (shared with scripts/deploy-docs-vps.sh)"
+  acquire_lock deploy-vps-restore-kept "${LAB_WAIT_MINUTES:-20}"
+  say "Put back the release kept in $LAB_DIR/running"
+  kind=$(release_slot_kind running) || kind=""
+  case "$kind" in
+    digests|built) ;;
+    missing)
+      echo "LAB_RESTORE_KEPT=1: there is no $LAB_DIR/running on the server, so there is nothing to put back" >&2
+      exit 1 ;;
+    none)
+      echo "LAB_RESTORE_KEPT=1: $LAB_DIR/running has neither an images.env nor a compose file, so there is no release to put back. Remove it with: ssh $LAB_SSH rm -rf $LAB_DIR/running" >&2
+      exit 1 ;;
+    *)
+      echo "LAB_RESTORE_KEPT=1: could not read $LAB_DIR/running on $LAB_SSH, nothing was changed" >&2
+      exit 1 ;;
+  esac
+  kept=$(kept_commit)
+  phase=restoring-kept
+  if restore_release running "$(previous_smoke running "$work/kept-smoke" "$PWD/scripts/smoke-public.sh")" kept-restored kept-restore-failed; then
+    phase=""
+    remote "rm -rf $LAB_DIR/running" || echo "could not remove $LAB_DIR/running on $LAB_SSH, remove it by hand: ssh $LAB_SSH rm -rf $LAB_DIR/running" >&2
+    echo "the kept release $kept is live again and its smoke passed. The rollback target did not move."
+    exit 0
+  fi
+  phase=""
+  echo "LAB_RESTORE_KEPT=1 FAILED: the kept release $kept is not live again: $LAB_RESTORE_FAILURE. It stays in $LAB_DIR/running, and the lab needs a person now." >&2
+  exit 3
+fi
 
 if [ -n "${LAB_ROLLBACK:-}" ]; then
   if [ -n "$rehearse" ] || [ -n "${LAB_BUILD_ON_VPS:-}" ]; then
@@ -50,9 +117,36 @@ if [ -n "${LAB_ROLLBACK:-}" ]; then
   say "Take the deploy lock on the server (shared with scripts/deploy-docs-vps.sh)"
   acquire_lock deploy-vps-rollback "${LAB_WAIT_MINUTES:-20}"
   say "Roll back to the rollback target ($LAB_DIR/prev) on demand"
-  rc=0
-  rollback_on_demand "$work" "$PWD/scripts/smoke-public.sh" || rc=$?
-  exit "$rc"
+  if ! rollback_target_ready; then exit 1; fi
+  if ! current=$(remote "cat $LAB_DIR/release.sha 2>/dev/null || echo unknown") || ! target=$(remote "cat $LAB_DIR/prev/release.sha 2>/dev/null || echo unknown"); then
+    echo "LAB_ROLLBACK=1: could not read the live release and the rollback target on $LAB_SSH, so nothing was rolled back" >&2
+    exit 1
+  fi
+  say "Keep the live release ($current) in $LAB_DIR/running, so a rollback that fails can put it back"
+  if ! release_snapshot; then
+    echo "LAB_ROLLBACK=1: the live release could not be kept in $LAB_DIR/running, so nothing was rolled back and $current is still live" >&2
+    exit 1
+  fi
+  phase=rolling-back
+  say "Roll back from $current to the rollback target $target"
+  if restore_release prev "$(previous_smoke prev "$work/prev-smoke" "$PWD/scripts/smoke-public.sh")" manual-rollback manual-rollback-failed; then
+    phase=""
+    LAB_SNAPSHOT_DONE=1
+    echo "rolled back on demand: $target is live and its smoke passed. The rollback target stays $target, so another LAB_ROLLBACK=1 refuses until a new release is proven."
+    exit 0
+  fi
+  target_failure=$LAB_RESTORE_FAILURE
+  phase=putting-back
+  echo "the rollback target $target is not live: $target_failure. Putting back $current" >&2
+  if restore_release running "$(previous_smoke running "$work/running-smoke" "$PWD/scripts/smoke-public.sh")" manual-rollback-undone rollback-failed; then
+    phase=""
+    LAB_SNAPSHOT_DONE=1
+    echo "LAB_ROLLBACK=1 FAILED: the rollback target $target is not live ($target_failure), so $current is live again and its smoke passed. The rollback target did not move." >&2
+    exit 2
+  fi
+  phase=""
+  echo "LAB_ROLLBACK=1 FAILED: the rollback target $target is not live ($target_failure), and $current is not live again either ($LAB_RESTORE_FAILURE). The lab needs a person now." >&2
+  exit 3
 fi
 
 if [ -n "$rehearse" ] && [ -n "${LAB_BUILD_ON_VPS:-}" ]; then
@@ -89,8 +183,16 @@ acquire_lock deploy-vps "${LAB_WAIT_MINUTES:-20}"
 
 if [ -n "$rehearse" ]; then
   say "Rehearsal: the release must be the one already live, so nothing but the broken override changes"
-  if ! remote "cat $LAB_DIR/images.env 2>/dev/null" | diff -u - "$images_file"; then
-    echo "LAB_REHEARSE_BROKEN=1 redeploys only the release that is live now. Set LAB_RELEASE to the commit in $LAB_DIR/release.sha on the server." >&2
+  live_images=$(remote "cat $LAB_DIR/images.env 2>/dev/null || true")
+  if [ "$live_images" != "$(cat "$images_file")" ]; then
+    diff -u <(printf '%s\n' "$live_images") "$images_file" >&2 || true
+    if [ -z "$live_images" ]; then
+      echo "LAB_REHEARSE_BROKEN=1 redeploys only a release that is live by digest, and the live stack has no $LAB_DIR/images.env (it was built on the server). Deploy a release by digest first, then rehearse it." >&2
+    elif ! grep -q '^LAB_IMAGE_DOCS=' <<<"$live_images"; then
+      echo "LAB_REHEARSE_BROKEN=1 redeploys only the release that is live now, byte for byte, and a docs deploy changed it: $LAB_DIR/images.env no longer pins docs and study. Deploy a release by digest first, then rehearse it." >&2
+    else
+      echo "LAB_REHEARSE_BROKEN=1 redeploys only the release that is live now. Set LAB_RELEASE to the commit in $LAB_DIR/release.sha on the server." >&2
+    fi
     exit 1
   fi
   echo "release $commit is the live one, the rehearsal will break it on purpose and the rollback must bring it back"
@@ -108,15 +210,16 @@ remote "docker network inspect web >/dev/null && mkdir -p $LAB_DIR/web $LAB_DIR/
 say "Keep the running release in $LAB_DIR/running, so a failed deploy puts it back. The rollback target ($LAB_DIR/prev) moves only after this release passes its health checks and smoke"
 release_snapshot
 phase=synced
+say "The running release stops counting as proven until this deploy passes, or until its files are put back"
+release_unprove
 
 if [ -z "${LAB_SKIP_WEB:-}" ]; then
   say "Build the console (commerce screens off, the checkout services are not deployed)"
   "$src/scripts/vps/build-console.sh"
 fi
 
-say "Sync the sources and the console"
+say "Sync the sources (the console follows only after the stack is swapped)"
 rsync -az --delete --exclude .git --exclude node_modules --exclude bin --exclude obj --exclude dist --exclude .env --exclude infra/data --exclude test-results --exclude docs-site/build --exclude .docusaurus --exclude .idea --exclude .k8s "$src/" "$LAB_SSH:$LAB_DIR/app/"
-if [ -z "${LAB_SKIP_WEB:-}" ]; then rsync -az --delete "$src/clients/web/dist/" "$LAB_SSH:$LAB_DIR/web/"; fi
 
 say "Secrets and settings (generated once on the server, never in git)"
 remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
@@ -144,20 +247,6 @@ if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   gate=start
   swapped_at=$SECONDS
   remote "rm -f $LAB_DIR/release.proven && mv -f $LAB_DIR/images.env.new $LAB_DIR/images.env && printf '%s\\n' $commit > $LAB_DIR/release.sha"
-
-  if [ -n "$rehearse" ]; then
-    say "Rehearsal: start the stack with transfers listening on a port nothing calls, so its health and readiness fail through the edge"
-    remote "cat > $LAB_REHEARSAL_OVERRIDE" <<'YAML'
-services:
-  transfers:
-    environment:
-      ASPNETCORE_URLS: http://+:8081
-YAML
-    compose "-f docker-compose.yml -f $LAB_REHEARSAL_OVERRIDE up -d --remove-orphans --no-build"
-  else
-    say "Start the stack"
-    compose "up -d --remove-orphans --no-build"
-  fi
 else
   say "Emergency path: build the images on the server (one at a time, lowest priority, so the other apps are not starved)"
   remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice -c3 docker compose --env-file $LAB_DIR/.env -p lab build"
@@ -165,7 +254,26 @@ else
   gate=start
   swapped_at=$SECONDS
   remote "rm -f $LAB_DIR/release.proven $LAB_DIR/images.env && printf '%s\\n' $commit > $LAB_DIR/release.sha"
+fi
 
+if [ -z "${LAB_SKIP_WEB:-}" ]; then
+  say "Sync the console of this release"
+  rsync -az --delete "$src/clients/web/dist/" "$LAB_SSH:$LAB_DIR/web/"
+fi
+
+if [ -n "$rehearse" ]; then
+  say "Rehearsal: start the stack with transfers listening on a port nothing calls, so its health and readiness fail through the edge"
+  remote "cat > $LAB_REHEARSAL_OVERRIDE" <<'YAML'
+services:
+  transfers:
+    environment:
+      ASPNETCORE_URLS: http://+:8081
+YAML
+  compose "-f docker-compose.yml -f $LAB_REHEARSAL_OVERRIDE up -d --remove-orphans --no-build"
+elif [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
+  say "Start the stack"
+  compose "up -d --remove-orphans --no-build"
+else
   say "Start the stack"
   compose "up -d --remove-orphans"
 fi
@@ -203,6 +311,7 @@ if [ -n "$rehearse" ]; then
   exit 1
 fi
 phase=done
+LAB_SNAPSHOT_DONE=1
 say "Mark the release as proven and make the release it replaced the rollback target ($LAB_DIR/prev)"
 if ! release_promote; then
   echo "release $commit is live and its smoke passed, but $LAB_DIR/release.proven and the rollback target could not be updated, so LAB_ROLLBACK=1 still goes to the target it had before this deploy" >&2

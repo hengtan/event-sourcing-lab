@@ -18,10 +18,16 @@ busy() { remote "pgrep -af 'deploy-vps|docker build|docker pull|dotnet publish|d
 ROLLBACK_ARMED=""
 on_exit() {
   local rc=$?
-  if [ "$rc" -ne 0 ] && [ -n "$ROLLBACK_ARMED" ]; then rollback; fi
+  if [ "$rc" -ne 0 ] && [ -n "$ROLLBACK_ARMED" ]; then
+    if ! rollback; then rc=3; fi
+  fi
   release_lock
+  exit "$rc"
 }
 trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 say "Take the deploy lock on the server (shared with scripts/deploy-vps.sh, so a digest deploy and this one never overlap)"
 acquire_lock deploy-docs-vps "$WAIT_MINUTES"
@@ -45,15 +51,24 @@ say "Back up the edge Caddyfile and the compose file on the server"
 remote "mkdir -p $BACKUP && cp -p $LAB_DIR/app/deploy/vps/edge/Caddyfile $BACKUP/Caddyfile && cp -p $LAB_DIR/app/deploy/vps/docker-compose.yml $BACKUP/docker-compose.yml && if [ -f $LAB_DIR/images.env ]; then cp -p $LAB_DIR/images.env $BACKUP/images.env; fi && echo backup in $BACKUP"
 
 rollback() {
+  local missed=""
   echo "rolling back the edge and the docs containers" >&2
-  remote "cp -p $BACKUP/Caddyfile $LAB_DIR/app/deploy/vps/edge/Caddyfile && cp -p $BACKUP/docker-compose.yml $LAB_DIR/app/deploy/vps/docker-compose.yml" || true
-  remote "if [ -f $BACKUP/images.env ]; then cp -p $BACKUP/images.env $LAB_DIR/images.env; fi" || true
-  compose "up -d --no-deps --remove-orphans edge docs study" || true
-  remote "docker restart lab-edge" || true
+  remote "cp -p $BACKUP/Caddyfile $LAB_DIR/app/deploy/vps/edge/Caddyfile && cp -p $BACKUP/docker-compose.yml $LAB_DIR/app/deploy/vps/docker-compose.yml" || missed="the Caddyfile and the compose file"
+  remote "if [ -f $BACKUP/images.env ]; then cp -p $BACKUP/images.env $LAB_DIR/images.env; fi" || missed="${missed:+$missed, }images.env"
+  compose "up -d --no-deps --remove-orphans edge docs study" || missed="${missed:+$missed, }the edge, docs and study containers"
+  remote "docker restart lab-edge" || missed="${missed:+$missed, }the restart of the edge"
   codes >&2 || true
+  if [ -n "$missed" ]; then
+    echo "DOCS ROLLBACK INCOMPLETE: could not put back $missed. The backup is in $BACKUP on $LAB_SSH. The live release is not marked as proven, so no deploy makes it the rollback target, and the lab needs a person now." >&2
+    release_log docs-rollback-failed fail "$COMMIT" >&2 || true
+    return 1
+  fi
   release_log docs-rolled-back fail "$COMMIT" >&2 || true
 }
 ROLLBACK_ARMED=1
+
+say "The live release stops counting as proven: this deploy changes its compose file, Caddyfile and images.env, and only a deploy by digest that passes its health checks and smoke proves a release again"
+remote "rm -f $LAB_DIR/release.proven"
 
 say "Sync only what the docs need"
 sync_dir() {
@@ -104,5 +119,7 @@ check 401 "$base/estudo/"
 check 401 "$base/estudo/api"
 check 200 "$base/"
 ROLLBACK_ARMED=""
-release_log docs-ok pass "$COMMIT"
+if ! release_log docs-ok pass "$COMMIT"; then
+  echo "the docs are deployed and their checks passed, but the line could not be appended to $LAB_DIR/releases.log. Add it by hand; the deploy itself is fine." >&2
+fi
 echo "docs deployed. Backup of the previous edge files: $BACKUP"
