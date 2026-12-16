@@ -63,6 +63,9 @@ say "Secrets and settings (generated once on the server, never in git)"
 ensure_secrets
 ensure_study_auth
 
+say "The edge runs as uid 65534, so the console and its Caddyfile must be readable by others"
+edge_mounts_readable
+
 if [ -z "${LAB_BUILD_ON_VPS:-}" ]; then
   say "Pull the images by digest, nothing is built on the server ($LAB_DIR/images.env changes only after the pull succeeded)"
   remote "umask 077; cat > $LAB_DIR/images.env.new" < "$images_file"
@@ -93,7 +96,7 @@ fi
 REMOTE
 wait_healthy
 
-say "Every container runs hardened: read-only root, no capability, no new privileges, limits, no root process"
+say "Every container runs hardened: read-only root, every capability dropped (only NET_BIND_SERVICE kept, in the three Caddy), no new privileges, limits, no root process"
 hardening_check
 
 say "Seed the demo customers (first deploy or after a reset)"

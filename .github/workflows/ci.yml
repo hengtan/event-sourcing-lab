@@ -581,6 +581,7 @@ jobs:
     name: VPS compose file boots hardened (read-only, no capabilities, no root), seeds and passes the public smoke
     needs: images
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Pull access to the images job digests (built here on a fork pull request)

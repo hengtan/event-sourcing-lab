@@ -51,7 +51,7 @@ services:
     image: mongo:7@sha256:3210401160ca092340cc794e2c26a428032b9b7b17cefc96a7e347d894bb1e02
     <<: *hardened
     user: mongodb
-    pids_limit: 512
+    pids_limit: 1024
     tmpfs:
       - /tmp:size=16m,mode=1777
     restart: unless-stopped
@@ -63,7 +63,7 @@ services:
       - mongo-data:/data/db
     healthcheck:
       test: >
-        mongosh --quiet --eval
+        HOME=/tmp mongosh --quiet --eval
         "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }"
       interval: 5s
       timeout: 10s

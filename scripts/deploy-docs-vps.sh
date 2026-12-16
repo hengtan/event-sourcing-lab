@@ -83,6 +83,7 @@ remote "cd $LAB_DIR/app/deploy/vps && COMPOSE_PARALLEL_LIMIT=1 nice -n 19 ionice
 remote "if [ -f $LAB_DIR/images.env ]; then sed -i '/^LAB_IMAGE_DOCS=/d; /^LAB_IMAGE_STUDY=/d' $LAB_DIR/images.env; fi"
 
 say "Start only docs, study and the edge"
+edge_mounts_readable
 compose "up -d --no-deps docs study"
 compose "up -d --no-deps edge"
 remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
@@ -95,6 +96,9 @@ if [ "$now" != "$(cat "$LAB_DIR/.edge-hash" 2>/dev/null || true)" ]; then
 fi
 REMOTE
 wait_healthy
+
+say "The three recreated containers run hardened"
+hardening_check docs study edge
 
 say "HTTP codes after"
 codes | tee /tmp/docs-codes-after.txt

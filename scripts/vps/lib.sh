@@ -251,30 +251,54 @@ seed_demo() {
 }
 
 hardening_check() {
-  remote "bash -s" <<'REMOTE'
+  remote "ONLY='$*' bash -s" <<'REMOTE'
 set -euo pipefail
 ids=$(docker ps -q --filter label=com.docker.compose.project=lab)
 if [ -z "$ids" ]; then echo "no container of the lab project is running" >&2; exit 1; fi
 bad=0
+seen=""
 for id in $ids; do
   name=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$id")
-  read -r readonly capdrop nnp pids memory privileged < <(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.SecurityOpt}} {{.HostConfig.PidsLimit}} {{.HostConfig.Memory}} {{.HostConfig.Privileged}}' "$id")
+  if [ -n "$ONLY" ] && ! printf '%s\n' $ONLY | grep -qx "$name"; then continue; fi
+  seen="$seen $name"
+  read -r readonly capdrop capadd nnp pids memory privileged < <(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.CapAdd}} {{json .HostConfig.SecurityOpt}} {{.HostConfig.PidsLimit}} {{.HostConfig.Memory}} {{.HostConfig.Privileged}}' "$id")
   uids=$(docker top "$id" -eo pid,uid | awk 'NR > 1 { print $2 }' | sort -u | tr '\n' ' ' | sed 's/ $//')
   problems=""
   [ "$readonly" = true ] || problems="$problems writable-root"
   [ "$capdrop" = '["ALL"]' ] || problems="$problems capabilities"
+  case "$capadd" in null|'[]') kept=none ;; '["NET_BIND_SERVICE"]'|'["CAP_NET_BIND_SERVICE"]') kept=NET_BIND_SERVICE ;; *) kept="$capadd"; problems="$problems cap-add" ;; esac
   case "$nnp" in *no-new-privileges:true*) ;; *) problems="$problems new-privileges" ;; esac
   [ "${pids:-0}" -gt 0 ] 2>/dev/null || problems="$problems no-pids-limit"
   [ "${memory:-0}" -gt 0 ] 2>/dev/null || problems="$problems no-memory-limit"
   [ "$privileged" = false ] || problems="$problems privileged"
   if [ -z "$uids" ] || printf '%s\n' $uids | grep -qx 0; then problems="$problems root-process"; fi
   if [ -n "$problems" ]; then
-    echo "FAIL $name:$problems (uids: ${uids:-none})" >&2
+    echo "FAIL $name:$problems (cap_add: $capadd, uids: ${uids:-none})" >&2
     bad=1
   else
-    echo "ok   $name read-only, cap_drop ALL, no-new-privileges, pids $pids, memory $((memory / 1048576)) MB, uids $uids"
+    echo "ok   $name read-only, cap_drop ALL, cap_add $kept, no-new-privileges, pids $pids, memory $((memory / 1048576)) MB, uids $uids"
   fi
 done
+for want in $ONLY; do
+  case " $seen " in *" $want "*) ;; *) echo "FAIL $want: no running container" >&2; bad=1 ;; esac
+done
 exit "$bad"
+REMOTE
+}
+
+edge_mounts_readable() {
+  remote "LAB_DIR=$LAB_DIR bash -s" <<'REMOTE'
+set -euo pipefail
+web="$LAB_DIR/web"
+caddyfile="$LAB_DIR/app/deploy/vps/edge/Caddyfile"
+mkdir -p "$web"
+chmod -R o+rX "$web"
+chmod o+r "$caddyfile"
+left=$(find "$web" "$caddyfile" \( -type f ! -perm -o+r \) -o \( -type d ! -perm -o+rx \) | head -5)
+if [ -n "$left" ]; then
+  echo "the edge runs as uid 65534 and cannot read: $left" >&2
+  exit 1
+fi
+echo "the console and the edge Caddyfile are readable by the edge user (uid 65534)"
 REMOTE
 }

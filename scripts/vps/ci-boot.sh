@@ -31,6 +31,9 @@ docker rm -f proxy-caddy >/dev/null 2>&1 || true
 docker run -d --name proxy-caddy --network web -p 80:80 -p 443:443 -v "$LAB_PROXY_DIR/Caddyfile:/etc/caddy/Caddyfile" caddy:2-alpine >/dev/null
 echo "127.0.0.1 $LAB_HOST" | sudo tee -a /etc/hosts >/dev/null
 
+say "The edge runs as uid 65534, so the console and its Caddyfile must be readable by others"
+edge_mounts_readable
+
 say "Pull and start the stack"
 if [ -f "$LAB_DIR/images.env" ]; then
   pull_images "$LAB_DIR/images.env" accounts-api identity transfers bff docs study
@@ -55,3 +58,10 @@ docker exec proxy-caddy cat /data/caddy/pki/authorities/local/root.crt > "$LAB_D
 say "Smoke against https://$LAB_HOST"
 password=$(grep '^DEMO_PASSWORD=' "$LAB_DIR/.env" | cut -d= -f2-)
 SSL_CERT_FILE="$LAB_DIR/local-root.crt" LAB_URL="https://$LAB_HOST" DEMO_PASSWORD="$password" scripts/smoke-public.sh
+
+say "The Mongo health check keeps the mongosh logs out of the data volume"
+if docker exec "$(docker ps -q --filter label=com.docker.compose.project=lab --filter label=com.docker.compose.service=mongo)" test -e /data/db/.mongodb; then
+  echo "mongosh wrote /data/db/.mongodb, the health check runs with HOME pointing at the data volume" >&2
+  exit 1
+fi
+echo "no .mongodb directory in /data/db"
