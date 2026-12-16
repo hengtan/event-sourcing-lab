@@ -9,7 +9,8 @@ namespace Lab.ArchitectureTests;
 
 /// <summary>
 /// The ledger's <see cref="IFaultPoint"/> can stop a money command for good, so only a test may ever supply one that does anything. These
-/// rules read every production assembly this project builds against and the composition the Ledger host uses.
+/// rules read every production assembly that can reach the interface and the registrations the Ledger's application and infrastructure
+/// layers make; <c>LedgerApiTests</c> asks the real host the same question.
 /// </summary>
 public partial class FaultPointRules
 {
@@ -29,8 +30,35 @@ public partial class FaultPointRules
     private static IEnumerable<string> ProductionProjects() =>
         Directory.EnumerateFiles(Path.Combine(Root, "src"), "*.csproj", SearchOption.AllDirectories);
 
-    [GeneratedRegex("""<ProjectReference\s+Include="[^"]*\\(Lab\.Ledger\.[A-Za-z]+)\.csproj""", RegexOptions.CultureInvariant)]
-    private static partial Regex LedgerReference();
+    [GeneratedRegex("""<ProjectReference\s+Include="(?:[^"]*\\)?([A-Za-z0-9.]+)\.csproj""", RegexOptions.CultureInvariant)]
+    private static partial Regex ProjectReference();
+
+    private static Dictionary<string, IReadOnlyList<string>> ProductionGraph() =>
+        ProductionProjects().ToDictionary(
+            p => Path.GetFileNameWithoutExtension(p),
+            p => (IReadOnlyList<string>)ProjectReference().Matches(File.ReadAllText(p).Replace('/', '\\')).Select(m => m.Groups[1].Value).ToList());
+
+    /// <summary>
+    /// The projects of <paramref name="graph"/> that can compile against <paramref name="target"/>: the target itself and every project
+    /// that reaches it through any chain of project references, since MSBuild flows project references transitively by default.
+    /// </summary>
+    internal static IReadOnlyList<string> ProjectsThatCanSee(string target, IReadOnlyDictionary<string, IReadOnlyList<string>> graph)
+    {
+        var seeing = new HashSet<string>(StringComparer.Ordinal) { target };
+        var pending = new Queue<string>([target]);
+        while (pending.TryDequeue(out var reached))
+        {
+            foreach (var (project, references) in graph)
+            {
+                if (references.Contains(reached) && seeing.Add(project))
+                {
+                    pending.Enqueue(project);
+                }
+            }
+        }
+
+        return seeing.Where(graph.ContainsKey).Order(StringComparer.Ordinal).ToList();
+    }
 
     private static IEnumerable<Assembly> ProductionAssemblies() =>
         ProductionProjects()
@@ -54,13 +82,32 @@ public partial class FaultPointRules
     [Fact]
     public void Every_production_project_that_can_see_the_ledger_is_checked_by_these_rules()
     {
-        var unseen = ProductionProjects()
-            .Where(p => LedgerReference().IsMatch(File.ReadAllText(p).Replace('/', '\\')))
-            .Select(Path.GetFileNameWithoutExtension)
-            .Where(name => !File.Exists(Path.Combine(AppContext.BaseDirectory, name + ".dll")))
-            .ToList();
+        var seeing = ProjectsThatCanSee(typeof(IFaultPoint).Assembly.GetName().Name!, ProductionGraph());
+        var unseen = seeing.Where(name => !File.Exists(Path.Combine(AppContext.BaseDirectory, name + ".dll"))).ToList();
 
-        unseen.ShouldBeEmpty("these projects reference the ledger but are not referenced by Lab.ArchitectureTests, so a fault point in them would go unseen");
+        seeing.ShouldContain("Lab.Ledger.Api");
+
+        unseen.ShouldBeEmpty("these projects reach the ledger application through their project references but are not referenced by Lab.ArchitectureTests, so a fault point in them would go unseen");
+    }
+
+    [Fact]
+    public void A_project_that_reaches_the_ledger_only_through_another_project_still_counts_as_seeing_it()
+    {
+        var graph = new Dictionary<string, IReadOnlyList<string>>
+        {
+            ["Lab.Ledger.Application"] = ["Lab.Banking"],
+            ["Lab.Reports.Core"] = ["Lab.Ledger.Application"],
+            ["Lab.Reports.Host"] = ["Lab.Reports.Core", "Lab.Web"],
+            ["Lab.Web"] = ["Lab.Banking"],
+            ["Lab.Banking"] = [],
+            ["Lab.Cycle.A"] = ["Lab.Cycle.B"],
+            ["Lab.Cycle.B"] = ["Lab.Cycle.A", "Lab.Reports.Core"],
+            ["Lab.Island.A"] = ["Lab.Island.B"],
+            ["Lab.Island.B"] = ["Lab.Island.A"],
+        };
+
+        ProjectsThatCanSee("Lab.Ledger.Application", graph)
+            .ShouldBe(["Lab.Cycle.A", "Lab.Cycle.B", "Lab.Ledger.Application", "Lab.Reports.Core", "Lab.Reports.Host"]);
     }
 
     [Fact]

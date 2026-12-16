@@ -8,7 +8,7 @@
       },
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
-        "README.md": "ebf2ebc9c5d99d752a76ecc2b2d9a64a771777505e87610004ffb0eb8fee3167"
+        "README.md": "3e5f252e10d60996eb6e39bb7de804de674e8947debe4a25d2b5edabdf66fd88"
       }
     },
     "requirements": {
@@ -26,7 +26,7 @@
         "docs/LIMITES-E-DEGRADACAO.md": "2fc89a365ba7c2a474776b2173badd5c93f84cf98e9fdcc6285881bf3b9b876a",
         "docs/REQUISITOS.md": "d5886a1caa5d15443eb5d759a86556e8186966c86fc4c8ca3aae66c891110081",
         "docs/SLO.md": "048f8bf0440ba875a9cf8e928a9b707deeb93ff647556fa9b658c44c92239caf",
-        "README.md": "ebf2ebc9c5d99d752a76ecc2b2d9a64a771777505e87610004ffb0eb8fee3167"
+        "README.md": "3e5f252e10d60996eb6e39bb7de804de674e8947debe4a25d2b5edabdf66fd88"
       }
     },
     "overview": {
@@ -36,7 +36,7 @@
       },
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
-        "README.md": "ebf2ebc9c5d99d752a76ecc2b2d9a64a771777505e87610004ffb0eb8fee3167"
+        "README.md": "3e5f252e10d60996eb6e39bb7de804de674e8947debe4a25d2b5edabdf66fd88"
       }
     },
     "architecture": {
@@ -46,7 +46,7 @@
       },
       "sources": {
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
-        "README.md": "ebf2ebc9c5d99d752a76ecc2b2d9a64a771777505e87610004ffb0eb8fee3167"
+        "README.md": "3e5f252e10d60996eb6e39bb7de804de674e8947debe4a25d2b5edabdf66fd88"
       }
     },
     "reference": {
@@ -78,7 +78,7 @@
       "sources": {
         "docs/ROADMAP-PRODUTO.md": "89a7f7f0af8cb90512d21fbf26c5bd380a07fa2191e77a40565e7b14afc32b8d",
         "docs/ROADMAP.md": "b51bd7bd82cdbfaf5d08719a401da95f2e0d1a987aae8f67a87e15bbd84a2b50",
-        "README.md": "ebf2ebc9c5d99d752a76ecc2b2d9a64a771777505e87610004ffb0eb8fee3167"
+        "README.md": "3e5f252e10d60996eb6e39bb7de804de674e8947debe4a25d2b5edabdf66fd88"
       }
     },
     "decisions": {
@@ -96,7 +96,7 @@
         "docs/en/CONSISTENCY-PER-OPERATION.md": "1810931944dc82544c55eaaabf1c14078944d9b454cdf3c4c7de61841774bf74",
         "docs/en/EVENT-REPLAY.md": "e8d8ea169196d298c09868dc85024bdc9f404b208a3ef013c50042e656d3e6ac",
         "docs/en/HOT-ACCOUNT.md": "f9a94de9c191209b74868e70720b8ccc73450f0c761d3e3945e444fc28c9586d",
-        "docs/en/LEDGER.md": "98dc1e191ef5d4bc4d1c8a8785ceaff1f6c82bd16fe515431da6d07cf5539086",
+        "docs/en/LEDGER.md": "9697ad0ec6de36a1de5f0a0e2e3e2f5b6cc3b31b4c365a6a62c34c005e89a019",
         "docs/en/MODULAR-MONOLITH.md": "1124e4f3277d1da357ab3a12bf223bdabb9270af99742eb51d2c8a578f03d4e3",
         "docs/en/MONEY.md": "9ace55e1ea2a2843e18f307e654f444666a475ff2026801fc64d64cee50178f7",
         "docs/en/MULTI-REGION-AND-DR.md": "0ebf1946324d019469f76bff408f52675d80c0cc6c5093dcc97a43831b63115d",
@@ -118,7 +118,7 @@
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
         "docs/DEPLOY.md": "f772211102338919db6b862cc2bd313c25b857ac2e99856889f56046e384306b",
         "docs/imagens/live-console-light.png": "49e99e126902937559d7379a9fa7977811478038725ab0b2f3e31eda814010b0",
-        "README.md": "ebf2ebc9c5d99d752a76ecc2b2d9a64a771777505e87610004ffb0eb8fee3167"
+        "README.md": "3e5f252e10d60996eb6e39bb7de804de674e8947debe4a25d2b5edabdf66fd88"
       }
     },
     "tour/2-system-at-a-glance": {
@@ -129,7 +129,7 @@
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
         "docs/diagramas/fontes/system-overview.json": "a3c267b224aa8d2fca85ecda3826590cb88cff9209625ebae19be4b1acddf4e6",
-        "README.md": "ebf2ebc9c5d99d752a76ecc2b2d9a64a771777505e87610004ffb0eb8fee3167"
+        "README.md": "3e5f252e10d60996eb6e39bb7de804de674e8947debe4a25d2b5edabdf66fd88"
       }
     },
     "tour/3-the-money-path": {
@@ -164,7 +164,7 @@
       "sources": {
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/diagramas/fontes/tenant-and-bank-port.json": "fb4e6f80d6c7498ecb69f87c23fa924440b200be318cd774348f7ce06dde3259",
-        "docs/en/LEDGER.md": "98dc1e191ef5d4bc4d1c8a8785ceaff1f6c82bd16fe515431da6d07cf5539086",
+        "docs/en/LEDGER.md": "9697ad0ec6de36a1de5f0a0e2e3e2f5b6cc3b31b4c365a6a62c34c005e89a019",
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
         "docs/PROVEDORES.md": "e636b2fc25a36b10c1a4c584161b56cd9ec6b9e71b800a127409e23384a5b04d"
       }
@@ -216,7 +216,7 @@
         "docs/en/KEDA-SCALING.md": "235fbde075c649ae8340c16d8c94027f04e5663b15dd5f200ca05f881e1fb034",
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
         "docs/ROADMAP-PRODUTO.md": "89a7f7f0af8cb90512d21fbf26c5bd380a07fa2191e77a40565e7b14afc32b8d",
-        "README.md": "ebf2ebc9c5d99d752a76ecc2b2d9a64a771777505e87610004ffb0eb8fee3167"
+        "README.md": "3e5f252e10d60996eb6e39bb7de804de674e8947debe4a25d2b5edabdf66fd88"
       }
     },
     "areas/accounts": {
@@ -286,14 +286,14 @@
     },
     "areas/ledger": {
       "pages": {
-        "en": "5bd35d90e1960a6d",
-        "pt": "d4bf12cf5365cd92"
+        "en": "09bbaf2b63f0640f",
+        "pt": "466ef3e85f566e82"
       },
       "sources": {
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/en/CACHE-STAMPEDE.md": "01d0c0d1f4304aa161027538e9db882455a8d7414398898d02e219fa5ef02e19",
         "docs/en/FAIL-CLOSED.md": "ae5ea690051401468a099eb43b6dd263619cfd12d429e8cb4972aea49981b79f",
-        "docs/en/LEDGER.md": "98dc1e191ef5d4bc4d1c8a8785ceaff1f6c82bd16fe515431da6d07cf5539086",
+        "docs/en/LEDGER.md": "9697ad0ec6de36a1de5f0a0e2e3e2f5b6cc3b31b4c365a6a62c34c005e89a019",
         "docs/en/READ-REPLICA.md": "37e5fd8191c1c22d78054fcd42ab05229bac518c01755ea88ecb9c6261e6c5a1",
         "docs/RAZAO.md": "3d4b7d3346033cf91ccc07f0a678e6e06760e0fb452440278e3208d56a032c3b",
         "src/Services/Ledger": "4b0beaaabf25e32e634c36f9dd368049f2ef40c30deea702783740738a69ee63"
