@@ -236,13 +236,14 @@ jobs:
         run: |
           docker compose -f infra/docker-compose.yml --env-file .env --profile identity up -d keycloak
           timeout 240 bash -c 'until curl -sf http://localhost:8180/realms/lab/.well-known/openid-configuration >/dev/null; do sleep 4; done'
-      - name: Accounts, ledger, identity, event store, observability and building blocks (the Mongo revocation test) against the real infrastructure
+      - name: Accounts, ledger (with the model property on Postgres), identity, event store, observability and building blocks (the Mongo revocation test) against the real infrastructure
         if: matrix.key == 'accounts'
         env:
           LAB_KEYCLOAK_URL: http://localhost:8180
         run: |
           dotnet test tests/Integration/Lab.Accounts.IntegrationTests --no-build --nologo
           dotnet test tests/Integration/Lab.Ledger.IntegrationTests --no-build --nologo
+          dotnet test tests/Unit/Lab.Ledger.Tests --no-build --nologo
           dotnet test tests/Integration/Lab.Identity.IntegrationTests --no-build --nologo --filter "Category!=TimingParity"
           dotnet test tests/Integration/Lab.EventSourcing.EventStoreDb.IntegrationTests --no-build --nologo
           dotnet test tests/Integration/Lab.Observability.IntegrationTests --no-build --nologo
