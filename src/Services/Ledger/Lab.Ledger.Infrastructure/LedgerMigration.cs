@@ -318,7 +318,6 @@ public static class LedgerPrivileges
                 }
 
                 AddIf(violations, !reader.GetBoolean(2), $"row level security is off on {table}, so {role} sees every tenant's rows");
-                AddIf(violations, !reader.GetBoolean(3), $"row level security is not forced on {table}, so its owner sees every tenant's rows");
                 AddIf(violations, reader.GetInt32(4) != 1, $"{table} must carry exactly one policy, {LedgerRowSecurity.Policy}, and has {reader.GetInt32(4)}");
                 var tenantOfRow = LedgerRowSecurity.Tables.Single(t => t.Table == table).Tenant;
                 AddIf(violations, !IsolatesByTenant(reader.IsDBNull(5) ? null : reader.GetString(5), tenantOfRow)

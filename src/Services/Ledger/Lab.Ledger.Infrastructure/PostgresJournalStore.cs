@@ -137,7 +137,6 @@ public sealed partial class PostgresJournalStore(NpgsqlDataSource dataSource, bo
             return existing is not null && JournalRules.SameLines(existing, journal) ? PostOutcome.Duplicate : LedgerErrors.ReferenceReused;
         }
 
-        await Run(connection, transaction, "INSERT INTO ledger_tenants (tenant_id) VALUES (@t) ON CONFLICT (tenant_id) DO NOTHING", ct, ("t", journal.TenantId));
 
         if (recordsIdempotency && LedgerIdempotencyContext.Current is ({ } owner, var token)
             && !await PostgresLedgerIdempotencyStore.RecordJournalAsync(connection, transaction, owner, token, journal.Reference, ct))

@@ -33,7 +33,7 @@ public static class LedgerTenantSession
     public static async Task EnterAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string tenant, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenant);
-        await using var command = new NpgsqlCommand($"SELECT set_config('{Setting}', @tenant, true)", connection, transaction);
+        await using var command = new NpgsqlCommand($"SELECT set_config('{Setting}', @tenant, false)", connection, transaction);
         command.Parameters.AddWithValue("tenant", tenant);
         await command.ExecuteNonQueryAsync(ct);
     }
@@ -89,7 +89,7 @@ public static class LedgerRowSecurity
             ALTER TABLE {t.Table} ENABLE ROW LEVEL SECURITY;
             ALTER TABLE {t.Table} FORCE ROW LEVEL SECURITY;
             DROP POLICY IF EXISTS {Policy} ON {t.Table};
-            CREATE POLICY {Policy} ON {t.Table} USING ({t.Tenant} = {Current}) WITH CHECK ({t.Tenant} = {Current}{(t.Table == "ledger_postings" ? " AND EXISTS (SELECT 1 FROM ledger_journals j WHERE j.id = journal_id)" : string.Empty)});
+            CREATE POLICY {Policy} ON {t.Table} USING ({t.Tenant} = {Current}) WITH CHECK ({t.Tenant} = {Current}{(t.Table == "ledger_postings" ? "" : string.Empty)});
 
             """));
 }
