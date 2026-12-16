@@ -212,7 +212,7 @@ Each gate has a test in `tests/Scripts/ci-guards.test.py` that breaks it in a co
 
 ## Rules every workflow follows
 
-`scripts/workflow-hygiene.py` reads every file in `.github/workflows` and `.github/actions` and refuses four things, because each of them hands more than the job needs to code nobody reviewed:
+`scripts/workflow-hygiene.py` reads every workflow in `.github/workflows` and the `action.yml` of every folder in `.github/actions`, ending in either `.yml` or `.yaml`, which GitHub runs alike, and refuses four things, because each of them hands more than the job needs to code nobody reviewed:
 
 - An action from another repository pinned by tag. The `v4` tag can be moved to different code after review, and that code would run with the job's token, including the `packages: write` that `images` and `promote` hold. So every action is pinned to the full commit SHA, with the release in a comment next to it (`actions/checkout@<40 hex> # v4.4.0`), and the guard refuses a short SHA or a pin without the comment. The SHAs are the ones the major versions `main` already used pointed at, not an upgrade: moving to a newer release is a separate change. A local action (`./.github/actions/...`) is part of the commit and needs no pin, and a container action needs the image digest.
 - An `actions/checkout` without `persist-credentials: false`. Without it the job token stays in `.git/config`, where every later step can read it, `npm ci` install scripts and test code included. No job in the lab pushes with git, so none of them needs it.
@@ -228,8 +228,8 @@ The browser tests and the typed client smoke check what each request answered, b
 | Question | How it asks |
 |---|---|
 | Does the book balance? | reads `GET /ledger/trial-balance` with an operator token for every tenant in the demo catalog (`default`, `uk`, `us`, `br`) and requires `balanced` to be true and `sumMinor` to be zero. A test checks the journals it posted; this step sees the journals every test posted |
-| Is any outbox row stuck? | looks for an `outbox` table in every Postgres database and waits up to 90 s for no row to be left without `published_at`. The traffic has stopped, so a row that's still there is an event that was committed and never delivered |
-| Did any message die? | lists the Kafka topics ending in `.dlq` and sums the end offset of each partition. Any message there is a handler that ran out of retries, even if the request that caused it got a 202 |
+| Is any outbox row stuck? | looks for an `outbox` table in every Postgres database and waits up to 90 s for no row to be left without `published_at`. The traffic has stopped, so a row that's still there is an event that was committed and never delivered. Finding no `outbox` table at all fails too, because the stack always has several, so finding none means the lookup stopped seeing them |
+| Did any message die? | lists the Kafka topics ending in `.dlq` and sums the end offset of each partition. Any message there is a handler that ran out of retries, even if the request that caused it got a 202. Finding no `.dlq` topic at all fails too, for the same reason |
 
 The token is signed with the `AUTH_SIGNING_KEY` from `.env`, as `scripts/demo-product.sh` does, lasts five minutes and is never printed. A trial balance that doesn't answer fails too, so a 403 or a service that's down can't pass as green. None of the suites in these jobs poisons a message on purpose, and each job starts a fresh stack, so a dead letter there is a defect. The suites that inject faults on purpose run in `integration`, which doesn't go through this step.
 

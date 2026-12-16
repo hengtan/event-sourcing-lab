@@ -212,7 +212,7 @@ Cada trava tem um teste em `tests/Scripts/ci-guards.test.py` que a quebra numa c
 
 ## Regras de todo workflow
 
-O `scripts/workflow-hygiene.py` lê todos os arquivos de `.github/workflows` e de `.github/actions` e recusa quatro coisas, porque cada uma delas entrega mais do que o job precisa a um código que ninguém revisou:
+O `scripts/workflow-hygiene.py` lê todos os workflows de `.github/workflows` e o `action.yml` de cada pasta de `.github/actions`, com a extensão `.yml` ou `.yaml`, que o GitHub executa do mesmo jeito, e recusa quatro coisas, porque cada uma delas entrega mais do que o job precisa a um código que ninguém revisou:
 
 - Uma action de outro repositório presa por tag. A tag `v4` pode passar a apontar para outro código depois da revisão, e esse código rodaria com o token do job, inclusive o `packages: write` do `images` e do `promote`. Por isso toda action fica presa ao SHA completo do commit, com a versão num comentário ao lado (`actions/checkout@<40 hex> # v4.4.0`), e o guarda recusa SHA curto e pin sem comentário. Os SHAs são os das versões maiores que o `main` já usava, não uma atualização: subir de versão é outra mudança. Uma action local (`./.github/actions/...`) faz parte do commit e não precisa de pin, e uma action de contêiner precisa do digest da imagem.
 - Um `actions/checkout` sem `persist-credentials: false`. Sem isso o token do job fica gravado no `.git/config` e qualquer passo seguinte o lê, inclusive os scripts de instalação do `npm ci` e o código dos testes. Nenhum job do laboratório faz push com git, então nenhum precisa dele.
@@ -228,8 +228,8 @@ Os testes de navegador e o smoke do client tipado conferem o que cada requisiç�
 | Pergunta | Como ele pergunta |
 |---|---|
 | O razão fecha? | lê `GET /ledger/trial-balance` com um token de operador para cada tenant do catálogo de demonstração (`default`, `uk`, `us`, `br`) e exige `balanced` verdadeiro e `sumMinor` zero. Um teste confere os lançamentos que ele mesmo fez; este passo vê os de todos os testes |
-| Sobrou linha presa no outbox? | procura a tabela `outbox` em cada banco do Postgres e espera até 90 s que nenhuma linha fique sem `published_at`. Como o tráfego já parou, uma linha que continua lá é um evento gravado que nunca foi entregue |
-| Alguma mensagem morreu? | lista os tópicos do Kafka que terminam em `.dlq` e soma o offset final de cada partição. Qualquer mensagem ali é um handler que esgotou as tentativas, mesmo que a requisição que a causou tenha recebido 202 |
+| Sobrou linha presa no outbox? | procura a tabela `outbox` em cada banco do Postgres e espera até 90 s que nenhuma linha fique sem `published_at`. Como o tráfego já parou, uma linha que continua lá é um evento gravado que nunca foi entregue. Não achar nenhuma tabela `outbox` também reprova, porque a pilha sempre tem várias e não achar nenhuma quer dizer que a busca deixou de enxergá-las |
+| Alguma mensagem morreu? | lista os tópicos do Kafka que terminam em `.dlq` e soma o offset final de cada partição. Qualquer mensagem ali é um handler que esgotou as tentativas, mesmo que a requisição que a causou tenha recebido 202. Não achar nenhum tópico `.dlq` também reprova, pelo mesmo motivo |
 
 O token é assinado com a `AUTH_SIGNING_KEY` do `.env`, como no `scripts/demo-product.sh`, vale cinco minutos e nunca é impresso. Um trial balance que não responde também reprova, para que um 403 ou um serviço fora do ar não passe por verde. Nenhuma suíte desses jobs envenena mensagem de propósito e cada job sobe uma pilha nova, então uma mensagem morta ali é um defeito. As suítes que injetam falha de propósito rodam no `integration`, que não passa por este passo.
 
