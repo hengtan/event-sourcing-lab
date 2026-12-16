@@ -269,6 +269,6 @@ The price is a registry the server has to reach. The deploy by digest is written
 
 A picture of a screen on the docs home goes stale the day someone changes that screen, and nothing in the build notices.
 
-So `make screenshots` drives the console in a browser with the same fixed demo data and pinned clock the browser tests use, in both languages and both themes, and records two fingerprints next to the pictures: one for every file the captured screens import and one for each picture. The docs check recomputes them on every pull request and fails, naming the file, when a screen changed after its capture.
+So `make screenshots` drives the console in a browser with the same fixed demo data and pinned clock the browser tests use, in both languages and both themes, and records two fingerprints next to the pictures: one for every file of the repo that the captured screens and the shell around them run, and one for each picture. The docs check recomputes them on every pull request and fails, naming the file, when a screen changed after its capture.
 
-The price is that the pictures show the console drawing demo data, not the live services answering, and that any change to a captured screen, even one that moves nothing on it, asks for a new capture. The details are on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).
+The price is that the pictures show the console drawing demo data, not the live services answering, and that any change to a captured screen, even one that moves nothing on it, asks for a new capture, while an upgrade of a third-party package, which the lockfile pins, does not. The details are on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).

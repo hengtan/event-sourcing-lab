@@ -184,6 +184,7 @@ docs-public-ack:
 	cd docs-public && node build/sources.mjs ack
 
 screenshots:
+	cd clients/typescript && { [ -d node_modules ] || npm ci --no-audit --no-fund; }
 	cd clients/web && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npx playwright test -c playwright.captures.config.ts
 	cd docs-public && node build/captures.mjs record
 

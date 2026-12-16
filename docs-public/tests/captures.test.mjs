@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CAPTURE_DIR, CAPTURE_ROOTS, captureSources, compareCaptures, currentCaptures, expectedImages, formatCaptureProblems, readCaptureLock, recordCaptures } from "../build/captures.mjs";
+import { CAPTURE_ALIASES, CAPTURE_DIR, CAPTURE_ROOTS, captureSources, compareCaptures, currentCaptures, expectedImages, formatCaptureProblems, readCaptureLock, recordCaptures } from "../build/captures.mjs";
 
 test("the console captures on the docs home are newer than the screens they show", () => {
   const problems = compareCaptures(currentCaptures(), readCaptureLock());
@@ -16,6 +16,57 @@ test("the fingerprint follows the screens the captures show and nothing else", (
   for (const f of [...CAPTURE_ROOTS.deep, ...CAPTURE_ROOTS.shallow, "clients/web/e2e/stubbed.ts", "clients/web/src/features/transfer/SagaTimeline.tsx", "clients/web/src/features/transfer/ReceiptPaper.tsx", "clients/web/src/lib/locales/pt.ts", "clients/web/src/styles/tokens.css"]) assert.ok(files.includes(f), `${f} is not fingerprinted`);
   for (const f of ["clients/web/src/features/order/OrderForm.tsx", "clients/web/src/features/analytics/AnalyticsScreen.tsx", "clients/web/src/features/auth/SignInScreen.tsx"]) assert.ok(!files.includes(f), `${f} is not on a captured screen`);
   assert.ok(!files.some((f) => /\.test\.[jt]sx?$/.test(f)), "a unit test is not part of a screen");
+});
+
+test("the shell drawn around every captured screen is fingerprinted, its slots and the code behind them included", () => {
+  const { files } = captureSources();
+  for (const f of ["clients/web/src/features/command/CommandBar.tsx", "clients/web/src/features/analytics/model.ts", "clients/web/src/lib/theme.ts", "clients/web/src/brand.ts", "clients/typescript/src/index.ts", "clients/typescript/src/stream.ts"]) assert.ok(files.includes(f), `${f} is drawn on every capture but is not fingerprinted`);
+  assert.ok(!files.some((f) => f.startsWith("clients/typescript/src/generated/")), "the generated contract types are erased before the console runs");
+});
+
+test("every screen left out of the fingerprint is one the captures never open", () => {
+  const { staleOffScreen } = captureSources();
+  assert.deepEqual(staleOffScreen, []);
+  const left = Object.values(CAPTURE_ROOTS.offScreen).flat();
+  for (const f of ["clients/web/src/features/account/AccountScreen.tsx", "clients/web/src/features/transfer/TransferRun.tsx", "clients/web/src/features/command/CommandBar.tsx", "clients/web/src/layout/AppShell.tsx"]) assert.ok(!left.includes(f), `${f} is drawn on a capture and cannot be left out`);
+});
+
+test("the package alias the fingerprint follows is the one the console is built with", () => {
+  const vite = readFileSync(join(import.meta.dirname, "../../clients/web/vite.config.ts"), "utf8");
+  for (const [name, file] of Object.entries(CAPTURE_ALIASES)) {
+    assert.match(file, /^clients\//);
+    assert.ok(vite.includes(`"${name}": fileURLToPath(new URL("../${file.slice("clients/".length)}"`), `${name} resolves to another file in vite.config.ts`);
+  }
+});
+
+test("a screen is followed through aliases and .js specifiers, while type-only imports, packages and listed screens are not", () => {
+  const root = mkdtempSync(join(tmpdir(), "captures-shell-"));
+  mkdirSync(join(root, "web/src/command"), { recursive: true });
+  mkdirSync(join(root, "client/src/generated"), { recursive: true });
+  writeFileSync(join(root, "web/src/App.tsx"), [
+    'import { useState } from "react";',
+    'import { Bar } from "./command/Bar";',
+    'import { Other } from "./Other";',
+    'import type { Crumb } from "./Crumb";',
+    'import type {\n  Wide,\n} from "./Wide";',
+    'export type Route = { page: "home" };',
+    'const late = 1;',
+    "",
+  ].join("\n"));
+  writeFileSync(join(root, "web/src/command/Bar.tsx"), 'import { errorCode } from "@lab/client";\n');
+  writeFileSync(join(root, "web/src/Other.tsx"), "export const Other = 1;\n");
+  writeFileSync(join(root, "web/src/Crumb.ts"), "export type Crumb = string;\n");
+  writeFileSync(join(root, "web/src/Wide.ts"), "export type Wide = string;\n");
+  writeFileSync(join(root, "client/src/index.ts"), 'import type { paths } from "./generated/api.js";\nexport type * as Api from "./generated/api.js";\nexport * from "./stream.js";\n');
+  writeFileSync(join(root, "client/src/stream.ts"), "export const errorCode = 1;\n");
+  writeFileSync(join(root, "client/src/generated/api.ts"), "export type paths = {};\n");
+  const roots = { deep: ["web/src/App.tsx"], shallow: [], offScreen: { "web/src/App.tsx": ["web/src/Other.tsx", "web/src/Gone.tsx"] } };
+  const { files, unresolved, staleOffScreen } = captureSources(roots, root, { "@lab/client": "client/src/index.ts" });
+  assert.deepEqual(files, ["client/src/index.ts", "client/src/stream.ts", "web/src/App.tsx", "web/src/command/Bar.tsx"]);
+  assert.deepEqual(unresolved, []);
+  assert.deepEqual(staleOffScreen, ["web/src/App.tsx: web/src/Gone.tsx"]);
+  const kinds = compareCaptures({ ...currentCaptures(root, roots, { "@lab/client": "client/src/index.ts" }) }, { sources: {}, images: {} }, []).map((p) => p.kind);
+  assert.ok(kinds.includes("stale-off-screen"));
 });
 
 test("an entry point contributes its stylesheets, while a screen contributes everything it imports", () => {

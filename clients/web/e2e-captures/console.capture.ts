@@ -75,7 +75,7 @@ for (const { dir, locale, tenant, currency } of languages) {
         const path = join(OUT, dir, `${capture.id}-${theme}.png`);
         mkdirSync(dirname(path), { recursive: true });
         await page.screenshot({ path, animations: "disabled" });
-        expect(stubbed.unexpected.filter((call) => !/\/stream$/.test(call))).toEqual([]);
+        expect(stubbed.unexpected).toEqual([]);
         await context.close();
       });
     }

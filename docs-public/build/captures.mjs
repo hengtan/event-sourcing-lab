@@ -10,64 +10,107 @@ export const CAPTURE_IDS = ["account", "transfer-completed", "transfer-compensat
 export const CAPTURE_LOCALES = ["en", "pt"];
 export const CAPTURE_THEMES = ["light", "dark"];
 
+const APP = "clients/web/src/App.tsx";
+const screen = (f) => `clients/web/src/features/${f}.tsx`;
+
+/**
+ * Where the fingerprint starts. A deep root contributes itself and everything it imports, followed to the end, so a
+ * new import anywhere on a captured screen is fingerprinted without anyone listing it. main.tsx and App.tsx are deep
+ * because the shell they draw (topbar, search, navigation, theme) sits around every capture. The only imports left
+ * out are the ones in `offScreen`: the screens of routes the captures never open, each named on purpose, and a name
+ * that its file no longer imports fails the check. A shallow root contributes itself and only the stylesheets it
+ * imports.
+ */
 export const CAPTURE_ROOTS = {
   deep: [
     "clients/web/e2e-captures/console.capture.ts",
+    "clients/web/src/main.tsx",
+    APP,
     "clients/web/src/layout/AppShell.tsx",
-    "clients/web/src/features/account/AccountScreen.tsx",
-    "clients/web/src/features/transfer/TransferRun.tsx",
+    screen("account/AccountScreen"),
+    screen("transfer/TransferRun"),
   ],
   shallow: [
     "clients/web/playwright.captures.config.ts",
     "clients/web/index.html",
-    "clients/web/src/main.tsx",
-    "clients/web/src/App.tsx",
   ],
+  offScreen: {
+    [APP]: [
+      "auth/ConfirmEmailScreen", "auth/SecurityScreen", "auth/SignInScreen", "account/AccountPicker", "analytics/AnalyticsScreen",
+      "order/OrderForm", "order/OrderRun", "operations/OperationsScreen", "privacy/PrivacyScreen", "stock/StockScreen",
+      "workshop/WorkshopScreen", "transfer/TransferForm",
+    ].map(screen),
+  },
 };
+
+/** Package names the console resolves to source in this repo, as vite.config.ts and tsconfig.json alias them. */
+export const CAPTURE_ALIASES = { "@lab/api-client": "clients/typescript/src/index.ts" };
 
 export const expectedImages = () => CAPTURE_LOCALES.flatMap((loc) => CAPTURE_IDS.flatMap((id) => CAPTURE_THEMES.map((th) => `${CAPTURE_DIR}/${loc}/${id}-${th}.png`)));
 
 const EXTENSIONS = ["", ".ts", ".tsx", ".mts", ".mjs", ".js", ".jsx", ".css", "/index.ts", "/index.tsx"];
-const IMPORTS = [/\bfrom\s*["'](\.{1,2}\/[^"']+)["']/g, /\bimport\s*["'](\.{1,2}\/[^"']+)["']/g, /\bimport\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g, /@import\s+(?:url\()?["'](\.{1,2}\/[^"']+)["']/g];
+const IMPORTS = [/\bfrom\s*["']([^"']+)["']/g, /\bimport\s*["']([^"']+)["']/g, /\bimport\(\s*["']([^"']+)["']\s*\)/g, /@import\s+(?:url\()?["']([^"']+)["']/g];
+const TYPE_ONLY = /\b(?:import|export)\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s*["'][^"']+["']/g;
 
-function resolveImport(fromFile, spec, root) {
+/**
+ * The repo file an import names: null when it cannot be found, undefined when it is a third-party package, which the
+ * lockfile pins and the fingerprint does not follow. A `.js` specifier also finds the `.ts` source it is compiled from.
+ */
+function resolveImport(fromFile, spec, root, aliases) {
+  if (spec in aliases) return existsSync(join(root, aliases[spec])) ? aliases[spec] : null;
+  if (!spec.startsWith("./") && !spec.startsWith("../")) return undefined;
   const base = join(dirname(join(root, fromFile)), spec);
-  for (const ext of EXTENSIONS) {
-    const candidate = `${base}${ext}`;
-    if (existsSync(candidate) && statSync(candidate).isFile()) return relative(root, candidate);
+  const stems = /\.jsx?$/.test(spec) ? [base, base.replace(/\.jsx?$/, "")] : [base];
+  for (const stem of stems) {
+    for (const ext of EXTENSIONS) {
+      const candidate = `${stem}${ext}`;
+      if (existsSync(candidate) && statSync(candidate).isFile()) return relative(root, candidate);
+    }
   }
   return null;
 }
 
+/** The modules a file imports, without the type-only imports and re-exports, which TypeScript erases before anything runs. */
 export function importsOf(file, root = REPO) {
-  const text = readFileSync(join(root, file), "utf8");
+  const text = readFileSync(join(root, file), "utf8").replace(TYPE_ONLY, "");
   const found = [];
   for (const re of IMPORTS) for (const m of text.matchAll(re)) found.push(m[1]);
   return found;
 }
 
 /**
- * The files the captured screens are drawn from: every deep root with everything it imports, followed to the end,
- * and every shallow root with only the stylesheets it imports. A shallow root is an entry point, like main.tsx,
- * whose other imports reach every screen of the console, not only the ones the captures show.
+ * The files the captured screens are drawn from, as `CAPTURE_ROOTS` describes them. `staleOffScreen` names every
+ * screen listed as off screen that its file no longer imports, so the list cannot outlive the code it describes.
  */
-export function captureSources(roots = CAPTURE_ROOTS, root = REPO) {
+export function captureSources(roots = CAPTURE_ROOTS, root = REPO, aliases = CAPTURE_ALIASES) {
   const seen = new Set();
   const unresolved = [];
-  const visit = (file, follow) => {
-    if (seen.has(file) && follow !== "css") return;
-    seen.add(file);
+  const skipped = new Set();
+  const follow = (file, only) => {
+    const off = new Set(roots.offScreen?.[file] ?? []);
     for (const spec of importsOf(file, root)) {
-      const target = resolveImport(file, spec, root);
+      const target = resolveImport(file, spec, root, aliases);
+      if (target === undefined) continue;
       if (!target) { unresolved.push(`${file}: ${spec}`); continue; }
-      if (follow === "css" && !target.endsWith(".css")) continue;
+      if (off.has(target)) { skipped.add(`${file}: ${target}`); continue; }
+      if (only && !only(target)) continue;
       if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(target)) continue;
-      visit(target, "all");
+      visit(target);
     }
   };
-  for (const file of roots.deep) visit(file, "all");
-  for (const file of roots.shallow) visit(file, "css");
-  return { files: [...seen].sort(), unresolved };
+  const visit = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    follow(file);
+  };
+  for (const file of roots.deep) visit(file);
+  for (const file of roots.shallow) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    follow(file, (target) => target.endsWith(".css"));
+  }
+  const staleOffScreen = Object.entries(roots.offScreen ?? {}).flatMap(([file, targets]) => targets.filter((t) => !skipped.has(`${file}: ${t}`)).map((t) => `${file}: ${t}`));
+  return { files: [...seen].sort(), unresolved, staleOffScreen };
 }
 
 function hashFile(root, rel) {
@@ -76,18 +119,19 @@ function hashFile(root, rel) {
   return createHash("sha256").update(data).digest("hex");
 }
 
-export function currentCaptures(root = REPO, roots = CAPTURE_ROOTS) {
-  const { files, unresolved } = captureSources(roots, root);
+export function currentCaptures(root = REPO, roots = CAPTURE_ROOTS, aliases = CAPTURE_ALIASES) {
+  const { files, unresolved, staleOffScreen } = captureSources(roots, root, aliases);
   const sources = Object.fromEntries(files.map((f) => [f, hashFile(root, f)]));
   const dir = join(root, CAPTURE_DIR);
   const pngs = existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".png")).map((f) => `${CAPTURE_DIR}/${f.split("\\").join("/")}`).sort() : [];
   const images = Object.fromEntries(pngs.map((f) => [f, hashFile(root, f)]));
-  return { sources, images, unresolved };
+  return { sources, images, unresolved, staleOffScreen };
 }
 
 export function compareCaptures(current, lock, expected = expectedImages()) {
   const problems = [];
   for (const u of current.unresolved) problems.push({ kind: "unresolved", path: u });
+  for (const u of current.staleOffScreen ?? []) problems.push({ kind: "stale-off-screen", path: u });
   for (const f of expected) if (!(f in current.images)) problems.push({ kind: "missing-image", path: f });
   for (const [f, h] of Object.entries(current.images)) {
     if (!expected.includes(f)) problems.push({ kind: "unexpected-image", path: f });
@@ -112,6 +156,7 @@ export function formatCaptureProblems(problems) {
     "unrecorded-image": "capture never recorded",
     "changed-image": "capture differs from the one recorded",
     unresolved: "import that could not be followed",
+    "stale-off-screen": "screen left out of the fingerprint that its file no longer imports",
   };
   return [
     `docs-public: the console captures in ${CAPTURE_DIR} are older than the screens they show (${problems.length} finding(s))`,
@@ -139,6 +184,7 @@ function newestSource(files, root) {
 export function recordCaptures(root = REPO, roots = CAPTURE_ROOTS, expected = expectedImages()) {
   const current = currentCaptures(root, roots);
   if (current.unresolved.length) throw new Error(`cannot record, unresolved imports:\n  ${current.unresolved.join("\n  ")}`);
+  if (current.staleOffScreen.length) throw new Error(`cannot record, screens left out of the fingerprint that are no longer imported:\n  ${current.staleOffScreen.join("\n  ")}`);
   const missing = expected.filter((f) => !(f in current.images));
   if (missing.length) throw new Error(`cannot record, captures missing:\n  ${missing.join("\n  ")}`);
   const newest = newestSource(Object.keys(current.sources), root);

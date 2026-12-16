@@ -101,7 +101,7 @@ export const ui = {
     areaSections: { fundamentals: "Fundamentals", guide: "Implementation guide", events: "Events", errors: "Errors and troubleshooting", limits: "Scope and limits" },
     exploreTopics: "Explore by topic",
     runTitle: "See it running",
-    runLead: "These are screens of the web console, drawn with the same demo data its browser tests use. One command redraws them, and the docs check fails when a screen changes and its picture does not.",
+    runLead: "These are screens of the web console, drawn with the same demo data its browser tests use. One command redraws them, and the docs check fails when the console code behind a screen changes and its picture does not.",
     runDemo: "Open the live demo",
     runFails: "Follow a transfer that fails",
     runShots: {
@@ -257,7 +257,7 @@ export const ui = {
     areaSections: { fundamentals: "Fundamentos", guide: "Guia de implementação", events: "Eventos", errors: "Erros e solução de problemas", limits: "Escopo e limites" },
     exploreTopics: "Explore por tema",
     runTitle: "Veja funcionando",
-    runLead: "Estas são telas do console web, desenhadas com os mesmos dados de demonstração que os testes de navegador usam. Um comando redesenha todas, e a checagem da documentação falha quando uma tela muda e a imagem dela fica para trás.",
+    runLead: "Estas são telas do console web, desenhadas com os mesmos dados de demonstração que os testes de navegador usam. Um comando redesenha todas, e a checagem da documentação falha quando o código do console por trás de uma tela muda e a imagem dela fica para trás.",
     runDemo: "Abra a demo ao vivo",
     runFails: "Siga uma transferência que falha",
     runShots: {
