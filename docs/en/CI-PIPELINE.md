@@ -108,18 +108,18 @@ The script takes the full commit and a directory that doesn't exist yet. It pull
 
 What it refuses is the part that matters:
 
-- A commit that isn't 40 hex digits, an extra argument or a directory that already exists exits with 64, before any call to Docker.
+- A commit that isn't 40 hex digits, an extra argument, or a directory that already exists or is a symbolic link, even one that points nowhere, exits with 64 before any call to Docker.
 - If the `promoted-<commit>` tag doesn't exist, it exits with 66 and says CI didn't promote that commit. The `sha-<commit>` tag is never read.
 - A refused pull exits with 1 and explains that the package doesn't exist or is private, with the path through the GitHub interface to make it public. A registry that can't be reached also exits with 1, and is never mistaken for a commit that wasn't promoted.
 - A `release.json` for another commit, with no run or with no images is refused, and so is any image that isn't `ghcr.io/hengtan/event-sourcing-lab/<name>@sha256:` with 64 digits and a name equal to its key. That rule is stricter than the one in `deploy-vps.sh`, which accepts any `ghcr.io` repository.
 - A release that lacks an image its own compose file reads through `${LAB_IMAGE_...}`, or that has no `console`, is refused, because without the variable compose would fall back to `lab/<name>:local`.
-- A missing expected file, a symbolic link anywhere or a console without `index.html` is refused as well.
+- A missing expected file, a symbolic link in the release image or in the console, or a console without `index.html` is refused as well.
 
 `images.env` gets one line for every `LAB_IMAGE_` variable the compose file of that release reads, plus `LAB_IMAGE_CONSOLE`. The list comes from the compose file that came in the image, not from a list inside the script, so a release that starts running one more service doesn't depend on the server having the newest script.
 
 With `--image <reference by digest>`, the script unpacks an image that was built but not promoted, and it says that promotion wasn't checked. That is how `docs-image` and `promote` check the candidate of their own run.
 
-The scenarios in `tests/Scripts/fetch-release.test.sh` (`make fetch-release-test`, in the `checks` job) run the real script against a fake `docker` that plays the registry. The image names come from the compose file in the repository, so one more service on the VPS doesn't break the scenarios. Each refusal was also checked the other way round: with the rule taken out of the script on purpose, one at a time across 22 changes, at least one scenario failed every time, and the script went back to the original byte for byte.
+The scenarios in `tests/Scripts/fetch-release.test.sh` (`make fetch-release-test`, in the `checks` job) run the real script against a fake `docker` that plays the registry. The image names come from the compose file in the repository, so one more service on the VPS doesn't break the scenarios. Each refusal was also checked the other way round: the script was changed on purpose 29 times, one rule at a time, and the scenarios ran against each change. 28 of them made at least one scenario fail. The one that didn't drops the check that an `--image` reference starts with the repository's prefix, and it changes nothing, because the 64 hex digit pattern applied to what is left already refuses the same references. After each change the script went back to the original byte for byte.
 
 The script has also run against the real registry outside CI: on a machine with no credentials at all, it fetched the candidate of run 49733239639 from GHCR by digest, with all 19 images pinned, and refused the same commit with 66 when asked without `--image`, because a pull request promotes nothing.
 

@@ -108,18 +108,18 @@ O script recebe o commit completo e um diretório que ainda não existe. Ele pux
 
 O que ele recusa é a parte que importa:
 
-- Um commit que não tenha 40 dígitos hexadecimais, um argumento sobrando ou um diretório que já existe saem com 64, antes de qualquer chamada ao Docker.
+- Um commit que não tenha 40 dígitos hexadecimais, um argumento sobrando ou um diretório que já existe ou é um link simbólico, mesmo apontando para o nada, saem com 64 antes de qualquer chamada ao Docker.
 - Se a tag `promoted-<commit>` não existe, ele sai com 66 e diz que o CI não promoveu aquele commit. A tag `sha-<commit>` nunca é lida.
 - Um pull recusado sai com 1 e explica que o pacote não existe ou é privado, com o caminho na interface do GitHub para torná-lo público. Um registro fora do ar também sai com 1, sem ser confundido com um commit não promovido.
 - Um `release.json` de outro commit, sem run ou sem imagens é recusado, assim como qualquer imagem que não seja `ghcr.io/hengtan/event-sourcing-lab/<nome>@sha256:` com 64 dígitos e o nome igual à chave. A regra é mais dura que a do `deploy-vps.sh`, que aceita qualquer repositório do `ghcr.io`.
 - Uma release sem alguma imagem que o próprio compose lê em `${LAB_IMAGE_...}`, ou sem `console`, é recusada, porque sem a variável o compose cairia em `lab/<nome>:local`.
-- Um arquivo esperado que falte, um link simbólico em qualquer lugar ou um console sem `index.html` também são recusados.
+- Um arquivo esperado que falte, um link simbólico na imagem `release` ou no console, ou um console sem `index.html` também são recusados.
 
 O `images.env` sai com uma linha para cada variável `LAB_IMAGE_` que o compose daquela release lê, mais `LAB_IMAGE_CONSOLE`. A lista vem do compose que veio na imagem, não de uma lista dentro do script, então uma release que passe a rodar mais um serviço não depende de o servidor ter o script mais novo.
 
 Com `--image <referência pelo digest>`, o script desempacota uma imagem que foi construída mas não promovida e avisa que não conferiu a promoção. É assim que o `docs-image` e o `promote` conferem a candidata do próprio run.
 
-Os cenários de `tests/Scripts/fetch-release.test.sh` (`make fetch-release-test`, no job `checks`) rodam o script de verdade contra um `docker` falso que faz o papel do registro. Os nomes das imagens saem do compose do repositório, então um serviço a mais na VPS não quebra os cenários. Cada recusa também foi conferida ao contrário: com a regra tirada do script de propósito, uma de cada vez em 22 alterações, pelo menos um cenário falhou em todas, e o script voltou ao original byte a byte.
+Os cenários de `tests/Scripts/fetch-release.test.sh` (`make fetch-release-test`, no job `checks`) rodam o script de verdade contra um `docker` falso que faz o papel do registro. Os nomes das imagens saem do compose do repositório, então um serviço a mais na VPS não quebra os cenários. Cada recusa também foi conferida ao contrário: o script foi alterado de propósito 29 vezes, uma regra de cada vez, e os cenários rodaram contra cada alteração. Em 28 delas pelo menos um cenário falhou. A que não derrubou nenhum tira a conferência de que a referência do `--image` começa com o prefixo do repositório, e não muda nada, porque o padrão de 64 dígitos hexadecimais aplicado ao que sobra já recusa as mesmas referências. Depois de cada alteração o script voltou ao original byte a byte.
 
 Contra o registro de verdade, o script também já rodou fora do CI: numa máquina sem credencial nenhuma, ele buscou do GHCR a candidata do run 49733239639 pelo digest, com as 19 imagens fixadas, e recusou com 66 o mesmo commit pedido sem `--image`, porque um pull request não promove nada.
 

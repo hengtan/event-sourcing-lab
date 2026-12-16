@@ -222,6 +222,17 @@ expect_grep "image 'ledger' is not pinned by digest under $prefix" "$dir/out.log
 nothing_left
 finish
 
+scenario "an image whose name is not lowercase letters and digits is refused, even pinned under that name"
+publish_release "promoted-$sha" "$sha" A
+publish_console A
+sed -i.bak "s|\"ledger\": \"[^\"]*\"|\"ledger\": \"$prefix/ledger@sha256:$(digest ledger-A)\", \"Ledger.v2\": \"$prefix/Ledger.v2@sha256:$(digest ledger-A)\"|" "$bundle/release.json" && rm "$bundle/release.json.bak"
+expect_grep '"Ledger.v2": ' "$bundle/release.json" "the release.json of this scenario lists the odd name"
+rc=$(fetch "$script" "$sha" "$out")
+expect_eq "$rc" 1 "exit code"
+expect_grep "image 'Ledger.v2' is not pinned by digest under $prefix" "$dir/out.log" "message"
+nothing_left
+finish
+
 scenario "an image filed under the name of another one is refused"
 publish_release "promoted-$sha" "$sha" A
 publish_console A
@@ -310,6 +321,7 @@ mv "$console" "${console%/dist}/site"
 rc=$(fetch "$script" "$sha" "$out")
 expect_eq "$rc" 1 "exit code"
 expect_grep "$prefix/console@sha256:$(digest console-A) carries no /dist" "$dir/out.log" "message"
+expect_no_grep "carries no index.html" "$dir/out.log" "the fetch stops at the missing /dist and checks nothing after it"
 nothing_left
 finish
 
@@ -348,6 +360,10 @@ rc=$(fetch "$script" "$sha" "$out" extra)
 expect_eq "$rc" 64 "exit code for an extra argument"
 rc=$(fetch "$script" "$sha")
 expect_eq "$rc" 64 "exit code without a directory"
+rc=$(fetch "$script" --image)
+expect_eq "$rc" 64 "exit code for --image without a reference"
+rc=$(fetch "$script" --image "$prefix/release@sha256:$(digest release-A)" "$sha")
+expect_eq "$rc" 64 "exit code for --image without a directory"
 expect_eq "$(wc -l < "$state/docker.log" | tr -d ' ')" 0 "docker was never called"
 nothing_left
 finish
@@ -361,6 +377,28 @@ rc=$(fetch "$script" "$sha" "$out")
 expect_eq "$rc" 64 "exit code"
 expect_eq "$(cat "$out/release.json")" "the release that is live" "the existing directory is untouched"
 expect_eq "$(wc -l < "$state/docker.log" | tr -d ' ')" 0 "docker was never called"
+finish
+
+scenario "a symbolic link in place of the directory is refused, even when it points nowhere"
+publish_release "promoted-$sha" "$sha" A
+publish_console A
+ln -s "$dir/elsewhere" "$out"
+rc=$(fetch "$script" "$sha" "$out")
+expect_eq "$rc" 64 "exit code"
+expect_eq "$(test -L "$out" && readlink "$out" || echo gone)" "$dir/elsewhere" "the link is left as it was"
+expect_eq "$(test -e "$dir/elsewhere" && echo yes || echo no)" no "nothing is written where the link points"
+expect_eq "$(wc -l < "$state/docker.log" | tr -d ' ')" 0 "docker was never called"
+expect_eq "$(find "$dir" -maxdepth 1 -name 'fetched.partial.*' | wc -l | tr -d ' ')" 0 "no partial directory is left"
+finish
+
+scenario "a console image that carries a symbolic link is refused"
+publish_release "promoted-$sha" "$sha" A
+publish_console A
+ln -s /etc/passwd "$console/assets/extra"
+rc=$(fetch "$script" "$sha" "$out")
+expect_eq "$rc" 1 "exit code"
+expect_grep "the console image carries a symbolic link" "$dir/out.log" "message"
+nothing_left
 finish
 
 scenario "--image unpacks a candidate by digest without asking for the promoted tag"
