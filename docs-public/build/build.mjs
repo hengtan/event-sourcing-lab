@@ -7,7 +7,8 @@ import { renderBlocks, inline, splitSections, plainText, codeBlock, cellsOf } fr
 import { loadFigure, figureCss, sharedFigureStyle, standaloneSvg } from "./lib/figures.mjs";
 import { icon, spriteFor } from "./lib/icons.mjs";
 import { SERVICES, specFor, rowsFor, exampleFor, titleOf, versionOf } from "./lib/api.mjs";
-import { makeShell, I } from "./shell.mjs";
+import { makeShell, I, COPY_ICON } from "./shell.mjs";
+import { toMarkdown, unescape } from "./lib/mdcopy.mjs";
 
 const BASE = (process.env.DOCS_PUBLIC_BASE ?? "/docs/").replace(/\/?$/, "/");
 const TRYIT = process.env.DOCS_PUBLIC_TRYIT ?? "same-origin";
@@ -54,7 +55,7 @@ function makeResolver(loc, c) {
   };
 }
 
-function expandDirectives(src, loc, area) {
+function expandDirectives(src, loc, area, { markdown = false } = {}) {
   const t = ui[loc];
   return src.replace(/^@example (\w+) (\w+)$/gm, (_, svc, op) => {
     const ex = exampleFor(svc, op, loc);
@@ -77,6 +78,7 @@ function expandDirectives(src, loc, area) {
   }).replace(/^@operations$/gm, () => {
     const rows = (area?.services ?? []).flatMap((s) => rowsFor(s, loc).map((r) => ({ ...r, service: s })));
     if (!rows.length) return "";
+    if (markdown) return rows.map((r) => `- [\`${r.method} ${r.path}\`](${href(loc, "reference/")}?s=${r.service}#${opHash(r)}): ${r.summary}`).join("\n");
     return `<nav class="ops" aria-label="${esc(t.operationsOf)}">${rows.map((r) => `<a class="op" href="${href(loc, "reference/")}?s=${r.service}#${opHash(r)}">${methodChip(r.method)}<code>${esc(r.path)}</code><span class="op-sum">${esc(r.summary)}</span>${r.auth ? `<span class="op-lock" title="${esc(t.signedOutNote)}">${I.lock}</span>` : ""}</a>`).join("")}</nav>`;
   });
 }
@@ -111,7 +113,10 @@ const linksOf = (fm, loc, c) => {
 const crumbs = (loc, items) => `<nav class="crumbs" aria-label="${esc(ui[loc].breadcrumb)}"><ol>${items.map(([label, h], i) => `<li>${h ? `<a href="${h}">${esc(label)}</a>` : `<span aria-current="page">${esc(label)}</span>`}</li>`).join("")}</ol></nav>`;
 
 const pages = []; // {loc, path, html, title, lead, kind, section, id, text}
-
+const llms = Object.fromEntries(LOCALES.map((loc) => [loc, []]));
+const mdFigures = new Set();
+const mdHref = (loc, path) => `${BASE}${loc}/${path}index.md`;
+const figureSvg = (id, loc, th = "light") => `${BASE}assets/diagrams/${id}${loc === "pt" ? ".pt" : ""}.${th}.svg`;
 function build(loc) {
   const c = content[loc];
   const t = ui[loc];
@@ -121,7 +126,14 @@ function build(loc) {
   const searchEntries = [];
   const addSearch = (title, url, group, text, extra = "") => searchEntries.push({ t: title, u: url, g: group, x: plainText(text).slice(0, 220), k: extra });
 
-  const emit = (page, main, aside = "", extra = {}) => {
+  const pageActions = (path) => `<div class="page-acts"><button type="button" class="btn btn-quiet page-copy" data-copy-page="${mdHref(loc, path)}" data-done="${esc(t.copied)}" data-failed="${esc(t.copyFailed)}" title="${esc(t.copyPageHint)}">${COPY_ICON}<span data-copy-label>${esc(t.copyPage)}</span></button><details class="page-more" data-page-more><summary aria-label="${esc(t.pageActions)}">${I.chevron}</summary><div class="menu-pop"><a href="${mdHref(loc, path)}">${esc(t.viewMarkdown)}</a><a href="${BASE}llms.txt">${esc(t.llmsIndex)}</a></div></details><span class="sr-only" role="status" aria-live="polite" data-copy-status></span></div>`;
+
+  const emit = (page, main, aside = "", { md, ...extra } = {}) => {
+    if (typeof md !== "string") throw new Error(`${loc}/${page.path}: every page needs its Markdown copy`);
+    put(`${loc}/${page.path}index.md`, toMarkdown({ title: page.title, lead: page.lead ?? "", body: md, resolve, figure: (id) => { mdFigures.add(id); return `![${unescape(loadFigure(id, loc).title)}](${figureSvg(id, loc)})`; } }));
+    llms[loc].push(`- [${page.title.replace(/\*\*/g, "")}](${mdHref(loc, page.path)}): ${page.lead ?? ""}`);
+    main = main.replace(/<nav class="crumbs"[\s\S]*?<\/nav>/, (crumbsNav) => `<div class="doc-bar">${crumbsNav}${pageActions(page.path)}</div>`);
+    extra.extraHead = `<link rel="alternate" type="text/markdown" href="${mdHref(loc, page.path)}">${extra.extraHead ? `\n${extra.extraHead}` : ""}`;
     const html = shell.document({ loc, page, main, aside, c, ...extra });
     const sprite = spriteFor(html);
     const out = html.replace('<a class="skip"', `${sprite}<a class="skip"`);
@@ -141,7 +153,7 @@ function build(loc) {
 <section class="band" aria-label="${esc(t.discover)}">${sections.map((s) => `<div class="band-col"><h2>${esc(s.heading)}</h2><p>${inline(s.body.trim(), ctx)}</p></div>`).join("")}</section>
 <section class="topics" aria-labelledby="topics-h"><div class="topics-in"><h2 id="topics-h">${esc(t.exploreTopics)}</h2><div class="topic-row">${topics}</div></div></section>
 </main>`;
-    emit({ id: "home", kind: "home", section: "home", path: "", title: c.home.fm.title.replace(/\*\*/g, ""), lead: c.home.fm.lead }, main);
+    emit({ id: "home", kind: "home", section: "home", path: "", title: c.home.fm.title.replace(/\*\*/g, ""), lead: c.home.fm.lead }, main, "", { md: c.home.body });
     addSearch(t.startTour, `${loc}/tour/1-what-this-is/`, "guides", c.home.fm.lead);
   }
 
@@ -151,7 +163,7 @@ function build(loc) {
     body.html = body.html.replace(/<div data-figure="([\w-]+)"><\/div>/g, (_, id) => fig(loc, id));
     const deeper = linksOf(c.requirements.fm, loc, c);
     const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [t.tabs.requirements, null]])}<h1>${esc(c.requirements.fm.title)}</h1><p class="lead">${esc(c.requirements.fm.lead)}</p><div class="prose">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${prevNext(loc, null, { href: href(loc, "tour/"), title: c.overview.fm.title })}${helpful(loc)}</article></main>`;
-    emit({ id: "requirements", kind: "doc", section: "requirements", path: "requirements/", title: c.requirements.fm.title, lead: c.requirements.fm.lead }, main, tocAside(loc, body.toc));
+    emit({ id: "requirements", kind: "doc", section: "requirements", path: "requirements/", title: c.requirements.fm.title, lead: c.requirements.fm.lead }, main, tocAside(loc, body.toc), { md: c.requirements.body });
     addSearch(c.requirements.fm.title, `${loc}/requirements/`, "guides", `${c.requirements.fm.lead} ${c.requirements.body}`);
   }
 
@@ -161,7 +173,7 @@ function build(loc) {
     const body = renderBlocks(f.body, ctx);
     const deeper = linksOf(f.fm, loc, c);
     const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [f.fm.title, null]])}<h1>${esc(f.fm.title)}</h1><p class="lead">${esc(f.fm.lead)}</p><div class="prose">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${helpful(loc)}</article></main>`;
-    emit({ id: "failures", kind: "doc", section: "requirements", path: "failures/", title: f.fm.title, lead: f.fm.lead }, main, tocAside(loc, body.toc));
+    emit({ id: "failures", kind: "doc", section: "requirements", path: "failures/", title: f.fm.title, lead: f.fm.lead }, main, tocAside(loc, body.toc), { md: f.body });
     addSearch(f.fm.title, `${loc}/failures/`, "guides", f.fm.lead);
     for (const s of splitSections(f.body, 2).sections) {
       const id = /\{#([\w-]+)\}$/.exec(s.heading)?.[1];
@@ -179,7 +191,8 @@ function build(loc) {
     const first = c.steps[0];
     const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [t.overview, null]])}<h1>${esc(c.overview.fm.title)}</h1><p class="lead">${esc(c.overview.fm.lead)}</p><div class="phasemap">${phases}</div><div class="prose">${body}</div><p><a class="btn btn-solid" href="${stepHref(first)}">${esc(t.startTour)}</a></p>${pager({ href: href(loc, "requirements/"), title: c.requirements.fm.title }, { href: stepHref(first), title: first.fm.title })}${helpful(loc)}</article></main>`;
     function pager(p, n) { return prevNext(loc, p, n); }
-    emit({ id: "overview", kind: "doc", section: "overview", path: "tour/", title: c.overview.fm.title, lead: c.overview.fm.lead }, main, tocAside(loc, []));
+    const phasesMd = PHASES.map((ph) => `## ${t.phase} ${ph.id}: ${t.phases[ph.id]}\n\n${ph.steps.map((n) => { const s = c.steps.find((x) => x.n === n); return `${n}. [${s.fm.title}](${mdHref(loc, `tour/${s.n}-${s.slug}/`)}): ${s.fm.lead}`; }).join("\n")}`).join("\n\n");
+    emit({ id: "overview", kind: "doc", section: "overview", path: "tour/", title: c.overview.fm.title, lead: c.overview.fm.lead }, main, tocAside(loc, []), { md: `${phasesMd}\n\n${c.overview.body}` });
     addSearch(c.overview.fm.title, `${loc}/tour/`, "guides", c.overview.fm.lead);
   }
 
@@ -199,7 +212,7 @@ function build(loc) {
     const buttons = s.n === 1 ? `<div class="step-cta"><a class="btn btn-solid" href="${demoUrl}" rel="noopener" target="_blank">${esc(t.demo)}${I.ext}</a><a class="btn btn-quiet" href="${href(loc, "reference/")}">${esc(t.apiReference)}</a><a class="btn btn-quiet" href="${repoUrl}" rel="noopener" target="_blank">${esc(t.source)}${I.ext}</a></div>` : "";
     const toc = [...(diagrams.length ? [{ level: 2, id: "diagram", title: t.diagram }] : []), { level: 2, id: "in-short", title: t.inShort }, ...(deeper.length ? [{ level: 2, id: "deeper", title: t.deeper }] : [])];
     const main = `<main id="main" class="doc" data-step="${s.n}"><article>${crumbs(loc, [[t.gettingStarted, href(loc, "tour/")], [`${t.phase} ${ph.id}: ${t.phases[ph.id]}`, null], [`${t.step} ${s.n}`, null]])}${rail}<h1>${esc(s.fm.title)}</h1><p class="lead">${esc(s.fm.lead)}</p>${buttons}<div id="diagram" class="anchor-target">${hero}${figs}</div><div id="in-short" class="prose anchor-target">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${prevNext(loc, prev && { href: stepHref(prev), title: `${prev.n}. ${prev.fm.title}` }, next && { href: stepHref(next), title: `${next.n}. ${next.fm.title}` })}${helpful(loc)}</article></main>`;
-    emit({ id: `tour-${s.n}`, kind: "doc", section: s.n === 9 ? "limits" : "overview", path: `tour/${s.n}-${s.slug}/`, title: s.fm.title, lead: s.fm.lead, wide: true }, main, "");
+    emit({ id: `tour-${s.n}`, kind: "doc", section: s.n === 9 ? "limits" : "overview", path: `tour/${s.n}-${s.slug}/`, title: s.fm.title, lead: s.fm.lead, wide: true }, main, "", { md: `${diagrams.map((d) => `@figure ${d}`).join("\n\n")}\n\n${s.body}` });
     addSearch(`${s.n}. ${s.fm.title}`, `${loc}/tour/${s.n}-${s.slug}/`, "guides", `${s.fm.lead} ${s.body}`);
   }
 
@@ -213,7 +226,7 @@ function build(loc) {
       return `<li class="dcard"><a href="${stepHref(step)}"><span class="dcard-img"><img class="only-light" loading="lazy" decoding="async" src="${BASE}assets/diagrams/${id}${loc === "pt" ? ".pt" : ""}.light.svg" alt="" width="${f.width}" height="${f.height}"><img class="only-dark" loading="lazy" decoding="async" src="${BASE}assets/diagrams/${id}${loc === "pt" ? ".pt" : ""}.dark.svg" alt="" width="${f.width}" height="${f.height}"></span><span class="dcard-t">${f.title}</span><span class="dcard-s">${esc(t.step)} ${step.n}</span></a></li>`;
     }).join("");
     const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.tabs.architecture, null]])}<h1>${esc(c.architecture.fm.title)}</h1><p class="lead">${esc(c.architecture.fm.lead)}</p><div class="step-cta"><a class="btn btn-solid" href="${stepHref(c.steps[0])}">${esc(t.startTour)}</a><a class="btn btn-quiet" href="${href(loc, "reference/")}">${esc(t.apiReference)}</a></div><section class="wide-card"><div><h2>${esc(where.heading)}</h2>${renderBlocks(where.body, ctx).html}</div><a class="btn btn-quiet" href="${href(loc, "architecture/accounts/")}">${esc(c.areas[0].fm.title)}${I.right}</a></section><section class="dcards" aria-labelledby="dc-h"><div class="dcards-head"><h2 id="dc-h">${esc(t.hubDiagrams)}</h2><span><button type="button" class="icon-btn" data-scroll="-1" aria-label="${esc(t.prevCards)}">${I.left}</button><button type="button" class="icon-btn" data-scroll="1" aria-label="${esc(t.nextCards)}">${I.right}</button></span></div><ul class="dcard-row" data-row tabindex="0" aria-label="${esc(t.hubDiagrams)}">${row}</ul></section>${helpful(loc)}</article></main>`;
-    emit({ id: "architecture", kind: "doc", section: "architecture", path: "architecture/", title: c.architecture.fm.title, lead: c.architecture.fm.lead }, main, tocAside(loc, []));
+    emit({ id: "architecture", kind: "doc", section: "architecture", path: "architecture/", title: c.architecture.fm.title, lead: c.architecture.fm.lead }, main, tocAside(loc, []), { md: `${c.architecture.body}\n\n## ${t.modules}\n\n${c.areas.map((a) => `- [${a.fm.title}](${mdHref(loc, `architecture/${a.area.id}/`)}): ${a.fm.lead}`).join("\n")}` });
     addSearch(c.architecture.fm.title, `${loc}/architecture/`, "guides", c.architecture.fm.lead);
   }
 
@@ -230,20 +243,30 @@ function build(loc) {
     const link = (x) => x && { href: href(loc, x.sec.id === "fundamentals" ? `architecture/${x.a.area.id}/` : `architecture/${x.a.area.id}/${x.sec.id}/`), title: `${x.a.fm.title}: ${t.areaSections[x.sec.id]}` };
     const title = `${a.fm.title}: ${t.areaSections[sid]}`;
     const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.tabs.architecture, href(loc, "architecture/")], [a.fm.title, href(loc, `architecture/${a.area.id}/`)], [t.areaSections[sid], null]])}<h1>${esc(title)}</h1>${sid === "fundamentals" ? `<p class="lead">${esc(a.fm.lead)}</p>` : ""}<div class="prose">${body.html}</div>${prevNext(loc, link(pv), link(nx))}${helpful(loc)}</article></main>`;
-    emit({ id: `area-${a.area.id}-${sid}`, kind: "doc", section: "architecture", area: a.area.id, path: p, title, lead: a.fm.lead }, main, tocAside(loc, body.toc));
+    emit({ id: `area-${a.area.id}-${sid}`, kind: "doc", section: "architecture", area: a.area.id, path: p, title, lead: a.fm.lead }, main, tocAside(loc, body.toc), { md: expandDirectives(sec.body, loc, a.area, { markdown: true }) });
     addSearch(title, `${loc}/${p}`, "guides", `${a.fm.lead} ${sec.body}`);
   });
 
   // DECISIONS
   {
+    const titleOfDecision = (slug) => c.decisions.items.find((x) => x.slug === slug).title;
     const items = c.decisions.items.map((d, i) => {
       const r = renderBlocks(d.body, ctx);
-      return `<article class="adr anchor-target" id="${d.slug}"><p class="adr-n">${String(i + 1).padStart(2, "0")}</p><h2><a class="anchor" href="#${d.slug}" aria-label="${esc(d.title)}">#</a>${esc(d.title)}</h2><div class="prose">${r.html}</div></article>`;
+      const status = d.supersededBy
+        ? `<p class="adr-status"><span class="chip adr-chip">${esc(t.superseded)}</span><span>${esc(t.supersededByShort)} <a href="#${d.supersededBy}">${esc(titleOfDecision(d.supersededBy))}</a></span></p>`
+        : d.supersedes ? `<p class="adr-status"><span>${esc(t.supersedes)} <a href="#${d.supersedes}">${esc(titleOfDecision(d.supersedes))}</a></span></p>` : "";
+      const ruled = d.ruledOut ? `<p class="adr-alt"><span class="adr-k">${esc(t.ruledOut)}</span><span>${inline(d.ruledOut, ctx)}</span></p>` : "";
+      return `<article class="adr anchor-target${d.supersededBy ? " is-superseded" : ""}" id="${d.slug}"><p class="adr-n">${String(i + 1).padStart(2, "0")}</p><h2><a class="anchor" href="#${d.slug}" aria-label="${esc(d.title)}">#</a>${esc(d.title)}</h2>${status}<div class="prose">${r.html}</div>${ruled}</article>`;
     }).join("");
+    const decisionsMd = c.decisions.items.map((d) => {
+      const link = (slug) => `[${titleOfDecision(slug)}](${href(loc, "decisions/")}#${slug})`;
+      const status = d.supersededBy ? `${t.supersededBy} ${link(d.supersededBy)}.\n\n` : d.supersedes ? `${t.supersedes} ${link(d.supersedes)}.\n\n` : "";
+      return `## ${d.title}\n\n${status}${d.body.trim()}${d.ruledOut ? `\n\n${t.ruledOut}: ${d.ruledOut}` : ""}`;
+    }).join("\n\n");
     const toc = c.decisions.items.map((d) => ({ level: 2, id: d.slug, title: esc(d.title) }));
     const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.tabs.decisions, null]])}<h1>${esc(c.decisions.fm.title)}</h1><p class="lead">${esc(c.decisions.fm.lead)}</p><div class="prose">${renderBlocks(c.decisions.intro, ctx).html}</div>${items}${helpful(loc)}</article></main>`;
-    emit({ id: "decisions", kind: "doc", section: "decisions", path: "decisions/", title: c.decisions.fm.title, lead: c.decisions.fm.lead }, main, tocAside(loc, toc));
-    for (const d of c.decisions.items) addSearch(d.title, `${loc}/decisions/#${d.slug}`, "decisions", d.body);
+    emit({ id: "decisions", kind: "doc", section: "decisions", path: "decisions/", title: c.decisions.fm.title, lead: c.decisions.fm.lead }, main, tocAside(loc, toc), { md: `${c.decisions.intro.trim()}\n\n${decisionsMd}` });
+    for (const d of c.decisions.items) addSearch(d.title, `${loc}/decisions/#${d.slug}`, "decisions", `${d.body} ${d.ruledOut ?? ""}`);
   }
 
   // UPDATES + POLICY
@@ -263,14 +286,15 @@ function build(loc) {
       const rail = `<aside class="rail-cards"><div class="rcard"><h2>${esc(t.questions)}</h2><a class="btn btn-quiet" href="${repoUrl}/issues" rel="noopener" target="_blank">GitHub${I.ext}</a></div><div class="rcard"><h2>${esc(t.readDocs)}</h2><a class="btn btn-quiet" href="${href(loc, "tour/")}">${esc(t.tabs.overview)}${I.right}</a></div></aside>`;
       const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.tabs.updates, areaId ? href(loc, "updates/") : null], ...(areaId ? [[areaName(areaId), null]] : [])])}<h1>${esc(title)}</h1><p class="lead">${esc(c.updates.fm.lead)}</p><div class="tablist" role="tablist" data-tabs><button role="tab" type="button" id="tab-recent" aria-controls="panel-recent" aria-selected="true">${esc(t.recent)}</button><button role="tab" type="button" id="tab-planned" aria-controls="panel-planned" aria-selected="false" tabindex="-1">${esc(t.planned)}</button></div><section role="tabpanel" id="panel-recent" aria-labelledby="tab-recent" class="panel">${recent.length ? recent.map(entryHtml).join("") : empty}</section><section role="tabpanel" id="panel-planned" aria-labelledby="tab-planned" class="panel" hidden><p class="muted">${esc(t.plannedNote)}</p>${planned.length ? planned.map(entryHtml).join("") : empty}</section>${helpful(loc)}</article></main>`;
       const p = areaId ? `updates/${areaId}/` : "updates/";
-      emit({ id: areaId ? `updates-${areaId}` : "updates", kind: "doc", section: "updates", path: p, title, lead: c.updates.fm.lead }, main, rail);
+      const entryMd = (e) => `## ${e.title}\n\n${e.date === "planned" ? t.planned : e.date}, ${areaName(e.area)}\n\n${e.body.trim()}`;
+      emit({ id: areaId ? `updates-${areaId}` : "updates", kind: "doc", section: "updates", path: p, title, lead: c.updates.fm.lead }, main, rail, { md: list.map(entryMd).join("\n\n") });
     };
     makeUpdates(null);
     for (const a of ["platform", ...c.areas.map((x) => x.area.id)]) makeUpdates(a);
     addSearch(c.updates.fm.title, `${loc}/updates/`, "guides", c.updates.fm.lead);
     const pol = renderBlocks(c.policy.body, ctx);
     const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.tabs.updates, href(loc, "updates/")], [c.policy.fm.title, null]])}<h1>${esc(c.policy.fm.title)}</h1><p class="lead">${esc(c.policy.fm.lead)}</p><div class="prose">${pol.html}</div>${helpful(loc)}</article></main>`;
-    emit({ id: "change-policy", kind: "doc", section: "updates", path: "change-policy/", title: c.policy.fm.title, lead: c.policy.fm.lead }, main, tocAside(loc, []));
+    emit({ id: "change-policy", kind: "doc", section: "updates", path: "change-policy/", title: c.policy.fm.title, lead: c.policy.fm.lead }, main, tocAside(loc, []), { md: c.policy.body });
   }
 
   // REFERENCE
@@ -290,6 +314,7 @@ function build(loc) {
       extraHead: `<script id="ref-i18n" type="application/json">${JSON.stringify(i18n).replace(/</g, "\\u003c")}</script>`,
       extraBody: `<script src="${BASE}assets/scalar.js" defer></script><script src="${BASE}assets/reference.js${v["reference.js"] ? `?v=${v["reference.js"]}` : ""}" defer></script>`,
       classes: "page-ref",
+      md: `${c.reference.body.trim()}\n\n${services.map((x) => `## ${x.title}\n\n[OpenAPI](${BASE}assets/openapi/${loc}/${x.id}.json)\n\n${rowsFor(x.id, loc).map((r) => `- \`${r.method} ${r.path}\`: ${r.summary}`).join("\n")}`).join("\n\n")}`,
     });
     for (const s of SERVICES) for (const r of rowsFor(s, loc)) addSearch(`${r.method} ${r.path}`, `${loc}/reference/?s=${s}#${opHash(r)}`, "operations", `${r.summary} ${titleOf(s, loc)}`);
   }
@@ -300,6 +325,8 @@ function build(loc) {
 const HUB_DIAGRAMS = ["system-overview", "account-write-path", "checkout-outbox", "transfer-saga", "tenant-and-bank-port", "reliability-guardrails", "browser-cookie-session", "agent-guardrails"];
 
 for (const loc of LOCALES) build(loc);
+
+put("llms.txt", `# ${ui.en.name}\n\n> ${content.en.home.fm.lead}\n\n${LOCALES.map((loc) => `## ${loc === "pt" ? "Português" : "English"}\n\n${llms[loc].join("\n")}`).join("\n\n")}\n\n## OpenAPI\n\n${LOCALES.flatMap((loc) => SERVICES.map((s) => `- [${titleOf(s, loc)} (${loc === "pt" ? "Português" : "English"})](${BASE}assets/openapi/${loc}/${s}.json)`)).join("\n")}\n`);
 
 // OpenAPI per locale and service
 for (const loc of LOCALES) {
@@ -318,7 +345,7 @@ for (const loc of LOCALES) {
 }
 
 // diagrams for thumbnails and full size
-for (const loc of LOCALES) for (const id of HUB_DIAGRAMS) for (const th of ["light", "dark"]) put(`assets/diagrams/${id}${loc === "pt" ? ".pt" : ""}.${th}.svg`, standaloneSvg(id, loc, th));
+for (const loc of LOCALES) for (const id of new Set([...HUB_DIAGRAMS, ...mdFigures])) for (const th of ["light", "dark"]) put(`assets/diagrams/${id}${loc === "pt" ? ".pt" : ""}.${th}.svg`, standaloneSvg(id, loc, th));
 
 // root + 404
 put("index.html", `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Event Sourcing Lab</title><link rel="canonical" href="${BASE}en/"><noscript><meta http-equiv="refresh" content="0; url=${BASE}en/"></noscript><script src="${BASE}assets/theme.js"></script><script src="${BASE}assets/root.js?v=${v["root.js"]}" data-base="${BASE}"></script></head><body><p><a href="${BASE}en/">English</a> | <a href="${BASE}pt/">Português</a></p></body></html>`);

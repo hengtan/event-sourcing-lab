@@ -72,6 +72,11 @@ Antes e depois, tirados dos docs reais:
 - Cada página pública declara `sources:` com arquivos do repositório. O CI falha quando uma fonte muda e a página não foi reconhecida de novo. Leia a página nos dois idiomas, edite se preciso, depois rode `make docs-public-ack`.
 - `make docs-public` gera o site público, `make docs-public-check` roda a checagem de fontes e os testes, `make docs-study` abre a edição de estudo (Docusaurus). A edição pública não cita empresa, processo seletivo, material pessoal de preparo, credencial nem número sem fonte.
 
+## Decisões
+
+- Uma mudança que escolhe entre alternativas registra a decisão em `docs-public/content/en/decisions.md` e no par em `pt`: o contexto, a escolha, o custo e, numa linha `@ruled-out`, a alternativa descartada, sempre que a página do tema der nome a ela.
+- Uma decisão que deixou de valer não é reescrita nem apagada, porque o registro mostra o que se sabia quando ela foi tomada. Ela ganha `@superseded-by <slug>`, e a nova entra depois dela com `@supersedes <slug>` e a própria linha `@ruled-out`. O build recusa uma cadeia quebrada, e `docs-public/tests/markdown.test.mjs` confere que ela chega à página e à cópia em Markdown.
+
 ## Commits
 
 - Mensagem no imperativo, em inglês, dizendo o que mudou e por quê.
