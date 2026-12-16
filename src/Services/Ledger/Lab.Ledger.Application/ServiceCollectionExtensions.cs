@@ -19,6 +19,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddLedgerApplication(this IServiceCollection services)
     {
         services.TryAddSingleton(TenantCatalog.Demo());
+        services.TryAddSingleton<IFaultPoint>(NoFaultPoint.Instance);
         services.TryAddScoped<IBankingProviderRegistry>(sp => new SingleBankRegistry(sp.GetRequiredService<IBankingProvider>()));
         return services
             .AddEventSourcing(typeof(TermDeposit).Assembly)

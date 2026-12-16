@@ -176,7 +176,8 @@ public sealed class FundHoldHandlers(
 /// in memory. Each step is safe to repeat: the close journal has one reference per hold, and the event is appended at the revision it read.
 /// </summary>
 public sealed class FundHoldExpiry(
-    LedgerExecutor<FundHold> executor, IAggregateRepository<FundHold, Guid> holds, IJournalStore journals, IFundHoldSchedule schedule, TimeProvider time)
+    LedgerExecutor<FundHold> executor, IAggregateRepository<FundHold, Guid> holds, IJournalStore journals, IFundHoldSchedule schedule, TimeProvider time,
+    IFaultPoint faults)
 {
     public const int BatchSize = 100;
 
@@ -216,6 +217,7 @@ public sealed class FundHoldExpiry(
             return null;
         }
 
+        await faults.ReachAsync(LedgerFaultPoint.ExpiryBeforeClose, hold.Id, ct);
         var result = await executor.ExecuteAsync(hold.Id, h =>
         {
             var expired = h.Expire(now);

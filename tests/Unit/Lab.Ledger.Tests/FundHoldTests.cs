@@ -448,7 +448,7 @@ public class FundHoldFlowTests
             a.GetRequiredService<IJournalStore>(), a.GetRequiredService<IFundHoldSchedule>(), a.GetRequiredService<TenantCatalog>(), new FakeTime(handlerNow));
         var expiry = new FundHoldExpiry(
             b.GetRequiredService<LedgerExecutor<FundHold>>(), b.GetRequiredService<IAggregateRepository<FundHold, Guid>>(),
-            b.GetRequiredService<IJournalStore>(), b.GetRequiredService<IFundHoldSchedule>(), new FakeTime(workerNow));
+            b.GetRequiredService<IJournalStore>(), b.GetRequiredService<IFundHoldSchedule>(), new FakeTime(workerNow), NoFaultPoint.Instance);
         return (handlers, expiry);
     }
 }
