@@ -914,6 +914,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Too many requests. The title is rate_limited when this caller passed its own limit, or tenant_quota_exceeded when the whole tenant used its shared write quota (the body then names tenant, quota and windowSeconds). Wait the time in Retry-After and try again. */
             429: {
                 headers: {
@@ -1787,6 +1796,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
             /** @description Gone */
             410: {

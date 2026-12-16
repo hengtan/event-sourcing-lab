@@ -12,6 +12,7 @@ public sealed record TransferAttentionResponse(
     DateTimeOffset OpenedAt, DateTimeOffset DueAt, string? Owner, string Status, string? Resolution, DateTimeOffset? ResolvedAt, bool Overdue,
     string TransferStatus, int Version, IReadOnlyList<TransferAttentionHistoryResponse> History);
 
+/// <summary>Who takes the item, in up to 200 characters. The same Idempotency-Key replays the first answer, so a late retry never takes the item back.</summary>
 public sealed record AssignTransferAttentionRequest(string Owner);
 
 /// <summary>Why a person resumes or compensates a parked transfer. Required, up to 500 characters, and kept in the audit trail.</summary>
@@ -24,7 +25,7 @@ public sealed record TransferStaffActionRequest(string Reason);
 public sealed record TransferStaffActionResponse(
     Guid TransferId, string Action, string Actor, string Reason, DateTimeOffset At, string TransferStatus, TransferAttentionResponse Item);
 
-/// <summary>One staff request against a transfer, accepted or refused, as the audit trail keeps it.</summary>
+/// <summary>One staff request against a transfer, accepted or refused, as the audit trail keeps it. For an assignment, Reason holds the owner it named.</summary>
 public sealed record TransferStaffActionRecordResponse(
     string Action, string Actor, string Reason, DateTimeOffset At, int Status, string? ErrorCode, string IdempotencyKey);
 

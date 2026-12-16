@@ -145,7 +145,7 @@ public static class AttentionPolicy
 
 public static class AttentionErrors
 {
-    public static readonly Error OwnerRequired = Error.Validation("ops.owner_required", "An item needs an owner.");
+    public static readonly Error OwnerRequired = Error.Validation("ops.owner_required", "An item needs an owner, named in up to 200 characters.");
     public static readonly Error ReasonRequired = Error.Validation("ops.reason_required", "Say why, in up to 500 characters: the reason goes to the audit trail.");
     public static readonly Error AlreadyResolved = Error.Conflict("ops.already_resolved", "That item is already resolved.");
     public static readonly Error NotFound = Error.NotFound("ops.not_found", "That item was not found.");

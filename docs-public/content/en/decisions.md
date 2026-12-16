@@ -190,7 +190,7 @@ None of this is deployed: the Bicep describes one region with no high availabili
 
 A transfer needs state that survives a crash, a refund when the credit fails and steps that never run twice, and a full workflow platform is one more cluster to run.
 
-So transfers run on an engine of about 300 lines that saves the saga after every step in Postgres with an optimistic version, resumes open sagas through the same loop that starts them, compensates in reverse and parks the saga for a person when compensation runs out or a step's outcome stays unknown. A parked transfer becomes an attention item with the amount at risk, and staff resume it or force its compensation through audited endpoints.
+So transfers run on an engine of about 300 lines that saves the saga after every step in Postgres with an optimistic version, resumes open sagas through the same loop that starts them, compensates in reverse and parks the saga for a person when compensation runs out or a step's outcome stays unknown. A parked transfer becomes an attention item with the amount at risk, and staff resume it, or push a stuck refund on, through audited endpoints.
 
 The engine has no timeouts, no durable timers, no external signals and no workflow versioning, and its operator tooling stops at that queue: there's no way to skip a step, no search across sagas and no screen. Once a flow has to wait hours or days, or wait for an outside event, a durable workflow engine such as Temporal earns its cost.
 

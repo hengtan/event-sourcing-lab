@@ -30,6 +30,21 @@ public sealed record StaffActionRequest(string TenantId, string Actor, string Id
 /// <summary>What a staff request answered: the status, the body of a success or the error of a refusal, and whether this is a replay of an earlier answer.</summary>
 public sealed record StaffActionAnswer(int Status, TransferStaffActionResponse? Accepted, Error? Refused, bool Replayed);
 
+/// <summary>
+/// One staff request to give a parked transfer an owner. It shares the audit trail and the key space of resume and compensate, so a key used for
+/// one of them cannot be spent again on an assignment.
+/// </summary>
+public sealed record AssignRequest(string TenantId, string Actor, string IdempotencyKey, Guid TransferId, string Owner)
+{
+    public const string Action = "assigned";
+
+    public string Hash() =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"Assign\n{TransferId:N}\n{Owner}")));
+}
+
+/// <summary>What an assignment answered: the status, the item of a success or the error of a refusal, and whether this is a replay of an earlier answer.</summary>
+public sealed record AssignAnswer(int Status, TransferAttentionResponse? Assigned, Error? Refused, bool Replayed);
+
 public sealed record StaffActionRecord(
     string Action, string Actor, string Reason, DateTimeOffset At, int Status, string? ErrorCode, string IdempotencyKey);
 
@@ -143,43 +158,57 @@ public sealed class TransferOpsStore(NpgsqlDataSource dataSource, TimeProvider t
         var hash = request.Hash();
         await using var connection = await dataSource.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
-        await using (var lockKey = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", connection, transaction))
-        {
-            lockKey.Parameters.AddWithValue($"transfer-staff/{request.TenantId}/{request.Actor}/{request.IdempotencyKey}");
-            await lockKey.ExecuteNonQueryAsync(ct);
-        }
-
-        if (await FindAnswerAsync(connection, transaction, request, ct) is { } earlier)
+        await LockKeyAsync(connection, transaction, request.TenantId, request.Actor, request.IdempotencyKey, ct);
+        if (await FindAnswerAsync(connection, transaction, request.TenantId, request.Actor, request.IdempotencyKey, ct) is { } earlier)
         {
             await transaction.RollbackAsync(ct);
-            return earlier.Hash == hash ? earlier.Answer with { Replayed = true } : new StaffActionAnswer(422, null, KeyReuse, false);
+            return earlier.Hash == hash
+                ? new StaffActionAnswer(earlier.Status, Read<TransferStaffActionResponse>(earlier.Response), earlier.Refused, true)
+                : new StaffActionAnswer(422, null, KeyReuse, false);
         }
 
         var now = time.GetUtcNow();
         var answer = await DecideAsync(connection, transaction, request, orchestrator, now, ct);
-        await using (var record = new NpgsqlCommand(
-            "INSERT INTO transfer_staff_actions (tenant_id, actor, idempotency_key, transfer_id, action, reason, request_hash, status, error_code, error_message, response, at) " +
-            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)", connection, transaction))
+        await RecordAsync(
+            connection, transaction,
+            new KeyedAnswer(request.TenantId, request.Actor, request.IdempotencyKey, request.TransferId, request.Action, request.Reason, hash, answer.Status,
+                answer.Refused, answer.Accepted is null ? null : JsonSerializer.Serialize(answer.Accepted, Json), now),
+            ct);
+        await transaction.CommitAsync(ct);
+        return answer;
+    }
+
+    /// <summary>
+    /// Gives a parked transfer an owner in one transaction, the same way <see cref="ActAsync"/> releases one: the Idempotency-Key is locked, an
+    /// earlier answer under it is replayed (or refused when the request differs), the saga row and then the item are locked, the item records
+    /// the new owner, and the request goes to the audit trail with its answer, a refusal included. A retry of an old assignment therefore
+    /// replays what it answered the first time and never takes the item back from whoever owns it now.
+    /// </summary>
+    public async Task<AssignAnswer> AssignAsync(AssignRequest request, CancellationToken ct)
+    {
+        var hash = request.Hash();
+        await using var connection = await dataSource.OpenConnectionAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await LockKeyAsync(connection, transaction, request.TenantId, request.Actor, request.IdempotencyKey, ct);
+        if (await FindAnswerAsync(connection, transaction, request.TenantId, request.Actor, request.IdempotencyKey, ct) is { } earlier)
         {
-            record.Parameters.AddWithValue(request.TenantId);
-            record.Parameters.AddWithValue(request.Actor);
-            record.Parameters.AddWithValue(request.IdempotencyKey);
-            record.Parameters.AddWithValue(request.TransferId);
-            record.Parameters.AddWithValue(request.Action);
-            record.Parameters.AddWithValue(request.Reason);
-            record.Parameters.AddWithValue(hash);
-            record.Parameters.AddWithValue(answer.Status);
-            record.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)answer.Refused?.Code ?? DBNull.Value });
-            record.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)answer.Refused?.Message ?? DBNull.Value });
-            record.Parameters.Add(new NpgsqlParameter
-            {
-                NpgsqlDbType = NpgsqlDbType.Text,
-                Value = answer.Accepted is null ? DBNull.Value : JsonSerializer.Serialize(answer.Accepted, Json),
-            });
-            record.Parameters.AddWithValue(now);
-            await record.ExecuteNonQueryAsync(ct);
+            await transaction.RollbackAsync(ct);
+            return earlier.Hash == hash
+                ? new AssignAnswer(earlier.Status, Read<TransferAttentionResponse>(earlier.Response), earlier.Refused, true)
+                : new AssignAnswer(422, null, KeyReuse, false);
         }
 
+        var now = time.GetUtcNow();
+        var saga = await PostgresSagaStateStore.LoadForUpdateAsync(connection, transaction, request.TransferId, ct);
+        var item = await LoadItemForUpdateAsync(connection, transaction, request.TransferId, ct);
+        var answer = item is null || item.TenantId != request.TenantId
+            ? new AssignAnswer(404, null, AttentionErrors.NotFound, false)
+            : await AssignItemAsync(connection, transaction, item, request, saga?.Status ?? SagaStatus.NeedsAttention, now, ct);
+        await RecordAsync(
+            connection, transaction,
+            new KeyedAnswer(request.TenantId, request.Actor, request.IdempotencyKey, request.TransferId, AssignRequest.Action, request.Owner, hash, answer.Status,
+                answer.Refused, answer.Assigned is null ? null : JsonSerializer.Serialize(answer.Assigned, Json), now),
+            ct);
         await transaction.CommitAsync(ct);
         return answer;
     }
@@ -219,32 +248,87 @@ public sealed class TransferOpsStore(NpgsqlDataSource dataSource, TimeProvider t
                 saga.Id, request.Action, request.Actor, request.Reason, now, released.Status.ToString(), Map(item, released.Status, now)), null, false);
     }
 
+    private static async Task<AssignAnswer> AssignItemAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, AttentionItem item, AssignRequest request, SagaStatus transferStatus,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        var assigned = item.Assign(request.Owner, request.Actor, now);
+        if (assigned.IsFailure)
+        {
+            return new AssignAnswer(assigned.Error.Type == ErrorType.Validation ? 400 : 409, null, assigned.Error, false);
+        }
+
+        if (assigned.Value.Version != item.Version)
+        {
+            await using var update = new NpgsqlCommand(
+                "UPDATE transfer_attention_items SET status = $3, due_at = $4, version = $5, body = $6::jsonb WHERE transfer_id = $1 AND tenant_id = $2",
+                connection, transaction);
+            Bind(update, assigned.Value);
+            await update.ExecuteNonQueryAsync(ct);
+        }
+
+        return new AssignAnswer(200, Map(assigned.Value, transferStatus, now), null, false);
+    }
+
     public static TransferAttentionResponse Map(AttentionItem i, SagaStatus transferStatus, DateTimeOffset now) =>
         new(i.TransferId, i.TenantId, i.Step, i.Compensating, i.Reason, i.MoneyAtRisk, i.AmountAtRiskMinor, i.Currency, i.OpenedAt, i.DueAt, i.Owner,
             i.Status.ToString(), i.Resolution, i.ResolvedAt, i.IsOverdue(now), transferStatus.ToString(), i.Version,
             [.. i.History.Select(h => new TransferAttentionHistoryResponse(h.At, h.Actor, h.Action, h.Note))]);
 
-    private sealed record EarlierAnswer(string Hash, StaffActionAnswer Answer);
+    private sealed record EarlierAnswer(string Hash, int Status, Error? Refused, string? Response);
+
+    /// <summary>One keyed staff request and its answer, as the audit trail stores it.</summary>
+    private sealed record KeyedAnswer(
+        string TenantId, string Actor, string IdempotencyKey, Guid TransferId, string Action, string Reason, string Hash, int Status, Error? Refused,
+        string? Response, DateTimeOffset At);
+
+    private static T? Read<T>(string? response) where T : class => response is null ? null : JsonSerializer.Deserialize<T>(response, Json);
+
+    private static async Task LockKeyAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, string tenantId, string actor, string idempotencyKey, CancellationToken ct)
+    {
+        await using var lockKey = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", connection, transaction);
+        lockKey.Parameters.AddWithValue($"transfer-staff/{tenantId}/{actor}/{idempotencyKey}");
+        await lockKey.ExecuteNonQueryAsync(ct);
+    }
 
     private static async Task<EarlierAnswer?> FindAnswerAsync(
-        NpgsqlConnection connection, NpgsqlTransaction transaction, StaffActionRequest request, CancellationToken ct)
+        NpgsqlConnection connection, NpgsqlTransaction transaction, string tenantId, string actor, string idempotencyKey, CancellationToken ct)
     {
         await using var command = new NpgsqlCommand(
             "SELECT request_hash, status, error_code, error_message, response FROM transfer_staff_actions WHERE tenant_id = $1 AND actor = $2 AND idempotency_key = $3",
             connection, transaction);
-        command.Parameters.AddWithValue(request.TenantId);
-        command.Parameters.AddWithValue(request.Actor);
-        command.Parameters.AddWithValue(request.IdempotencyKey);
+        command.Parameters.AddWithValue(tenantId);
+        command.Parameters.AddWithValue(actor);
+        command.Parameters.AddWithValue(idempotencyKey);
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct))
         {
             return null;
         }
 
-        var status = reader.GetInt32(1);
-        var accepted = reader.IsDBNull(4) ? null : JsonSerializer.Deserialize<TransferStaffActionResponse>(reader.GetString(4), Json);
         var refused = reader.IsDBNull(2) ? null : new Error(reader.GetString(2), reader.IsDBNull(3) ? string.Empty : reader.GetString(3));
-        return new EarlierAnswer(reader.GetString(0), new StaffActionAnswer(status, accepted, refused, false));
+        return new EarlierAnswer(reader.GetString(0), reader.GetInt32(1), refused, reader.IsDBNull(4) ? null : reader.GetString(4));
+    }
+
+    private static async Task RecordAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, KeyedAnswer answer, CancellationToken ct)
+    {
+        await using var record = new NpgsqlCommand(
+            "INSERT INTO transfer_staff_actions (tenant_id, actor, idempotency_key, transfer_id, action, reason, request_hash, status, error_code, error_message, response, at) " +
+            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)", connection, transaction);
+        record.Parameters.AddWithValue(answer.TenantId);
+        record.Parameters.AddWithValue(answer.Actor);
+        record.Parameters.AddWithValue(answer.IdempotencyKey);
+        record.Parameters.AddWithValue(answer.TransferId);
+        record.Parameters.AddWithValue(answer.Action);
+        record.Parameters.AddWithValue(answer.Reason);
+        record.Parameters.AddWithValue(answer.Hash);
+        record.Parameters.AddWithValue(answer.Status);
+        record.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)answer.Refused?.Code ?? DBNull.Value });
+        record.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)answer.Refused?.Message ?? DBNull.Value });
+        record.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Text, Value = (object?)answer.Response ?? DBNull.Value });
+        record.Parameters.AddWithValue(answer.At);
+        await record.ExecuteNonQueryAsync(ct);
     }
 
     private static async Task<AttentionItem?> LoadItemForUpdateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid transferId, CancellationToken ct)

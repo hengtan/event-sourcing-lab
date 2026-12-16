@@ -60,9 +60,11 @@ public sealed class SagaOrchestrator<TContext>(
     }
 
     /// <summary>
-    /// Turns a parked saga to compensation, without saving it: every step known to be done is undone in reverse order, and a compensation that
-    /// ran out of retries goes on from its cursor. The step a saga parked on with its outcome unknown is not undone, because it may never have
-    /// landed, so whoever forces this confirms first that it did not. Past the pivot there is nothing a compensation may undo, so that is refused.
+    /// Turns a parked saga to compensation, without saving it, which only a saga parked while compensating may take: its compensation goes on
+    /// from the cursor, so no step is undone twice. A saga parked on a forward step is refused. Past the pivot there is nothing a compensation
+    /// may undo. Before it, the saga parked because the step's outcome stayed unknown, and no compensation is safe there: leaving the step alone
+    /// refunds nothing when its effect did land, and undoing it refunds money that never left when it did not. Only running the step again with
+    /// the same idempotency key finds out which, so the caller is told to resume.
     /// </summary>
     public Result<SagaInstance> PlanCompensation(SagaInstance instance)
     {
@@ -71,17 +73,12 @@ public sealed class SagaOrchestrator<TContext>(
             return SagaErrors.NotParked;
         }
 
-        if (instance.CompensationCursor >= 0)
+        if (instance.CompensationCursor < 0)
         {
-            return Touch(instance, SagaStatus.Compensating, "compensation_forced");
+            return instance.NextStep > definition.SettlesAt ? SagaErrors.PastPivot : SagaErrors.OutcomeUnknown;
         }
 
-        if (instance.NextStep > definition.SettlesAt)
-        {
-            return SagaErrors.PastPivot;
-        }
-
-        return Touch(instance, SagaStatus.Compensating, "compensation_forced") with { CompensationCursor = instance.NextStep - 1 };
+        return Touch(instance, SagaStatus.Compensating, "compensation_forced");
     }
 
     /// <summary>Resumes a parked saga and drives it to its next stop. For a store without transactions, and for tests.</summary>

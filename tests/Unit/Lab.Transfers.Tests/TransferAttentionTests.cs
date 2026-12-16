@@ -27,6 +27,35 @@ public class TransferAttentionTests
             };
     }
 
+    /// <summary>
+    /// A ledger that keeps balances and applies each reference once, as Accounts does. While <see cref="Lossy"/> names a call, that call applies
+    /// its effect and then the answer is lost on the way back, so the saga cannot tell whether the money moved.
+    /// </summary>
+    private sealed class LossyLedger : IAccountsGateway
+    {
+        private readonly HashSet<string> _applied = [];
+
+        public Dictionary<Guid, decimal> Balances { get; } = [];
+
+        public string? Lossy { get; set; }
+
+        public Task<Result> DebitAsync(Guid accountId, Guid destinationAccountId, decimal amount, string reference, CancellationToken ct) =>
+            Apply(accountId, -amount, reference, "debit");
+
+        public Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct, Guid? counterpartyAccountId = null) =>
+            Apply(accountId, amount, reference, reference.EndsWith(":refund", StringComparison.Ordinal) ? "refund" : "credit");
+
+        private Task<Result> Apply(Guid accountId, decimal amount, string reference, string kind)
+        {
+            if (_applied.Add(reference))
+            {
+                Balances[accountId] = Balances.GetValueOrDefault(accountId) + amount;
+            }
+
+            return Lossy == kind ? throw new HttpRequestException("Accounts did not answer in time.") : Task.FromResult(Result.Success());
+        }
+    }
+
     private sealed class Notifier(bool fails) : ITransferNotifier
     {
         public Task<Result> NotifyAsync(TransferContext transfer, string reference, CancellationToken ct) =>
@@ -119,6 +148,41 @@ public class TransferAttentionTests
         parked.MoneyAtRisk.ShouldBeFalse();
         parked.AmountAtRiskMinor.ShouldBe(0);
         item.DueAt.ShouldBe(Now.AddHours(24));
+    }
+
+    [Theory]
+    [InlineData("debit", "debit-source", 150, 50)]
+    [InlineData("credit", "credit-destination", 150, 50)]
+    public async Task A_transfer_parked_with_its_outcome_unknown_cannot_be_compensated_by_force_and_a_resume_moves_the_money_exactly_once(
+        string lost, string step, int source, int destination)
+    {
+        var ledger = new LossyLedger { Lossy = lost };
+        var context = Transfer(50m, "BRL");
+        ledger.Balances[context.FromAccountId] = 200m;
+        ledger.Balances[context.ToAccountId] = 0m;
+        var definition = TransferSaga.Define(ledger, new Notifier(false));
+        var store = new InMemorySagaStateStore();
+        var orchestrator = new SagaOrchestrator<TransferContext>(definition, store, SagaRetryPolicy.Immediate(2), TimeProvider.System);
+
+        var parked = await orchestrator.RunAsync(context.TransferId, context, CancellationToken.None);
+        var forced = await orchestrator.CompensateParkedAsync(context.TransferId, CancellationToken.None);
+        var afterRefusal = (await store.LoadAsync(context.TransferId, CancellationToken.None))!;
+        var balancesWhileParked = (ledger.Balances[context.FromAccountId], ledger.Balances[context.ToAccountId]);
+        ledger.Lossy = null;
+        var resumed = await orchestrator.ResumeParkedAsync(context.TransferId, CancellationToken.None);
+
+        parked.History[^1].ShouldBe($"{step}:outcome_unknown");
+        forced.IsFailure.ShouldBeTrue();
+        forced.Error.ShouldBe(SagaErrors.OutcomeUnknown);
+        afterRefusal.Status.ShouldBe(SagaStatus.NeedsAttention);
+        afterRefusal.Version.ShouldBe(parked.Version);
+        definition.IsUnsettled(afterRefusal).ShouldBeTrue();
+        ParkedTransfer.Describe(definition, afterRefusal)!.MoneyAtRisk.ShouldBeTrue();
+        balancesWhileParked.ShouldBe(lost == "debit" ? (150m, 0m) : (150m, 50m));
+        resumed.Value.Status.ShouldBe(SagaStatus.Completed);
+        resumed.Value.History.ShouldNotContain("compensation_forced");
+        ledger.Balances[context.FromAccountId].ShouldBe(source);
+        ledger.Balances[context.ToAccountId].ShouldBe(destination);
     }
 
     [Fact]

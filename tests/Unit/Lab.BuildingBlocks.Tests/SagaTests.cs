@@ -212,6 +212,40 @@ public class SagaTests
         keys.Count.ShouldBe(3);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_saga_parked_with_an_unknown_outcome_refuses_a_forced_compensation_and_stays_parked_until_a_resume_settles_it(int unknownAt)
+    {
+        var log = new List<string>();
+        var keys = new List<string>();
+        var unreachable = true;
+        var def = SagaDefinition<Ctx>.Create("s",
+            unknownAt == 0 ? new KeyRecordingStep("a", StepKind.Compensable, keys, () => unreachable) : new ScriptedStep("a", StepKind.Compensable, log),
+            unknownAt == 1 ? new KeyRecordingStep("p", StepKind.Pivot, keys, () => unreachable) : new ScriptedStep("p", StepKind.Pivot, log),
+            new ScriptedStep("r", StepKind.Retryable, log));
+        var store = new InMemorySagaStateStore();
+        var orchestrator = Orchestrator(def, store);
+        var id = Guid.NewGuid();
+
+        var parked = await orchestrator.RunAsync(id, new Ctx("x"), CancellationToken.None);
+        var compensated = await orchestrator.CompensateParkedAsync(id, CancellationToken.None);
+        var stored = await store.LoadAsync(id, CancellationToken.None);
+        unreachable = false;
+        var resumed = await orchestrator.ResumeParkedAsync(id, CancellationToken.None);
+
+        parked.History[^1].ShouldBe($"{(unknownAt == 0 ? "a" : "p")}:outcome_unknown");
+        orchestrator.PlanCompensation(parked).Error.ShouldBe(SagaErrors.OutcomeUnknown);
+        compensated.IsFailure.ShouldBeTrue();
+        compensated.Error.ShouldBe(SagaErrors.OutcomeUnknown);
+        stored!.Status.ShouldBe(SagaStatus.NeedsAttention);
+        stored.Version.ShouldBe(parked.Version);
+        def.IsUnsettled(stored).ShouldBeTrue();
+        resumed.Value.Status.ShouldBe(SagaStatus.Completed);
+        log.ShouldNotContain(l => l.StartsWith("comp:", StringComparison.Ordinal));
+        resumed.Value.History.ShouldNotContain("compensation_forced");
+    }
+
     [Fact]
     public async Task A_parked_compensation_resumes_from_its_cursor_and_finishes_once()
     {

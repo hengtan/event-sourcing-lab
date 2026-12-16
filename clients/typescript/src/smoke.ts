@@ -693,7 +693,7 @@ async function transferOperations(transferId: string) {
   expect(item.response.status === 404 && errorCode(item.error) === "ops.not_found", "a transfer that never parked has no attention item");
   const assigned = await call("assignTransferAttention", () =>
     lab.transfers.POST("/ops/transfers/attention/{id}/assign", { params: { path, header: key() }, body: { owner: "ana" }, headers: staff }));
-  expect(assigned.response.status === 404, "there is no item to assign");
+  expect(assigned.response.status === 404 && errorCode(assigned.error) === "ops.not_found", "there is no item to assign");
   const resumed = await call("resumeTransfer", () =>
     lab.transfers.POST("/ops/transfers/{id}/resume", { params: { path, header: key() }, body: { reason: "Smoke test." }, headers: staff }));
   expect(resumed.response.status === 409 && errorCode(resumed.error) === "saga.not_parked", "only a parked transfer can be resumed");
@@ -701,7 +701,8 @@ async function transferOperations(transferId: string) {
     lab.transfers.POST("/ops/transfers/{id}/compensate", { params: { path, header: key() }, body: { reason: "Smoke test." }, headers: staff }));
   expect(compensated.response.status === 409 && errorCode(compensated.error) === "saga.not_parked", "only a parked transfer can be compensated");
   const trail = await call("listTransferStaffActions", () => lab.transfers.GET("/ops/transfers/{id}/actions", { params: { path, header: {} }, headers: staff }));
-  expect(trail.data?.map((a) => `${a.action}:${a.status}:${a.actor}`).join() === "resumed:409:ops,compensation_forced:409:ops", "both refused requests are in the audit trail");
+  expect(trail.data?.map((a) => `${a.action}:${a.status}:${a.actor}`).join() === "assigned:404:ops,resumed:409:ops,compensation_forced:409:ops",
+    "every refused request, the assignment included, is in the audit trail");
 }
 
 async function fxQuote() {

@@ -15,7 +15,8 @@ namespace Lab.Transfers.IntegrationTests;
 /// The proof for a transfer that stops with money in the middle. Accounts refuses every credit, so neither the destination nor the refund lands:
 /// the saga parks, the attention item shows the exact amount, the money in transit report shows it too, and once Accounts is back a person
 /// releases the transfer, which finishes exactly once while the item closes and the report returns to zero. The other shape is a credit whose
-/// answer never comes back: the saga parks on it without refunding, and a resume asks again with the same reference.
+/// answer never comes back: the saga parks on it without refunding, a forced compensation is refused because it could pay out twice, and a
+/// resume asks again with the same reference.
 /// </summary>
 public class TransferAttentionTests
 {
@@ -231,11 +232,11 @@ public class TransferAttentionTests
     }
 
     [RequiresInfraFact(5432)]
-    public async Task Forcing_the_compensation_of_a_credit_that_never_landed_refunds_once_and_a_key_reused_for_another_request_is_refused()
+    public async Task A_forced_compensation_is_refused_while_a_credit_outcome_is_unknown_and_a_resume_settles_it_without_paying_twice()
     {
         await using var harness = new TransferHarness();
         CreditOutage? outage = null;
-        await harness.StartTransfersAsync(real => outage = new CreditOutage(real, Fault.NoAnswer), FastSweep);
+        await harness.StartTransfersAsync(real => outage = new CreditOutage(real, Fault.LandsWithNoAnswer), FastSweep);
         var from = await harness.OpenAccountAsync(500m);
         var to = await harness.OpenAccountAsync(0m);
         var id = await harness.StartTransferAsync(from, to, 40m);
@@ -244,21 +245,105 @@ public class TransferAttentionTests
         var key = Guid.NewGuid().ToString();
 
         var missingReason = await SendAsync(harness.Transfers, HttpMethod.Post, $"/ops/transfers/{id}/compensate", new TransferStaffActionRequest(" "), key);
-        var compensated = await SendAsync(harness.Transfers, HttpMethod.Post, $"/ops/transfers/{id}/compensate", new TransferStaffActionRequest("The destination shows no credit."), key);
+        var forced = await SendAsync(harness.Transfers, HttpMethod.Post, $"/ops/transfers/{id}/compensate", new TransferStaffActionRequest("The destination shows no credit."), key);
+        var forcedAgain = await SendAsync(harness.Transfers, HttpMethod.Post, $"/ops/transfers/{id}/compensate", new TransferStaffActionRequest("The destination shows no credit."), key);
+        var stillParked = (await harness.TransferAsync(id))!.Status;
+        var transit = await InTransitAsync(harness);
+        var watch = await WatchAsync(harness);
+        var balancesAfterRefusal = ((await harness.LedgerAsync(from)).Balance, (await harness.LedgerAsync(to)).Balance);
         var reused = await SendAsync(harness.Transfers, HttpMethod.Post, $"/ops/transfers/{id}/resume", new TransferStaffActionRequest("The destination shows no credit."), key);
+        var resumed = await SendAsync(harness.Transfers, HttpMethod.Post, $"/ops/transfers/{id}/resume", new TransferStaffActionRequest("Accounts answers again."), Guid.NewGuid().ToString());
         var closed = await ItemAsync(harness, id, i => i.Status == "Resolved");
+        var actions = await ReadAsync<List<TransferStaffActionRecordResponse>>(await SendAsync(harness.Transfers, HttpMethod.Get, $"/ops/transfers/{id}/actions"));
         var unknown = await SendAsync(
             harness.Transfers, HttpMethod.Post, $"/ops/transfers/{Guid.NewGuid()}/resume", new TransferStaffActionRequest("No such transfer."), Guid.NewGuid().ToString());
 
         missingReason.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        compensated.StatusCode.ShouldBe(HttpStatusCode.Accepted);
-        (await ReadAsync<TransferStaffActionResponse>(compensated)).Action.ShouldBe("compensation_forced");
+        forced.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await ProblemTitleAsync(forced)).ShouldBe("saga.outcome_unknown");
+        forcedAgain.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        forcedAgain.Headers.GetValues(IdempotencyScope.ReplayedHeader).Single().ShouldBe("true");
+        stillParked.ShouldBe("NeedsAttention");
+        transit.Totals.ShouldBe([new MoneyInTransitTotalResponse("BRL", 4_000, 1)]);
+        watch.Parked.ShouldBe(1);
+        watch.Unsettled.ShouldBe(1);
+        balancesAfterRefusal.ShouldBe((460m, 40m));
         reused.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await ProblemTitleAsync(reused)).ShouldBe("idempotency.key_reuse");
+        resumed.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        closed.Resolution.ShouldBe("The transfer finished as Completed.");
+        actions.Select(a => (a.Action, a.Status, a.ErrorCode)).ShouldBe([("compensation_forced", 409, "saga.outcome_unknown"), ("resumed", 202, null)]);
+        (await harness.LedgerAsync(from)).Balance.ShouldBe(460m);
+        (await harness.LedgerAsync(to)).Balance.ShouldBe(40m);
+        (await harness.TransferAsync(id))!.History.ShouldNotContain("compensation_forced");
+        unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [RequiresInfraFact(5432)]
+    public async Task Forcing_the_compensation_of_a_parked_refund_goes_on_from_its_cursor_and_refunds_once()
+    {
+        await using var harness = new TransferHarness();
+        CreditOutage? outage = null;
+        await harness.StartTransfersAsync(real => outage = new CreditOutage(real, Fault.Refused), FastSweep);
+        var from = await harness.OpenAccountAsync(500m);
+        var to = await harness.OpenAccountAsync(0m);
+        var id = await harness.StartTransferAsync(from, to, 40m);
+        var parked = await ItemAsync(harness, id, _ => true);
+        outage!.Down = false;
+
+        var compensated = await SendAsync(
+            harness.Transfers, HttpMethod.Post, $"/ops/transfers/{id}/compensate", new TransferStaffActionRequest("Refund the source."), Guid.NewGuid().ToString());
+        var closed = await ItemAsync(harness, id, i => i.Status == "Resolved");
+
+        parked.Compensating.ShouldBeTrue();
+        compensated.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await ReadAsync<TransferStaffActionResponse>(compensated)).Action.ShouldBe("compensation_forced");
         closed.Resolution.ShouldBe("The transfer finished as Compensated.");
         (await harness.LedgerAsync(from)).Balance.ShouldBe(500m);
         (await harness.LedgerAsync(to)).Balance.ShouldBe(0m);
-        unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await harness.TransferAsync(id))!.History.Count(h => h == "debit-source:compensated").ShouldBe(1);
+    }
+
+    [RequiresInfraFact(5432)]
+    public async Task An_assignment_is_recorded_and_a_retry_of_an_old_one_replays_its_answer_without_taking_the_item_back()
+    {
+        await using var harness = new TransferHarness();
+        await harness.StartTransfersAsync(real => new CreditOutage(real, Fault.Refused), FastSweep);
+        var from = await harness.OpenAccountAsync(100m);
+        var to = await harness.OpenAccountAsync(0m);
+        var id = await harness.StartTransferAsync(from, to, 10m);
+        await ItemAsync(harness, id, _ => true);
+        var first = Guid.NewGuid().ToString();
+        var url = $"/ops/transfers/attention/{id}/assign";
+
+        var toBruno = await SendAsync(harness.Transfers, HttpMethod.Post, url, new AssignTransferAttentionRequest("bruno"), first);
+        var toCarla = await SendAsync(harness.Transfers, HttpMethod.Post, url, new AssignTransferAttentionRequest("carla"), Guid.NewGuid().ToString());
+        var retried = await SendAsync(harness.Transfers, HttpMethod.Post, url, new AssignTransferAttentionRequest("bruno"), first);
+        var reused = await SendAsync(harness.Transfers, HttpMethod.Post, url, new AssignTransferAttentionRequest("dave"), first);
+        var blank = await SendAsync(harness.Transfers, HttpMethod.Post, url, new AssignTransferAttentionRequest(" "), Guid.NewGuid().ToString());
+        var tooLong = await SendAsync(harness.Transfers, HttpMethod.Post, url, new AssignTransferAttentionRequest(new string('x', TransferOps.MaxOwnerLength + 1)), Guid.NewGuid().ToString());
+        var noKey = await SendAsync(harness.Transfers, HttpMethod.Post, url, new AssignTransferAttentionRequest("erin"));
+        var missing = await SendAsync(harness.Transfers, HttpMethod.Post, $"/ops/transfers/attention/{Guid.NewGuid()}/assign", new AssignTransferAttentionRequest("erin"), Guid.NewGuid().ToString());
+        var item = await ReadAsync<TransferAttentionResponse>(await SendAsync(harness.Transfers, HttpMethod.Get, $"/ops/transfers/attention/{id}"));
+        var actions = await ReadAsync<List<TransferStaffActionRecordResponse>>(await SendAsync(harness.Transfers, HttpMethod.Get, $"/ops/transfers/{id}/actions"));
+
+        toBruno.StatusCode.ShouldBe(HttpStatusCode.OK);
+        toBruno.Headers.Contains(IdempotencyScope.ReplayedHeader).ShouldBeFalse();
+        toCarla.StatusCode.ShouldBe(HttpStatusCode.OK);
+        retried.StatusCode.ShouldBe(HttpStatusCode.OK);
+        retried.Headers.GetValues(IdempotencyScope.ReplayedHeader).Single().ShouldBe("true");
+        (await ReadAsync<TransferAttentionResponse>(retried)).ShouldBeEquivalentTo(await ReadAsync<TransferAttentionResponse>(toBruno));
+        reused.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        (await ProblemTitleAsync(reused)).ShouldBe("idempotency.key_reuse");
+        blank.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ProblemTitleAsync(blank)).ShouldBe("ops.owner_required");
+        tooLong.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        noKey.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        missing.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await ProblemTitleAsync(missing)).ShouldBe("ops.not_found");
+        item.Owner.ShouldBe("carla");
+        item.History.Where(h => h.Action == "assigned").Select(h => h.Note).ShouldBe(["bruno", "carla"]);
+        actions.Select(a => (a.Action, a.Reason, a.Status)).ShouldBe([("assigned", "bruno", 200), ("assigned", "carla", 200)]);
     }
 
     [RequiresInfraFact(5432)]
@@ -303,7 +388,7 @@ public class TransferAttentionTests
         (await ReadAsync<TransferStaffActionResponse>(resumed)).Actor.ShouldBe("ana");
         closed.Owner.ShouldBe("bruno");
         closed.History.Select(h => (h.Actor, h.Action)).ShouldBe([("system", "opened"), ("ana", "assigned"), ("ana", "resumed"), ("system", "closed")]);
-        trail.Select(a => (a.Actor, a.Action, a.Status, a.Reason)).ShouldBe([("ana", "resumed", 202, "Accounts is back.")]);
+        trail.Select(a => (a.Actor, a.Action, a.Status, a.Reason)).ShouldBe([("ana", "assigned", 200, "bruno"), ("ana", "resumed", 202, "Accounts is back.")]);
         foreignTrail.Select(a => (a.Actor, a.Status, a.ErrorCode)).ShouldBe([("otto", 404, "transfer.not_found")]);
         (await harness.LedgerAsync(from)).Balance.ShouldBe(300m);
     }

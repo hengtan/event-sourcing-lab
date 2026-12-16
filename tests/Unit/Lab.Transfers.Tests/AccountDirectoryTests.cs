@@ -59,6 +59,30 @@ public class AccountDirectoryTests
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests, 7, 7)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, 120, 30)]
+    [InlineData(HttpStatusCode.TooManyRequests, 0, 1)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, null, 1)]
+    public async Task An_accounts_service_that_asks_to_wait_passes_its_wait_on_within_bounds(HttpStatusCode status, int? askedSeconds, int waitSeconds)
+    {
+        var handler = new Answering(_ =>
+        {
+            var answer = new HttpResponseMessage(status);
+            if (askedSeconds is { } seconds)
+            {
+                answer.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(seconds));
+            }
+
+            return answer;
+        });
+
+        var result = await Directory(handler).CurrencyOfAsync(Guid.NewGuid(), default);
+
+        result.Error.Code.ShouldBe("accounts.unavailable");
+        result.Error.RetryAfter.ShouldBe(TimeSpan.FromSeconds(waitSeconds));
+    }
+
+    [Theory]
     [InlineData("""{"accountId":"00000000-0000-0000-0000-000000000001"}""")]
     [InlineData("not json")]
     public async Task An_account_answer_without_a_currency_is_unavailable_and_asks_to_retry(string body)

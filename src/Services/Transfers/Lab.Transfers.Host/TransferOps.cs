@@ -17,13 +17,15 @@ namespace Lab.Transfers.Host;
 
 /// <summary>
 /// What staff can see and do about transfers that stopped: the money in transit, the attention queue of parked transfers and the two ways out of
-/// it, resume from where the saga stopped or compensate. Every route is staff only and answers for the caller's tenant alone. The two actions are
-/// audited and idempotent: the same Idempotency-Key answers the same thing again and changes nothing more. None of this is offered to the agent
-/// tools, which only read.
+/// it, resume from where the saga stopped or compensate. Every route is staff only and answers for the caller's tenant alone. The writes, the
+/// assignment included, are audited and idempotent: the same Idempotency-Key answers the same thing again and changes nothing more. None of this
+/// is offered to the agent tools, which only read.
 /// </summary>
 public static class TransferOps
 {
     public const int MaxReasonLength = 500;
+
+    public const int MaxOwnerLength = 200;
 
     private const int TransitReadLimit = 5000;
 
@@ -37,7 +39,7 @@ public static class TransferOps
             .Produces<TransferAttentionResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         ops.MapPost("/attention/{id:guid}/assign", AssignAsync).WithName("assignTransferAttention").RequiresIdempotencyKey()
             .Produces<TransferAttentionResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict);
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         ops.MapPost("/{id:guid}/resume", (Guid id, TransferStaffActionRequest body, HttpContext http, TransferOpsStore store,
                 SagaOrchestrator<TransferContext> orchestrator, CancellationToken ct) => ActAsync(id, StaffActionKind.Resume, body, http, store, orchestrator, ct))
             .WithName("resumeTransfer").RequiresIdempotencyKey()
@@ -100,36 +102,29 @@ public static class TransferOps
             ? Results.Ok(TransferOpsStore.Map(item, await StatusOfAsync(sagas, id, ct), time.GetUtcNow()))
             : AttentionErrors.NotFound.ToProblem();
 
-    private static async Task<IResult> AssignAsync(
-        Guid id, AssignTransferAttentionRequest body, HttpContext http, TransferOpsStore store, PostgresSagaStateStore sagas, TimeProvider time,
-        CancellationToken ct)
+    private static async Task<IResult> AssignAsync(Guid id, AssignTransferAttentionRequest body, HttpContext http, TransferOpsStore store, CancellationToken ct)
     {
-        if (!http.Request.TryGetIdempotencyKey(out _))
+        if (!http.Request.TryGetIdempotencyKey(out var key))
         {
             return LabWebExtensions.MissingIdempotencyKey();
         }
 
-        for (var attempt = 0; attempt < 3; attempt++)
+        var owner = body.Owner?.Trim() ?? string.Empty;
+        if (owner.Length is 0 or > MaxOwnerLength)
         {
-            if (await store.GetAsync(id, ct) is not { } item || item.TenantId != TenantOf(http.User))
-            {
-                return AttentionErrors.NotFound.ToProblem();
-            }
-
-            var now = time.GetUtcNow();
-            var assigned = item.Assign(body.Owner?.Trim() ?? string.Empty, Actor(http.User), now);
-            if (assigned.IsFailure)
-            {
-                return assigned.Error.ToProblem();
-            }
-
-            if (assigned.Value.Version == item.Version || await store.TryReplaceAsync(assigned.Value, item.Version, ct))
-            {
-                return Results.Ok(TransferOpsStore.Map(assigned.Value, await StatusOfAsync(sagas, id, ct), now));
-            }
+            return AttentionErrors.OwnerRequired.ToProblem();
         }
 
-        return Error.Conflict("ops.concurrent_update", "The item changed while it was being assigned. Read it again and retry.").ToProblem();
+        var answer = await store.AssignAsync(new AssignRequest(TenantOf(http.User), Actor(http.User), key, id, owner), ct);
+        if (answer.Replayed)
+        {
+            LabMetrics.IdempotencyHit("assignTransferAttention", "replayed");
+            IdempotencyScope.MarkReplayed();
+        }
+
+        return answer.Assigned is { } assigned
+            ? Results.Ok(assigned)
+            : (answer.Refused ?? AttentionErrors.NotFound).ToProblem(answer.Status);
     }
 
     private static async Task<IResult> ActAsync(
@@ -167,15 +162,15 @@ public static class TransferOps
         (await sagas.LoadAsync(id, ct))?.Status ?? SagaStatus.NeedsAttention;
 }
 
+/// <summary>What one sweep of the attention queue counted, exactly as it is handed to the saga gauges that the alerts read.</summary>
+public sealed record TransferWatch(int Parked, int Unsettled, double OldestUnsettledAgeSeconds);
+
 /// <summary>
 /// Keeps the attention queue in step with the sagas. A saga parked in NeedsAttention gets an item (or its item follows it when it parks again),
 /// an item whose saga finished closes, and the gauges report how many sagas are parked, how many hold money in transit and how old the oldest
 /// is. The gauges stay up for as long as the condition lasts, which is what lets an alert fire for as long as money is stuck. Every replica runs
 /// it; the compare-and-set on each item keeps two of them from writing over each other.
 /// </summary>
-/// <summary>What one sweep of the attention queue counted, exactly as it is handed to the saga gauges that the alerts read.</summary>
-public sealed record TransferWatch(int Parked, int Unsettled, double OldestUnsettledAgeSeconds);
-
 public sealed class TransferAttentionMonitor(
     SagaOrchestrator<TransferContext> orchestrator, PostgresSagaStateStore sagas, TransferOpsStore ops, TimeProvider time, IConfiguration configuration,
     ILogger<TransferAttentionMonitor> logger) : BackgroundService

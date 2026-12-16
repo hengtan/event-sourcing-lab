@@ -34,6 +34,11 @@ public static class SagaErrors
 
     public static readonly Error PastPivot = Error.Conflict(
         "saga.past_pivot", "The saga already passed its pivot, so there is nothing a compensation may undo. Resume it instead.");
+
+    public static readonly Error OutcomeUnknown = Error.Conflict(
+        "saga.outcome_unknown",
+        "The saga parked on a step whose outcome is unknown, so a compensation could refund money that never left or undo a transfer whose money " +
+        "already arrived. Resume it instead: the step runs again with the same idempotency key and its real outcome decides what follows.");
 }
 
 public sealed class SagaConcurrencyException(Guid sagaId)
