@@ -1,0 +1,39 @@
+name: Lab logs
+description: >
+  Keeps what a failed stack job needs to be read after the runner is gone: docker compose ps and the full log of every container, with
+  timestamps, one gzip file per service, uploaded as an artifact for seven days. The job log only shows the container states, because a
+  tail of 80 lines per service used to cut off the start of the failure.
+inputs:
+  name:
+    description: Artifact name, unique per job and matrix leg (for example compose-logs-e2e-2)
+    required: true
+  profiles:
+    description: Compose profiles the job started, space separated
+    required: false
+    default: core saga checkout services transfers ledger
+runs:
+  using: composite
+  steps:
+    - name: Write docker compose ps and every container's full log
+      shell: bash
+      env:
+        PROFILES: ${{ inputs.profiles }}
+      run: |
+        dir="$RUNNER_TEMP/compose-logs"
+        mkdir -p "$dir"
+        compose=(docker compose -f infra/docker-compose.yml --env-file .env)
+        read -r -a names <<< "$PROFILES"
+        for profile in "${names[@]}"; do
+          compose+=(--profile "$profile")
+        done
+        "${compose[@]}" ps --all | tee "$dir/ps.txt"
+        while IFS= read -r service; do
+          "${compose[@]}" logs --no-color --timestamps "$service" 2>&1 | gzip -9 > "$dir/$service.log.gz"
+        done < <("${compose[@]}" ps --all --services)
+        du -sh "$dir"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}/compose-logs
+        retention-days: 7
+        if-no-files-found: warn
