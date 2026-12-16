@@ -1,6 +1,6 @@
 ---
 title: Decisions
-lead: Twenty-two trade-offs that shape the system, each with its context, the choice we made and what that choice costs.
+lead: Review the trade-offs that shape the system, each with its context, the choice we made, the alternative we ruled out and what the choice costs.
 sources:
   - docs/en/ARCHITECTURE.md
   - docs/DUAL-WRITE.md
@@ -21,10 +21,15 @@ sources:
   - docs/en/MULTI-REGION-AND-DR.md
   - docs/en/SAGA-VS-TEMPORAL.md
   - docs/en/EVENT-REPLAY.md
+  - docs/en/CI-PIPELINE.md
 ---
 Each decision below is short on purpose: what pushed us, what we chose and what we pay for it. The linked pages hold the detail and the tests that check it.
 
+When the topic page names the alternative we turned down, the decision shows it under Ruled out. A decision that stops holding is never rewritten: it stays where it was, marked as superseded, and points to the decision that replaced it, so you can still read why the old choice made sense at the time.
+
 ## Event sourcing for accounts {#event-sourcing}
+
+@ruled-out A row that stores only the current balance, which says what the balance is but not why it changed.
 
 An account balance is money, so knowing what it is now is not enough. We also need to know why it changed.
 
@@ -34,6 +39,8 @@ The price is that projections lag behind the stream, so reconciliation counts a 
 
 ## One central coordinator for transfers {#orchestration}
 
+@ruled-out Choreography for transfers. Checkout uses it, and there a single order crosses six databases and six topics, which makes it harder to debug.
+
 A transfer touches two accounts, and it has to be put right when the second step fails.
 
 So transfers run as an orchestrated saga that keeps its state in Postgres and compensates the debit when needed. Checkout, which has more services and a payment pivot, is built by choreography instead, so the two styles can be compared side by side.
@@ -41,6 +48,8 @@ So transfers run as an orchestrated saga that keeps its state in Postgres and co
 The price is a coordinator that knows every step and the protocol of the other side. Choreography has its own cost: it is harder to debug, because a single order spans six databases and six topics.
 
 ## Outbox instead of a dual write {#outbox}
+
+@ruled-out Writing the row and publishing to Kafka as two separate steps, where a crash in between loses an event or invents one.
 
 Writing to the database and publishing to Kafka are two separate writes, and a crash between them either loses an event or invents one.
 
@@ -66,6 +75,8 @@ The simulator invents settlement times and file formats. Configuration picks the
 
 ## Tenant data answers 404 {#tenant-404}
 
+@ruled-out A 403 for another tenant's data, which would confirm that the id exists.
+
 Several partner banks share one platform, and none of them may see another's data.
 
 So the tenant comes from the token and is carried to every command, event, read model row and ledger account. Asking for another tenant's data returns 404, exactly like asking for data that does not exist.
@@ -73,6 +84,8 @@ So the tenant comes from the token and is carried to every command, event, read 
 The isolation lives at the application and read model level. There is no stream per tenant, so this is not physical isolation.
 
 ## SLO burn alerts, not error counts {#slo}
+
+@ruled-out Paging on error counts, which wakes people up for noise.
 
 Paging on every failed request wakes people up for noise.
 
@@ -82,6 +95,8 @@ The thresholds come from published practice and were tested with synthetic serie
 
 ## A gateway so the browser holds no token {#bff}
 
+@ruled-out Keeping the token in browser storage, where any script on the page can read it.
+
 A token in browser storage can be read by any script running on the page.
 
 So a BFF on the console's origin keeps the tokens encrypted on the server, and the browser gets an opaque `HttpOnly` cookie. Unsafe requests also need a custom header and an allowed origin.
@@ -89,6 +104,8 @@ So a BFF on the console's origin keeps the tokens encrypted on the server, and t
 That costs one more hop and a session store that has to be available, because the BFF fails closed when it is down. It also does not stop a script that runs while the page is open.
 
 ## Read-only tools for agents {#agent-tools}
+
+@ruled-out Tools that write. One would only come in through an explicit decision by the owner, never for convenience.
 
 An AI agent can help operate the platform, but it must never be able to move money.
 
@@ -98,6 +115,8 @@ The chain detects edits but cannot prevent them. Tokens cannot be revoked before
 
 ## One money type, converted at the edges {#money}
 
+@ruled-out Rewriting the stored `decimal` events in place, because a stored event is never edited.
+
 Accounts kept amounts as `decimal` major units while the Ledger used `long` minor units, and nothing checked the currency exponent. As a result, a fraction of a cent could be stored, and a transfer moved 10 reais into a yen account as 10 yen.
 
 So the shared kernel now has one `Money` type: minor units, an ISO 4217 currency with its exponent, checked arithmetic and a split that never loses a cent. Commands, ledger journals and the transfer debit all convert to it. Later, the Accounts money events got new versions with `amountMinor` and `currency`. The old `decimal` events are not rewritten: an upcaster takes the currency from the stream's opening event and converts each one on read, and an amount with no exact conversion makes the read fail instead of being rounded.
@@ -105,6 +124,8 @@ So the shared kernel now has one `Money` type: minor units, an ISO 4217 currency
 Accounts still speaks `decimal` on the wire, in the snapshot and in projections, and moving those to minor units needs a versioned API field. Failing closed has a cost too: a single old event with a fraction of a cent blocks the account and the projections that read it until someone writes a compensation, and there is no tool for that yet.
 
 ## A tenant quota that fails open {#tenant-quota}
+
+@ruled-out Failing closed by default, which would turn a Redis outage into an outage of every money write.
 
 A per-caller limit used to live inside each process, so N replicas allowed N times the limit, and many callers from one tenant can still take every write slot away from the others.
 
@@ -116,6 +137,8 @@ Later, in the local stack, the per-caller limit itself moved to Redis for Accoun
 
 ## A cell for the large tenant, moved only when the money matches {#ledger-cells}
 
+@ruled-out Relying on the tenant quota alone, which does nothing against one slow query that locks a table or fills the pool.
+
 Logical isolation leaves every tenant on the same Postgres. A single large tenant that locks a table or fills the pool slows down every other tenant, and a quota does nothing against one slow query.
 
 So the ledger journals live in cells. Each cell is its own Postgres database or schema, with its own pool and its own write bulkhead, and the tenant catalog says which cell each tenant belongs to. The domain only sees the journal store port, and a router picks the cell on every call. To move a tenant, a tool freezes its writes (503 with Retry-After), copies its journals with the same ids and flips the placement only when both cells give the same checksum and a zero trial balance. Any other outcome aborts the move and leaves the tenant where it was.
@@ -123,6 +146,8 @@ So the ledger journals live in cells. Each cell is its own Postgres database or 
 The tenant cannot write while it is being copied, so a move needs a quiet moment. Only the journals are split: the aggregate streams, the ops queue and the placement directory stay shared, and the demo runs a single cell.
 
 ## One close reference decides a hold {#fund-holds}
+
+@ruled-out An expiry timer inside one process, which dies on a restart and fires twice with two replicas.
 
 A hold must end exactly once: captured before its deadline, released, or expired after it. Expiry cannot hang on a timer in one process, because that timer dies on a restart and runs twice with two replicas. On top of that, the ledger posts a journal before it appends the event, so two different closes could each post money before one of them loses on the stream.
 
@@ -132,6 +157,8 @@ The price is that expiry lags by up to one polling interval, and a replica whose
 
 ## The tenant event feed reads its own projection {#tenant-feed}
 
+@ruled-out Filtering the event store by tenant on every request, which makes a small tenant pay for the large tenants' traffic, and an outbox table that Accounts doesn't have and would have to keep in step.
+
 An integrator that missed broker deliveries needs to fetch its tenant's events again, in order, without ever seeing another tenant's. Only the opening event names the tenant, so filtering the event store on every request would make a small tenant's page pay for every event the large tenants wrote before it.
 
 So a projection copies each integration event into a Mongo collection keyed by tenant and stream position, with an index on both. A page is one range scan over the caller's tenant, the cursor is that position behind an opaque wrapper that refuses another tenant's cursor, and a rebuild writes the same entries with the same cursors.
@@ -139,6 +166,8 @@ So a projection copies each integration event into a Mongo collection keyed by t
 The price is one more write per event and a copy of every event kept with no retention yet. The feed covers Accounts only.
 
 ## A read that arrives too early gets a 409 {#read-your-writes}
+
+@ruled-out Reading the stream on every request, which gives up the cheap reads the projection exists for, and answering 425 or 503 instead of 409.
 
 Right after a deposit, the balance read from the projection can still be the old one, and a client that shows it makes the customer think the money is gone. Reading the stream every time would fix that, but it would give up the cheap reads the projection exists for.
 
@@ -148,6 +177,8 @@ The price is a stream read and a short wait on reads that ask for it, and a clie
 
 ## Statement exports run as durable jobs {#statement-export}
 
+@ruled-out Building the file while the request stays open, which ties up a connection and loses the work on a restart.
+
 A long statement takes a while to build and has to land in an object store that might be down at that moment, so holding the request open for it would tie up a connection and lose the work on a restart. The customer also needs to download the file without the service streaming it.
 
 So the request only stores a job in Mongo and answers 202, and a worker in every replica takes jobs with a lease through one atomic update. The object key comes from the job id and the end of the range is fixed when the job is created, which means a retry after a crash writes the same file over the same key. The customer downloads through a short-lived pre-signed URL, and a bucket lifecycle rule deletes the file once the retention ends.
@@ -155,6 +186,8 @@ So the request only stores a job in Mongo and answers 202, and a worker in every
 The price is one more piece of infrastructure to run, a status to poll instead of an answer, and a delay of up to one lease before a job held by a dead worker is picked up again. The file is built in memory, so it has a size cap.
 
 ## A hot account spreads its credits and keeps its debits in one place {#hot-account}
+
+@ruled-out Spreading debits across the shards with a reservation on each, which brings back money in transit and a saga for a plain withdrawal.
 
 A merchant account that takes hundreds of credits at once turns its own stream into a queue: each append waits on the revision of the one before it, and in a local run with 1000 simultaneous credits only about 2% got in before running out of attempts.
 
@@ -172,6 +205,8 @@ The price is lag nobody has a target for yet: projection lag has no alert, and e
 
 ## Distributed to study it, a modular monolith to start a product {#modular-monolith}
 
+@ruled-out Microservices for a new product with a small team, which charge up front in networking, observability, contract versioning and eventual consistency.
+
 Dual writes, compensating sagas, at-least-once delivery and lagging projections only show up once there are several processes and several databases, and those are the problems the lab exists to study.
 
 So the lab stays split into services, each with its own database. A small team starting the same product would begin with a modular monolith instead: one process, one schema per module, boundaries locked by architecture tests and events leaving through an outbox. A module would only move out when a measured signal shows up, such as a different scale, a different release pace, failure isolation, a security boundary or a dedicated team.
@@ -180,6 +215,8 @@ The price of the lab's choice is more processes, contracts and failure points th
 
 ## One writer per account, even with two regions {#multi-region}
 
+@ruled-out Active-active for money, where each region would approve a withdrawal against the same balance, and synchronous consensus across regions, which makes every write pay a cross-region round trip.
+
 Losing a region must not lose money, but two regions that both accept debits on the same account would each approve a withdrawal against the same balance.
 
 So the design is a primary and a secondary region with asynchronous replicas, a runbook that freezes writes, promotes the replicas and checks that every currency's trial balance comes to zero before reopening, and no active-active for money. Active-active only works per tenant, with each tenant writing in its home region.
@@ -187,6 +224,8 @@ So the design is a primary and a secondary region with asynchronous replicas, a 
 None of this is deployed: the Bicep describes one region with no high availability, the RPO and RTO figures are targets, and no failover has been rehearsed.
 
 ## A small saga engine of our own, until a flow needs to wait {#saga-engine}
+
+@ruled-out A durable workflow engine such as Temporal, which is one more cluster to run before any flow needs to wait.
 
 A transfer needs state that survives a crash, a refund when the credit fails and steps that never run twice, and a full workflow platform is one more cluster to run.
 
@@ -201,3 +240,24 @@ Stored events are never rewritten, so every future version of a projector or an 
 So a small recorded corpus, anonymized, with one account still in the v1 format and half of the money events still in `decimal`, goes through every projector, the aggregate folds and the upcaster chain in CI, and each result has to match an approved file byte for byte. A difference fails the build with a readable diff, and approving a new output is a deliberate step on a workstation that then goes through review. Breaking the deposit upcaster or the monthly spending projector on purpose failed exactly the file that depended on it.
 
 The price is an approval step whenever a projection is meant to change, and coverage that stops where the corpus stops: it was recorded from in-memory scenarios, not captured from a real event store, and Mongo and Postgres mappings don't go through the replay.
+
+## The server builds the images it runs {#build-on-server}
+
+@superseded-by build-once
+
+The public demo runs on a single server, and the first deploy took the shortest path from a commit to a running stack.
+
+So the deploy script synced the code to the server and built every image there, one at a time under `nice` and `ionice`. In CI, each job that started the full stack built the same images again on its own runner.
+
+The price was an image in production that was never the one the tests had run against, a build that loaded the server, and one commit compiled several times in every run.
+
+## Images are built once and promoted by digest {#build-once}
+
+@supersedes build-on-server
+@ruled-out Rebuilding the commit in every stack job and again on the server, which is the decision this one replaces, and trusting the `sha-<commit>` tag, which can move after the tests ran.
+
+Several CI jobs and the server each compiled the same commit, so what reached production was never byte for byte what the tests had exercised.
+
+So one job builds every image of the commit once with `docker buildx bake`, pushes it and publishes a map from each name to its digest. Every job that starts the stack pulls those digests, and it fails instead of building when the map is missing. On `main`, a promote step that waits for every other job checks the release record and only then tags the tested digests, and the deploy script reads the digests from that record and pulls them, with nothing built on the server.
+
+The price is a registry the server has to reach. The deploy by digest is written but hasn't run against the server yet, an emergency path can still build there, and the checkout integration group still builds its Service Bus simulator on its own runner. The full path is on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).

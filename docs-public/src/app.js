@@ -44,6 +44,8 @@
       var url = location.origin + location.pathname + "#" + fg.id;
       if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { fl.classList.add("is-done"); setTimeout(function () { fl.classList.remove("is-done"); }, 1400); }, function () {});
     }
+    var cp = e.target.closest && e.target.closest("[data-copy-page]");
+    if (cp) copyPage(cp);
     var fo = e.target.closest && e.target.closest("[data-fig-open]");
     if (fo) openFigure(fo.closest(".figure"));
     var sc = e.target.closest && e.target.closest("[data-scroll]");
@@ -51,6 +53,31 @@
     var y = e.target.closest && e.target.closest("[data-helpful] [data-yes], [data-helpful] [data-no]");
     if (y) { var h = y.closest("[data-helpful]"); $$("button", h).forEach(function (x) { x.hidden = true; }); $(".helpful-thanks", h).hidden = false; }
   });
+
+  var more = $("[data-page-more]");
+  if (more) {
+    document.addEventListener("click", function (e) { if (more.open && !more.contains(e.target)) more.open = false; });
+    more.addEventListener("keydown", function (e) { if (e.key === "Escape" && more.open) { more.open = false; $("summary", more).focus(); } });
+  }
+
+  function copyPage(btn) {
+    var label = $("[data-copy-label]", btn);
+    var status = $("[data-copy-status]", btn.parentNode);
+    var idle = label.getAttribute("data-idle") || label.textContent;
+    label.setAttribute("data-idle", idle);
+    if (!navigator.clipboard || !window.fetch) return;
+    fetch(btn.getAttribute("data-copy-page")).then(function (r) {
+      if (!r.ok) throw new Error(String(r.status));
+      return r.text();
+    }).then(function (md) { return navigator.clipboard.writeText(md); }).then(function () {
+      var done = btn.getAttribute("data-done");
+      btn.classList.add("is-done");
+      label.textContent = done;
+      if (status) status.textContent = done;
+      clearTimeout(btn._t);
+      btn._t = setTimeout(function () { btn.classList.remove("is-done"); label.textContent = idle; if (status) status.textContent = ""; }, 1600);
+    }, function () {});
+  }
 
   function openFigure(fig) {
     var d = document.createElement("dialog");

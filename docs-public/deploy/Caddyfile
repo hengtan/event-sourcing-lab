@@ -22,6 +22,12 @@
 	@pages not path /docs/assets/*
 	header @pages Cache-Control "no-cache"
 
+	@markdown path *.md
+	header @markdown Content-Type "text/markdown; charset=utf-8"
+
+	@llms path /docs/llms.txt
+	header @llms Content-Type "text/plain; charset=utf-8"
+
 	redir / /docs/ 302
 
 	handle /docs* {

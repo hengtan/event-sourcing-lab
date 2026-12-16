@@ -62,12 +62,12 @@
     },
     "change-policy": {
       "pages": {
-        "en": "68fd00fd45b7f9fd",
-        "pt": "732cf24f79b1a7e5"
+        "en": "c848d431518169e3",
+        "pt": "68d4524757cfd305"
       },
       "sources": {
-        "AGENTS.md": "db16fcd5bfee7c4b3ecb8d9223c2a532faf8f5b3b66fa7854405a7543859a2dc",
-        "docs/DOCUMENTACAO-VISUAL.md": "9ddf36a7f707e940e737a49cc2fd6a62cba115defb01de036c4e2add58f05b3b"
+        "AGENTS.md": "18f4d9785b76e02c5fad685743cda28004f5520e0fa6126a1ff6f50d62dd8d76",
+        "docs/DOCUMENTACAO-VISUAL.md": "f66556989b637d2a932fd97c1c0b64cee3aacbb6fc6eafcf21258c26690fab27"
       }
     },
     "updates": {
@@ -83,8 +83,8 @@
     },
     "decisions": {
       "pages": {
-        "en": "eeb0cb0bd37863ab",
-        "pt": "a518a6a8d96a1917"
+        "en": "a9642cfc77617ba2",
+        "pt": "2382c5e55f94166d"
       },
       "sources": {
         "docs/AGENTES.md": "b2ec755261fb5e3ad03e214cca76fd3b64c0538d842059f6f6656d721f75fa56",
@@ -93,6 +93,7 @@
         "docs/CACHE-QUENTE.md": "91ca3ade9c79b016bde40a29f0f9eea01f1ab82f5b048852b2fed1ee0e0a8049",
         "docs/DUAL-WRITE.md": "93999f6060bd5753c06e5b088624ea3d5aebaa705e8bc37cac346dba2ad76654",
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
+        "docs/en/CI-PIPELINE.md": "14a423690b5814df8ee63b92e11188bf644ffb5cdeb6ad8e163732164991d4cc",
         "docs/en/CONSISTENCY-PER-OPERATION.md": "1810931944dc82544c55eaaabf1c14078944d9b454cdf3c4c7de61841774bf74",
         "docs/en/EVENT-REPLAY.md": "e8d8ea169196d298c09868dc85024bdc9f404b208a3ef013c50042e656d3e6ac",
         "docs/en/HOT-ACCOUNT.md": "f9a94de9c191209b74868e70720b8ccc73450f0c761d3e3945e444fc28c9586d",
@@ -209,7 +210,7 @@
         "pt": "518a50a0404d4b45"
       },
       "sources": {
-        "AGENTS.md": "db16fcd5bfee7c4b3ecb8d9223c2a532faf8f5b3b66fa7854405a7543859a2dc",
+        "AGENTS.md": "18f4d9785b76e02c5fad685743cda28004f5520e0fa6126a1ff6f50d62dd8d76",
         "docs/AGENTES.md": "b2ec755261fb5e3ad03e214cca76fd3b64c0538d842059f6f6656d721f75fa56",
         "docs/diagramas/fontes/agent-guardrails.json": "c80d109f6f1d0e0acc2f1361e2d328831e705c15f69bd2339be1294586e85f76",
         "docs/REVIEW-RULES.md": "6795af23ad51ada0bdff12e7dd137be1ce5a5e82fea71ff14e14382df718f6b6"
@@ -326,7 +327,7 @@
         "pt": "08a2a867d5e79804"
       },
       "sources": {
-        "AGENTS.md": "db16fcd5bfee7c4b3ecb8d9223c2a532faf8f5b3b66fa7854405a7543859a2dc",
+        "AGENTS.md": "18f4d9785b76e02c5fad685743cda28004f5520e0fa6126a1ff6f50d62dd8d76",
         "docs/AGENTES.md": "b2ec755261fb5e3ad03e214cca76fd3b64c0538d842059f6f6656d721f75fa56",
         "docs/EXPLICAR-DIVERGENCIA.md": "2e26f09ddd79fe1de87b4ac365255e44f64e3eeee9545e5c2dc9c69b351ab5e1",
         "src/BuildingBlocks/Lab.AgentTools": "632b261cde234479c5ec361f2ab443e232210a4053a687df6191d8be3deb1321",
