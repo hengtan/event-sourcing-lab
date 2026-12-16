@@ -2,11 +2,12 @@ import { Check, ChevronDown, ChevronUp, Fingerprint, ExternalLink } from "lucide
 import { useState } from "react";
 import { useDetailsShown } from "../../lib/claims";
 import { t } from "../../lib/i18n";
-import { localeFor } from "../../lib/money";
+import { formatMoneyExact, localeFor } from "../../lib/money";
 import { jaegerUrl, traceUrl } from "../../lib/lab";
 import { Amount, Badge, Description, Money, Sheet, Skeleton } from "../../ui";
 import { describeLine } from "./describe";
-import { postingTotals, type JournalView } from "./journal";
+import { checkJournal, type JournalView } from "./journal";
+import { JournalStamp, problemText } from "./JournalStamp";
 import type { Line } from "./model";
 import { maskOf } from "./useAccounts";
 
@@ -28,8 +29,7 @@ export function LineDrawer({ open, onOpenChange, line, balance, currency, accoun
   const view = describeLine(line);
   const Icon = view.icon;
   const when = new Date(line.at).toLocaleString(localeFor(currency), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "");
-  const totals = entry ? postingTotals(entry.postings) : undefined;
-  const balanced = totals ? totals.debitCents - totals.creditCents : undefined;
+  const check = entry ? checkJournal(entry, { accountId, amount: line.amount }) : undefined;
   const correlationId = line.correlationId ?? entry?.correlationId ?? undefined;
   const eventType = line.eventType || entry?.eventType;
   const revision = line.revision ?? entry?.revision;
@@ -64,6 +64,7 @@ export function LineDrawer({ open, onOpenChange, line, balance, currency, accoun
           </button>
           {proof && (
             <div className="proof">
+              <p className="proof-lead">{t("drawer.proofLead")}</p>
               <dl className="pk-list">
                 <div className="pk-row"><dt>{t("drawer.kind")}</dt><dd><span className="evt" data-testid="drawer-event-type">{eventType}</span></dd></div>
                 {revision !== undefined && revision !== null ? <div className="pk-row"><dt>{t("drawer.revision")}</dt><dd className="num">{revision}</dd></div> : null}
@@ -74,8 +75,11 @@ export function LineDrawer({ open, onOpenChange, line, balance, currency, accoun
                 <div className="pk-row"><dt>{t("drawer.trace")}</dt><dd><a className="link" href={trace} target="_blank" rel="noopener noreferrer">{correlationId ? t("drawer.traceThis") : t("drawer.traceSearch")}<ExternalLink size={14} aria-hidden="true" /></a></dd></div>
               </dl>
               <div className="ledger">
-                <h3 className="ledger-t">{t("drawer.ledger")}</h3>
-                {entry ? (
+                <div className="ledger-head">
+                  <h3 className="ledger-t">{t("drawer.ledger")}</h3>
+                  {check && <JournalStamp problem={check.problem} />}
+                </div>
+                {entry && check ? (
                   <>
                     {entry.postings.map((p, i) => (
                       <div key={`${p.ledger}-${i}`} className="lg">
@@ -86,8 +90,11 @@ export function LineDrawer({ open, onOpenChange, line, balance, currency, accoun
                     ))}
                     <div className="lg-sum">
                       <span>{t("drawer.debitsMinusCredits")}</span>
-                      <b>{balanced === 0 && <Check size={14} aria-hidden="true" />}<Money value={(balanced ?? 0) / 100} currency={currency} /></b>
+                      <b data-off={check.difference === 0 ? undefined : "true"}>
+                        {check.difference === 0 ? <><Check size={14} aria-hidden="true" /><Money value={0} currency={currency} /></> : <span className="num">{formatMoneyExact(check.difference, currency)}</span>}
+                      </b>
                     </div>
+                    {check.problem && <p className="lg-problem" data-testid="journal-problem">{problemText(check.problem, check.difference, currency)}</p>}
                   </>
                 ) : journalLoading ? (
                   <Skeleton height={32} />

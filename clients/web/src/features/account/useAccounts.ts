@@ -10,6 +10,7 @@ export interface AccountRow {
   balance?: number;
   currency?: string;
   trend?: number[];
+  readAt?: number;
 }
 
 export const maskOf = (id: string): string => `•••• ${id.slice(-4)}`;
@@ -32,6 +33,7 @@ interface Loaded {
   balance: number;
   currency: string;
   trend?: number[];
+  readAt: number;
 }
 
 export function useAccountRows(api: Partial<AccountsApi>, known: readonly KnownAccount[], withTrend = false) {
@@ -73,7 +75,7 @@ export function useAccountRows(api: Partial<AccountsApi>, known: readonly KnownA
             if (cancelled || !ledger.data) return;
             loaded++;
             const trend = statement?.data ? buildSeries(statement.data.lines, 30).map((b) => b.closeCents) : undefined;
-            setLedgers((prev) => ({ ...prev, [id]: { balance: ledger.data.balance, currency: ledger.data.currency, trend } }));
+            setLedgers((prev) => ({ ...prev, [id]: { balance: ledger.data.balance, currency: ledger.data.currency, trend, readAt: Date.now() } }));
           } catch {
             return;
           }
@@ -96,6 +98,6 @@ export function useAccountRows(api: Partial<AccountsApi>, known: readonly KnownA
 
   const ownIds = mine ?? [];
   const ids = [...new Set([...ownIds, ...(knownKey ? knownKey.split(",") : [])])];
-  const rows: AccountRow[] = ids.map((id) => ({ id, own: ownIds.includes(id), balance: ledgers[id]?.balance, currency: ledgers[id]?.currency, trend: ledgers[id]?.trend }));
+  const rows: AccountRow[] = ids.map((id) => ({ id, own: ownIds.includes(id), balance: ledgers[id]?.balance, currency: ledgers[id]?.currency, trend: ledgers[id]?.trend, readAt: ledgers[id]?.readAt }));
   return { rows, loading: mine === undefined, failed, retry };
 }
