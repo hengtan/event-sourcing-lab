@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Lab.Web;
@@ -17,7 +18,7 @@ public static class LabWebExtensions
     public const string DefaultFrontOrigin = "http://localhost:5173";
     private const string CorsPolicy = "frontend";
 
-    public static IServiceCollection AddLabWeb(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddLabWeb(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
         var origins = configuration.GetSection("Cors:Origins").Get<string[]>() is { Length: > 0 } configured ? configured : [DefaultFrontOrigin];
 
@@ -32,7 +33,7 @@ public static class LabWebExtensions
             services.AddMongoTokenRevocation(configuration);
         }
 
-        services.AddLabAuth(configuration);
+        services.AddLabAuth(configuration, environment);
         services.AddLabProblemResponses();
         services.AddLabStreams(configuration);
         services.AddLabRateLimiting(configuration);
@@ -107,7 +108,7 @@ public static class LabWebExtensions
         LabRateLimiting.UseLabRateLimiting(app);
         LabTenantQuota.UseLabTenantQuota(app);
         WriteCapacity.UseLabWriteCapacity(app);
-        app.MapOpenApi();
+        app.MapOpenApi().AllowAnonymous();
         app.MapHealthEndpoints();
         return app;
     }

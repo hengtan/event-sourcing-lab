@@ -39,3 +39,13 @@ Antes de remover, a regra é depreciar. Marque a operação com `deprecated: tru
 ## Como rodar local
 
 `make api-breaking` compara a sua árvore com o merge base de `origin/main`, e `make api-breaking-test` roda os testes do portão, que montam um repositório descartável com um commit base e um commit de pull request para provar que remover campo e estreitar enum deixam o portão vermelho, que um campo opcional novo passa e que a exceção precisa do rótulo e da entrada.
+
+## Entradas
+
+### Negado por padrão nos serviços do checkout
+
+Contratos: `inventory`, `antifraud`, `invoices`, `notifications`, `payments`.
+
+- O que mudou: seis operações que eram anônimas agora exigem token bearer, `GET /stock/{sku}`, `PUT /stock/{sku}`, `GET /flags/{orderId}`, `GET /invoices/{orderId}`, `GET /notifications/{orderId}` e `GET /payments/{orderId}`. O `PUT /stock/{sku}` também exige papel de staff, e um token de cliente recebe 403.
+- Por quê: toda rota de um host construído sobre a pilha web compartilhada passa a ser negada, a menos que declare o contrário, e essas leituras e a escrita de estoque estavam abertas por omissão, não por decisão.
+- Como um cliente migra: mande o mesmo `Authorization: Bearer` que os outros contratos já recebem. Pelo BFF nada muda para um cliente logado que lê esses recursos; só staff define estoque.

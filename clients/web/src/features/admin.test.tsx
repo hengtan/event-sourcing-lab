@@ -35,6 +35,15 @@ describe("StockScreen", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("número inteiro");
     expect(PUT).not.toHaveBeenCalled();
   });
+
+  it("says setting the stock is for staff when the inventory answers 403", async () => {
+    const { api, PUT } = fakeStock(10);
+    PUT.mockImplementationOnce(async () => ({ data: undefined, error: undefined, response: new Response(null, { status: 403 }) }) as never);
+    render(<StockScreen api={api} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Definir estoque" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Só a equipe de operação pode repor o estoque.");
+    expect(screen.queryByTestId("stock-available")).not.toBeInTheDocument();
+  });
 });
 
 describe("PrivacyScreen", () => {

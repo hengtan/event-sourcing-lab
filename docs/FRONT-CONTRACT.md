@@ -149,4 +149,4 @@ Todo serviço aceita, sem configuração, a origem `http://localhost:5173` (o se
 - O `failureReason` é texto do servidor, escrito em inglês e com ids dentro, por isso não o mostre direto: mapeie para uma frase sua.
 - `reason` do pedido cancelado tem o formato `out_of_stock:<sku>` ou `payment_declined:<motivo>`.
 - Cada serviço do checkout guarda a sua visão do pedido: `GET /payments/{orderId}`, `/invoices/{orderId}`, `/notifications/{orderId}` e `/flags/{orderId}`. Um `404` significa "ainda não reagiu" (ou, no antifraude, "sem alerta"), não erro, e um pedido cancelado nunca tem pagamento nem nota.
-- `PUT /stock/{sku}` recebe `{ "available": n }`, não `quantity`, e sem estoque todo pedido novo é cancelado.
+- `PUT /stock/{sku}` recebe `{ "available": n }`, não `quantity`, e sem estoque todo pedido novo é cancelado. Só a equipe (`operator` ou `admin`) repõe estoque: um cliente recebe 403, e o console mostra "Só a equipe de operação pode repor o estoque.".
