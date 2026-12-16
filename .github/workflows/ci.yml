@@ -593,7 +593,7 @@ jobs:
       - name: Boot deploy/vps/docker-compose.yml with the deploy library, check the hardening of every container, seed and run the smoke
         env:
           IMAGES_JSON: ${{ needs.images.outputs.images }}
-          SEED_DAYS: "7"
+          SEED_DAYS: "30"
         run: scripts/vps/ci-boot.sh
       - if: failure()
         run: |
