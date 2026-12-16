@@ -13,13 +13,19 @@ runner without the stack, where every test that needs real infrastructure skips 
 summary keeps the count without burying the failures under that list.
 
 Coverage is merged per assembly as a union: a line counts as covered when any report of the suite saw it run, and a branch point keeps
-the highest number of covered branches any report saw. The collector writes each report twice (once in a GUID folder and once under the
-TRX run folder), and the union makes that harmless. The numbers are a report of what the job ran, never a threshold.
+the highest number of covered branches any report saw. A line is known by the absolute path of its file and its number. The `filename`
+of a Cobertura class is relative to a `<source>` root the collector picks per report (the repository, `src/` or a deeper folder,
+depending on which projects the test assembly loads), so the same file arrives under different names in different reports; joining
+each name with its root gives every report the same key for the same line. The collector also writes each report twice (once in a GUID
+folder and once under the TRX run folder), and with one key per line the copy adds nothing. Generated code under an `obj/` folder is
+left out, because it measures the code generators, not the code of the lab. The numbers are a report of what the job ran, never a
+threshold.
 
 The script only reports. It always exits 0 on valid arguments, because the `dotnet test` step already decided whether the job is red,
 and a report that failed the job would hide the real failure behind its own.
 """
 import pathlib
+import posixpath
 import re
 import sys
 import xml.etree.ElementTree as ElementTree
@@ -80,17 +86,41 @@ def read_trx(path):
     }
 
 
+def source_file(roots, filename):
+    """The absolute path of a Cobertura `filename`, joined with the `<source>` root it is relative to.
+
+    A report with one root, which is what the collector writes for the lab, needs no look at the disk. A report with several roots names
+    each file relative to one of them; the root under which the file exists wins, and the first root stands in when the file is not on
+    this machine, as when the reports are read after the run."""
+    name = filename.replace("\\", "/")
+    if not roots or posixpath.isabs(name):
+        return posixpath.normpath(name) if name else name
+    joined = [posixpath.normpath(posixpath.join(root.replace("\\", "/"), name)) for root in roots]
+    if len(joined) == 1:
+        return joined[0]
+    return next((path for path in joined if pathlib.Path(path).is_file()), joined[0])
+
+
+def generated(path):
+    """Whether a source file was written by a generator into an `obj/` folder during the build."""
+    return "obj" in path.split("/")[:-1]
+
+
 def read_coverage(path, merged):
-    """Adds one Cobertura report to `merged`: assembly -> (file, line) -> [hit, covered branches, branches]."""
+    """Adds one Cobertura report to `merged`: assembly -> (absolute file, line) -> [hit, covered branches, branches]."""
     try:
         root = ElementTree.parse(path).getroot()
     except (OSError, ElementTree.ParseError):
         return False
+    roots = [source.text.strip() for source in root.findall("sources/source") if source.text and source.text.strip()]
     for package in root.iter("package"):
         lines = merged.setdefault(package.get("name", "?"), {})
         for cls in package.iter("class"):
+            file = source_file(roots, cls.get("filename", ""))
+            if generated(file):
+                continue
             for line in cls.findall("lines/line"):
-                key = (cls.get("filename", ""), line.get("number", ""))
+                key = (file, line.get("number", ""))
                 entry = lines.setdefault(key, [False, 0, 0])
                 entry[0] = entry[0] or int(line.get("hits", "0")) > 0
                 found = re.search(r"\((\d+)/(\d+)\)", line.get("condition-coverage") or "")

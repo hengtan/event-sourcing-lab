@@ -771,11 +771,14 @@ class TestSummary(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    def cobertura(self, folder, name, lines):
+    def cobertura(self, folder, name, lines, source=None, filename="C.cs", more=""):
         rows = "".join(
             f'<line number="{number}" hits="{hits}"' + (f' branch="True" condition-coverage="50% ({branch})"' if branch else ' branch="False"') + " />"
             for number, hits, branch in lines)
-        text = f'<coverage><packages><package name="Lab.Ledger"><classes><class name="C" filename="C.cs"><lines>{rows}</lines></class></classes></package></packages></coverage>'
+        sources = f"<sources><source>{source}</source></sources>" if source else ""
+        text = (
+            f'<coverage>{sources}<packages><package name="Lab.Ledger"><classes><class name="C" filename="{filename}"><lines>{rows}</lines></class>'
+            f'{more}</classes></package></packages></coverage>')
         path = pathlib.Path(folder) / name / "coverage.cobertura.xml"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
@@ -831,6 +834,52 @@ class TestSummary(unittest.TestCase):
         done = run("ci-test-summary.py", "Unit", str(suite))
 
         self.assertIn("| unit | Lab.Ledger | 75.0% | 3 of 4 | 100.0% |", done.stdout)
+
+    def test_one_file_under_different_source_roots_is_counted_once(self):
+        suite = self.folder("unit")
+        self.trx(suite, "a.trx", "Lab.Ledger.Tests", ["Passed"])
+        self.cobertura(suite, "first", [(1, 1, None), (2, 0, None), (3, 1, "1/2")], "/w/lab/", "src/Services/Ledger/Lab.Ledger/C.cs")
+        self.cobertura(suite, "second", [(1, 0, None), (2, 1, None), (3, 1, "2/2")], "/w/lab/src/", "Services/Ledger/Lab.Ledger/C.cs")
+        self.cobertura(suite, "third", [(1, 0, None), (2, 0, None), (3, 0, "0/2")], "/w/lab/src/Services/", "Ledger/Lab.Ledger/C.cs")
+
+        done = run("ci-test-summary.py", "Unit", str(suite))
+
+        self.assertIn("| unit | Lab.Ledger | 100.0% | 3 of 3 | 100.0% |", done.stdout)
+
+    def test_the_same_name_under_different_source_roots_is_two_files(self):
+        suite = self.folder("unit")
+        self.trx(suite, "a.trx", "Lab.Ledger.Tests", ["Passed"])
+        self.cobertura(suite, "first", [(1, 1, None), (2, 1, None)], "/w/lab/src/Services/Ledger/", "C.cs")
+        self.cobertura(suite, "second", [(1, 0, None), (2, 0, None)], "/w/lab/src/Services/Accounts/", "C.cs")
+
+        done = run("ci-test-summary.py", "Unit", str(suite))
+
+        self.assertIn("| unit | Lab.Ledger | 50.0% | 2 of 4 | n/a |", done.stdout)
+
+    def test_a_report_with_several_roots_takes_the_root_under_which_the_file_exists(self):
+        suite = self.folder("unit")
+        tree = self.folder("tree")
+        (tree / "b" / "Ledger").mkdir(parents=True)
+        (tree / "b" / "Ledger" / "C.cs").write_text("", encoding="utf-8")
+        self.trx(suite, "a.trx", "Lab.Ledger.Tests", ["Passed"])
+        self.cobertura(suite, "first", [(1, 1, None), (2, 0, None)], f"{tree}/b/", "Ledger/C.cs")
+        several = f"{tree}/a/</source><source>{tree}/b/"
+        self.cobertura(suite, "second", [(1, 0, None), (2, 1, None)], several, "Ledger/C.cs")
+
+        done = run("ci-test-summary.py", "Unit", str(suite))
+
+        self.assertIn("| unit | Lab.Ledger | 100.0% | 2 of 2 | n/a |", done.stdout)
+
+    def test_generated_code_under_obj_is_left_out_of_the_coverage(self):
+        suite = self.folder("unit")
+        self.trx(suite, "a.trx", "Lab.Ledger.Tests", ["Passed"])
+        generator = ('<class name="G" filename="src/Lab.Ledger/obj/Debug/net9.0/Gen/RegexGenerator.g.cs"><lines>'
+                     '<line number="1" hits="0" branch="False" /><line number="2" hits="0" branch="False" /></lines></class>')
+        self.cobertura(suite, "first", [(1, 1, None), (2, 0, None)], "/w/lab/", "src/Lab.Ledger/Ledger.cs", generator)
+
+        done = run("ci-test-summary.py", "Unit", str(suite))
+
+        self.assertIn("| unit | Lab.Ledger | 50.0% | 1 of 2 | n/a |", done.stdout)
 
     def test_a_folder_without_results_says_so_instead_of_disappearing(self):
         suite = self.folder("bff")
