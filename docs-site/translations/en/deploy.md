@@ -133,11 +133,12 @@ ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && s
 ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate verify'
 ```
 
-When `verify` reports a drift, no journal booked through the service clears it, and the ops item reopens every night. The runbook is in [Closing an incident](en/LEDGER.md#closing-an-incident), and the owner's two commands run through the same job, once you've investigated and booked the correction:
+When `verify` reports a drift, no journal booked through the service clears it, and the ops item reopens every night. The runbook is in [Closing an incident](en/LEDGER.md#closing-an-incident), and the owner's commands run through the same job, once you've investigated. For an edited line, `correct-journal` books the correction onto the tenant's suspense account, sets the balances and accepts the journal in one transaction. `repair-balances` is only for a balance edited on its own, and refuses while an edited journal is left uncorrected. `accept-journal` is for a journal whose money was already settled some other way:
 
 ```bash
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate correct-journal TENANT REFERENCE ACCOUNT "incident"'
 ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate repair-balances'
-ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate accept-journal TENANT REFERENCE "incident and correcting journal"'
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate accept-journal TENANT REFERENCE "incident and how its money was settled"'
 ```
 
 To check the role without opening `.env`, run `ssh darktube "cd /srv/lab/app/deploy/vps && docker compose --env-file /srv/lab/.env -p lab exec -T postgres psql -U lab -d ledger -c '\du ledger_app'"`. The output has to show the role without `Superuser`, `Create role` and `Create DB`, and swapping `\du ledger_app` for `\drg ledger_app` must list no membership at all. If the role ever has to go, run this as `lab` in the `ledger` database: `DROP OWNED BY ledger_app; DROP ROLE ledger_app;`.

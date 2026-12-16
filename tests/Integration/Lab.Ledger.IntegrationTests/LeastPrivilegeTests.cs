@@ -867,7 +867,7 @@ public sealed class LeastPrivilegeTests(LedgerDatabase db) : IClassFixture<Ledge
         var text = output.ToString();
         text.ShouldContain($"booked correction:fund-a: -700 on {wallet} and +700 on {suspense}");
         text.ShouldContain($"  account {wallet}: the stored balance already matched its postings and did not move");
-        text.ShouldContain($"  account {suspense}: the missing balance row was added from its postings");
+        text.ShouldContain($"  account {suspense}: had no balance row, so one was added from its postings");
         text.ShouldContain($"accepted journal fund-a (");
         text.ShouldContain($"of tenant {tenant} with 2 lines adding up to +700, corrected by correction:fund-a; a change to its lines reports it again");
         text.ShouldContain("outcome: clean");

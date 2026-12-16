@@ -63,7 +63,7 @@ public static class LedgerRepairCommand
                 $"booked {corrected.CorrectionReference}: {Signed(corrected.TakenBack)} on {corrected.Account} and {Signed(-(Int128)corrected.TakenBack)} on {corrected.Suspense}"));
             foreach (var row in corrected.Balances)
             {
-                await output.WriteLineAsync(Describe(row));
+                await output.WriteLineAsync(row.Stored is null ? $"  account {row.Account}: had no balance row, so one was added from its postings" : Describe(row));
             }
 
             await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,

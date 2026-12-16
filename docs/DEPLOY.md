@@ -133,11 +133,12 @@ ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && s
 ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate verify'
 ```
 
-Quando o `verify` aponta divergência, nenhum lançamento feito pelo serviço a resolve, e o item de operação reabre toda noite. O roteiro está em [Como fechar um incidente](LEDGER.md#como-fechar-um-incidente), e os dois comandos do dono rodam pelo mesmo job, depois de investigar e de lançar a correção:
+Quando o `verify` aponta divergência, nenhum lançamento feito pelo serviço a resolve, e o item de operação reabre toda noite. O roteiro está em [Como fechar um incidente](LEDGER.md#como-fechar-um-incidente), e os comandos do dono rodam pelo mesmo job, depois de investigar. Para uma linha editada, o `correct-journal` lança a correção na conta de suspense do tenant, acerta os saldos e aceita o lançamento numa transação só. O `repair-balances` só serve para um saldo editado sozinho, e recusa enquanto houver lançamento editado sem correção. O `accept-journal` fica para um lançamento cujo dinheiro já foi acertado de outro jeito:
 
 ```bash
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate correct-journal TENANT REFERENCIA CONTA "incidente"'
 ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate repair-balances'
-ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate accept-journal TENANT REFERENCIA "incidente e lançamento de correção"'
+ssh darktube 'cd /srv/lab/app/deploy/vps && set -a && . /srv/lab/images.env && set +a && docker compose --env-file /srv/lab/.env -p lab --profile migrate run --rm -T ledger-migrate accept-journal TENANT REFERENCIA "incidente e como o dinheiro foi acertado"'
 ```
 
 Para conferir o papel sem abrir o `.env`, rode `ssh darktube "cd /srv/lab/app/deploy/vps && docker compose --env-file /srv/lab/.env -p lab exec -T postgres psql -U lab -d ledger -c '\du ledger_app'"`. A saída precisa mostrar o papel sem `Superuser`, `Create role` e `Create DB`, e trocar `\du ledger_app` por `\drg ledger_app` não pode listar nenhuma filiação. Se um dia for preciso remover o papel, rode como `lab` no banco `ledger`: `DROP OWNED BY ledger_app; DROP ROLE ledger_app;`.
