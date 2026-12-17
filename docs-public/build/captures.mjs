@@ -11,13 +11,15 @@ export const CAPTURE_LOCALES = ["en", "pt"];
 export const CAPTURE_THEMES = ["light", "dark"];
 
 const APP = "clients/web/src/App.tsx";
+const SCREENS = "clients/web/src/screens.ts";
 const screen = (f) => `clients/web/src/features/${f}.tsx`;
 
 /**
  * Where the fingerprint starts. A deep root contributes itself and everything it imports, followed to the end, so a
  * new import anywhere on a captured screen is fingerprinted without anyone listing it. main.tsx and App.tsx are deep
- * because the shell they draw (topbar, search, navigation, theme) sits around every capture. The only imports left
- * out are the ones in `offScreen`: the screens of routes the captures never open, each named on purpose, and a name
+ * because the shell they draw (topbar, search, navigation, theme) sits around every capture, and App.tsx reaches every
+ * screen through the on demand imports in screens.ts. The only imports left out are the ones in `offScreen`: the
+ * screens of routes the captures never open, each named on purpose, and a name
  * that its file no longer imports fails the check. A shallow root contributes itself and only the stylesheets it
  * imports.
  */
@@ -35,10 +37,10 @@ export const CAPTURE_ROOTS = {
     "clients/web/index.html",
   ],
   offScreen: {
-    [APP]: [
-      "auth/ConfirmEmailScreen", "auth/SecurityScreen", "auth/SignInScreen", "account/AccountPicker", "analytics/AnalyticsScreen",
-      "order/OrderForm", "order/OrderRun", "operations/OperationsScreen", "privacy/PrivacyScreen", "stock/StockScreen",
-      "workshop/WorkshopScreen", "transfer/TransferForm",
+    [APP]: ["auth/ConfirmEmailScreen", "auth/SignInScreen"].map(screen),
+    [SCREENS]: [
+      "auth/SecurityScreen", "account/AccountPicker", "analytics/AnalyticsScreen", "order/OrderForm", "order/OrderRun",
+      "operations/OperationsScreen", "privacy/PrivacyScreen", "stock/StockScreen", "workshop/WorkshopScreen", "transfer/TransferForm",
     ].map(screen),
   },
 };

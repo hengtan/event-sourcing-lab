@@ -1,0 +1,17 @@
+{
+  "initialJs": { "maxBytes": 530000, "maxGzipBytes": 165000 },
+  "screens": {
+    "src/features/account/AccountPicker.tsx": { "maxBytes": 153000, "maxGzipBytes": 54500 },
+    "src/features/account/AccountScreen.tsx": { "maxBytes": 238500, "maxGzipBytes": 81000 },
+    "src/features/analytics/AnalyticsScreen.tsx": { "maxBytes": 167000, "maxGzipBytes": 59500 },
+    "src/features/auth/SecurityScreen.tsx": { "maxBytes": 8000, "maxGzipBytes": 3500 },
+    "src/features/operations/OperationsScreen.tsx": { "maxBytes": 11000, "maxGzipBytes": 5000 },
+    "src/features/order/OrderForm.tsx": { "maxBytes": 91000, "maxGzipBytes": 34000 },
+    "src/features/order/OrderRun.tsx": { "maxBytes": 94000, "maxGzipBytes": 35500 },
+    "src/features/privacy/PrivacyScreen.tsx": { "maxBytes": 9000, "maxGzipBytes": 4500 },
+    "src/features/stock/StockScreen.tsx": { "maxBytes": 5000, "maxGzipBytes": 2500 },
+    "src/features/transfer/TransferForm.tsx": { "maxBytes": 101000, "maxGzipBytes": 38500 },
+    "src/features/transfer/TransferRun.tsx": { "maxBytes": 111500, "maxGzipBytes": 42000 },
+    "src/features/workshop/WorkshopScreen.tsx": { "maxBytes": 5000, "maxGzipBytes": 2500 }
+  }
+}

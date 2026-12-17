@@ -1,22 +1,11 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { brand } from "./brand";
 import { ConfirmEmailScreen } from "./features/auth/ConfirmEmailScreen";
-import { SecurityScreen } from "./features/auth/SecurityScreen";
 import { SignInScreen } from "./features/auth/SignInScreen";
-import { AccountPicker } from "./features/account/AccountPicker";
-import { AccountScreen } from "./features/account/AccountScreen";
-import { AnalyticsScreen } from "./features/analytics/AnalyticsScreen";
 import { isTenantAdmin } from "./features/analytics/model";
 import { CommandBar } from "./features/command/CommandBar";
-import { OrderForm } from "./features/order/OrderForm";
-import { OperationsScreen } from "./features/operations/OperationsScreen";
-import { PrivacyScreen } from "./features/privacy/PrivacyScreen";
-import { StockScreen } from "./features/stock/StockScreen";
-import { WorkshopScreen } from "./features/workshop/WorkshopScreen";
-import { OrderRun } from "./features/order/OrderRun";
-import { TransferForm } from "./features/transfer/TransferForm";
-import { TransferRun } from "./features/transfer/TransferRun";
 import { AppShell } from "./layout/AppShell";
+import { ScreenFrame } from "./layout/ScreenFrame";
 import type { Crumb } from "./layout/Topbar";
 import { claimsOf, isStaff, setEngineeringShown, useEngineeringShown } from "./lib/claims";
 import { t, useLocale, type Key } from "./lib/i18n";
@@ -24,6 +13,7 @@ import { lab, labStreams, type LabApi, type LabStreams } from "./lib/lab";
 import { isAccountId } from "./lib/money";
 import { endSession, useSession, useSessionReady } from "./lib/session";
 import { forgetAccount, knownAccounts, rememberAccount, rememberOrder } from "./lib/storage";
+import { AccountPicker, AccountScreen, AnalyticsScreen, OperationsScreen, OrderForm, OrderRun, PrivacyScreen, SecurityScreen, StockScreen, TransferForm, TransferRun, WorkshopScreen, screenOf, type Screen } from "./screens";
 
 export type Route = { page: "home" } | { page: "stock" } | { page: "privacy" } | { page: "workshop" } | { page: "operations" } | { page: "analytics" } | { page: "security" } | { page: "account"; id: string } | { page: "transfers"; id?: string; from?: string } | { page: "orders"; id?: string };
 
@@ -52,6 +42,17 @@ export function confirmTokenFrom(hash: string): string | undefined {
   const token = new URLSearchParams(query).get("token") ?? "";
   return /^[A-Za-z0-9_-]{1,256}$/.test(token) ? token : "";
 }
+
+/**
+ * The screen a signed-in page load is about to show, whose code is worth having before the console renders, or nothing on the
+ * e-mail confirmation link, which has a page of its own whatever the session.
+ */
+export function screenAtBoot(hash: string): Screen | undefined {
+  if (confirmTokenFrom(hash) !== undefined) return undefined;
+  return screenOf(parseRoute(hash));
+}
+
+const placeOf = (route: Route): string => `${route.page}:${"id" in route ? (route.id ?? "") : ""}`;
 
 const scrubHash = () => window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
@@ -98,7 +99,7 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
   const ready = useSessionReady();
   const locale = useLocale();
   const engineering = useEngineeringShown();
-  const [route, setRoute] = useState(() => parseRoute(window.location.hash));
+  const [{ route, visit }, setPlace] = useState(() => ({ route: parseRoute(window.location.hash), visit: 0 }));
   const [confirming, setConfirming] = useState(() => confirmTokenFrom(window.location.hash));
   const [known, setKnown] = useState(() => knownAccounts());
 
@@ -109,7 +110,8 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
         setConfirming(token);
         scrubHash();
       }
-      setRoute(parseRoute(window.location.hash));
+      const next = parseRoute(window.location.hash);
+      setPlace((now) => ({ route: next, visit: placeOf(next) === placeOf(now.route) ? now.visit : now.visit + 1 }));
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -125,17 +127,23 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
   };
 
   const main = useRef<HTMLElement>(null);
-  const where = `${route.page}:${"id" in route ? (route.id ?? "") : ""}`;
+  const where = `${visit}:${placeOf(route)}`;
   const shown = useRef(where);
 
-  useEffect(() => {
-    document.title = `${t(titles[route.page])} · ${brand.name}`;
-    if (shown.current === where) return;
-    shown.current = where;
+  const arrive = useCallback((at: string) => {
+    if (shown.current === at) return;
+    shown.current = at;
     const heading = main.current?.querySelector("h1");
     heading?.setAttribute("tabindex", "-1");
     heading?.focus();
-  }, [where, locale]);
+  }, []);
+
+  const framed = confirming === undefined && session !== undefined;
+
+  useEffect(() => {
+    document.title = `${t(titles[route.page])} · ${brand.name}`;
+    if (!framed) arrive(where);
+  }, [where, locale, framed, arrive]);
 
   const skip = <button className="skip" type="button" onClick={() => main.current?.focus()}>{t("common.skip")}</button>;
 
@@ -183,16 +191,18 @@ export function App({ api = lab, streams = api === lab ? labStreams : undefined 
         main={main}
         skip={skip}
       >
-        {route.page === "account" && <AccountScreen api={api} id={route.id} streams={streams} />}
-        {route.page === "home" && <AccountPicker api={api} known={known} onOpen={open} onForget={forget} />}
-        {route.page === "transfers" && (route.id ? <TransferRun api={api} id={route.id} streams={streams} /> : <TransferForm api={api} known={known} from={route.from} onStarted={(id) => go(`/transfers/${id}`)} />)}
-        {route.page === "orders" && (route.id ? <OrderRun api={api} id={route.id} /> : <OrderForm api={api} onStarted={(id) => { rememberOrder(id); go(`/orders/${id}`); }} />)}
-        {route.page === "stock" && <StockScreen api={api} />}
-        {route.page === "privacy" && <PrivacyScreen api={api} />}
-        {route.page === "workshop" && <WorkshopScreen api={api} />}
-        {route.page === "operations" && <OperationsScreen api={api} staff={staff} me={session.email} />}
-        {route.page === "security" && <SecurityScreen api={api} />}
-        {route.page === "analytics" && <AnalyticsScreen api={api} tenantAdmin={admin} />}
+        <ScreenFrame title={t(titles[route.page])} where={where} onShown={arrive}>
+          {route.page === "account" && <AccountScreen api={api} id={route.id} streams={streams} />}
+          {route.page === "home" && <AccountPicker api={api} known={known} onOpen={open} onForget={forget} />}
+          {route.page === "transfers" && (route.id ? <TransferRun api={api} id={route.id} streams={streams} /> : <TransferForm api={api} known={known} from={route.from} onStarted={(id) => go(`/transfers/${id}`)} />)}
+          {route.page === "orders" && (route.id ? <OrderRun api={api} id={route.id} /> : <OrderForm api={api} onStarted={(id) => { rememberOrder(id); go(`/orders/${id}`); }} />)}
+          {route.page === "stock" && <StockScreen api={api} />}
+          {route.page === "privacy" && <PrivacyScreen api={api} />}
+          {route.page === "workshop" && <WorkshopScreen api={api} />}
+          {route.page === "operations" && <OperationsScreen api={api} staff={staff} me={session.email} />}
+          {route.page === "security" && <SecurityScreen api={api} />}
+          {route.page === "analytics" && <AnalyticsScreen api={api} tenantAdmin={admin} />}
+        </ScreenFrame>
       </AppShell>
     </Fragment>
   );
