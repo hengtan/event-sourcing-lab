@@ -7,7 +7,7 @@ using Npgsql;
 namespace Lab.Ledger.Infrastructure;
 
 /// <summary>
-/// <c>correct-journal &lt;tenant&gt; &lt;reference&gt; &lt;account&gt; &lt;reason&gt;</c>, <c>repair-balances</c> and
+/// <c>correct-journal &lt;tenant&gt; &lt;reference&gt; &lt;account&gt; [&lt;reference&gt; &lt;account&gt; ...] &lt;reason&gt;</c>, <c>repair-balances</c> and
 /// <c>accept-journal &lt;tenant&gt; &lt;reference&gt; &lt;reason&gt;</c>, run from the Ledger binary as the migration
 /// owner (Postgres:MigrationConnectionString), the same one-shot job that runs <c>migrate</c>. Each one prints what it changed as a difference,
 /// never as a balance, and then runs the same check as <c>verify</c> on the result. Exit code 0 means the book is clean afterwards, 2 means the
@@ -57,7 +57,8 @@ public static class LedgerRepairCommand
         }
         else if (args[0] == "correct-journal")
         {
-            var (corrected, why) = await LedgerBookRepair.CorrectJournalAsync(owner, args[1], args[2], args[3], string.Join(' ', args.Skip(4)), TimeProvider.System, ct);
+            var (journals, reason) = JournalsToCorrect(args);
+            var (corrected, why) = await LedgerBookRepair.CorrectJournalsAsync(owner, args[1], journals, reason, TimeProvider.System, ct);
             if (corrected is null)
             {
                 await output.WriteLineAsync($"refused: {why}");
@@ -65,15 +66,22 @@ public static class LedgerRepairCommand
                 return 1;
             }
 
-            await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
-                $"booked {corrected.CorrectionReference}: {Signed(corrected.TakenBack)} on {corrected.Account} and {Signed(-(Int128)corrected.TakenBack)} on {corrected.Suspense}"));
-            foreach (var row in corrected.Balances)
+            foreach (var journal in corrected)
+            {
+                await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
+                    $"booked {journal.CorrectionReference}: {Signed(journal.TakenBack)} on {journal.Account} and {Signed(-(Int128)journal.TakenBack)} on {journal.Suspense}"));
+            }
+
+            foreach (var row in corrected.SelectMany(c => c.Balances).DistinctBy(b => b.Account))
             {
                 await output.WriteLineAsync(row.Stored is null ? $"  account {row.Account}: had no balance row, so one was added from its postings" : Describe(row));
             }
 
-            await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
-                $"accepted journal {corrected.Accepted.Reference} ({corrected.Accepted.JournalId:N}) of tenant {args[1]} with {BookIntegrityCheck.Counted(corrected.Accepted.Lines, "line", "lines")} adding up to {Signed(corrected.Accepted.Sum)}, corrected by {corrected.CorrectionReference}; a change to its lines reports it again"));
+            foreach (var journal in corrected)
+            {
+                await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
+                    $"accepted journal {journal.Accepted.Reference} ({journal.Accepted.JournalId:N}) of tenant {args[1]} with {BookIntegrityCheck.Counted(journal.Accepted.Lines, "line", "lines")} adding up to {Signed(journal.Accepted.Sum)}, corrected by {journal.CorrectionReference}; a change to its lines reports it again"));
+            }
         }
         else
         {
@@ -92,12 +100,29 @@ public static class LedgerRepairCommand
         return await LedgerVerifyCommand.PrintAsync(await new PostgresJournalStore(owner).VerifyAsync(ct), output);
     }
 
+    /// <summary>
+    /// The journals a correct-journal command names and its reason. The first reference and account are always a pair; after them, a word
+    /// followed by an account code of the tenant (tenant:kind:owner:currency) is another pair, and the words left are the reason.
+    /// </summary>
+    public static (IReadOnlyList<JournalToCorrect> Journals, string Reason) JournalsToCorrect(IReadOnlyList<string> args)
+    {
+        var journals = new List<JournalToCorrect> { new(args[2], args[3]) };
+        var next = 4;
+        while (next + 1 < args.Count && args[next + 1].Split(':') is [var tenant, _, _, _] && tenant == args[1])
+        {
+            journals.Add(new JournalToCorrect(args[next], args[next + 1]));
+            next += 2;
+        }
+
+        return (journals, string.Join(' ', args.Skip(next)));
+    }
+
     /// <summary>Why the command cannot run, before anything connects. Null when it can.</summary>
     public static string? Refusal(IReadOnlyList<string> args, IConfiguration configuration)
     {
         if (args is not ["repair-balances"] && args is not ["accept-journal", _, _, _, ..] && args is not ["correct-journal", _, _, _, _, ..])
         {
-            return "use repair-balances, correct-journal <tenant> <reference> <account> <reason>, or accept-journal <tenant> <reference> <reason>";
+            return "use repair-balances, correct-journal <tenant> <reference> <account> <reason> (repeat <reference> <account> before the reason to correct journals that share an account in one run), or accept-journal <tenant> <reference> <reason>";
         }
 
         if (LedgerCellTopology.Read(configuration, TenantCatalog.From(configuration)) is not null)
@@ -143,5 +168,5 @@ public static class LedgerRepairCommand
         return $"  account {row.Account}: the stored balance {string.Join(" and ", new[] { moved, tenant }.Where(s => s.Length > 0))} to match its postings";
     }
 
-    private static string Signed(Int128 value) => value > 0 ? "+" + value.ToString(CultureInfo.InvariantCulture) : value.ToString(CultureInfo.InvariantCulture);
+    internal static string Signed(Int128 value) => value > 0 ? "+" + value.ToString(CultureInfo.InvariantCulture) : value.ToString(CultureInfo.InvariantCulture);
 }
