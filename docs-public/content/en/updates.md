@@ -5,6 +5,8 @@ sources:
   - docs/ROADMAP-PRODUTO.md
   - docs/ROADMAP.md
   - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
 ---
 ## 2026-12-16 | platform | A green main can now deploy itself, once the owner turns it on
 

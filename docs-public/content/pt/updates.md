@@ -5,6 +5,8 @@ sources:
   - docs/ROADMAP-PRODUTO.md
   - docs/ROADMAP.md
   - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
 ---
 ## 2026-12-16 | platform | Um main verde já pode fazer o próprio deploy, assim que o dono ligar
 

@@ -4,6 +4,8 @@ lead: Eight modules, each owning its own data, with a page set that covers funda
 sources:
   - docs/en/ARCHITECTURE.md
   - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
 ---
 ## Where to start
 

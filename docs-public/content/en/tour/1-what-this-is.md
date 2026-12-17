@@ -6,6 +6,8 @@ icon: aggregate
 image: live-console
 sources:
   - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
   - docs/ARQUITETURA.md
   - docs-site/content/manifest.json
   - docs/imagens/live-console-light.png

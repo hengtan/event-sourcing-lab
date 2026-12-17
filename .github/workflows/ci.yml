@@ -266,6 +266,8 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: make init writes a complete .env and never replaces a value that is set
+        run: make init-test
       - name: Demo seed timeline meets its targets
         run: make seed-check
       - name: Onboarding scripts (make bootstrap is idempotent, make doctor names what is missing, the seed writes each customer once, make lab-stop stops only the console)
