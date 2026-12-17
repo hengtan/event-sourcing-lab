@@ -2,7 +2,7 @@
   "initialJs": { "maxBytes": 530000, "maxGzipBytes": 165000 },
   "screens": {
     "src/features/account/AccountPicker.tsx": { "maxBytes": 153000, "maxGzipBytes": 54500 },
-    "src/features/account/AccountScreen.tsx": { "maxBytes": 226000, "maxGzipBytes": 78000 },
+    "src/features/account/AccountScreen.tsx": { "maxBytes": 238500, "maxGzipBytes": 81000 },
     "src/features/analytics/AnalyticsScreen.tsx": { "maxBytes": 167000, "maxGzipBytes": 59500 },
     "src/features/auth/SecurityScreen.tsx": { "maxBytes": 8000, "maxGzipBytes": 3500 },
     "src/features/operations/OperationsScreen.tsx": { "maxBytes": 11000, "maxGzipBytes": 5000 },

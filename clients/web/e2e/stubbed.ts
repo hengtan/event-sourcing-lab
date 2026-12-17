@@ -27,7 +27,7 @@ export interface StubLine {
   merchant: string | null;
   counterpartyAccountId: string | null;
   correlationId: string | null;
-  revision: number;
+  revision: number | null;
 }
 
 export interface StubEntry {

@@ -57,9 +57,9 @@ export interface JournalSummary {
   first?: { revision: number; problem: JournalProblem; difference: number };
 }
 
-const FINE = 10_000;
+export const FINE = 10_000;
 
-const fine = (value: number): number => Math.round(value * FINE);
+export const fine = (value: number): number => Math.round(value * FINE);
 
 const oneSided = (p: PostingView): boolean =>
   Number.isFinite(p.debit) && Number.isFinite(p.credit) && p.debit >= 0 && p.credit >= 0 && (fine(p.debit) > 0) !== (fine(p.credit) > 0);
@@ -114,6 +114,15 @@ export function summarizeJournals(lines: readonly Line[], entries: readonly Jour
 export function useJournal(api: Pick<AccountsApi, "accounts">, id: string, enabled: boolean, version: number) {
   const [entries, setEntries] = useState<JournalView[]>();
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [settled, setSettled] = useState(0);
+  const [readFor, setReadFor] = useState(id);
+
+  if (readFor !== id) {
+    setReadFor(id);
+    setEntries(undefined);
+    setFailed(false);
+  }
 
   useEffect(() => {
     if (!enabled) return;
@@ -122,18 +131,21 @@ export function useJournal(api: Pick<AccountsApi, "accounts">, id: string, enabl
       try {
         const result = await api.accounts.GET("/accounts/{id}/journal", { params: { path: { id }, header: {} } });
         if (!alive) return;
+        setSettled(attempt);
         if (result.data) {
           setEntries(result.data.entries.map((e) => ({ id: e.id, revision: e.revision, eventType: e.eventType, counterpartyAccountId: e.counterpartyAccountId ?? null, correlationId: e.correlationId ?? null, kind: e.kind, at: e.at, reference: e.reference, postings: e.postings.map((p) => ({ ledger: p.ledger, ledgerName: p.ledgerName, accountId: p.accountId ?? null, debit: p.debit, credit: p.credit })) })));
           setFailed(false);
         } else setFailed(true);
       } catch {
-        if (alive) setFailed(true);
+        if (!alive) return;
+        setSettled(attempt);
+        setFailed(true);
       }
     })();
     return () => {
       alive = false;
     };
-  }, [api, id, enabled, version]);
+  }, [api, id, enabled, version, attempt]);
 
-  return { entries, failed };
+  return { entries, failed, reload: () => setAttempt((n) => n + 1), reloading: attempt !== settled };
 }
