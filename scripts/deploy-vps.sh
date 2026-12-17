@@ -101,9 +101,9 @@ if [ -n "${LAB_RESTORE_KEPT:-}" ]; then
   say "Put back the release kept in $LAB_DIR/running"
   kind=$(release_slot_kind running) || kind=""
   case "$kind" in
-    digests|built) ;;
-    built-rebuilt)
-      echo "LAB_RESTORE_KEPT=1: $LAB_DIR/running holds a stack built on the server, but a LAB_BUILD_ON_VPS=1 build has rebuilt the lab/*:local images since it was proven ($LAB_DIR/local-images.rebuilt), so starting it again would run other images. Nothing was changed; LAB_BUILD_ON_VPS=1 from a good commit, or a deploy by digest, brings the lab back." >&2
+    digests|built|mixed) ;;
+    built-rebuilt|mixed-rebuilt)
+      echo "LAB_RESTORE_KEPT=1: $LAB_DIR/running holds a stack that runs images built on the server, but a LAB_BUILD_ON_VPS=1 build has rebuilt the lab/*:local images since it was proven ($LAB_DIR/local-images.rebuilt), so starting it again would run other images. Nothing was changed; LAB_BUILD_ON_VPS=1 from a good commit, or a deploy by digest, brings the lab back." >&2
       exit 1 ;;
     missing)
       echo "LAB_RESTORE_KEPT=1: there is no $LAB_DIR/running on the server, so there is nothing to put back" >&2
