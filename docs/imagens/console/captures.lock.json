@@ -37,7 +37,7 @@
     "clients/web/src/features/account/useToday.ts": "a273ad2fbd8d8fa245388912a9962b15c531cf0abd2227f22056ae116769a7b3",
     "clients/web/src/features/analytics/model.ts": "f9964b7bc4978b5ec6b74d7b5066c4a14577dea735fadbd27e3c46e566aabe55",
     "clients/web/src/features/command/CommandBar.tsx": "9010f252296c8061aed504f09eb84c7401b2f02da0692c694d046c2ec9ba1674",
-    "clients/web/src/features/transfer/ReceiptPaper.tsx": "d8827f379beadfbb6d8227cf1ef83bb91cb09a20ba5fda9adc7b7f26da689e06",
+    "clients/web/src/features/transfer/ReceiptPaper.tsx": "05c4bf81bee5bdaba6370582313507fdb367606994da22ef47d8caf4adbdda1f",
     "clients/web/src/features/transfer/SagaLog.tsx": "c4e5c454e2a606de27ed9d8a799146c3d18b08a622bc6370f3cf3acf598957b5",
     "clients/web/src/features/transfer/SagaTimeline.tsx": "95cc360d3f0c0c639d49808d20d39777e2aa22de9214d472b9c63cfd496d1cb4",
     "clients/web/src/features/transfer/TransferRun.tsx": "26c013b826328f52f8e748d5be5d529e0b9cae3043547ccb9f8c0e899f166e95",
