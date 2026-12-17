@@ -141,7 +141,7 @@
         "pt": "648894501a4b282d"
       },
       "sources": {
-        ".github/workflows/deploy.yml": "49e02db8fd3fb8558418bc7590f1c615ffa098377c4c6c3ce1ad6ccd51444ea3",
+        ".github/workflows/deploy.yml": "c99f1a8b1fc5e1601cec1b4dfe8b4ef21cfae2ca6c5983629102698f9767042f",
         "docs/DEPLOY.md": "16b204c7990da5a5d62880b9630b4e371b4c0af4250d38324f6419b0ff3408fa",
         "docs/diagramas/fontes/delivery-deploy.json": "379911263f3fc564efea979a12c7defba1046368bfb224a4228d483bfe6b421c",
         "docs/diagramas/fontes/delivery-pipeline.json": "00e43f7bb80d43a611ca410bc09a1fbbe04883bcafa8d4a982f12d76716be20f",
