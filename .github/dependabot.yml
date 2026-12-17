@@ -42,9 +42,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@mermaid-js/layout-elk"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      # jsdom 31.3 breaks three console tests on pointer capture and range input.
+      # jsdom 31.2 and 31.3 break three console tests on pointer capture and range input, so it stays on 31.0.1.
       - dependency-name: "jsdom"
-        versions: [">=31.3.0"]
+        versions: [">31.0.1"]
     groups:
       npm:
         patterns: ["*"]
