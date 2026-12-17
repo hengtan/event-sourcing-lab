@@ -158,6 +158,8 @@ O teste contra o serviço real pegou um erro: o serviço simulado usava nomes de
 
 O extrato segue extratos reais de banco (BB, Itaú, app móvel) e copia deles o saldo depois de cada lançamento, o agrupamento por dia com o saldo do dia, os totais de entradas e saídas e o filtro Tudo/Entradas/Saídas. Entrada aparece em verde com `+` e saída em vermelho com `−`, e o sinal e a seta existem para que a cor nunca seja o único sinal (WCAG 1.4.1). Na compra no cartão, o estabelecimento é o título da linha.
 
+A aba Extrato mostra o mesmo histórico em duas versões. A do cliente lê só as linhas do extrato, em ordem cronológica, com período, entradas, saídas, saldo final e o saldo depois de cada movimentação, e nunca renderiza tipo de evento, referência, versão, correlação ou conta contábil. A técnica, que só aparece com os detalhes de engenharia ligados, põe cada versão do fluxo ao lado do lançamento do diário, com as partidas e a conferência. As duas dizem quando o extrato ou o diário ainda não alcançou o fluxo, sem tratar atraso como erro, e a técnica marca como **Não confere** a versão que falta num lado que já passou dela, porque isso é lacuna e não atraso. O desenho, as regras e o que foi provado estão em [EXTRATO-DUAS-VERSOES.md](EXTRATO-DUAS-VERSOES.md).
+
 ## Caminho de volta, conferência com nome e escolhas que mostram a consequência
 
 Seis ajustes pequenos fecham lacunas que só aparecem para quem chega ao console sem conhecer o projeto: de onde a pessoa veio e como sai, o que cada painel técnico está mostrando e o que uma escolha vai causar antes de ser confirmada.
