@@ -105,7 +105,7 @@
         "docs/CACHE-QUENTE.md": "06b83c0901c5014ba192e57136f8ec3f00a81f94ac1b571385eaa25321c287dd",
         "docs/DUAL-WRITE.md": "93999f6060bd5753c06e5b088624ea3d5aebaa705e8bc37cac346dba2ad76654",
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
-        "docs/en/CI-PIPELINE.md": "5309d76198c80ea79f8d38b535563849808e72008d3411b1211886072016680d",
+        "docs/en/CI-PIPELINE.md": "ac2c11e56cf2183b7cb1eea6a2e25011c7136351a642975e21d5f5512a7ec03a",
         "docs/en/CONSISTENCY-PER-OPERATION.md": "5db7d5e6670d1fc8cecb7c4aad19f66bbb43ed214798b46a6c5c69be9705b14e",
         "docs/en/DISTRIBUTED-RATE-LIMIT.md": "138c9b918a0dced4ade5e619b66c191c2f0981b40f9ad73ffc6ebe6523330a94",
         "docs/en/EVENT-REPLAY.md": "e8d8ea169196d298c09868dc85024bdc9f404b208a3ef013c50042e656d3e6ac",
@@ -155,8 +155,8 @@
         "docs/DEPLOY.md": "ff983c57f7f0b3923e1796c29b286a0ca1e3187af4e80c97269133a4ee3e6b61",
         "docs/diagramas/fontes/delivery-deploy.json": "379911263f3fc564efea979a12c7defba1046368bfb224a4228d483bfe6b421c",
         "docs/diagramas/fontes/delivery-pipeline.json": "00e43f7bb80d43a611ca410bc09a1fbbe04883bcafa8d4a982f12d76716be20f",
-        "docs/en/CI-PIPELINE.md": "5309d76198c80ea79f8d38b535563849808e72008d3411b1211886072016680d",
-        "docs/PIPELINE-DE-CI.md": "0b6ba2d30026bdc206d25db2c4d0617694f13aba2221356a2ed5aded66b73ac8",
+        "docs/en/CI-PIPELINE.md": "ac2c11e56cf2183b7cb1eea6a2e25011c7136351a642975e21d5f5512a7ec03a",
+        "docs/PIPELINE-DE-CI.md": "85130b705ad511c7dd06f335a3c4ae7db90b0d641e15694d053a2738746d5eae",
         "scripts/cd-deploy.sh": "7821114898bdd74b7527b1d436b2d63107d324adb9dd227890246ad7746e2cd5",
         "scripts/vps/deploy-hook": "5a641089d967fd4673a2cdcfd1cfe923a13c8ef84e4eff1efb830e10a3fa7923"
       }
