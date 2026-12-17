@@ -1,4 +1,4 @@
-.PHONY: vps-policy api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack screenshots screenshots-check docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger reconcile-internal ledger-verify ledger-repair-balances ledger-correct-journal ledger-accept-journal up-replica test down logs ps connector clean test-cdc
+.PHONY: deploy-test vps-policy api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack screenshots screenshots-check docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger reconcile-internal ledger-verify ledger-repair-balances ledger-correct-journal ledger-accept-journal up-replica test down logs ps connector clean test-cdc
 C=docker compose -f infra/docker-compose.yml --env-file .env
 UP_BUILD?=--build
 
@@ -58,6 +58,9 @@ bicep-check:
 .PHONY: fetch-release-test
 fetch-release-test:
 	bash tests/Scripts/fetch-release.test.sh
+.PHONY: resolve-release-test
+resolve-release-test:
+	bash tests/Scripts/resolve-release.test.sh
 .PHONY: verify-signatures-test
 verify-signatures-test:
 	bash tests/Scripts/verify-signatures.test.sh
@@ -67,15 +70,17 @@ hooks:
 secret-scan:
 	scripts/secret-scan.sh --all
 
-.PHONY: guardrails guards-test actionlint workflow-hygiene compose-check docs-check error-catalog error-catalog-check
+.PHONY: guardrails guards-test pci-scope actionlint workflow-hygiene compose-check docs-check error-catalog error-catalog-check
 guardrails:
 	scripts/secret-scan.sh --all
 	python3 scripts/ci-test-coverage.py
 	scripts/actionlint.sh
 	python3 scripts/workflow-hygiene.py
+	python3 scripts/cd-guard.py
 	scripts/compose-check.sh
 	scripts/docs-check.sh
 	$(MAKE) error-catalog-check
+	$(MAKE) pci-scope
 error-catalog:
 	python3 scripts/error-catalog.py
 error-catalog-check:
@@ -83,6 +88,9 @@ error-catalog-check:
 	python3 tests/Scripts/test_error_catalog.py
 guards-test:
 	python3 tests/Scripts/ci-guards.test.py
+pci-scope:
+	python3 scripts/pci-scope.py
+	python3 tests/Scripts/test_pci_scope.py
 actionlint:
 	scripts/actionlint.sh
 workflow-hygiene:
@@ -105,8 +113,8 @@ ledger-verify:
 ledger-repair-balances:
 	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate repair-balances
 ledger-correct-journal:
-	@test -n "$(TENANT)" -a -n "$(REF)" -a -n "$(ACCOUNT)" -a -n "$(REASON)" || { echo "usage: make ledger-correct-journal TENANT=uk REF=fund-bia ACCOUNT=uk:wallet:bia:GBP REASON='incident'"; exit 1; }
-	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate correct-journal "$(TENANT)" "$(REF)" "$(ACCOUNT)" "$(REASON)"
+	@test -n "$(TENANT)" -a -n "$(REF)" -a -n "$(ACCOUNT)" -a -n "$(REASON)" || { echo "usage: make ledger-correct-journal TENANT=uk REF=fund-bia ACCOUNT=uk:wallet:bia:GBP [MORE='fund-bia-2 uk:wallet:bia:GBP'] REASON='incident'"; exit 1; }
+	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate correct-journal "$(TENANT)" "$(REF)" "$(ACCOUNT)" $(MORE) "$(REASON)"
 ledger-accept-journal:
 	@test -n "$(TENANT)" -a -n "$(REF)" -a -n "$(REASON)" || { echo "usage: make ledger-accept-journal TENANT=uk REF=fund-bia REASON='incident and how its money was settled'"; exit 1; }
 	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate accept-journal "$(TENANT)" "$(REF)" "$(REASON)"
@@ -187,6 +195,14 @@ vps-policy:
 
 seed-check:
 	python3 scripts/verify-seed-timeline.py
+
+deploy-test:
+	bash tests/Scripts/deploy-rollback.test.sh
+
+.PHONY: cd-test
+cd-test:
+	python3 scripts/cd-guard.py
+	bash tests/Scripts/cd-deploy.test.sh
 
 docs-public:
 	cd docs-public && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && node build/build.mjs

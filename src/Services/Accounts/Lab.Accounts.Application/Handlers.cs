@@ -142,6 +142,11 @@ public sealed class AuthorizeCardPurchaseHandler(
 {
     public async Task<Result<Unit>> HandleAsync(AuthorizeCardPurchaseCommand command, CancellationToken ct)
     {
+        if (CardData.AnyIn(command.Merchant, command.Reference))
+        {
+            return CardData.Rejected;
+        }
+
         var result = await HotAccounts.DebitAsync(hot, command.AccountId, () => executor.ExecuteAsync(
             command.AccountId,
             account => account.AuthorizeCardPurchase(

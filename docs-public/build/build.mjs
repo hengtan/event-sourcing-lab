@@ -73,7 +73,7 @@ function makeResolver(loc, c) {
       }
       return { href: repoLink(val), external: true };
     }
-    const pages = { requirements: "requirements/", failures: "failures/", walkthrough: "walkthrough/", architecture: "architecture/", decisions: "decisions/", updates: "updates/", reference: "reference/", policy: "change-policy/", tour: "tour/" };
+    const pages = { requirements: "requirements/", failures: "failures/", walkthrough: "walkthrough/", delivery: "delivery/", architecture: "architecture/", decisions: "decisions/", updates: "updates/", reference: "reference/", policy: "change-policy/", tour: "tour/" };
     if (pages[target]) return { href: href(loc, pages[target]) };
     if (target === "demo") return { href: demoUrl, external: true };
     return { href: target, external: /^https?:/.test(target) };
@@ -218,6 +218,17 @@ ${gallery(loc, t, { fails: href(loc, "tour/4-a-transfer-that-fails/") })}
     const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [w.fm.title, null]])}<h1>${esc(w.fm.title)}</h1><p class="lead">${esc(w.fm.lead)}</p><div class="prose">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${helpful(loc)}</article></main>`;
     emit({ id: "walkthrough", kind: "doc", section: "overview", path: "walkthrough/", title: w.fm.title, lead: w.fm.lead }, main, tocAside(loc, body.toc), { md: w.body });
     addSearch(w.fm.title, `${loc}/walkthrough/`, "guides", `${w.fm.lead} ${w.body}`);
+  }
+
+  // DELIVERY
+  {
+    const d = c.delivery;
+    const body = renderBlocks(d.body.replace(/^@figure ([\w-]+)$/gm, '<div data-figure="$1"></div>'), ctx);
+    body.html = body.html.replace(/<div data-figure="([\w-]+)"><\/div>/g, (_, id) => fig(loc, id));
+    const deeper = linksOf(d.fm, loc, c);
+    const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [d.fm.title, null]])}<h1>${esc(d.fm.title)}</h1><p class="lead">${esc(d.fm.lead)}</p><div class="prose">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${helpful(loc)}</article></main>`;
+    emit({ id: "delivery", kind: "doc", section: "overview", path: "delivery/", title: d.fm.title, lead: d.fm.lead }, main, tocAside(loc, body.toc), { md: d.body });
+    addSearch(d.fm.title, `${loc}/delivery/`, "guides", `${d.fm.lead} ${d.body}`);
   }
 
   // TOUR OVERVIEW

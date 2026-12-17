@@ -26,6 +26,9 @@ public sealed record JournalAcceptance(Guid JournalId, string Reference, long Su
 public sealed record JournalCorrection(
     JournalAcceptance Accepted, string CorrectionReference, string Account, string Suspense, long TakenBack, IReadOnlyList<RebuiltBalance> Balances);
 
+/// <summary>One journal correct-journal is asked to close: its reference and the account its changed line is on.</summary>
+public sealed record JournalToCorrect(string Reference, string Account);
+
 /// <summary>
 /// What the owner does after the book integrity check finds an incident, because nothing the service books can clear it. The service writes
 /// every journal's postings and the balances they move in one transaction, so a correcting journal moves both sides by the same amount and
@@ -140,10 +143,15 @@ public static class LedgerBookRepair
 
     /// <summary>
     /// Records that the owner knows a journal does not add up to zero and has settled it some other way, so the check stops reporting it. It
-    /// books nothing and checks nothing about money: the reason is the owner's word, and repair-balances will trust that journal's lines from
-    /// then on. For a line changed by an amount, use <see cref="CorrectJournalAsync"/>, which books the correction and accepts in one step.
-    /// The acceptance pins the journal's lines, so any later change to them reports it again.
-    /// Returns no acceptance, and the reason as the refusal, when the journal does not exist or already adds up to zero.
+    /// books nothing, and repair-balances trusts that journal's lines from then on, so it refuses while any account the journal has a line on
+    /// that holds a customer's money (a wallet, hold, deposit or merchant balance) has postings that differ from its stored balance: a rebuild
+    /// would hand that difference to the customer, or take it away, on the reason's word alone. That is the case of a line changed by an
+    /// amount, and <see cref="CorrectJournalsAsync"/> is the command for it: it takes the difference into suspense and accepts in one step.
+    /// What is left to accept is a journal whose customer accounts already hold what their postings say, such as one whose balance was changed
+    /// along with its line and the customer keeps the money, or one whose changed line sits only on the bank's own accounts.
+    /// The acceptance pins the journal's lines, so any later change to them reports it again. It locks the three book tables in SHARE ROW
+    /// EXCLUSIVE mode first, so no balance moves between the check and the acceptance.
+    /// Returns no acceptance, and the reason as the refusal, when the journal does not exist, already adds up to zero, or would move money.
     /// </summary>
     public static async Task<(JournalAcceptance? Accepted, string? Refusal)> AcceptJournalAsync(
         NpgsqlDataSource owner, string tenantId, string reference, string reason, CancellationToken ct)
@@ -155,8 +163,18 @@ public static class LedgerBookRepair
 
         await using var connection = await owner.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
+        await ExecuteAsync(connection, transaction, "LOCK TABLE ledger_journals, ledger_postings, ledger_balances IN SHARE ROW EXCLUSIVE MODE", ct);
         if (await AcceptAsync(connection, transaction, tenantId, reference, reason, ct) is { } accepted)
         {
+            var moved = (await CustomerDriftsAsync(connection, transaction, accepted.JournalId, ct))
+                .Select(d => $"accepting journal {reference} of tenant {tenantId} would let a rebuild move {d.Account} by {Amount(d.Drift)}, money a customer would spend or lose on the reason's word alone; take the difference into suspense with correct-journal instead")
+                .ToList();
+            if (moved.Count > 0)
+            {
+                await transaction.RollbackAsync(ct);
+                return (null, string.Join("; ", moved));
+            }
+
             await transaction.CommitAsync(ct);
             return (accepted, null);
         }
@@ -191,139 +209,214 @@ public static class LedgerBookRepair
         """;
 
     /// <summary>
-    /// The accounts of one journal whose postings add up to exactly the journal's difference more than their stored balance: the trace a line
-    /// edited alone leaves on its own account. A correction named on another account would take the difference from a customer who never got it.
+    /// How far the postings of each account a journal has a line on are from its stored balance, for the accounts where they differ. A line
+    /// edited alone leaves exactly the journal's difference on its own account; null when the gap does not fit in 64 bits.
     /// </summary>
-    private const string DriftedBySql = """
-        SELECT a.account
+    private const string DriftOfJournalSql = """
+        SELECT a.account,
+               CASE WHEN d.drift BETWEEN -9223372036854775808 AND 9223372036854775807 THEN d.drift::bigint END
           FROM (SELECT DISTINCT account FROM ledger_postings WHERE journal_id = @journal) a
           LEFT JOIN ledger_balances b ON b.account = a.account
-         WHERE (SELECT SUM(p.amount) FROM ledger_postings p WHERE p.account = a.account) - COALESCE(b.balance, 0) = @sum
+         CROSS JOIN LATERAL (SELECT SUM(p.amount) - COALESCE(b.balance, 0) AS drift FROM ledger_postings p WHERE p.account = a.account) d
+         WHERE d.drift <> 0
          ORDER BY 1
         """;
 
     /// <summary>The prefix of the journal that correct-journal books for an incident, followed by the reference of the journal it corrects.</summary>
     public const string CorrectionPrefix = "correction:";
-
     /// <summary>
-    /// Closes the incident of a journal whose lines were changed from outside the service, in one transaction as the owner. It books a
-    /// balanced journal, correction:&lt;reference&gt;, that takes the journal's whole difference back off <paramref name="account"/>, which has
-    /// to be one of the journal's own lines, and moves it to the tenant's suspense account (<see cref="AccountCode.Suspense"/>). It then sets
-    /// the stored balance of both accounts to what their postings add up to and accepts the journal with the reason and the correction's
-    /// reference. So when only the line was edited, the stored balance the service spends against was already right and stays where it was;
-    /// when the balance was edited along with the line, it comes back. Either way the edit never becomes money a customer can spend, and the
-    /// amount stays visible on the suspense account. It locks the three book tables in SHARE ROW EXCLUSIVE mode first, so no journal moves while
-    /// it runs. Nothing changes when the journal is missing, adds up to zero, has no lines, is already accepted, does not have a line on the
-    /// account, or when either account has another line the book cannot vouch for, or would end up negative or beyond 64 bits. It also refuses
-    /// when another account of the journal drifts from its stored balance by exactly the journal's difference while the named one does not,
-    /// because that is where the edited line is, and taking the difference off a customer who never received it would only move the damage.
+    /// Closes the incident of one journal whose lines were changed from outside the service. It is <see cref="CorrectJournalsAsync"/> with a
+    /// single journal, so every rule there applies.
     /// </summary>
     public static async Task<(JournalCorrection? Corrected, string? Refusal)> CorrectJournalAsync(
         NpgsqlDataSource owner, string tenantId, string reference, string account, string reason, TimeProvider time, CancellationToken ct)
+    {
+        var (corrected, refusal) = await CorrectJournalsAsync(owner, tenantId, [new JournalToCorrect(reference, account)], reason, time, ct);
+        return (corrected?.Single(), refusal);
+    }
+
+    /// <summary>
+    /// Closes the incident of every journal named, whose lines were changed from outside the service, in one transaction as the owner. For each
+    /// one it books a balanced journal, correction:&lt;reference&gt;, that takes the journal's whole difference back off the account named with
+    /// it, which has to be one of the journal's own lines, and moves it to the tenant's suspense account (<see cref="AccountCode.Suspense"/>).
+    /// It then sets the stored balance of every named account and of the suspense account to what their postings add up to, and accepts each
+    /// journal with the reason and its correction's reference. So when only the lines were edited, the stored balance the service spends against
+    /// was already right and stays where it was; when a balance was edited along with its line, it comes back. Either way the edit never becomes
+    /// money a customer can spend, and the amount stays visible on the suspense account. Journals whose changed lines share an account are named
+    /// together, because the rebuild of that account has to take every difference on it back at once. It locks the three book tables in SHARE
+    /// ROW EXCLUSIVE mode first, so no journal moves while it runs. Nothing changes when a journal is named twice, is missing, adds up to zero,
+    /// has no lines, is already accepted or has no line on its account, or when a named account or the suspense account has a line of another
+    /// journal the book cannot vouch for, or would end up negative or beyond 64 bits. It also refuses when another account of a journal drifts
+    /// from its stored balance by exactly that journal's difference while the named one does not, because that is where the edited line is, and
+    /// when, after the correction, an account of a named journal that holds a customer's money and was not named still differs from its stored
+    /// balance, since accepting the journal would let a rebuild hand that difference to the customer.
+    /// </summary>
+    public static async Task<(IReadOnlyList<JournalCorrection>? Corrected, string? Refusal)> CorrectJournalsAsync(
+        NpgsqlDataSource owner, string tenantId, IReadOnlyList<JournalToCorrect> journals, string reason, TimeProvider time, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(reason))
         {
             return (null, "give the reason for the correction, naming the incident");
         }
 
+        if (journals.Count == 0)
+        {
+            return (null, "name at least one journal and the account its changed line is on");
+        }
+
+        if (journals.GroupBy(j => j.Reference, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            return (null, $"journal {twice.Key} is named more than once; name each journal once, with the account its changed line is on");
+        }
+
         await using var connection = await owner.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         await ExecuteAsync(connection, transaction, "LOCK TABLE ledger_journals, ledger_postings, ledger_balances IN SHARE ROW EXCLUSIVE MODE", ct);
 
-        var (refusal, journal) = await CorrectionOfAsync(connection, transaction, tenantId, reference, account, reason, time, ct);
+        var (refusal, corrections) = await CorrectionsOfAsync(connection, transaction, tenantId, journals, time, ct);
+        refusal ??= await BookAsync(connection, transaction, tenantId, corrections, ct);
+        var balances = new Dictionary<string, RebuiltBalance>(StringComparer.Ordinal);
+        foreach (var target in corrections.SelectMany(c => new[] { c.Named.Account, c.Correction.Postings[1].Account }).Distinct(StringComparer.Ordinal))
+        {
+            if (refusal is not null)
+            {
+                break;
+            }
+
+            var (balance, why) = await BalanceFromPostingsAsync(connection, transaction, target, tenantId, ct);
+            refusal = why;
+            if (balance is not null)
+            {
+                balances[target] = balance;
+            }
+        }
+
+        foreach (var (named, id, _, _, _) in refusal is null ? corrections : [])
+        {
+            var left = await CustomerDriftsAsync(connection, transaction, id, ct);
+            if (left.Count > 0)
+            {
+                refusal = string.Join("; ", left.Select(d =>
+                    $"journal {named.Reference} also has a line on {d.Account}, whose postings would still differ from its stored balance by {Amount(d.Drift)} after the correction, and a rebuild would hand that to the customer; name {d.Account} for the journal whose line on it was changed"));
+                break;
+            }
+        }
+
         if (refusal is not null)
         {
             await transaction.RollbackAsync(ct);
             return (null, refusal);
         }
 
-        var suspense = journal!.Postings[1].Account;
-        var inserted = await ExecuteAsync(connection, transaction,
-            "INSERT INTO ledger_journals (id, reference, tenant_id, currency, memo, at) VALUES (@id, @ref, @tenant, @ccy, @memo, @at) ON CONFLICT (tenant_id, reference) DO NOTHING",
-            ct, ("id", journal.Id), ("ref", journal.Reference), ("tenant", tenantId), ("ccy", journal.Currency), ("memo", journal.Memo), ("at", journal.At));
-        if (inserted == 0)
+        var results = new List<JournalCorrection>();
+        foreach (var (named, _, _, _, correction) in corrections)
         {
-            await transaction.RollbackAsync(ct);
-            return (null, $"tenant {tenantId} already has a journal {journal.Reference}; a journal is corrected once, so find out why it changed again");
+            var suspense = correction.Postings[1].Account;
+            var accepted = await AcceptAsync(connection, transaction, tenantId, named.Reference, $"{reason.Trim()} (corrected by {correction.Reference})", ct);
+            results.Add(new JournalCorrection(accepted!, correction.Reference, named.Account, suspense, correction.Postings[0].Amount, [balances[named.Account], balances[suspense]]));
         }
 
-        for (var line = 0; line < journal.Postings.Count; line++)
-        {
-            await ExecuteAsync(connection, transaction, "INSERT INTO ledger_postings (journal_id, line, account, amount) VALUES (@j, @l, @a, @m)", ct,
-                ("j", journal.Id), ("l", line), ("a", journal.Postings[line].Account), ("m", journal.Postings[line].Amount));
-        }
-
-        var balances = new List<RebuiltBalance>();
-        foreach (var target in new[] { account, suspense })
-        {
-            var (balance, why) = await BalanceFromPostingsAsync(connection, transaction, target, tenantId, ct);
-            if (why is not null)
-            {
-                await transaction.RollbackAsync(ct);
-                return (null, why);
-            }
-
-            balances.Add(balance!);
-        }
-
-        var accepted = await AcceptAsync(connection, transaction, tenantId, reference, $"{reason.Trim()} (corrected by {journal.Reference})", ct);
         await transaction.CommitAsync(ct);
-        return (new JournalCorrection(accepted!, journal.Reference, account, suspense, journal.Postings[0].Amount, balances), null);
+        return (results, null);
     }
 
-    private static async Task<(string? Refusal, Journal? Correction)> CorrectionOfAsync(
-        NpgsqlConnection connection, NpgsqlTransaction transaction, string tenantId, string reference, string account, string reason, TimeProvider time, CancellationToken ct)
+    private static async Task<string?> BookAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, string tenantId, List<(JournalToCorrect Named, Guid Id, string Currency, long Sum, Journal Correction)> corrections, CancellationToken ct)
     {
-        (Guid Id, string Currency, int Lines, long? Sum, bool Accepted, bool OnJournal)? target = null;
-        await using (var command = new NpgsqlCommand(TargetSql, connection, transaction))
+        foreach (var (_, _, _, _, journal) in corrections)
         {
-            command.Parameters.AddWithValue("tenant", tenantId);
-            command.Parameters.AddWithValue("reference", reference);
-            command.Parameters.AddWithValue("account", account);
-            await using var reader = await command.ExecuteReaderAsync(ct);
-            if (await reader.ReadAsync(ct))
+            var inserted = await ExecuteAsync(connection, transaction,
+                "INSERT INTO ledger_journals (id, reference, tenant_id, currency, memo, at) VALUES (@id, @ref, @tenant, @ccy, @memo, @at) ON CONFLICT (tenant_id, reference) DO NOTHING",
+                ct, ("id", journal.Id), ("ref", journal.Reference), ("tenant", tenantId), ("ccy", journal.Currency), ("memo", journal.Memo), ("at", journal.At));
+            if (inserted == 0)
             {
-                target = (reader.GetGuid(0), reader.GetString(1), reader.GetInt32(2), reader.IsDBNull(3) ? null : reader.GetInt64(3), reader.GetBoolean(4), reader.GetBoolean(5));
+                return $"tenant {tenantId} already has a journal {journal.Reference}; a journal is corrected once, so find out why it changed again";
+            }
+
+            for (var line = 0; line < journal.Postings.Count; line++)
+            {
+                await ExecuteAsync(connection, transaction, "INSERT INTO ledger_postings (journal_id, line, account, amount) VALUES (@j, @l, @a, @m)", ct,
+                    ("j", journal.Id), ("l", line), ("a", journal.Postings[line].Account), ("m", journal.Postings[line].Amount));
             }
         }
 
-        var refusal = target switch
+        return null;
+    }
+
+    private static async Task<(string? Refusal, List<(JournalToCorrect Named, Guid Id, string Currency, long Sum, Journal Correction)> Corrections)> CorrectionsOfAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, string tenantId, IReadOnlyList<JournalToCorrect> journals, TimeProvider time, CancellationToken ct)
+    {
+        var targets = new List<(JournalToCorrect Named, Guid Id, string Currency, long Sum)>();
+        foreach (var named in journals)
         {
-            null => $"tenant {tenantId} has no journal {reference}",
-            { Lines: 0 } => $"journal {reference} of tenant {tenantId} has no lines left; insert them back from a backup as the owner",
-            { Sum: null } => $"the lines of journal {reference} of tenant {tenantId} add up beyond 64 bits",
-            { Sum: 0 } => $"journal {reference} of tenant {tenantId} adds up to zero, so there is nothing to correct",
-            { Accepted: true } => $"journal {reference} of tenant {tenantId} was already accepted with the lines it has now",
-            { OnJournal: false } => $"journal {reference} of tenant {tenantId} has no line on {account}; name the account whose line was changed",
-            _ => null,
-        };
-        if (refusal is not null)
-        {
-            return (refusal, null);
+            var (reference, account) = (named.Reference, named.Account);
+            (Guid Id, string Currency, int Lines, long? Sum, bool Accepted, bool OnJournal)? target = null;
+            await using (var command = new NpgsqlCommand(TargetSql, connection, transaction))
+            {
+                command.Parameters.AddWithValue("tenant", tenantId);
+                command.Parameters.AddWithValue("reference", reference);
+                command.Parameters.AddWithValue("account", account);
+                await using var reader = await command.ExecuteReaderAsync(ct);
+                if (await reader.ReadAsync(ct))
+                {
+                    target = (reader.GetGuid(0), reader.GetString(1), reader.GetInt32(2), reader.IsDBNull(3) ? null : reader.GetInt64(3), reader.GetBoolean(4), reader.GetBoolean(5));
+                }
+            }
+
+            var refusal = target switch
+            {
+                null => $"tenant {tenantId} has no journal {reference}",
+                { Lines: 0 } => $"journal {reference} of tenant {tenantId} has no lines left; insert them back from a backup as the owner",
+                { Sum: null } => $"the lines of journal {reference} of tenant {tenantId} add up beyond 64 bits",
+                { Sum: 0 } => $"journal {reference} of tenant {tenantId} adds up to zero, so there is nothing to correct",
+                { Accepted: true } => $"journal {reference} of tenant {tenantId} was already accepted with the lines it has now",
+                { OnJournal: false } => $"journal {reference} of tenant {tenantId} has no line on {account}; name the account whose line was changed",
+                _ => null,
+            };
+            if (refusal is not null)
+            {
+                return (refusal, []);
+            }
+
+            targets.Add((named, target!.Value.Id, target.Value.Currency, target.Value.Sum!.Value));
         }
 
-        var suspense = AccountCode.Suspense(tenantId, target!.Value.Currency);
+        var references = journals.Select(j => j.Reference).ToHashSet(StringComparer.Ordinal);
+        var guarded = targets.SelectMany(t => new[] { t.Named.Account, AccountCode.Suspense(tenantId, t.Currency) }).ToHashSet(StringComparer.Ordinal);
         var unvouched = (await UnvouchedAsync(connection, transaction, ct))
-            .Where(u => (u.Account == account || u.Account == suspense) && !(u.TenantId == tenantId && u.Reference == reference))
+            .Where(u => guarded.Contains(u.Account) && !(u.TenantId == tenantId && u.Reference is not null && references.Contains(u.Reference)))
             .Select(Unvouched)
+            .Distinct(StringComparer.Ordinal)
             .ToList();
         if (unvouched.Count > 0)
         {
-            return (string.Join("; ", unvouched), null);
+            return (string.Join("; ", unvouched), []);
         }
 
-        var sum = target.Value.Sum!.Value;
-        var edited = await DriftedByAsync(connection, transaction, target.Value.Id, sum, ct);
-        if (edited.Count > 0 && !edited.Contains(account))
+        var corrections = new List<(JournalToCorrect Named, Guid Id, string Currency, long Sum, Journal Correction)>();
+        foreach (var (named, id, currency, sum) in targets)
         {
-            return ($"the line of journal {reference} that was changed is on {string.Join(" or ", edited)}, whose postings drift from the stored balance by the journal's {sum}, not on {account}; name that account", null);
+            var others = targets.Where(t => t.Id != id).ToList();
+            var edited = (await DriftsOfJournalAsync(connection, transaction, id, ct))
+                .Where(d => d.Drift is { } drift && others.Where(t => t.Named.Account == d.Account).Aggregate((Int128)drift, (left, t) => left - t.Sum) == sum)
+                .Select(d => d.Account)
+                .ToList();
+            if (edited.Count > 0 && !edited.Contains(named.Account))
+            {
+                return ($"the line of journal {named.Reference} that was changed is on {string.Join(" or ", edited)}, whose postings drift from the stored balance by the journal's {sum}, not on {named.Account}; name that account", []);
+            }
+
+            var correction = Journal.Create(CorrectionPrefix + named.Reference, tenantId, currency, $"Correction of {named.Reference}", time.GetUtcNow(),
+                [new Posting(named.Account, -sum), new Posting(AccountCode.Suspense(tenantId, currency), sum)]);
+            if (correction.IsFailure)
+            {
+                return ($"the correction cannot be booked on {named.Account}: {correction.Error.Message}", []);
+            }
+
+            corrections.Add((named, id, currency, sum, correction.Value));
         }
 
-        var correction = Journal.Create(CorrectionPrefix + reference, tenantId, target.Value.Currency, $"Correction of {reference}", time.GetUtcNow(),
-            [new Posting(account, -sum), new Posting(suspense, sum)]);
-        return correction.IsFailure
-            ? ($"the correction cannot be booked on {account}: {correction.Error.Message}", null)
-            : (null, correction.Value);
+        return (null, corrections);
     }
 
     private static async Task<(RebuiltBalance? Balance, string? Refusal)> BalanceFromPostingsAsync(
@@ -385,20 +478,25 @@ public static class LedgerBookRepair
         return await reader.ReadAsync(ct) ? new JournalAcceptance(reader.GetGuid(0), reference, reader.GetInt64(1), reader.GetInt32(2)) : null;
     }
 
-    private static async Task<List<string>> DriftedByAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid journalId, long sum, CancellationToken ct)
+    private static async Task<List<(string Account, long? Drift)>> DriftsOfJournalAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid journalId, CancellationToken ct)
     {
-        var accounts = new List<string>();
-        await using var command = new NpgsqlCommand(DriftedBySql, connection, transaction);
+        var drifts = new List<(string, long?)>();
+        await using var command = new NpgsqlCommand(DriftOfJournalSql, connection, transaction);
         command.Parameters.AddWithValue("journal", journalId);
-        command.Parameters.AddWithValue("sum", sum);
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {
-            accounts.Add(reader.GetString(0));
+            drifts.Add((reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetInt64(1)));
         }
 
-        return accounts;
+        return drifts;
     }
+
+    /// <summary>The accounts of a journal that hold a customer's money and whose postings differ from their stored balance: what a rebuild would hand over or take away.</summary>
+    private static async Task<List<(string Account, long? Drift)>> CustomerDriftsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid journalId, CancellationToken ct) =>
+        [.. (await DriftsOfJournalAsync(connection, transaction, journalId, ct)).Where(d => AccountCode.MustStayNonNegative(d.Account))];
+
+    private static string Amount(long? drift) => drift is { } value ? LedgerRepairCommand.Signed(value) : "an amount beyond 64 bits";
 
     private static async Task<List<(string Account, string? TenantId, string? Reference)>> UnvouchedAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken ct)

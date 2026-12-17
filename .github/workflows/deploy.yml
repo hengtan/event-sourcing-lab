@@ -1,0 +1,49 @@
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full 40-character commit on main to deploy. Leave it empty for the tip of main.
+        required: false
+        default: ""
+
+# Ships every green main to the public lab. It runs when the ci workflow completes, and the job goes ahead only when that run succeeded
+# on a push to main of this repository: promote is a job of ci that needs every other job, so a green push run on main is a promoted
+# release. workflow_run also matches a fork branch named main, which is why the event and head repository clauses stay. A manual run
+# is allowed only from main. The job holds the one credential for the server, so it reads its secrets from the production environment
+# (main only), passes them to the script through env and never into the script text, keeps no token in .git/config and calls only
+# the server hook's two verbs: deploy <sha> and status. The whole workflow stays inert until the repository variable LAB_CD is on,
+# which the owner sets after the one-time setup in docs/DEPLOY.md. scripts/cd-guard.py fails CI if any of this is loosened.
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  production:
+    name: Deploy to production
+    if: vars.LAB_CD == 'on' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: production
+      url: https://lab.mocktstudio.com
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Ask the server hook to deploy the promoted commit, then confirm with status what it runs
+        env:
+          LAB_CD_SHA: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
+          LAB_CD_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          LAB_CD_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          LAB_CD_TARGET: ${{ secrets.VPS_TARGET }}
+        run: bash scripts/cd-deploy.sh
