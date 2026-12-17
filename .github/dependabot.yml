@@ -14,6 +14,13 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "System.*"
         update-types: ["version-update:semver-major"]
+      # These minors already depend on the .NET 10 or 11 libraries, which don't support net9.0.
+      - dependency-name: "OpenTelemetry*"
+        versions: [">=1.21.0"]
+      - dependency-name: "AWSSDK.*"
+        versions: [">=4.1.0"]
+      - dependency-name: "StackExchange.Redis"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget:
         patterns: ["*"]
@@ -34,7 +41,10 @@ updates:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@mermaid-js/layout-elk"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # jsdom 31.3 breaks three console tests on pointer capture and range input.
+      - dependency-name: "jsdom"
+        versions: [">=31.3.0"]
     groups:
       npm:
         patterns: ["*"]
@@ -53,7 +63,7 @@ updates:
     # The .NET images move with the TargetFramework, and Node stays on its long-term support line: the first group brought
     # sdk and aspnet 11.0, which can't build the net9.0 services, and Node 25, which has no long-term support.
     ignore:
-      - dependency-name: "mcr.microsoft.com/dotnet/*"
+      - dependency-name: "*dotnet/*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "node"
         update-types: ["version-update:semver-major"]
