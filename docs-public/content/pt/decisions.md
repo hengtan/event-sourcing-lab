@@ -294,3 +294,24 @@ O digest prova que o servidor roda o que o CI testou, mas nada provava quem empu
 Por isso um job próprio, o único que recebe token OIDC, gera um SBOM SPDX de cada digest publicado, assina o digest com o cosign por meio de um certificado de curta duração do Sigstore que registra o workflow, o ref e o commit, e anexa o SBOM como atestação assinada. O passo de promoção confere as duas coisas contra o `ci.yml` no `main` e o commit do push antes de gravar o registro da release, e o deploy roda a mesma conferência quando a estação de trabalho tem o cosign.
 
 O preço é cerca de oito minutos de runner em cada execução, em paralelo com os jobs de pilha, e a dependência dos serviços públicos do Sigstore: se eles caírem, nada é promovido. As imagens ainda não carregam provenance do build, e nenhuma varredura de CVE lê os SBOMs por enquanto. Os detalhes estão na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).
+
+## Uma pessoa entrega cada release a partir de uma estação de trabalho {#deploy-by-hand}
+
+@superseded-by deploy-on-green
+
+Mesmo depois de as imagens passarem a ser promovidas pelo digest, uma release só chegava à demo pública quando o dono rodava o script de deploy da própria máquina, com o `main` já verde.
+
+A estação de trabalho descobria a release promovida, e o servidor a implantava por um hook que roda o deploy a partir do commit exato. A conexão usava a chave pessoal do dono, que abre um shell num servidor dividido com outras aplicações, e nada no GitHub registrava que commit foi ao ar nem quando.
+
+O preço era uma demo que ficava atrás do `main` sempre que ninguém lembrava de entregar, um deploy que não deixava rastro no histórico de runs e uma chave com shell como única porta de entrada.
+
+## Um main verde faz o próprio deploy, por uma chave que só sabe implantar {#deploy-on-green}
+
+@supersedes deploy-by-hand
+@ruled-out Uma chave SSH comum no Actions, que num servidor em que o usuário de deploy usa o Docker vale, na prática, o root de uma máquina dividida com outras aplicações; um agente no servidor consultando de tempos em tempos os commits verdes, que tira toda credencial do GitHub mas esconde cada deploy do histórico de runs e acrescenta o atraso da consulta; e mandar o registro da release pela conexão, que o servidor teria de aceitar em vez de buscá-lo a partir do commit.
+
+Um merge deveria chegar à produção sem que alguém precise lembrar de entregar, e cada deploy deveria aparecer como um run com commit, log e endereço.
+
+Por isso o workflow `deploy` roda depois que o `ci` passa num push no `main`, num environment `production` que só o `main` pode usar, e manda ao servidor apenas `deploy <sha>` e depois `status`. No servidor, a chave dele é instalada com um comando forçado que só alcança o hook, e o hook recusa qualquer outro pedido, um commit fora do `main`, um que o CI nunca promoveu e um mais velho que a release do ar, além de buscar sozinho a release promovida. Uma guarda no CI prende o workflow ao seu portão, ao environment, às permissões só de leitura, a um grupo de concorrência que nunca cancela um deploy e à ausência de expressões dentro do script.
+
+O preço é que quem consegue fazer merge no `main` consegue mudar o que roda no servidor, então a proteção do `main` é a fronteira de verdade, e uma chave vazada ainda consegue implantar de novo qualquer commit promovido mais novo que o do ar. O workflow fica inerte até o dono terminar a preparação única e ligar o `LAB_CD`, então, até a primeira execução de verdade, o deploy automático está pronto, mas não ligado, e o próprio hook ainda não rodou no servidor. O caminho está na [página de entrega](delivery).

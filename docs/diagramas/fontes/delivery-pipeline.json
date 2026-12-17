@@ -1,0 +1,97 @@
+{
+  "type": "flow",
+  "title": "From commit to production",
+  "subtitle": "Each gate waits for the one before it, so nothing reaches the server that the pipeline did not build once, test by digest and promote.",
+  "description": "Seven stages: cheap guardrails, one build of every image, the stack jobs testing those digests while each is signed, the aggregate ci-ok verdict, the promote step on main, the deploy workflow that sends only the commit to the server, and the server hook that deploys the promoted release with a rollback by digest. The last two are written and tested against a fake server but have not run against the real one.",
+  "width": 1600,
+  "columns": 4,
+  "steps": [
+    {
+      "icon": "shield",
+      "title": "Guardrails run first",
+      "detail": "Secret scan, pipeline guard, workflow lint and hygiene, deploy workflow guard, docs fingerprints. A failure here stops the run before any image exists.",
+      "tone": "accent"
+    },
+    {
+      "icon": "container",
+      "title": "Every image is built once",
+      "arrow": "main",
+      "detail": "One bake per commit pushes each image as sha-<commit> and publishes a map from every name to its digest.",
+      "tone": "accent"
+    },
+    {
+      "icon": "key",
+      "title": "The digests are tested and signed",
+      "arrow": "main",
+      "detail": "Every job that runs the services pulls those digests. Each one gets a keyless signature and an SBOM attestation.",
+      "tone": "accent"
+    },
+    {
+      "icon": "traces",
+      "title": "One verdict",
+      "arrow": "main",
+      "detail": "ci-ok is green only when every job before it succeeded. A failed, cancelled or skipped job turns it red.",
+      "tone": "ok"
+    },
+    {
+      "icon": "event",
+      "title": "Promote what passed",
+      "tag": "MAIN ONLY",
+      "arrow": "main",
+      "detail": "Checks signatures and release.json, then tags the tested digests main and the release image promoted-<commit>.",
+      "tone": "ok"
+    },
+    {
+      "icon": "proxy",
+      "title": "The deploy workflow ships it",
+      "tag": "READY, NOT ENABLED",
+      "arrow": "main",
+      "detail": "After a green push run on main, a job in the production environment sends only deploy <sha>, then status.",
+      "tone": "warn"
+    },
+    {
+      "icon": "server",
+      "title": "The server deploys itself",
+      "tag": "NOT RUN YET",
+      "arrow": "main",
+      "detail": "The hook fetches the promoted release, pulls by digest, runs the public smoke and rolls back by digest if it fails.",
+      "tone": "warn"
+    }
+  ],
+  "callout": {
+    "tone": "warn",
+    "title": "What has run",
+    "lines": "The first five stages run on every push to main, run 49911782714 included. The last two are tested against a fake server in CI and wait for the one-time setup on the server."
+  },
+  "sources": [
+    ".github/workflows/ci.yml",
+    ".github/workflows/deploy.yml",
+    "scripts/cd-deploy.sh",
+    "scripts/vps/deploy-hook",
+    "docs/PIPELINE-DE-CI.md"
+  ],
+  "pt": {
+    "From commit to production": "Do commit à produção",
+    "Each gate waits for the one before it, so nothing reaches the server that the pipeline did not build once, test by digest and promote.": "Cada portão espera o anterior, então nada chega ao servidor sem o pipeline ter construído uma vez, testado pelo digest e promovido.",
+    "Seven stages: cheap guardrails, one build of every image, the stack jobs testing those digests while each is signed, the aggregate ci-ok verdict, the promote step on main, the deploy workflow that sends only the commit to the server, and the server hook that deploys the promoted release with a rollback by digest. The last two are written and tested against a fake server but have not run against the real one.": "Sete etapas: os guardrails baratos, um build de cada imagem, os jobs de pilha testando esses digests enquanto cada um é assinado, o veredito agregado do ci-ok, a promoção no main, o workflow de deploy que manda ao servidor só o commit e o hook do servidor, que implanta a release promovida com rollback pelo digest. As duas últimas estão escritas e testadas contra um servidor falso, mas ainda não rodaram contra o de verdade.",
+    "Guardrails run first": "Os guardrails rodam primeiro",
+    "Secret scan, pipeline guard, workflow lint and hygiene, deploy workflow guard, docs fingerprints. A failure here stops the run before any image exists.": "Varredura de segredo, guarda do pipeline, lint e higiene dos workflows, guarda do workflow de deploy e impressões digitais dos docs. Uma falha aqui para o run antes de existir qualquer imagem.",
+    "Every image is built once": "Cada imagem é construída uma vez",
+    "One bake per commit pushes each image as sha-<commit> and publishes a map from every name to its digest.": "Um bake por commit publica cada imagem como sha-<commit> e um mapa de cada nome para o seu digest.",
+    "The digests are tested and signed": "Os digests são testados e assinados",
+    "Every job that runs the services pulls those digests. Each one gets a keyless signature and an SBOM attestation.": "Todo job que sobe os serviços puxa esses digests. Cada um ganha uma assinatura sem chave e uma atestação de SBOM.",
+    "One verdict": "Um veredito só",
+    "ci-ok is green only when every job before it succeeded. A failed, cancelled or skipped job turns it red.": "O ci-ok só fica verde quando todos os jobs antes dele passaram. Um job que falha, é cancelado ou pulado o deixa vermelho.",
+    "Promote what passed": "Promove o que passou",
+    "MAIN ONLY": "SÓ NO MAIN",
+    "Checks signatures and release.json, then tags the tested digests main and the release image promoted-<commit>.": "Confere as assinaturas e o release.json e só então marca os digests testados como main e a imagem release como promoted-<commit>.",
+    "The deploy workflow ships it": "O workflow de deploy entrega",
+    "READY, NOT ENABLED": "PRONTO, NÃO LIGADO",
+    "After a green push run on main, a job in the production environment sends only deploy <sha>, then status.": "Depois de um run verde de push no main, um job no environment production manda só deploy <sha> e depois status.",
+    "The server deploys itself": "O servidor faz o próprio deploy",
+    "The hook fetches the promoted release, pulls by digest, runs the public smoke and rolls back by digest if it fails.": "O hook busca a release promovida, puxa pelo digest, roda o smoke público e volta pelo digest se ele falhar.",
+    "What has run": "O que já rodou",
+    "The first five stages run on every push to main, run 49911782714 included. The last two are tested against a fake server in CI and wait for the one-time setup on the server.": "As cinco primeiras etapas rodam a cada push no main, inclusive no run 49911782714. As duas últimas são testadas contra um servidor falso no CI e esperam a preparação única do servidor.",
+    "NOT RUN YET": "AINDA NÃO RODOU"
+  }
+}

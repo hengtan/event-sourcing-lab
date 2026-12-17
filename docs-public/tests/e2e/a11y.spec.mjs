@@ -6,6 +6,7 @@ const PAGES = [
   ["requirements", "requirements/"],
   ["failures", "failures/"],
   ["walkthrough", "walkthrough/"],
+  ["delivery", "delivery/"],
   ["overview", "tour/"],
   ...[...Array(9)].map((_, i) => [`step-${i + 1}`, `tour/${i + 1}-${["what-this-is", "system-at-a-glance", "the-money-path", "a-transfer-that-fails", "tenants-and-the-bank-port", "reliability", "security", "ai-assisted-engineering", "scope-and-limits"][i]}/`]),
   ["architecture", "architecture/"],

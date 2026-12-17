@@ -6,6 +6,12 @@ sources:
   - docs/ROADMAP.md
   - README.md
 ---
+## 2026-12-16 | platform | Um main verde já pode fazer o próprio deploy, assim que o dono ligar
+
+Um workflow `deploy` novo roda depois de um run verde de push no `main`, a partir de um environment `production` que só o `main` pode usar, e manda ao hook do servidor apenas `deploy <sha>` e depois `status`, com o host key fixado. Uma guarda no CI o prende ao seu portão, a permissões só de leitura, a um grupo de concorrência que nunca cancela um deploy e à ausência de expressões dentro do script, e o script dele passa em 38 cenários contra um ssh falso. Ele fica inerte até o dono terminar uma preparação única, então o deploy automático está pronto, não ligado, e o hook ainda não rodou no servidor.
+
+Leia [Do commit à produção](delivery).
+
 ## 2026-12-16 | platform | Toda imagem que o CI publica sai assinada, com o SBOM, e é conferida antes da promoção
 
 Até aqui um digest provava que o servidor rodava o que o CI testou, mas não quem o empurrou nem o que havia dentro dele. Um job novo do CI, o único com token OIDC, agora gera um SBOM SPDX para cada uma das 19 imagens e para a imagem `release`, assina cada digest sem chave com o cosign e anexa o SBOM como atestação assinada, e confere tudo no mesmo run. O passo de promoção roda a mesma conferência contra o `ci.yml` no `main` e o commit do push antes de gravar o `release.json`, e o deploy da VPS também roda quando a sua estação de trabalho tem o cosign, avisando em voz alta quando precisou pular. Uma configuração semanal e agrupada do Dependabot passa a cobrir NuGet, npm, imagens base e actions, e um guarda falha quando uma pasta com manifesto fica de fora. O run 49870240253 conferiu os 20 digests num pull request, e uma rodada à mão mostrou a assinatura de outro branch ou de outro commit sendo recusada pela conferência. A conferência do `promote` ainda não rodou no `main`, nenhuma varredura de CVE lê os SBOMs e o Dependabot só começa quando o arquivo chegar ao `main`.

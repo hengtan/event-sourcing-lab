@@ -53,6 +53,8 @@ jobs:
         run: scripts/actionlint.sh
       - name: Actions are pinned to a commit, no checkout keeps the token, every job has a timeout and write scopes are named per job, never for the whole workflow
         run: python3 scripts/workflow-hygiene.py
+      - name: The deploy workflow stays gated, main only, in the production environment, with read-only permissions and no expression in its script
+        run: python3 scripts/cd-guard.py
       - name: The lab compose file and the one the VPS runs both resolve
         run: scripts/compose-check.sh
       - name: VPS compose file is hardened and every third-party image is pinned by digest
@@ -61,6 +63,8 @@ jobs:
         run: scripts/docs-check.sh
       - name: Every error code the services answer is in the generated catalog, and the catalog lists no dead code
         run: make error-catalog-check
+      - name: No contract names a card number, security code or track data field, and the card data scanner catches what it should
+        run: make pci-scope
 
   images:
     name: Build every image once and push it by commit
@@ -254,6 +258,8 @@ jobs:
         run: make seed-check
       - name: VPS deploy rolls back by digest when a release fails (fake server, no network)
         run: make deploy-test
+      - name: The deploy workflow sends the server only deploy <sha> and status, over a pinned host key, and reads every hook exit right (fake ssh, no network)
+        run: bash tests/Scripts/cd-deploy.test.sh
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -480,6 +486,10 @@ jobs:
         run: make web-e2e-refresh
       - name: After all the traffic, the book balances, no outbox row is stuck and no message went to a dead-letter topic
         run: python3 scripts/ci-invariants.py
+      - name: After all the traffic, no service log carries a card number or track data
+        run: |
+          set -o pipefail
+          docker compose -f infra/docker-compose.yml --env-file .env --profile "*" logs --no-color | python3 scripts/pci-scope.py scan -
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
