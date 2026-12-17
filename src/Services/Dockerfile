@@ -1,7 +1,7 @@
 # Every service image, built from one compile. The build stage restores and builds all hosts listed in Services.slnf in a single
 # parallel MSBuild run, so the shared building blocks compile once, then publishes each host without building again. Each image is a
 # target that copies only its own output onto the ASP.NET runtime. Build one with --target <name>; compose and bake share the build stage.
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /repo
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig EventSourcingLab.sln ./
 COPY src/ src/
@@ -26,7 +26,7 @@ RUN set -e; \
       Transfers/Lab.Transfers.Host:transfers; \
     do dotnet publish "src/Services/${host%%:*}" -c Release --no-build -o "/out/${host##*:}" --nologo; done
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 USER app
 ENV ASPNETCORE_URLS=http://+:8080

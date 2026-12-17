@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 COPY docs-site/package.json docs-site/package-lock.json docs-site/
 RUN cd docs-site && npm ci --no-audit --no-fund
