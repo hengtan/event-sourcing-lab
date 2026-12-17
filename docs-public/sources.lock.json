@@ -100,7 +100,7 @@
         "docs/en/DISTRIBUTED-RATE-LIMIT.md": "138c9b918a0dced4ade5e619b66c191c2f0981b40f9ad73ffc6ebe6523330a94",
         "docs/en/EVENT-REPLAY.md": "e8d8ea169196d298c09868dc85024bdc9f404b208a3ef013c50042e656d3e6ac",
         "docs/en/HOT-ACCOUNT.md": "f9a94de9c191209b74868e70720b8ccc73450f0c761d3e3945e444fc28c9586d",
-        "docs/en/LEDGER.md": "3ea3cf05bb4a24ef0b0733add9686739257c89fd616f0144e772034949a9f6ac",
+        "docs/en/LEDGER.md": "a97a1b2a3e2b08d22e73a3a39ed81b15c27f2ef527fa9f99186e4f26b4e294d5",
         "docs/en/MODULAR-MONOLITH.md": "1124e4f3277d1da357ab3a12bf223bdabb9270af99742eb51d2c8a578f03d4e3",
         "docs/en/MONEY.md": "9ace55e1ea2a2843e18f307e654f444666a475ff2026801fc64d64cee50178f7",
         "docs/en/MULTI-REGION-AND-DR.md": "8317e24bc2f5e4629656cdb39740cbb9dfab1ed42cb8d93626fca043906076cd",
@@ -207,7 +207,7 @@
       "sources": {
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/diagramas/fontes/tenant-and-bank-port.json": "fb4e6f80d6c7498ecb69f87c23fa924440b200be318cd774348f7ce06dde3259",
-        "docs/en/LEDGER.md": "3ea3cf05bb4a24ef0b0733add9686739257c89fd616f0144e772034949a9f6ac",
+        "docs/en/LEDGER.md": "a97a1b2a3e2b08d22e73a3a39ed81b15c27f2ef527fa9f99186e4f26b4e294d5",
         "docs/en/MULTITENANCY.md": "a2c9fcdc6fda745239c6b320da7aac00ed0794e6941ec42bd8352dbd1c28d10c",
         "docs/PROVEDORES.md": "e636b2fc25a36b10c1a4c584161b56cd9ec6b9e71b800a127409e23384a5b04d"
       }
@@ -336,7 +336,7 @@
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/en/CACHE-STAMPEDE.md": "01d0c0d1f4304aa161027538e9db882455a8d7414398898d02e219fa5ef02e19",
         "docs/en/FAIL-CLOSED.md": "ae5ea690051401468a099eb43b6dd263619cfd12d429e8cb4972aea49981b79f",
-        "docs/en/LEDGER.md": "3ea3cf05bb4a24ef0b0733add9686739257c89fd616f0144e772034949a9f6ac",
+        "docs/en/LEDGER.md": "a97a1b2a3e2b08d22e73a3a39ed81b15c27f2ef527fa9f99186e4f26b4e294d5",
         "docs/en/READ-REPLICA.md": "fe3feaa2f60674778ab2e875e74f2ac9ec8ff8b873dd2db0331597cd1225148a",
         "docs/RAZAO.md": "3d4b7d3346033cf91ccc07f0a678e6e06760e0fb452440278e3208d56a032c3b",
         "src/Services/Ledger": "c34bca021491b176fc4e1037db5369addd335a05f348091518d31e1de3c8a53e"

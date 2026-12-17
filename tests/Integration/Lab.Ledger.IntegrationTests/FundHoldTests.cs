@@ -118,6 +118,13 @@ public sealed class FundHoldRealInfraTests
     private const string Postgres = "Host=localhost;Username=lab;Password=lab;Database=ledger";
     private const int TenMinutes = 600;
 
+    /// <summary>
+    /// When the holds of a test that runs the expiry pass are placed: far enough back that they come due at the real time. The pass claims
+    /// every open hold that is due on its clock, in every tenant, and these tests share one Postgres with the other suites, so a pass on a
+    /// clock ahead of the real time would also expire a ten-minute hold another test has just placed and still needs.
+    /// </summary>
+    private static DateTimeOffset PlacedSoTheHoldsAreDueNow() => DateTimeOffset.UtcNow.AddSeconds(-(TenMinutes + 1));
+
     private sealed class Clock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
@@ -188,7 +195,7 @@ public sealed class FundHoldRealInfraTests
     [RequiresInfraFact(2113, 5432)]
     public async Task A_hold_expires_after_the_process_that_placed_it_is_gone_and_its_stream_replays()
     {
-        var start = DateTimeOffset.UtcNow;
+        var start = PlacedSoTheHoldsAreDueNow();
         var customer = Guid.NewGuid();
         Guid id;
         await using (var placing = await StartAsync(start))
@@ -223,9 +230,42 @@ public sealed class FundHoldRealInfraTests
     }
 
     [RequiresInfraFact(2113, 5432)]
+    public async Task The_expiry_pass_of_these_tests_leaves_a_hold_that_was_just_placed_with_the_same_life_alone()
+    {
+        var start = PlacedSoTheHoldsAreDueNow();
+        var due = Guid.NewGuid();
+        var bystander = Guid.NewGuid();
+        Guid dueHold;
+        Guid freshHold;
+        await using (var placing = await StartAsync(start))
+        {
+            await Fund(placing, due, 100_00);
+            dueHold = (await Send<PlaceFundHoldCommand, Guid>(placing, Place(due, 40_00))).Value;
+        }
+
+        await using (var elsewhere = await StartAsync(DateTimeOffset.UtcNow))
+        {
+            await Fund(elsewhere, bystander, 100_00);
+            freshHold = (await Send<PlaceFundHoldCommand, Guid>(elsewhere, Place(bystander, 40_00))).Value;
+        }
+
+        await using var sweeping = await StartAsync(start.AddSeconds(TenMinutes + 1));
+        await RunWorkerUntilClosedAsync(sweeping, dueHold);
+        await using (var scope = sweeping.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<FundHoldExpiry>().RunOnceAsync(default);
+        }
+
+        (await Load(sweeping, dueHold))!.Status.ShouldBe(FundHoldStatus.Expired);
+        (await Load(sweeping, freshHold))!.Status.ShouldBe(FundHoldStatus.Active, "the pass ran ahead of the real time and expired a hold that is not due");
+        (await Held(sweeping, bystander)).ShouldBe(40_00);
+        (await Stream(sweeping, freshHold)).Select(e => e.Data.GetType()).ShouldBe([typeof(FundHoldPlaced)]);
+    }
+
+    [RequiresInfraFact(2113, 5432)]
     public async Task Two_replicas_expiring_at_once_close_each_hold_exactly_once()
     {
-        var start = DateTimeOffset.UtcNow;
+        var start = PlacedSoTheHoldsAreDueNow();
         var customer = Guid.NewGuid();
         var ids = new List<Guid>();
         await using (var placing = await StartAsync(start))
