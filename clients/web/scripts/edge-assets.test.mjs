@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:https";
 import { request as plainRequest } from "node:http";
 import { tmpdir } from "node:os";
@@ -54,11 +54,16 @@ function hostPort(container, port) {
   return Number(docker(["port", container, `${port}/tcp`]).split("\n")[0].split(":").pop());
 }
 
+const TLS_NAME = "lab.example.com";
+let trustedCertificate;
+
 function get(base, path) {
   const url = new URL(path, base);
-  const send = url.protocol === "https:" ? request : plainRequest;
+  const https = url.protocol === "https:";
+  const send = https ? request : plainRequest;
+  const tls = https ? { ca: trustedCertificate, servername: TLS_NAME } : {};
   return new Promise((done, fail) => {
-    const req = send(url, { rejectUnauthorized: false, headers: { "Accept-Encoding": "identity" } }, (res) => {
+    const req = send(url, { ...tls, headers: { "Accept-Encoding": "identity" } }, (res) => {
       let body = "";
       res.setEncoding("utf8");
       res.on("data", (chunk) => (body += chunk));
@@ -89,7 +94,8 @@ async function ready(base, container) {
 
 function selfSigned() {
   const dir = scratch("tls");
-  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=lab.example.com", "-keyout", join(dir, "privkey.pem"), "-out", join(dir, "fullchain.pem")], { stdio: "ignore" });
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", `/CN=${TLS_NAME}`, "-addext", `subjectAltName=DNS:${TLS_NAME}`, "-keyout", join(dir, "privkey.pem"), "-out", join(dir, "fullchain.pem")], { stdio: "ignore" });
+  trustedCertificate = readFileSync(join(dir, "fullchain.pem"));
   return dir;
 }
 
