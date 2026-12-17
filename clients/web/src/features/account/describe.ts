@@ -21,9 +21,12 @@ const icons: Record<string, LucideIcon> = {
 };
 
 export function describeLine(line: Line): LineView {
-  const kind = kindOf(line);
-  const merchant = kind === "card-purchase" && line.merchant ? line.merchant : undefined;
-  const other = line.counterpartyAccountId ? maskOf(line.counterpartyAccountId) : undefined;
+  return describeKind(kindOf(line), line.merchant, line.counterpartyAccountId ? maskOf(line.counterpartyAccountId) : undefined);
+}
+
+/** Names a movement from its kind, its merchant and the other account already masked, for a caller that holds nothing more. */
+export function describeKind(kind: string, merchantName?: string | null, other?: string): LineView {
+  const merchant = kind === "card-purchase" && merchantName ? merchantName : undefined;
   const party = other && kind === "transfer-out" ? t("line.to", { account: other }) : other && kind === "transfer-in" ? t("line.from", { account: other }) : undefined;
   return {
     kind,
