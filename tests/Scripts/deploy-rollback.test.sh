@@ -72,7 +72,7 @@ SH
   cat > "$bin/gh" <<'SH'
 #!/usr/bin/env bash
 case "$1 $2" in
-  "run list") case "$*" in *"--json headSha "*) echo "$FAKE_RELEASE_SHA" ;; *) echo "4242 $FAKE_RELEASE_SHA" ;; esac ;;
+  "run list") case "$*" in *"--json headSha "* | *"--json headSha,conclusion "*) echo "$FAKE_RELEASE_SHA" ;; *) echo "4242 $FAKE_RELEASE_SHA" ;; esac ;;
   "run download")
     while [ "$#" -gt 0 ]; do if [ "$1" = -D ]; then dir="$2"; fi; shift; done
     cp "$FAKE_STATE/release.json" "$dir/release.json" ;;

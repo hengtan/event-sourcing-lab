@@ -113,13 +113,15 @@ with open(out, "w") as f:
 PY
 }
 
+# GitHub's status=success filter leaves out a run that only passed when one of its jobs was re-run, so every query below filters the
+# runs on their conclusion instead: a release that went green on a second attempt is still the latest green main.
 resolve_release_commit() {
   local sha
   command -v gh >/dev/null || { echo "gh is required to find the release CI promoted" >&2; return 1; }
   if [ -n "${LAB_RELEASE:-}" ]; then
     sha=$(gh api "repos/$LAB_REPO/commits/$LAB_RELEASE" --jq .sha) || return 1
   else
-    sha=$(gh run list -R "$LAB_REPO" --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha // empty') || return 1
+    sha=$(gh run list -R "$LAB_REPO" --workflow ci.yml --branch main --event push --limit 50 --json headSha,conclusion --jq '[.[] | select(.conclusion == "success")][0].headSha // empty') || return 1
   fi
   if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
     echo "no successful CI run on main for ${LAB_RELEASE:-the latest commit}, so there is no promoted release to deploy" >&2
@@ -152,9 +154,9 @@ resolve_release() {
   command -v gh >/dev/null || { echo "gh is required to find the release CI promoted (or set LAB_BUILD_ON_VPS=1)" >&2; return 1; }
   if [ -n "${LAB_RELEASE:-}" ]; then
     sha=$(gh api "repos/$LAB_REPO/commits/$LAB_RELEASE" --jq .sha)
-    run=$(gh run list -R "$LAB_REPO" --workflow ci.yml --branch main --event push --status success --commit "$sha" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+    run=$(gh run list -R "$LAB_REPO" --workflow ci.yml --branch main --event push --commit "$sha" --limit 20 --json databaseId,conclusion --jq '[.[] | select(.conclusion == "success")][0].databaseId // empty')
   else
-    read -r run sha < <(gh run list -R "$LAB_REPO" --workflow ci.yml --branch main --event push --status success --limit 1 --json databaseId,headSha --jq '.[0] // empty | "\(.databaseId) \(.headSha)"') || true
+    read -r run sha < <(gh run list -R "$LAB_REPO" --workflow ci.yml --branch main --event push --limit 50 --json databaseId,headSha,conclusion --jq '[.[] | select(.conclusion == "success")][0] // empty | "\(.databaseId) \(.headSha)"') || true
   fi
   if [ -z "${run:-}" ] || [ -z "${sha:-}" ]; then
     echo "no successful CI run on main for ${LAB_RELEASE:-the latest commit}, so there is no promoted release to deploy" >&2

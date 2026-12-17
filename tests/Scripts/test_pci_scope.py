@@ -67,9 +67,15 @@ class CardNumbers(unittest.TestCase):
             "traceparent: 00-0af7651916cd43dd8448eb211c80319c-4111111111111111-01",
             '{"SpanId":"4111111111111111","ParentId":"5555555555554444"}',
             "span_id=4111111111111111",
+            '"ident":"index-1-4555637201984433171","collectionIdent":"collection-0-4555637201984433171"',
+            "collection-0--6204129988301577262",
         ]:
             with self.subTest(text=text):
                 self.assertEqual(pci.card_numbers(text), [])
+
+    def test_a_card_number_beside_a_storage_ident_is_still_found(self):
+        self.assertEqual(pci.card_numbers("index-1-4555637201984433171 paid with 4111111111111111"), ["1111"])
+        self.assertEqual(pci.card_numbers("reindex-1-4111111111111111"), ["1111"])
 
     def test_the_scan_prints_the_last_four_digits_never_the_number(self):
         result = run("scan", "-", stdin="ok\nmerchant 4111111111111111\n")

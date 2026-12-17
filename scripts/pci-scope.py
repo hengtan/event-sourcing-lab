@@ -8,8 +8,9 @@ Two checks share one definition of card data with src/BuildingBlocks/Lab.SharedK
   * scan: no text (a log dump, a trace export, a Kafka or event store dump) may carry a card number or track data. A card number is a
     run of 13 to 19 digits, optionally split by single spaces or hyphens, that passes the Luhn check and starts with a prefix a card
     network issues. A run glued to a letter or a digit is part of a longer token, and GUIDs, W3C traceparent headers and the values of
-    trace, span and parent ids are set aside first, because hexadecimal ids are full of decimal runs. A finding prints where it is and
-    the last four digits, never the number.
+    trace, span and parent ids are set aside first, because hexadecimal ids are full of decimal runs. So are the names a storage engine
+    gives its tables, as in collection-0-<number> and index-1-<number> in the MongoDB log, whose number is random at every start. A
+    finding prints where it is and the last four digits, never the number.
 
 Usage:
   python3 scripts/pci-scope.py                     checks every contract under contracts/openapi
@@ -37,6 +38,7 @@ IDENTIFIERS = re.compile(
     r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"
     r"|[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}"
     r"|(?i:(?:trace|span|parent)[_-]?id)[\"']?\s*[:=]\s*[\"']?[0-9A-Fa-f]+"
+    r"|(?<![0-9A-Za-z])(?:collection|index)-\d+--?\d+"
 )
 TRACK_DATA = re.compile(r"%B\d{13,19}\^|;\d{13,19}=\d{4}")
 
