@@ -5,6 +5,8 @@ sources:
   - docs/ROADMAP-PRODUTO.md
   - docs/ROADMAP.md
   - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
 ---
 ## 2026-12-16 | platform | A tela de entrar do console baixa um terço a menos de JavaScript, e o CI segura cada tela num orçamento de bytes
 

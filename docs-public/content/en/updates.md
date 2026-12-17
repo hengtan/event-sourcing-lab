@@ -5,6 +5,8 @@ sources:
   - docs/ROADMAP-PRODUTO.md
   - docs/ROADMAP.md
   - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
 ---
 ## 2026-12-16 | platform | The console's sign-in page downloads a third less JavaScript, and CI holds every screen to a byte budget
 

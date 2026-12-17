@@ -11,7 +11,7 @@ CCY="${DEMO_CURRENCY:-GBP}"
 if [ -z "${AUTH_SIGNING_KEY:-}" ] && [ -f .env ]; then
   AUTH_SIGNING_KEY="$(grep -E '^AUTH_SIGNING_KEY=' .env | head -1 | cut -d= -f2-)"
 fi
-: "${AUTH_SIGNING_KEY:?AUTH_SIGNING_KEY is not set (copy .env.example to .env and run make key)}"
+: "${AUTH_SIGNING_KEY:?AUTH_SIGNING_KEY is not set (run make init to write .env)}"
 export AUTH_SIGNING_KEY
 
 uuid() { python3 -c 'import uuid;print(uuid.uuid4())'; }
