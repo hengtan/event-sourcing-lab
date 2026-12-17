@@ -1,5 +1,5 @@
 import { ClipboardCopy, Printer } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { brand } from "../../brand";
 import { t } from "../../lib/i18n";
@@ -28,11 +28,12 @@ export function Barcode({ code, className }: { code: string; className?: string 
  * The moment the reader asked to print, or undefined when nothing is being printed. The sheet exists only between the
  * browser's beforeprint and afterprint, so the page a screen reader walks never holds a second copy of the receipt.
  * Print from the button and print from the browser menu go through the same events; the button also renders the
- * sheet synchronously before it opens the dialog.
+ * sheet synchronously before it opens the dialog. The listeners go up in a layout effect, in the same commit that puts the
+ * print button on the page: a passive effect runs a moment later, and a print started in that gap would get no sheet.
  */
 export function usePrintMoment(enabled: boolean): [Date | undefined, () => void] {
   const [at, setAt] = useState<Date>();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!enabled) return;
     const before = () => flushSync(() => setAt(new Date()));
     const after = () => setAt(undefined);
