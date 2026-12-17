@@ -9,6 +9,8 @@ namespace Lab.SharedKernel;
 /// track 2 layouts count on their own. The rejection never echoes the value.
 /// A run glued to a letter or a digit is part of a longer token, not a card number, and GUIDs, W3C traceparent headers and the values of
 /// trace, span and parent ids are set aside first: hexadecimal ids are full of decimal runs and would otherwise read as cards in a log.
+/// The names a storage engine gives its tables (collection-0-&lt;number&gt; and index-1-&lt;number&gt; in the MongoDB log) are set aside
+/// too, because their number is random at every start.
 /// </summary>
 public static partial class CardData
 {
@@ -22,7 +24,7 @@ public static partial class CardData
     private static partial Regex PlainRun();
 
     [GeneratedRegex(
-        @"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}|[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}|(?i:(?:trace|span|parent)[_-]?id)[""']?\s*[:=]\s*[""']?[0-9A-Fa-f]+",
+        @"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}|[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}|(?i:(?:trace|span|parent)[_-]?id)[""']?\s*[:=]\s*[""']?[0-9A-Fa-f]+|(?<![0-9A-Za-z])(?:collection|index)-\d+--?\d+",
         RegexOptions.CultureInvariant)]
     private static partial Regex Identifiers();
 
