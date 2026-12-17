@@ -115,7 +115,7 @@ for (const [language, edition] of Object.entries(EDITIONS)) {
   test(`every make target ${edition.readme} tells the reader to run exists`, () => {
     const makefile = read("Makefile");
     const named = [...new Set([...read(edition.readme).matchAll(/\bmake ([a-z][a-z0-9-]*)/g)].map((m) => m[1]))];
-    assert.ok(named.includes("init"), `${edition.readme} must start the quick start with make init`);
+    assert.ok(named.includes("lab"), `${edition.readme} must start the quick start with make lab`);
     const missing = named.filter((target) => !new RegExp(`^${target}:`, "m").test(makefile));
     assert.deepEqual(missing, [], `${edition.readme} names make targets the Makefile does not have`);
   });

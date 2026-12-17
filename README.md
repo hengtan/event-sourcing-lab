@@ -38,10 +38,10 @@ Event Sourcing Lab is one running system for studying and demonstrating event so
 You'll need Docker with Compose, `make`, `openssl`, `curl` and `python3`. The .NET 9 SDK is only required to run the tests, and Node.js to run the console.
 
 ```bash
-make init            # writes .env with fresh keys and keeps the values you already set
-make up-agents       # EventStoreDB, Postgres, FakeBank, Ledger and AgentTools
-make demo-product    # fund, term deposit, card payment, reconcile, agent read
+make lab
 ```
+
+That one command takes a fresh clone to a running, seeded lab and opens the console at http://localhost:5173. It writes `.env` with fresh secrets (`make bootstrap`), checks them (`make doctor`), starts the services and seeds three demo banks. Sign in as `ana@uk.demo.test`, `bruno@us.demo.test` or `carla@br.demo.test` with the password `demo-password-123`. Rerunning it never replaces a secret you have; `make lab-stop` stops the console and `make down` the containers. The [CI pipeline](docs/en/CI-PIPELINE.md#onboarding-in-one-command) runs it on a fresh checkout on every push.
 
 To see the console in your browser, `make up-transfers` starts the same services the live demo runs (Identity, Accounts, Transfers and the BFF) and `make web` serves it at `http://localhost:5173` once you have run `npm ci` in `clients/typescript` and in `clients/web`. Open it through `localhost`, not `127.0.0.1`, because CORS is pinned to it. `make test` runs the suite, and the [demo guide](docs/en/DEMO.md) walks through two ten-minute scripts and the failure drills. If you'd rather not run anything, the same console is live at https://lab.mocktstudio.com.
 
