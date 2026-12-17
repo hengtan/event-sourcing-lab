@@ -62,6 +62,7 @@ KNOWN_SKIPPED = {
     "tests/Integration/Lab.Observability.IntegrationTests": "Loki, Alertmanager and the alert sink are not started in CI",
 }
 
+STACK = re.compile(r"^[ \t]*stack:[ \t]*[\"']?(?:full|images)\b", re.MULTILINE)
 PROMOTE_IF = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
 GATE_IF = "always()"
 GATE_RUN = "python3 scripts/ci-ok.py"
@@ -203,12 +204,13 @@ def image_problems(text):
     if "images" not in all_jobs or "promote" not in all_jobs:
         return ["the workflow needs an images job and a promote job"]
     for name, job in all_jobs.items():
-        if "stack: full" in job:
+        stacks = len(STACK.findall(job))
+        if stacks:
             if "images" not in needs(job):
                 problems.append(f"job {name} starts the full stack but does not wait for the images job")
-            if job.count("images: ${{ needs.images.outputs.images }}") != job.count("stack: full"):
+            if job.count("images: ${{ needs.images.outputs.images }}") != stacks:
                 problems.append(f"job {name} starts the full stack without passing the image digests, so it would build them again")
-            if job.count("fork: ${{ needs.images.outputs.fork }}") != job.count("stack: full"):
+            if job.count("fork: ${{ needs.images.outputs.fork }}") != stacks:
                 problems.append(f"job {name} starts the full stack without passing the fork flag, so an empty image map could not fail it")
     group = re.search(r"\nconcurrency:\n  group: (.*)\n", text)
     if not group or "${{ github.event_name }}" not in group.group(1):

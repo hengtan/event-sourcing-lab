@@ -38,10 +38,10 @@ O Event Sourcing Lab é um sistema rodando de verdade para estudar e demonstrar 
 Você precisa de Docker com Compose, `make`, `openssl`, `curl` e `python3`. O SDK do .NET 9 só entra para rodar os testes, e o Node.js para rodar o console.
 
 ```bash
-make init            # grava o .env com chaves novas e mantém os valores que você já definiu
-make up-agents       # EventStoreDB, Postgres, FakeBank, Ledger e AgentTools
-make demo-product    # carga, depósito a prazo, cartão, conciliação, leitura do agente
+make lab
 ```
+
+Esse único comando leva um clone novo até o lab de pé, com dados, e abre o console em http://localhost:5173. Ele grava o `.env` com segredos novos (`make bootstrap`), confere tudo (`make doctor`), sobe os serviços e cria três bancos de demonstração. Entre como `ana@uk.demo.test`, `bruno@us.demo.test` ou `carla@br.demo.test`, com a senha `demo-password-123`. Rodar de novo é seguro e nunca troca um segredo que você já tem; o `make lab-stop` para o console e o `make down`, os contêineres. O [pipeline de CI](docs/PIPELINE-DE-CI.md#onboarding-em-um-comando) roda esse comando num checkout limpo a cada push.
 
 Para ver o console no navegador, o `make up-transfers` sobe os mesmos serviços que a demo ao vivo roda (Identity, Accounts, Transfers e o BFF) e o `make web` o serve em `http://localhost:5173`, depois de um `npm ci` em `clients/typescript` e em `clients/web`. Abra por `localhost`, e não por `127.0.0.1`, porque o CORS está fixado nele. O `make test` roda a suíte, e o [roteiro de demo](docs/DEMO.md) traz o passo a passo de dez minutos e os exercícios de falha. Se preferir não rodar nada, o mesmo console está no ar em https://lab.mocktstudio.com.
 

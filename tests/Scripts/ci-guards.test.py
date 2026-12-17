@@ -142,10 +142,10 @@ class PipelineGraph(unittest.TestCase):
         self.assertIn("problems found: 0", done.stdout)
 
     def test_ci_ok_has_to_wait_for_every_job_except_promote(self):
-        for job in ("guardrails", "images", "supply-chain", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot", "dependency-review"):
+        for job in ("guardrails", "images", "supply-chain", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "onboarding", "docs-live", "docs-image", "vps-boot", "dependency-review"):
             with self.subTest(job=job):
-                names = [name for name in ("guardrails", "images", "supply-chain", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot", "dependency-review") if name != job]
-                broken = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review]\n", f"    needs: [{', '.join(names)}]\n")
+                names = [name for name in ("guardrails", "images", "supply-chain", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "onboarding", "docs-live", "docs-image", "vps-boot", "dependency-review") if name != job]
+                broken = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, vps-boot, dependency-review]\n", f"    needs: [{', '.join(names)}]\n")
 
                 self.assertOneProblem(self.ci(broken), f"ci-ok does not wait for {job}")
 
@@ -267,7 +267,7 @@ class PipelineGraph(unittest.TestCase):
         self.assertIn("job supply-chain can write packages but does not wait for guardrails", problems[1])
 
     def test_waiting_for_the_guardrails_through_another_job_counts(self):
-        through = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n", "    needs: [images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n")
+        through = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n", "    needs: [images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n")
 
         self.assertEqual(guard.guardrail_problems(through), [])
         self.assertIn("guardrails", guard.waits_for(guard.jobs(through), "promote"))
@@ -366,7 +366,7 @@ class SupplyChain(unittest.TestCase):
         self.assertIn("--optional", problems[1])
 
     def test_ci_ok_and_promote_wait_for_the_signing_job(self):
-        broken = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n", "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n")
+        broken = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n", "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n")
 
         problems = guard.gate_problems(broken, "ci.yml", "ci-ok", "promote")
 

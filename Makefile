@@ -1,9 +1,19 @@
-.PHONY: deploy-test vps-policy api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack screenshots screenshots-check docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger reconcile-internal ledger-verify ledger-repair-balances ledger-correct-journal ledger-accept-journal up-replica test down logs ps connector clean test-cdc
+.PHONY: bootstrap doctor lab lab-stop deploy-test vps-policy api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack screenshots screenshots-check docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger reconcile-internal ledger-verify ledger-repair-balances ledger-correct-journal ledger-accept-journal up-replica test down logs ps connector clean test-cdc
 C=docker compose -f infra/docker-compose.yml --env-file .env
 UP_BUILD?=--build
 
 up:
 	$(C) --profile core up -d
+bootstrap:
+	python3 scripts/onboarding.py bootstrap
+doctor:
+	python3 scripts/onboarding.py doctor
+lab:
+	bash scripts/lab.sh
+lab-stop:
+	@if [ -s .lab/web.pid ]; then pid="$$(cat .lab/web.pid)"; \
+	  if ps -p "$$pid" -o command= 2>/dev/null | grep -Eq '/vite( |$$)'; then kill "$$pid"; echo "console stopped"; \
+	  else echo "pid $$pid in .lab/web.pid is not the console any more, so nothing was stopped"; fi; rm -f .lab/web.pid; fi
 audit:
 	python3 scripts/audit-contracts.py
 client:
