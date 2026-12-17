@@ -44,6 +44,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: ./.github/actions/lab-env
       - name: Start Postgres, so it boots while the tests build
         run: docker compose -f infra/docker-compose.yml --env-file .env --profile saga up -d postgres

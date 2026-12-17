@@ -1,16 +1,35 @@
-name: Docker Hub mirror
+name: Docker Hub pulls
 description: >
-  Points the runner's Docker daemon at the public Docker Hub mirror on mirror.gcr.io before the job pulls anything. GitHub-hosted runners
-  share their addresses, so anonymous pulls from Docker Hub run into its rate limit (429 on the token endpoint, which Docker reports as
-  "authentication required") whenever many runs start at once. The daemon asks the mirror first and falls back to Docker Hub by itself,
-  so an image the mirror lacks still arrives, and a digest-pinned reference is checked against the same digest either way.
+  Makes Docker Hub pulls on a GitHub-hosted runner survive its rate limit. The runners share their addresses, so anonymous pulls run into
+  Docker Hub's limit (429 on the token endpoint, which Docker reports as "authentication required") whenever many runs start at once. With
+  a token, the job logs in to Docker Hub with a read-only personal access token and pulls under that account's own limit; the login also
+  covers Buildx, which reads the same credentials. Without one (a fork, or a Dependabot run, which gets no repository secrets) the daemon
+  asks the public mirror on mirror.gcr.io first and falls back to Docker Hub by itself. A digest-pinned reference is checked against the
+  same digest either way.
+inputs:
+  username:
+    description: Docker Hub user that owns the token (secrets.DOCKERHUB_USERNAME)
+    required: false
+    default: ""
+  token:
+    description: Read-only Docker Hub personal access token (secrets.DOCKERHUB_TOKEN)
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
-    - name: Pull Docker Hub images through mirror.gcr.io
+    - name: Log in to Docker Hub with a read-only token, or pull through mirror.gcr.io without one
       shell: bash
+      env:
+        DOCKERHUB_USERNAME: ${{ inputs.username }}
+        DOCKERHUB_TOKEN: ${{ inputs.token }}
       run: |
         set -euo pipefail
+        if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin >/dev/null
+          echo "Docker Hub pulls are authenticated as $DOCKERHUB_USERNAME"
+          exit 0
+        fi
         conf=/etc/docker/daemon.json
         current='{}'
         if [ -s "$conf" ]; then current=$(sudo cat "$conf"); fi
@@ -19,4 +38,4 @@ runs:
         for _ in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
         mirrors=$(docker info --format '{{json .RegistryConfig.Mirrors}}')
         grep -q 'mirror.gcr.io' <<<"$mirrors"
-        echo "Docker Hub pulls go through mirror.gcr.io first"
+        echo "No Docker Hub token in this run, so Docker Hub pulls go through mirror.gcr.io first"
