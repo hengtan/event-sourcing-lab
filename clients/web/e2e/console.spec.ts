@@ -194,6 +194,8 @@ test("an order without stock is cancelled, and with stock it completes and every
 test("the command bar opens with the keyboard, finds the owner of a pasted id and returns focus on escape", async ({ page, request }) => {
   const { orderId } = await placeOrder(request, "cmd@example.com");
   await page.goto("/");
+  // The screens load on demand, so the shell and its shortcut arrive a moment after the page's load event.
+  await expect(page.getByRole("button", { name: /^Buscar ou ir para/ })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   const dialog = page.getByRole("dialog", { name: "Comandos" });
   await expect(dialog).toBeVisible();
@@ -266,8 +268,10 @@ test("the language choice survives a reload", async ({ page }) => {
 
 test("the keyboard reaches the skip link first and it moves focus to the content", async ({ page }) => {
   await page.goto("/");
+  const skip = page.getByRole("button", { name: "Pular para o conteúdo" });
+  await expect(skip).toBeAttached();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Pular para o conteúdo" })).toBeFocused();
+  await expect(skip).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("main")).toBeFocused();
 });

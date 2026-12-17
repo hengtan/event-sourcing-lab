@@ -178,7 +178,7 @@ Dentro do console, o código de uma tela do menu começa a baixar quando o ponte
 
 ### O foco no título
 
-Antes da divisão, o foco ia para o `h1` assim que a rota mudava. Com o código chegando depois, o título ainda não existiria nesse momento, por isso o `ScreenFrame` (`src/layout/ScreenFrame.tsx`) avisa o `App` quando a tela realmente entrou na página, e só então o foco vai para o título. O aviso vale também para a página que diz que o código não chegou, então o foco vai para o título dela. E cada visita a uma rota ganha uma chave própria no `App`, de modo que voltar para uma tela já carregada, depois de passar por outra que ainda estava baixando ou que falhou, também leva o foco ao título.
+Antes da divisão, o foco ia para o `h1` assim que a rota mudava. Com o código chegando depois, o título ainda não existiria nesse momento, por isso o `ScreenFrame` (`src/layout/ScreenFrame.tsx`) avisa o `App` quando a tela realmente entrou na página, e só então o foco vai para o título. O aviso vale também para a página que diz que o código não chegou, então o foco vai para o título dela. E cada visita a uma rota ganha uma chave própria no `App`, de modo que voltar para uma tela já carregada, depois de passar por outra que ainda estava baixando ou que falhou, também leva o foco ao título. Pela mesma razão, os testes de navegador que começam no teclado (o link de pular para o conteúdo e o `Ctrl+K` da barra de comandos) esperam o shell aparecer antes de apertar a primeira tecla: o evento `load` da página chega antes do código da tela, e uma tecla apertada nesse intervalo não tinha onde cair, o que derrubou os dois no CI.
 
 ### Quando o código de uma tela não chega
 
