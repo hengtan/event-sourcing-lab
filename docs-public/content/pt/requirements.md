@@ -8,6 +8,8 @@ sources:
   - docs/SLO.md
   - docs/LIMITES-E-DEGRADACAO.md
   - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
   - docs/diagramas/fontes/requirements-high-level.json
   - docs/diagramas/fontes/requirements-consistency.json
   - docs/diagramas/fontes/requirements-tenancy.json

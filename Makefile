@@ -153,6 +153,14 @@ replay-record:
 	REPLAY_RECORD=1 dotnet test tests/Unit/Lab.Replay.Tests --nologo --filter FullyQualifiedName~CorpusRecorder
 	git status --short tests/Unit/Lab.Replay.Tests/corpus
 
+.PHONY: init init-test
+
+init:
+	@bash scripts/init-env.sh
+
+init-test:
+	bash tests/Scripts/init-env.test.sh
+
 key:
 	@openssl rand -base64 32
 
