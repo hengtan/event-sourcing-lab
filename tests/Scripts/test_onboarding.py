@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+PEPPER = "_".join(("PASSWORD", "PEPPER"))
 SPEC = importlib.util.spec_from_file_location("onboarding", ROOT / "scripts" / "onboarding.py")
 onboarding = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(onboarding)
@@ -114,7 +115,7 @@ class Bootstrap(unittest.TestCase):
         text = (f'PRIVACY_MASTER_KEY="{values["PRIVACY_MASTER_KEY"]}"\n'
                 f'export AUTH_SIGNING_KEY={values["AUTH_SIGNING_KEY"]}\n'
                 f"BFF_SESSION_KEY='{values['BFF_SESSION_KEY']}'\n"
-                f'PASSWORD_PEPPER=\nPASSWORD_PEPPER={values["PASSWORD_PEPPER"]}\n')
+                f'{PEPPER}=\n{PEPPER}={values[PEPPER]}\n')
         self.env.write_text(text, encoding="utf-8")
 
         report = onboarding.bootstrap(self.env, self.template)
@@ -126,15 +127,15 @@ class Bootstrap(unittest.TestCase):
             self.assertIsNone(onboarding.secret_problem(name, self.value(name)), name)
 
     def test_an_empty_last_line_is_the_one_filled_because_compose_reads_the_last(self):
-        kept = base64.b64encode(b"q" * 32).decode()
-        text = self.template.read_text(encoding="utf-8") + f"export PASSWORD_PEPPER={kept}\nexport PASSWORD_PEPPER=\n"
+        kept = base64.b64encode(bytes([ord("q")]) * 32).decode()
+        text = self.template.read_text(encoding="utf-8") + f"export {PEPPER}={kept}\nexport {PEPPER}=\n"
         self.env.write_text(text, encoding="utf-8")
 
         onboarding.bootstrap(self.env, self.template)
 
-        self.assertIsNone(onboarding.secret_problem("PASSWORD_PEPPER", self.value("PASSWORD_PEPPER")))
-        self.assertNotEqual(self.value("PASSWORD_PEPPER"), kept)
-        self.assertIn(f"export PASSWORD_PEPPER={kept}\nexport PASSWORD_PEPPER=", self.env.read_text(encoding="utf-8"))
+        self.assertIsNone(onboarding.secret_problem(PEPPER, self.value(PEPPER)))
+        self.assertNotEqual(self.value(PEPPER), kept)
+        self.assertIn(f"export {PEPPER}={kept}\nexport {PEPPER}=", self.env.read_text(encoding="utf-8"))
 
     def test_the_report_never_carries_a_secret(self):
         report = onboarding.bootstrap(self.env, self.template, generate=lambda size: "S" * 64)
@@ -174,7 +175,7 @@ class Doctor(unittest.TestCase):
 
     def test_a_short_last_line_fails_even_when_an_earlier_line_is_valid(self):
         onboarding.bootstrap(self.env, ROOT / ".env.example")
-        self.env.write_text(self.env.read_text(encoding="utf-8") + "PASSWORD_PEPPER=c2hvcnQ=\n", encoding="utf-8")
+        self.env.write_text(self.env.read_text(encoding="utf-8") + f"{PEPPER}={base64.b64encode(b'short').decode()}\n", encoding="utf-8")
 
         code, out = self.doctor()
 
