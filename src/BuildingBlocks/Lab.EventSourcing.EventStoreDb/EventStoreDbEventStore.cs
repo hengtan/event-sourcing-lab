@@ -7,7 +7,7 @@ namespace Lab.EventSourcing.EventStoreDb;
 public sealed class EventStoreDbEventStore(
     EventStoreClient client,
     EventTypeRegistry registry,
-    EventSerializer serializer) : IEventStore
+    EventSerializer serializer) : IEventStore, IStreamCatalog
 {
     private readonly StreamHeads _heads = new(client);
 
@@ -88,6 +88,28 @@ public sealed class EventStoreDbEventStore(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Reads $all filtered on the server by the stream prefix, so it needs no projection and sees a stream the moment it is written. Only the
+    /// first event of each stream is decoded.
+    /// </summary>
+    public async Task<IReadOnlyList<StreamStart>> StartsAsync(string category, CancellationToken ct)
+    {
+        var starts = new List<StreamStart>();
+        var read = client.ReadAllAsync(Direction.Forwards, Position.Start, StreamFilter.Prefix(category + "-"), cancellationToken: ct);
+        await foreach (var resolved in read)
+        {
+            var e = resolved.Event;
+            if (e.EventNumber != StreamPosition.Start)
+            {
+                continue;
+            }
+
+            starts.Add(new StreamStart(new StreamId(e.EventStreamId), serializer.Deserialize(e.EventType, e.Data.Span, e.Data.Span)));
+        }
+
+        return starts;
     }
 
     public async Task<long> AppendAsync(

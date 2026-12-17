@@ -54,7 +54,7 @@ public sealed class PayoutHandlers(
                 : created.Error;
         }
 
-        await SubmitAsync(id, ct);
+        await SubmitAsync(id, c.IdempotencyKey, ct);
         return id;
     }
 
@@ -68,13 +68,13 @@ public sealed class PayoutHandlers(
             return LedgerErrors.KeyReused;
         }
 
-        await SubmitAsync(known.Id, ct);
+        await SubmitAsync(known.Id, c.IdempotencyKey, ct);
         return known.Id;
     }
 
     public async Task<Result<Unit>> HandleAsync(AdvancePayoutCommand c, CancellationToken ct)
     {
-        var result = await SubmitAsync(c.PayoutId, ct);
+        var result = await SubmitAsync(c.PayoutId, c.IdempotencyKey, ct);
         return result.IsSuccess ? Unit.Value : result.Error;
     }
 
@@ -102,9 +102,9 @@ public sealed class PayoutHandlers(
 
         var result = c.Type switch
         {
-            BankEventTypes.Created => await MarkSubmittedAsync(id, c.TransferId, ct),
-            BankEventTypes.Settled => await SettleAsync(id, ct),
-            BankEventTypes.Failed => await FailAsync(id, "bank.failed", ct),
+            BankEventTypes.Created => await MarkSubmittedAsync(id, c.TransferId, null, ct),
+            BankEventTypes.Settled => await SettleAsync(id, null, ct),
+            BankEventTypes.Failed => await FailAsync(id, "bank.failed", null, ct),
             _ => PayoutErrors.UnknownEventType,
         };
         if (result.IsSuccess)
@@ -118,8 +118,11 @@ public sealed class PayoutHandlers(
             : await UnappliedAsync(payout, c, result.Error, ct);
     }
 
-    /// <summary>Sends a requested payout to the bank. Safe to call again at any time: the reference is the bank's idempotency key.</summary>
-    private async Task<Result> SubmitAsync(Guid id, CancellationToken ct)
+    /// <summary>
+    /// Sends a requested payout to the bank. Safe to call again at any time: the reference is the bank's idempotency key. Each event carries
+    /// the key of the request that drove it, which is how that request's answer finds the state it left.
+    /// </summary>
+    private async Task<Result> SubmitAsync(Guid id, string key, CancellationToken ct)
     {
         if (await payouts.LoadAsync(id, ct) is not { } payout)
         {
@@ -145,7 +148,7 @@ public sealed class PayoutHandlers(
         catch (BankRejectedException rejected)
         {
             await ops.ConvergeAsync(payout.TenantId, BankOpsKinds.OutcomeUnknown, request.Reference, ct);
-            return await FailAsync(id, rejected.Code, ct);
+            return await FailAsync(id, rejected.Code, key, ct);
         }
         catch (BankUnavailableException unavailable)
         {
@@ -164,7 +167,7 @@ public sealed class PayoutHandlers(
             return PayoutErrors.OutcomeUnknown;
         }
 
-        var submitted = await MarkSubmittedAsync(id, transfer.TransferId, ct);
+        var submitted = await MarkSubmittedAsync(id, transfer.TransferId, key, ct);
         if (submitted.IsFailure)
         {
             return submitted;
@@ -173,8 +176,8 @@ public sealed class PayoutHandlers(
         await ops.ConvergeAsync(payout.TenantId, BankOpsKinds.OutcomeUnknown, request.Reference, ct);
         return transfer.Status switch
         {
-            BankTransferStatus.Settled => await SettleAsync(id, ct),
-            BankTransferStatus.Failed => await FailAsync(id, "bank.failed", ct),
+            BankTransferStatus.Settled => await SettleAsync(id, key, ct),
+            BankTransferStatus.Failed => await FailAsync(id, "bank.failed", key, ct),
             _ => Result.Success(),
         };
     }
@@ -229,10 +232,10 @@ public sealed class PayoutHandlers(
         }
     }
 
-    private Task<Result> MarkSubmittedAsync(Guid id, string transferId, CancellationToken ct) =>
-        executor.ExecuteAsync(id, p => p.MarkSubmitted(transferId, time.GetUtcNow()).Then(() => (Journal?)null), Meta(), ct);
+    private Task<Result> MarkSubmittedAsync(Guid id, string transferId, string? key, CancellationToken ct) =>
+        executor.ExecuteAsync(id, p => p.MarkSubmitted(transferId, time.GetUtcNow()).Then(() => (Journal?)null), Meta(key), ct);
 
-    private Task<Result> SettleAsync(Guid id, CancellationToken ct) =>
+    private Task<Result> SettleAsync(Guid id, string? key, CancellationToken ct) =>
         executor.ExecuteAsync(id, p =>
         {
             var settled = p.Settle(time.GetUtcNow());
@@ -243,9 +246,9 @@ public sealed class PayoutHandlers(
 
             var journal = Books.SettlePayout(p, time.GetUtcNow());
             return journal.IsFailure ? journal.Error : journal.Value;
-        }, Meta(), ct);
+        }, Meta(key), ct);
 
-    private Task<Result> FailAsync(Guid id, string reason, CancellationToken ct) =>
+    private Task<Result> FailAsync(Guid id, string reason, string? key, CancellationToken ct) =>
         executor.ExecuteAsync(id, p =>
         {
             var failed = p.Fail(reason, time.GetUtcNow());
@@ -256,7 +259,7 @@ public sealed class PayoutHandlers(
 
             var journal = Books.ReleasePayout(p, time.GetUtcNow());
             return journal.IsFailure ? journal.Error : journal.Value;
-        }, Meta(), ct);
+        }, Meta(key), ct);
 }
 
 public static class BankRouteErrors

@@ -9,6 +9,7 @@ import { icon, spriteFor } from "./lib/icons.mjs";
 import { SERVICES, specFor, rowsFor, exampleFor, titleOf, versionOf } from "./lib/api.mjs";
 import { makeShell, I, COPY_ICON } from "./shell.mjs";
 import { toMarkdown, unescape } from "./lib/mdcopy.mjs";
+import { CAPTURE_DIR, CAPTURE_THEMES } from "./captures.mjs";
 
 const BASE = (process.env.DOCS_PUBLIC_BASE ?? "/docs/").replace(/\/?$/, "/");
 const TRYIT = process.env.DOCS_PUBLIC_TRYIT ?? "same-origin";
@@ -31,6 +32,30 @@ const methodChip = (m) => `<span class="chip-m m-${m.toLowerCase()}">${m}</span>
 const fmtDate = (d, loc) => new Intl.DateTimeFormat(loc === "pt" ? "pt-BR" : "en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
 const words = (s) => s.split(/\s+/).filter(Boolean).length;
 
+const RUN_ORDER = ["transfer-compensated", "account", "transfer-completed"];
+
+function pngSize(file) {
+  const head = readFileSync(file).subarray(0, 24);
+  if (head.toString("latin1", 12, 16) !== "IHDR") throw new Error(`${file} is not a PNG`);
+  return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
+}
+
+function gallery(loc, t, links) {
+  const card = (id) => {
+    const [title, caption] = t.runShots[id];
+    const imgs = CAPTURE_THEMES.map((th) => {
+      const file = join(REPO, CAPTURE_DIR, loc, `${id}-${th}.png`);
+      if (!existsSync(file)) throw new Error(`capture ${id} (${loc}, ${th}) has no PNG at ${file}; run make screenshots`);
+      const { width, height } = pngSize(file);
+      const src = `${BASE}assets/img/console/${loc}/${id}-${th}.png`;
+      return `<a class="run-zoom only-${th}" href="${src}" aria-label="${esc(`${t.openFull}: ${title}`)}"><img src="${src}" width="${width}" height="${height}" alt="${esc(`${title}. ${caption}`)}" loading="lazy" decoding="async"></a>`;
+    }).join("");
+    return `<figure class="run-card" data-capture="${id}"><div class="run-frame">${imgs}</div><figcaption><strong>${esc(title)}</strong> ${esc(caption)}</figcaption></figure>`;
+  };
+  const link = (to, label, external) => `<a class="run-link" href="${esc(to)}"${external ? ' rel="noopener" target="_blank"' : ""}><span>${esc(label)}</span>${external ? I.ext : I.right}</a>`;
+  return `<section class="run" aria-labelledby="run-h"><div class="run-in run-grid"><div class="run-head"><h2 id="run-h">${esc(t.runTitle)}</h2><p class="run-lead">${esc(t.runLead)}</p><p class="run-links">${link(demoUrl, t.runDemo, true)}${link(links.fails, t.runFails, false)}</p></div>${RUN_ORDER.map(card).join("")}</div></section>`;
+}
+
 function makeResolver(loc, c) {
   return (target) => {
     const m = /^(area|decision|step|repo):(.+)$/.exec(target);
@@ -48,7 +73,7 @@ function makeResolver(loc, c) {
       }
       return { href: repoLink(val), external: true };
     }
-    const pages = { requirements: "requirements/", failures: "failures/", walkthrough: "walkthrough/", architecture: "architecture/", decisions: "decisions/", updates: "updates/", reference: "reference/", policy: "change-policy/", tour: "tour/" };
+    const pages = { requirements: "requirements/", failures: "failures/", walkthrough: "walkthrough/", delivery: "delivery/", architecture: "architecture/", decisions: "decisions/", updates: "updates/", reference: "reference/", policy: "change-policy/", tour: "tour/" };
     if (pages[target]) return { href: href(loc, pages[target]) };
     if (target === "demo") return { href: demoUrl, external: true };
     return { href: target, external: /^https?:/.test(target) };
@@ -151,6 +176,7 @@ function build(loc) {
 <section class="hero"><div class="hero-in"><p class="eyebrow">${esc(t.name)}</p><h1>${inline(c.home.fm.title, ctx)}</h1><p class="hero-lead">${esc(c.home.fm.lead)}</p><div class="hero-cta"><a class="btn btn-solid btn-lg" href="${href(loc, "tour/1-what-this-is/")}">${esc(t.startTour)}</a><a class="btn btn-quiet btn-lg" href="${href(loc, "reference/")}">${esc(t.apiReference)}</a></div></div>
 <div class="hero-shot"><picture class="shot"><img class="only-light" src="${BASE}assets/img/live-console-light.png" width="1440" height="900" alt="${esc(t.homeTitle)} console, light theme" decoding="async"><img class="only-dark" src="${BASE}assets/img/live-console-dark.png" width="1440" height="900" alt="${esc(t.homeTitle)} console, dark theme" decoding="async"></picture></div></section>
 <section class="band" aria-label="${esc(t.discover)}">${sections.map((s) => `<div class="band-col"><h2>${esc(s.heading)}</h2><p>${inline(s.body.trim(), ctx)}</p></div>`).join("")}</section>
+${gallery(loc, t, { fails: href(loc, "tour/4-a-transfer-that-fails/") })}
 <section class="topics" aria-labelledby="topics-h"><div class="topics-in"><h2 id="topics-h">${esc(t.exploreTopics)}</h2><div class="topic-row">${topics}</div></div></section>
 </main>`;
     emit({ id: "home", kind: "home", section: "home", path: "", title: c.home.fm.title.replace(/\*\*/g, ""), lead: c.home.fm.lead }, main, "", { md: c.home.body });
@@ -192,6 +218,17 @@ function build(loc) {
     const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [w.fm.title, null]])}<h1>${esc(w.fm.title)}</h1><p class="lead">${esc(w.fm.lead)}</p><div class="prose">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${helpful(loc)}</article></main>`;
     emit({ id: "walkthrough", kind: "doc", section: "overview", path: "walkthrough/", title: w.fm.title, lead: w.fm.lead }, main, tocAside(loc, body.toc), { md: w.body });
     addSearch(w.fm.title, `${loc}/walkthrough/`, "guides", `${w.fm.lead} ${w.body}`);
+  }
+
+  // DELIVERY
+  {
+    const d = c.delivery;
+    const body = renderBlocks(d.body.replace(/^@figure ([\w-]+)$/gm, '<div data-figure="$1"></div>'), ctx);
+    body.html = body.html.replace(/<div data-figure="([\w-]+)"><\/div>/g, (_, id) => fig(loc, id));
+    const deeper = linksOf(d.fm, loc, c);
+    const main = `<main id="main" class="doc"><article>${crumbs(loc, [[t.gettingStarted, null], [d.fm.title, null]])}<h1>${esc(d.fm.title)}</h1><p class="lead">${esc(d.fm.lead)}</p><div class="prose">${body.html}</div>${deeper.length ? `<section id="deeper" class="deeper anchor-target"><h2>${esc(t.deeper)}</h2><div class="deeper-row">${deeper.join("")}</div></section>` : ""}${helpful(loc)}</article></main>`;
+    emit({ id: "delivery", kind: "doc", section: "overview", path: "delivery/", title: d.fm.title, lead: d.fm.lead }, main, tocAside(loc, body.toc), { md: d.body });
+    addSearch(d.fm.title, `${loc}/delivery/`, "guides", `${d.fm.lead} ${d.body}`);
   }
 
   // TOUR OVERVIEW
@@ -378,5 +415,6 @@ cpSync(join(PUBLIC, "node_modules/@fontsource-variable/geist/files/geist-latin-w
 cpSync(join(PUBLIC, "node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2"), join(OUT, "assets/fonts/geist-mono.woff2"));
 mkdirSync(join(OUT, "assets/img"), { recursive: true });
 for (const th of ["light", "dark"]) cpSync(join(REPO, `docs/imagens/live-console-${th}.png`), join(OUT, `assets/img/live-console-${th}.png`));
+for (const loc of LOCALES) copyDir(join(REPO, CAPTURE_DIR, loc), `assets/img/console/${loc}`);
 if (existsSync(join(PUBLIC, "node_modules/@scalar/api-reference/dist/browser/standalone.js"))) cpSync(join(PUBLIC, "node_modules/@scalar/api-reference/dist/browser/standalone.js"), join(OUT, "assets/scalar.js"));
 console.log(`docs-public: ${files.size} files, ${pages.length} pages, base ${BASE}, try-it ${TRYIT}`);

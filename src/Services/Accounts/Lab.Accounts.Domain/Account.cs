@@ -168,6 +168,11 @@ public sealed class Account : AggregateRoot<Guid>, ISnapshotable<AccountState>
             return Error.Validation("card.merchant_required", "A card purchase needs the merchant name.");
         }
 
+        if (CardData.AnyIn(merchant, reference))
+        {
+            return CardData.Rejected;
+        }
+
         var check = CheckDebit(amount, reference, eventId, out var duplicate);
         if (check.IsFailure || duplicate)
         {

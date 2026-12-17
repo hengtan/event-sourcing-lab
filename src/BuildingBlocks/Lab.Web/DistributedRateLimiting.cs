@@ -21,8 +21,14 @@ public enum LimitStoreFailMode
 /// <summary>Endpoint metadata that overrides RateLimit:Distributed:WhenStoreUnavailable for one route.</summary>
 public sealed record LimitStoreFailModeMetadata(LimitStoreFailMode Mode);
 
-public sealed record DistributedRateLimitSettings(bool Enabled, string? RedisConnection, LimitStoreFailMode WhenStoreUnavailable, TimeSpan StoreTimeout, TimeSpan BreakFor)
+/// <summary>
+/// Replicas is how many instances of the service share the limit. While the store is down each one holds the caller to 1/N of
+/// every rule, so N replicas deciding alone still add up to the limit instead of N times it.
+/// </summary>
+public sealed record DistributedRateLimitSettings(bool Enabled, string? RedisConnection, LimitStoreFailMode WhenStoreUnavailable, TimeSpan StoreTimeout, TimeSpan BreakFor, int Replicas = 1)
 {
+    public const int MaxReplicas = 1000;
+
     public static DistributedRateLimitSettings From(IConfiguration configuration)
     {
         var section = configuration.GetSection("RateLimit:Distributed");
@@ -31,10 +37,16 @@ public sealed record DistributedRateLimitSettings(bool Enabled, string? RedisCon
             section["Redis"] is { Length: > 0 } own ? own : configuration["Redis:ConnectionString"] is { Length: > 0 } shared ? shared : null,
             ParseMode(section["WhenStoreUnavailable"] ?? "local"),
             TimeSpan.FromMilliseconds(section.GetValue("StoreTimeoutMs", 250)),
-            TimeSpan.FromSeconds(section.GetValue("BreakSeconds", 5)));
+            TimeSpan.FromSeconds(section.GetValue("BreakSeconds", 5)),
+            section.GetValue("Replicas", 1));
         if (settings.StoreTimeout <= TimeSpan.Zero || settings.BreakFor < TimeSpan.Zero)
         {
             throw new InvalidOperationException("RateLimit:Distributed needs StoreTimeoutMs >= 1 and BreakSeconds >= 0.");
+        }
+
+        if (settings.Replicas is < 1 or > MaxReplicas)
+        {
+            throw new InvalidOperationException($"RateLimit:Distributed:Replicas must be between 1 and {MaxReplicas}.");
         }
 
         if (settings.Enabled && settings.RedisConnection is null)
@@ -44,6 +56,11 @@ public sealed record DistributedRateLimitSettings(bool Enabled, string? RedisCon
 
         return settings;
     }
+
+    /// <summary>The permit one replica may hand out alone: the limit divided by the replicas, rounded down and never below 1.</summary>
+    public int Share(int permit) => Math.Max(1, permit / Replicas);
+
+    public RateLimitRule Share(RateLimitRule rule) => rule with { Permit = Share(rule.Permit) };
 
     public static LimitStoreFailMode ParseMode(string value) => value.ToLowerInvariant() switch
     {
@@ -57,13 +74,17 @@ public sealed record DistributedRateLimitSettings(bool Enabled, string? RedisCon
 /// <summary>One limit that applies to a call: the scope names the key, the rule sets the rate.</summary>
 public readonly record struct ScopedRule(string Scope, RateLimitRule Rule);
 
-public readonly record struct LimitDecision(bool Allowed, TimeSpan RetryAfter);
+/// <summary>Where one rule stands for the caller after a call: the calls left right now and the time until the whole permit is back.</summary>
+public readonly record struct QuotaState(string Scope, RateLimitRule Rule, long Remaining, TimeSpan Reset);
+
+/// <summary>The shared store's answer. Quotas is empty when the store says nothing about them, as a test double may.</summary>
+public readonly record struct LimitDecision(bool Allowed, TimeSpan RetryAfter, IReadOnlyList<QuotaState>? Quotas = null);
 
 /// <summary>
 /// The generic cell rate algorithm in integer microseconds. The only state is the theoretical arrival time (TAT) of the next call.
 /// Every call moves it forward by one emission interval (window / permit); a call is allowed while the TAT stays within one full
 /// window of now, so a caller idle for a window may burst the whole permit at once and then holds the average rate.
-/// The same arithmetic runs inside Redis as a Lua script.
+/// The same arithmetic runs inside Redis as a Lua script; Take and Quota are its reference model in C#, which the unit tests check.
 /// </summary>
 public static class Gcra
 {
@@ -82,6 +103,18 @@ public static class Gcra
         }
 
         return (next, new LimitDecision(true, TimeSpan.Zero));
+    }
+
+    /// <summary>
+    /// The calls a caller can still make at once and the time until the whole permit is back, read from the TAT the last call left.
+    /// Like Take, it is the reference model the unit tests check, and nothing in production calls it: the Lua script computes the
+    /// RateLimit numbers on its own, and only the Redis integration test covers that script.
+    /// </summary>
+    public static (long Remaining, long ResetMicros) Quota(long? storedTat, long nowMicros, RateLimitRule rule)
+    {
+        var interval = IntervalMicros(rule);
+        var tat = Math.Max(storedTat ?? nowMicros, nowMicros);
+        return (Math.Max(0, (nowMicros + (interval * rule.Permit) - tat) / interval), tat - nowMicros);
     }
 }
 
@@ -105,7 +138,7 @@ public sealed class RedisRateLimitStore(Func<Task<IConnectionMultiplexer>> conne
         local clock = redis.call('TIME')
         local now = tonumber(clock[1]) * 1000000 + tonumber(clock[2])
         local count = #KEYS
-        local next = {}
+        local tats = {}
         local wait = 0
         for i = 1, count do
           local interval = tonumber(ARGV[2 * i - 1])
@@ -114,23 +147,36 @@ public sealed class RedisRateLimitStore(Func<Task<IConnectionMultiplexer>> conne
           if tat == nil or tat < now then
             tat = now
           end
-          local candidate = tat + interval
-          local allowAt = candidate - interval * permit
+          local allowAt = tat + interval - interval * permit
           if now < allowAt then
             if allowAt - now > wait then
               wait = allowAt - now
             end
           end
-          next[i] = candidate
+          tats[i] = tat
         end
+        local allowed = 1
         if wait > 0 then
-          return { 0, string.format('%.0f', wait) }
+          allowed = 0
         end
+        local reply = { allowed, string.format('%.0f', wait) }
         for i = 1, count do
-          local ttl = math.ceil((next[i] - now) / 1000) + 1
-          redis.call('SET', KEYS[i], string.format('%.0f', next[i]), 'PX', ttl)
+          local interval = tonumber(ARGV[2 * i - 1])
+          local permit = tonumber(ARGV[2 * i])
+          local tat = tats[i]
+          if allowed == 1 then
+            tat = tat + interval
+            local ttl = math.ceil((tat - now) / 1000) + 1
+            redis.call('SET', KEYS[i], string.format('%.0f', tat), 'PX', ttl)
+          end
+          local remaining = math.floor((now + interval * permit - tat) / interval)
+          if remaining < 0 then
+            remaining = 0
+          end
+          reply[#reply + 1] = string.format('%.0f', remaining)
+          reply[#reply + 1] = string.format('%.0f', tat - now)
         end
-        return { 1, '0' }
+        return reply
         """;
 
     private readonly Lazy<Task<IConnectionMultiplexer>> _redis = new(connect);
@@ -153,16 +199,23 @@ public sealed class RedisRateLimitStore(Func<Task<IConnectionMultiplexer>> conne
         {
             var redis = await _redis.Value.WaitAsync(settings.StoreTimeout, ct);
             var result = (RedisResult[])(await redis.GetDatabase().ScriptEvaluateAsync(Script, keys, args).WaitAsync(settings.StoreTimeout, ct))!;
-            var waitMicros = long.Parse((string)result[1]!, System.Globalization.CultureInfo.InvariantCulture);
-            return new LimitDecision((long)result[0] == 1, TimeSpan.FromMicroseconds(waitMicros));
+            var quotas = new QuotaState[rules.Count];
+            for (var i = 0; i < rules.Count; i++)
+            {
+                quotas[i] = new QuotaState(rules[i].Scope, rules[i].Rule, Number(result[2 + (2 * i)]), TimeSpan.FromMicroseconds(Number(result[3 + (2 * i)])));
+            }
+
+            return new LimitDecision((long)result[0] == 1, TimeSpan.FromMicroseconds(Number(result[1])), quotas);
         }
-        catch (Exception error) when (error is RedisException or TimeoutException or InvalidCastException or FormatException)
+        catch (Exception error) when (error is RedisException or TimeoutException or InvalidCastException or FormatException or IndexOutOfRangeException)
         {
             Interlocked.Exchange(ref _brokenUntilMs, now + (long)settings.BreakFor.TotalMilliseconds);
             logger.LogWarning("Rate limit store unavailable ({Error}); deciding with the route's fail mode for {Seconds} s.", error.GetType().Name, settings.BreakFor.TotalSeconds);
             return null;
         }
     }
+
+    private static long Number(RedisResult value) => long.Parse((string)value!, System.Globalization.CultureInfo.InvariantCulture);
 }
 
 /// <summary>The per replica limiter, kept so a route can fall back to it when the shared store is down.</summary>
@@ -207,59 +260,86 @@ public static class DistributedRateLimiting
     public static LimitStoreFailMode ModeFor(HttpContext context, DistributedRateLimitSettings settings) =>
         context.GetEndpoint()?.Metadata.GetMetadata<LimitStoreFailModeMetadata>()?.Mode ?? settings.WhenStoreUnavailable;
 
+    /// <summary>
+    /// The fail mode of an address limit. It follows the route like the per caller limit, except that open becomes local: an
+    /// address limit guards against password guessing and mass sign ups, so a store outage never switches it off.
+    /// </summary>
+    public static LimitStoreFailMode AddressModeFor(HttpContext context, DistributedRateLimitSettings settings) =>
+        ModeFor(context, settings) is LimitStoreFailMode.Open ? LimitStoreFailMode.Local : ModeFor(context, settings);
+
     public static void UseDistributedRateLimiting(WebApplication app)
     {
         var store = app.Services.GetRequiredService<IRateLimitStore>();
         var settings = app.Services.GetRequiredService<DistributedRateLimitSettings>();
         var rules = app.Services.GetRequiredService<RateLimitSettings>();
         var local = app.Services.GetRequiredService<LocalRateLimiter>().Limiter;
+        var address = app.Services.GetRequiredService<LocalAddressRateLimiter>().Limiter;
         app.Use(async (context, next) =>
         {
-            if (LabRateLimiting.IsExempt(context))
+            var quotas = new List<QuotaState>();
+            if (AddressRateLimiting.LimitOf(context) is { } limit
+                && !await AdmitAsync(context, store, settings, AddressRateLimiting.CallerKey(context), [new ScopedRule(limit.Scope, limit.Rule)], AddressModeFor(context, settings), address, quotas))
             {
-                await next();
                 return;
             }
 
-            var decision = await store.TryAcquireAsync(LabRateLimiting.CallerKey(context), RulesFor(context, rules), context.RequestAborted);
-            if (decision is { } shared)
+            if (!LabRateLimiting.IsExempt(context)
+                && !await AdmitAsync(context, store, settings, LabRateLimiting.CallerKey(context), RulesFor(context, rules), ModeFor(context, settings), local, quotas))
             {
-                if (!shared.Allowed)
-                {
-                    LabMetrics.RateLimitRejected("redis");
-                    await LabRateLimiting.RateLimited(shared.RetryAfter).ExecuteAsync(context);
-                    return;
-                }
-
-                await next();
                 return;
-            }
-
-            var mode = ModeFor(context, settings);
-            LabMetrics.RateLimitUnavailable(mode.ToString().ToLowerInvariant());
-            switch (mode)
-            {
-                case LimitStoreFailMode.Closed:
-                    await LabRateLimiting.Retryable(
-                        StatusCodes.Status503ServiceUnavailable, UnavailableCode,
-                        "The rate limit could not be checked and this operation does not run without it. Nothing was done, so the same request can be retried after the time in Retry-After.",
-                        1).ExecuteAsync(context);
-                    return;
-                case LimitStoreFailMode.Local:
-                    using (var lease = local.AttemptAcquire(context))
-                    {
-                        if (!lease.IsAcquired)
-                        {
-                            LabMetrics.RateLimitRejected("local");
-                            await LabRateLimiting.RateLimited(lease.TryGetMetadata(MetadataName.RetryAfter, out var retry) ? retry : TimeSpan.FromSeconds(1)).ExecuteAsync(context);
-                            return;
-                        }
-                    }
-
-                    break;
             }
 
             await next();
         });
+    }
+
+    /// <summary>Asks the shared store for one caller's rules. True lets the call go on; false means the response was already written.</summary>
+    private static async Task<bool> AdmitAsync(
+        HttpContext context, IRateLimitStore store, DistributedRateLimitSettings settings, string caller, IReadOnlyList<ScopedRule> rules,
+        LimitStoreFailMode mode, PartitionedRateLimiter<HttpContext> fallback, List<QuotaState> quotas)
+    {
+        var decision = await store.TryAcquireAsync(caller, rules, context.RequestAborted);
+        if (decision is { } shared)
+        {
+            quotas.AddRange(shared.Quotas ?? []);
+            RateLimitHeaders.Write(context.Response, quotas);
+            if (shared.Allowed)
+            {
+                return true;
+            }
+
+            LabMetrics.RateLimitRejected("redis");
+            await LabRateLimiting.RateLimited(shared.RetryAfter).ExecuteAsync(context);
+            return false;
+        }
+
+        LabMetrics.RateLimitUnavailable(mode.ToString().ToLowerInvariant());
+        switch (mode)
+        {
+            case LimitStoreFailMode.Closed:
+                await LabRateLimiting.Retryable(
+                    StatusCodes.Status503ServiceUnavailable, UnavailableCode,
+                    "The rate limit could not be checked and this operation does not run without it. Nothing was done, so the same request can be retried after the time in Retry-After.",
+                    1).ExecuteAsync(context);
+                return false;
+            case LimitStoreFailMode.Local:
+                return await LocalAsync(context, fallback);
+            default:
+                return true;
+        }
+    }
+
+    /// <summary>Takes one call from a per replica limiter. True lets the call go on; false means the 429 was already written.</summary>
+    public static async Task<bool> LocalAsync(HttpContext context, PartitionedRateLimiter<HttpContext> limiter)
+    {
+        using var lease = limiter.AttemptAcquire(context);
+        if (lease.IsAcquired)
+        {
+            return true;
+        }
+
+        LabMetrics.RateLimitRejected("local");
+        await LabRateLimiting.RateLimited(lease.TryGetMetadata(MetadataName.RetryAfter, out var retry) ? retry : TimeSpan.FromSeconds(1)).ExecuteAsync(context);
+        return false;
     }
 }

@@ -25,6 +25,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 SCRIPTS = ROOT / "scripts"
 CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 DOCS = (ROOT / ".github" / "workflows" / "docs.yml").read_text(encoding="utf-8")
+DEPLOY = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
 BASH = shutil.which("bash")
 
 
@@ -43,6 +44,7 @@ invariants = load("ci-invariants")
 trx = load("ci-trx-ran")
 summary = load("ci-test-summary")
 CODEQL = (ROOT / ".github" / "workflows" / "codeql.yml").read_text(encoding="utf-8")
+cd_guard = load("cd-guard")
 
 
 def swap(text, old, new):
@@ -140,10 +142,10 @@ class PipelineGraph(unittest.TestCase):
         self.assertIn("problems found: 0", done.stdout)
 
     def test_ci_ok_has_to_wait_for_every_job_except_promote(self):
-        for job in ("guardrails", "images", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot", "dependency-review"):
+        for job in ("guardrails", "images", "supply-chain", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot", "dependency-review"):
             with self.subTest(job=job):
-                names = [name for name in ("guardrails", "images", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot", "dependency-review") if name != job]
-                broken = swap(CI, "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review]\n", f"    needs: [{', '.join(names)}]\n")
+                names = [name for name in ("guardrails", "images", "supply-chain", "checks", "build-and-unit", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot", "dependency-review") if name != job]
+                broken = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review]\n", f"    needs: [{', '.join(names)}]\n")
 
                 self.assertOneProblem(self.ci(broken), f"ci-ok does not wait for {job}")
 
@@ -258,10 +260,14 @@ class PipelineGraph(unittest.TestCase):
     def test_a_job_that_writes_packages_waits_for_the_guardrails(self):
         broken = swap(CI, "    name: Build every image once and push it by commit\n    needs: guardrails\n", "    name: Build every image once and push it by commit\n")
 
-        self.assertOneProblem(self.ci(broken), "job images can write packages but does not wait for guardrails")
+        problems = self.ci(broken)
+
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("job images can write packages but does not wait for guardrails", problems[0])
+        self.assertIn("job supply-chain can write packages but does not wait for guardrails", problems[1])
 
     def test_waiting_for_the_guardrails_through_another_job_counts(self):
-        through = swap(CI, "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n", "    needs: [images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n")
+        through = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n", "    needs: [images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n")
 
         self.assertEqual(guard.guardrail_problems(through), [])
         self.assertIn("guardrails", guard.waits_for(guard.jobs(through), "promote"))
@@ -295,6 +301,76 @@ class PipelineGraph(unittest.TestCase):
         for fragment, (old, new) in mutations.items():
             with self.subTest(fragment):
                 self.assertOneProblem(self.docs(swap(DOCS, old, new)), fragment)
+
+
+class SupplyChain(unittest.TestCase):
+    SIGNER = "    name: Sign every pushed image keylessly, attest its SBOM and verify both\n    needs: images\n"
+    VERIFY = 'scripts/verify-signatures.sh --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --sha "$GITHUB_SHA"'
+
+    def assertOneProblem(self, problems, fragment):
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(fragment, problems[0])
+
+    def test_the_real_workflow_signs_and_verifies(self):
+        self.assertEqual(guard.supply_chain_problems(CI), [])
+
+    def test_only_the_signing_job_holds_an_oidc_token(self):
+        broken = swap(CI, "    permissions:\n      contents: read\n      packages: write\n    timeout-minutes: 20\n", "    permissions:\n      contents: read\n      packages: write\n      id-token: write\n    timeout-minutes: 20\n")
+
+        self.assertOneProblem(guard.supply_chain_problems(broken), "job images can mint an OIDC token")
+
+    def test_an_oidc_token_for_the_whole_workflow_is_refused(self):
+        broken = swap(CI, "permissions:\n  contents: read\n  packages: read\n", "permissions:\n  contents: read\n  packages: read\n  id-token: write\n")
+
+        self.assertOneProblem(guard.supply_chain_problems(broken), "grants id-token: write to every job")
+
+    def test_a_comment_that_mentions_the_scope_grants_nothing(self):
+        self.assertIn("(id-token: write)", CI[: CI.index("\njobs:\n")])
+        self.assertEqual(guard.supply_chain_problems(CI), [])
+
+    def test_the_signing_job_has_to_sign_attest_and_verify(self):
+        for piece in guard.SIGNING:
+            with self.subTest(piece=piece):
+                signer = guard.jobs(CI)["supply-chain"]
+                broken = CI.replace(signer, signer.replace(piece, "true"))
+
+                self.assertOneProblem(guard.supply_chain_problems(broken), f"supply-chain lacks `{piece}`")
+
+    def test_the_signing_job_waits_for_the_images(self):
+        broken = swap(CI, self.SIGNER, self.SIGNER.replace("needs: images", "needs: guardrails"))
+
+        self.assertOneProblem(guard.supply_chain_problems(broken), "supply-chain does not wait for the images job")
+
+    def test_promote_has_to_verify_the_signatures(self):
+        promote = guard.jobs(CI)["promote"]
+        broken = CI.replace(promote, promote.replace(self.VERIFY, "echo skipped"))
+
+        self.assertOneProblem(guard.supply_chain_problems(broken), "promote does not run")
+
+    def test_promote_has_to_verify_before_it_writes_release_json(self):
+        promote = guard.jobs(CI)["promote"]
+        write = '          cp "$RUNNER_TEMP/candidate/release.json" release.json\n'
+        moved = promote.replace(write, "").replace("          mapfile -t refs", write + "          mapfile -t refs", 1)
+        self.assertNotEqual(moved, promote)
+
+        self.assertOneProblem(guard.supply_chain_problems(CI.replace(promote, moved)), "promote writes release.json before it verifies")
+
+    def test_promote_cannot_make_the_check_optional(self):
+        promote = guard.jobs(CI)["promote"]
+        broken = CI.replace(promote, promote.replace("scripts/verify-signatures.sh --repo", "scripts/verify-signatures.sh --optional --repo"))
+
+        problems = guard.supply_chain_problems(broken)
+
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("promote does not run", problems[0])
+        self.assertIn("--optional", problems[1])
+
+    def test_ci_ok_and_promote_wait_for_the_signing_job(self):
+        broken = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n", "    needs: [guardrails, images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n")
+
+        problems = guard.gate_problems(broken, "ci.yml", "ci-ok", "promote")
+
+        self.assertEqual(problems, ["promote does not wait for supply-chain"])
 
 
 class ActionScripts(unittest.TestCase):
@@ -349,6 +425,84 @@ class ActionScripts(unittest.TestCase):
                 self.assertGreater(len(list(action_scripts.scripts(text))), 0)
 
 
+class DeployWorkflowGuard(unittest.TestCase):
+    """The workflow that holds the production key, loosened one rule at a time."""
+
+    GATE_LINE = "    if: " + cd_guard.GATE + "\n"
+    STEP = "        run: bash scripts/cd-deploy.sh\n"
+
+    def assertOneProblem(self, text, fragment):
+        problems = cd_guard.problems_in(text)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(fragment, problems[0])
+
+    def test_the_real_deploy_workflow_passes_both_guards(self):
+        self.assertEqual(cd_guard.problems_in(DEPLOY), [])
+        self.assertEqual(hygiene.problems_in(".github/workflows/deploy.yml", DEPLOY, True), [])
+        done = run("cd-guard.py")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_a_missing_deploy_workflow_fails(self):
+        with tempfile.TemporaryDirectory() as folder:
+            done = run("cd-guard.py", folder)
+
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(".github/workflows/deploy.yml is missing", done.stdout)
+
+    def test_a_push_or_pull_request_trigger_is_refused(self):
+        for trigger in ("  push:\n    branches: [main]\n", "  pull_request_target:\n", "  schedule:\n    - cron: '0 3 * * *'\n"):
+            with self.subTest(trigger=trigger.split(":")[0].strip()):
+                broken = swap(DEPLOY, "  workflow_dispatch:\n", trigger + "  workflow_dispatch:\n")
+                self.assertOneProblem(broken, "would run the deploy job for an event that never passed CI")
+
+    def test_a_workflow_run_of_another_workflow_or_branch_is_refused(self):
+        self.assertOneProblem(swap(DEPLOY, "    workflows: [ci]\n", "    workflows: [docs]\n"), "`workflows: [ci]`")
+        self.assertOneProblem(swap(DEPLOY, "    branches: [main]\n", "    branches: ['**']\n"), "`branches: [main]`")
+        self.assertOneProblem(swap(DEPLOY, "    types: [completed]\n", "    types: [requested]\n"), "`types: [completed]`")
+
+    def test_every_clause_of_the_gate_is_required(self):
+        clauses = ["vars.LAB_CD == 'on' && ", "github.event.workflow_run.conclusion == 'success' && ", "github.event.workflow_run.event == 'push' && ",
+                   "github.event.workflow_run.head_branch == 'main' && ", " && github.event.workflow_run.head_repository.full_name == github.repository",
+                   " && github.ref == 'refs/heads/main'"]
+        for clause in clauses:
+            with self.subTest(clause=clause.strip(" &")):
+                loosened = swap(DEPLOY, self.GATE_LINE, "    if: " + cd_guard.GATE.replace(clause, "", 1) + "\n")
+                self.assertOneProblem(loosened, "has to carry exactly the gate")
+
+    def test_a_gate_on_two_lines_or_no_gate_is_refused(self):
+        self.assertOneProblem(swap(DEPLOY, self.GATE_LINE, "    if: >-\n      " + cd_guard.GATE + "\n"), "has to carry exactly the gate")
+        self.assertOneProblem(swap(DEPLOY, self.GATE_LINE, ""), "has to carry exactly the gate")
+
+    def test_a_job_outside_the_production_environment_is_refused(self):
+        self.assertOneProblem(swap(DEPLOY, "      name: production\n", "      name: staging\n"), "has to run in the production environment")
+        self.assertEqual(cd_guard.problems_in(swap(DEPLOY, "    environment:\n      name: production\n      url: https://lab.mocktstudio.com\n", "    environment: production\n")), [])
+
+    def test_permissions_beyond_contents_read_are_refused(self):
+        self.assertOneProblem(swap(DEPLOY, "permissions:\n  contents: read\n", "permissions:\n  contents: read\n  actions: read\n"), "exactly `contents: read`")
+        self.assertOneProblem(swap(DEPLOY, "    timeout-minutes: 45\n", "    timeout-minutes: 45\n    permissions:\n      id-token: write\n"), "asks for its own permissions")
+
+    def test_a_concurrency_that_cancels_or_another_group_is_refused(self):
+        self.assertOneProblem(swap(DEPLOY, "  cancel-in-progress: false\n", "  cancel-in-progress: true\n"), "`group: deploy-production` with `cancel-in-progress: false`")
+        self.assertOneProblem(swap(DEPLOY, "  group: deploy-production\n", "  group: deploy-${{ github.run_id }}\n"), "`group: deploy-production` with `cancel-in-progress: false`")
+
+    def test_an_expression_inside_a_run_script_is_refused(self):
+        self.assertOneProblem(swap(DEPLOY, self.STEP, "        run: bash scripts/cd-deploy.sh \"${{ inputs.sha }}\"\n"), "inside a run script")
+        self.assertOneProblem(swap(DEPLOY, self.STEP, "        run: |\n          echo \"${{ github.event.workflow_run.head_commit.message }}\"\n          bash scripts/cd-deploy.sh\n"), "inside a run script")
+
+    def test_a_direct_call_to_the_server_is_refused(self):
+        for command in ("ssh \"$LAB_CD_TARGET\" id", "rsync -a web/ \"$LAB_CD_TARGET\":/srv", "true && scp key \"$LAB_CD_TARGET\":"):
+            with self.subTest(command=command.split()[0]):
+                broken = swap(DEPLOY, self.STEP, "        run: |\n          " + command + "\n          bash scripts/cd-deploy.sh\n")
+                self.assertOneProblem(broken, "calls the server directly")
+
+    def test_another_secret_or_a_secret_outside_env_is_refused(self):
+        self.assertOneProblem(swap(DEPLOY, "secrets.VPS_TARGET", "secrets.GHCR_TOKEN"), "secret GHCR_TOKEN is not one of")
+        self.assertOneProblem(swap(DEPLOY, "          LAB_CD_TARGET: ${{ secrets.VPS_TARGET }}\n", "          LAB_CD_TARGET: ${{ toJSON(secrets) }}\n"), "may only be read as a whole env value")
+
+    def test_continue_on_error_is_refused(self):
+        self.assertOneProblem(swap(DEPLOY, self.STEP, self.STEP + "        continue-on-error: true\n"), "continue-on-error")
+
+
 class WorkflowHygiene(unittest.TestCase):
     CHECKOUT = "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          persist-credentials: false\n"
 
@@ -382,9 +536,10 @@ class WorkflowHygiene(unittest.TestCase):
                          ".github/workflows/loose.yaml:7: actions/checkout without `persist-credentials: false`",
                          ".github/workflows/loose.yaml:4: job build has no `timeout-minutes:`",
                          ".github/workflows/loose.yaml:2: workflow-level `permissions: write-all`",
-                         ".github/actions/loose/action.yaml:4: `actions/upload-artifact@v4` is not pinned"):
+                         ".github/actions/loose/action.yaml:4: `actions/upload-artifact@v4` is not pinned",
+                         ".github/dependabot.yml does not watch github-actions in /.github/actions/loose"):
             self.assertIn(expected, done.stdout)
-        self.assertIn("problems found: 5", done.stdout)
+        self.assertIn("problems found: 6", done.stdout)
 
     def test_the_real_ci_and_docs_workflows_pass(self):
         self.assertEqual(self.workflow(CI), [])
@@ -475,6 +630,63 @@ class WorkflowHygiene(unittest.TestCase):
 
         self.assertEqual(self.workflow(top, ".github/workflows/docs.yml"), [])
         self.assertOneProblem(self.workflow(broken, ".github/workflows/docs.yml"), "has `permissions: write-all`")
+
+
+class Dependabot(unittest.TestCase):
+    CONFIG = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+
+    def problems(self, config=None, extra=()):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            for manifest in ("Directory.Packages.props", "clients/web/package.json", "clients/web/Dockerfile", "src/Services/Dockerfile", ".github/actions/lab-env/action.yml", *extra):
+                write(root, manifest, "")
+            write(root, "node_modules/left-pad/package.json", "")
+            write(root, ".github/dependabot.yml", self.CONFIG if config is None else config)
+            return hygiene.dependabot_problems(root)
+
+    def assertOneProblem(self, problems, fragment):
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(fragment, problems[0])
+
+    def test_the_real_configuration_watches_every_manifest_of_the_repository(self):
+        self.assertEqual(hygiene.dependabot_problems(ROOT), [])
+        self.assertEqual(self.problems(), [])
+
+    def test_a_manifest_in_a_folder_nobody_watches_is_reported(self):
+        cases = {
+            "tools/cli/package.json": "does not watch npm in /tools/cli",
+            "tools/worker/Dockerfile": "does not watch docker in /tools/worker",
+            ".github/actions/new-one/action.yml": "does not watch github-actions in /.github/actions/new-one",
+        }
+        for manifest, fragment in cases.items():
+            with self.subTest(manifest=manifest):
+                self.assertOneProblem(self.problems(extra=(manifest,)), fragment)
+
+    def test_a_manifest_inside_a_hidden_folder_other_than_github_is_not_a_repository_manifest(self):
+        hidden = (".cache/tool/package.json", ".worktrees/copy/clients/other/Dockerfile", ".local/action.yml")
+
+        self.assertEqual(self.problems(extra=hidden), [])
+
+    def test_every_ecosystem_has_to_be_watched(self):
+        for ecosystem in ("nuget", "npm", "docker", "github-actions"):
+            with self.subTest(ecosystem=ecosystem):
+                broken = swap(self.CONFIG, f"  - package-ecosystem: {ecosystem}\n", "  - package-ecosystem: bundler\n")
+
+                self.assertOneProblem(self.problems(broken), f"does not watch {ecosystem}")
+
+    def test_a_schedule_other_than_weekly_is_reported(self):
+        broken = self.CONFIG.replace("interval: weekly", "interval: daily", 1)
+
+        self.assertOneProblem(self.problems(broken), "checks nuget on another schedule than weekly")
+
+    def test_updates_have_to_be_grouped(self):
+        broken = swap(self.CONFIG, "    groups:\n      npm:\n        patterns: [\"*\"]\n", "")
+
+        self.assertOneProblem(self.problems(broken), "does not group every npm update")
+
+    def test_a_missing_configuration_is_reported(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertOneProblem(hygiene.dependabot_problems(pathlib.Path(folder)), "dependabot.yml is missing")
 
 
 class CiInvariants(unittest.TestCase):

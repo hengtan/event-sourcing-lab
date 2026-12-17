@@ -44,7 +44,9 @@ public static partial class LedgerEndpoints
         }
 
         var result = await handler.HandleAsync(new RequestPayoutCommand(tenant, body.CustomerId, body.Currency, body.AmountMinor, body.Destination, key), ct);
-        return result.IsFailure ? result.Error.ToProblem() : Results.Created($"/payouts/{result.Value}", await queries.PayoutAsync(result.Value, ct));
+        return result.IsFailure
+            ? result.Error.ToProblem()
+            : Results.Created($"/payouts/{result.Value}", await queries.PayoutAsync(result.Value, KeyedSteps.RequestPayout, key, ct));
     }
 
     private static async Task<IResult> GetPayoutAsync(Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
@@ -73,7 +75,7 @@ public static partial class LedgerEndpoints
         }
 
         var result = await handler.HandleAsync(new AdvancePayoutCommand(id, key), ct);
-        return result.IsFailure ? result.Error.ToProblem() : Results.Ok(await queries.PayoutAsync(id, ct));
+        return result.IsFailure ? result.Error.ToProblem() : Results.Ok(await queries.PayoutAsync(id, KeyedSteps.AdvancePayout, key, ct));
     }
 
     /// <summary>

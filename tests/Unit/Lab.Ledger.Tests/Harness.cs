@@ -125,7 +125,8 @@ public sealed class Harness
     /// </summary>
     public Harness(
         IJournalStore? store = null, IBankingProviderRegistry? banks = null, Lab.Tenancy.TenantCatalog? tenants = null,
-        InMemoryEventStore? events = null, ScriptedBank? bank = null, FakeTime? time = null, IFundHoldSchedule? schedule = null)
+        InMemoryEventStore? events = null, ScriptedBank? bank = null, FakeTime? time = null, IFundHoldSchedule? schedule = null,
+        IFaultPoint? faults = null)
     {
         Bank = bank ?? new ScriptedBank();
         Time = time ?? new FakeTime(Start);
@@ -157,12 +158,18 @@ public sealed class Harness
             services.AddSingleton(tenants);
         }
 
+        if (faults is not null)
+        {
+            services.AddSingleton(faults);
+        }
+
         services.AddLedgerApplication();
         Sp = services.BuildServiceProvider();
     }
 
     /// <summary>A new process over the same event store, book, bank, clock and hold schedule, with an empty idempotency cache, as after a crash and a restart.</summary>
-    public Harness Restart() => new(Journals, events: Sp.GetRequiredService<InMemoryEventStore>(), bank: Bank, time: Time, schedule: Schedule);
+    public Harness Restart(IFaultPoint? faults = null) =>
+        new(Journals, events: Sp.GetRequiredService<InMemoryEventStore>(), bank: Bank, time: Time, schedule: Schedule, faults: faults);
 
     public Task<Result<TResult>> Send<TCommand, TResult>(TCommand command)
         where TCommand : ICommand<TResult> =>

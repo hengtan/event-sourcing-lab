@@ -136,6 +136,16 @@ During a Redis outage a tenant can therefore exceed its quota, bounded only by t
 
 Later, in the local stack, the per-caller limit itself moved to Redis for Accounts and Transfers, in a GCRA script that counts once for every replica. When Redis goes down, each route chooses what to do: payments fall back to the replica's own limit and creating a statement export returns 503. The quota got the same middle ground, a bucket per replica, which stays off by default.
 
+## A rate limit fallback split by a configured replica count {#rate-limit-share}
+
+@ruled-out Counting the live replicas through heartbeats in Redis, which needs the very store that is down when the fallback runs.
+
+With the per-caller limit in Redis, an outage sent every replica back to its own in-memory limiter with the whole rule, so N replicas let a caller through N times the limit exactly when the shared count was gone. Identity's login, sign-up and e-mail limits per address never reached Redis at all.
+
+So the fallback now holds each replica to 1/N of every rule, where N is `RateLimit:Distributed:Replicas`, and Identity's per-address limits run through the same GCRA script as the per-caller one, which also moved to the BFF and Identity. Every answer Redis decided carries the IETF draft `RateLimit-Policy` and `RateLimit` headers.
+
+N is configuration, so it is only right while whoever scales a service updates it too. With fewer replicas than configured the outage limit is tighter than it should be, and with more it is looser. The per-address check is a second Redis round trip, because its key is not on the same cluster slot as the caller's.
+
 ## A cell for the large tenant, moved only when the money matches {#ledger-cells}
 
 @ruled-out Relying on the tenant quota alone, which does nothing against one slow query that locks a table or fills the pool.
@@ -262,6 +272,47 @@ Several CI jobs and the server each compiled the same commit, so what reached pr
 So one job builds every image of the commit once with `docker buildx bake`, pushes it and publishes a map from each name to its digest. Every job that starts the stack pulls those digests, and it fails instead of building when the map is missing, except on a pull request from a fork, which has no registry to push to and builds on the runner. On `main`, a promote step that waits for every other job checks the release record and only then tags the tested digests, and the deploy script reads the digests from that record and pulls them, with nothing built on the server.
 
 The price is a registry the server has to reach. The deploy by digest is written but hasn't run against the server yet, an emergency path can still build there, and the checkout integration group still builds its Service Bus simulator on its own runner. The full path is on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).
+
+## The docs home shows captures drawn from fixtures, checked by fingerprint {#captures-from-fixtures}
+
+@ruled-out Capturing the console against the running stack, which needs every service and a seeded user and draws different dates and ids on each run, and comparing the pictures pixel by pixel in CI, which breaks whenever a font renders differently on another machine.
+
+A picture of a screen on the docs home goes stale the day someone changes that screen, and nothing in the build notices.
+
+So `make screenshots` drives the console in a browser with the same fixed demo data and pinned clock the browser tests use, in both languages and both themes, and records two fingerprints next to the pictures: one for every file of the repo that the captured screens and the shell around them run, and one for each picture. The docs check recomputes them on every pull request and fails, naming the file, when a screen changed after its capture.
+
+The price is that the pictures show the console drawing demo data, not the live services answering, and that any change to a captured screen, even one that moves nothing on it, asks for a new capture, while an upgrade of a third-party package, which the lockfile pins, does not. The details are on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).
+
+## Images are signed keylessly and checked before promotion {#keyless-signing}
+
+@ruled-out A long-lived cosign key kept as a repository secret, which has to be guarded and rotated and proves only who held the key, and the SBOM and provenance attestations buildx can add itself, which wrap every image in an index and change the digest the pipeline tests and promotes.
+
+A digest proves the server runs what CI tested, but nothing proved who pushed that digest or what was inside it, so anyone with write access to the registry could have put an image there.
+
+So a job of its own, the only one that gets an OIDC token, generates an SPDX SBOM for every pushed digest, signs it with cosign through a short-lived Sigstore certificate that records the workflow, the ref and the commit, and attaches the SBOM as a signed attestation. The promote step checks both against `ci.yml` on `main` and the pushed commit before it writes the release record, and the deploy runs the same check when the workstation has cosign.
+
+The price is about eight minutes of runner time on every run, in parallel with the stack jobs, and a dependency on the public Sigstore services: if they're down, nothing is promoted. The images still carry no build provenance, and no CVE scan reads the SBOMs yet. The details are on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).
+
+## A person ships each release from a workstation {#deploy-by-hand}
+
+@superseded-by deploy-on-green
+
+Even after images were promoted by digest, a release only reached the public demo when its owner ran the deploy script from a workstation, once `main` was green.
+
+The workstation found the promoted release, and the server deployed it through a hook that runs the deploy from the exact commit. The connection used the owner's own key, which opens a shell on a server shared with other applications, and nothing in GitHub recorded which commit went live or when.
+
+The price was a demo that fell behind `main` whenever nobody remembered to ship, a deploy that left no trace in the run history and a full shell key as the only way in.
+
+## A green main deploys itself, through a key that can only deploy {#deploy-on-green}
+
+@supersedes deploy-by-hand
+@ruled-out A plain SSH key in Actions, which on a server where the deploy user runs Docker is effectively root on a machine shared with other applications; a pull agent on the server polling for green commits, which keeps every credential off GitHub but hides each deploy from the run history and adds a polling delay; and sending the release record over the connection, which the server would have to trust instead of fetching it from the commit.
+
+A merge should reach production without anyone remembering to ship it, and every deploy should show up as a run with a commit, a log and a URL.
+
+So the `deploy` workflow runs after `ci` succeeds on a push to `main`, in a `production` environment that only `main` can use, and sends the server nothing but `deploy <sha>` and then `status`. On the server, its key is installed with a forced command that reaches only the hook, which rejects any other request, a commit off `main`, one CI never promoted and one older than the live release, and fetches the promoted release by itself. A guard in CI holds the workflow to its gate, its environment, read-only permissions, a concurrency group that never cancels a deploy and no expression inside its script.
+
+The price is that anyone who can merge to `main` can change what runs on the server, so the protection of `main` is the real boundary, and a leaked key can still redeploy any promoted commit newer than the live one. The workflow stays inert until the owner finishes the one-time setup and sets `LAB_CD`, so until its first real run the automatic deploy is ready, not enabled, and the hook itself hasn't run on the server yet. The path is on [the delivery page](delivery).
 
 ## Dependency review gates every pull request, and CodeQL reports on its own {#security-scanning}
 

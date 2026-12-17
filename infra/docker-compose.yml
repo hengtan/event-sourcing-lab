@@ -100,6 +100,7 @@ services:
       RateLimit__Distributed__Enabled: ${RATE_LIMIT_DISTRIBUTED_ENABLED:-true}
       RateLimit__Distributed__Redis: ${RATE_LIMIT_REDIS:-redis:6379}
       RateLimit__Distributed__WhenStoreUnavailable: ${RATE_LIMIT_WHEN_STORE_UNAVAILABLE:-local}
+      RateLimit__Distributed__Replicas: ${RATE_LIMIT_REPLICAS:-1}
       ObjectStore__Endpoint: http://minio:9000
       ObjectStore__PublicEndpoint: ${EXPORTS_PUBLIC_ENDPOINT:-http://localhost:9000}
       ObjectStore__Bucket: ${EXPORTS_BUCKET:-lab-statement-exports}
@@ -186,6 +187,10 @@ services:
       RateLimit__Resend__Permit: ${RATE_LIMIT_RESEND_PERMIT:-3}
       RateLimit__PasswordResetRequest__Permit: ${RATE_LIMIT_PASSWORD_RESET_REQUEST_PERMIT:-3}
       RateLimit__PasswordReset__Permit: ${RATE_LIMIT_PASSWORD_RESET_PERMIT:-10}
+      RateLimit__Distributed__Enabled: ${RATE_LIMIT_DISTRIBUTED_ENABLED:-true}
+      RateLimit__Distributed__Redis: ${RATE_LIMIT_REDIS:-redis:6379}
+      RateLimit__Distributed__WhenStoreUnavailable: ${RATE_LIMIT_WHEN_STORE_UNAVAILABLE:-local}
+      RateLimit__Distributed__Replicas: ${RATE_LIMIT_REPLICAS:-1}
       Email__Provider: ${EMAIL_PROVIDER:-smtp}
       Email__From: ${EMAIL_FROM:-no-reply@lab.local}
       Email__Smtp__Host: ${EMAIL_SMTP_HOST:-mailpit}
@@ -204,6 +209,8 @@ services:
       mongo:
         condition: service_healthy
       mailpit:
+        condition: service_started
+      redis:
         condition: service_started
     ports:
       - "127.0.0.1:${IDENTITY_PORT:-5088}:8080"
@@ -244,6 +251,10 @@ services:
       RateLimit__Global__WindowSeconds: ${RATE_LIMIT_GLOBAL_WINDOW_SECONDS:-60}
       RateLimit__Write__Permit: ${BFF_RATE_LIMIT_WRITE_PERMIT:-600}
       RateLimit__Write__WindowSeconds: ${RATE_LIMIT_WRITE_WINDOW_SECONDS:-60}
+      RateLimit__Distributed__Enabled: ${RATE_LIMIT_DISTRIBUTED_ENABLED:-true}
+      RateLimit__Distributed__Redis: ${RATE_LIMIT_REDIS:-redis:6379}
+      RateLimit__Distributed__WhenStoreUnavailable: ${RATE_LIMIT_WHEN_STORE_UNAVAILABLE:-local}
+      RateLimit__Distributed__Replicas: ${RATE_LIMIT_REPLICAS:-1}
       Capacity__WriteConcurrency: ${CAPACITY_WRITE_CONCURRENCY:-128}
       Capacity__QueueWaitMs: ${CAPACITY_QUEUE_WAIT_MS:-1000}
       Otel__Endpoint: ${OTEL_ENDPOINT:-}
@@ -507,6 +518,7 @@ services:
       Postgres__ConnectionString: Host=postgres;Port=5432;Username=ledger_app;Database=${POSTGRES_DB:-ledger};Password=${LEDGER_APP_PASSWORD:-}
       Postgres__ApplySchemaOnStartup: "false"
       Postgres__ReplicaConnectionString: ${LEDGER_REPLICA_CONNECTION_STRING:-}
+      Ledger__InternalReconciliation__IntervalSeconds: ${LEDGER_INTERNAL_RECONCILIATION_SECONDS:-900}
       Bank__BaseUrl: http://fakebank:8080
       Bank__ApiKey: ${BANK_API_KEY:-dev-bank-key}
       Bank__WebhookSecret: ${BANK_WEBHOOK_SECRET:-dev-webhook-secret}
@@ -631,6 +643,7 @@ services:
       RateLimit__Distributed__Enabled: ${RATE_LIMIT_DISTRIBUTED_ENABLED:-true}
       RateLimit__Distributed__Redis: ${RATE_LIMIT_REDIS:-redis:6379}
       RateLimit__Distributed__WhenStoreUnavailable: ${RATE_LIMIT_WHEN_STORE_UNAVAILABLE:-local}
+      RateLimit__Distributed__Replicas: ${RATE_LIMIT_REPLICAS:-1}
     depends_on:
       mongo:
         condition: service_healthy

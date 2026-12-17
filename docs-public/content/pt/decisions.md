@@ -136,6 +136,16 @@ Durante uma queda do Redis, um tenant pode passar da cota, contido só pelos lim
 
 Depois, na pilha local, o próprio limite por chamador foi para o Redis em Accounts e Transfers, num script GCRA que conta uma vez só para todas as réplicas. Quando o Redis cai, cada rota escolhe o que fazer: os pagamentos voltam para o limite da réplica e a criação de exportação de extrato responde 503. A cota ganhou o mesmo meio-termo, um balde por réplica, que continua desligado por padrão.
 
+## Um fallback do limite de taxa dividido pelo número de réplicas configurado {#rate-limit-share}
+
+@ruled-out Contar as réplicas vivas por heartbeats no Redis, o que depende justamente do armazenamento que está fora quando o fallback roda.
+
+Com o limite por chamador no Redis, uma queda mandava cada réplica de volta para o próprio limitador em memória com a regra inteira, então N réplicas deixavam o chamador passar N vezes o limite bem quando a conta compartilhada tinha sumido. Já os limites por endereço do Identity, de login, cadastro e e-mail, nunca tinham chegado ao Redis.
+
+Por isso o fallback agora segura cada réplica em 1/N de cada regra, em que N é `RateLimit:Distributed:Replicas`, e os limites por endereço do Identity passam pelo mesmo script GCRA do limite por chamador, que também chegou ao BFF e ao Identity. Toda resposta que o Redis decidiu traz os cabeçalhos `RateLimit-Policy` e `RateLimit` do draft da IETF.
+
+O N é configuração, então só está certo enquanto quem escala um serviço atualiza o número junto. Com menos réplicas que o configurado, o limite durante a queda fica mais apertado do que deveria, e com mais, mais frouxo. A checagem por endereço custa uma segunda ida ao Redis, porque a chave dela não cai no mesmo slot do cluster que a do chamador.
+
 ## Uma célula para o tenant grande, movido só quando o dinheiro bate {#ledger-cells}
 
 @ruled-out Confiar só na cota por tenant, que não segura uma consulta lenta que trava uma tabela ou enche o pool.
@@ -264,6 +274,47 @@ Vários jobs do CI e o servidor compilavam o mesmo commit, então o que chegava 
 Por isso um job constrói uma vez todas as imagens do commit com `docker buildx bake`, empurra tudo e publica um mapa de cada nome para o seu digest. Todo job que sobe a pilha puxa esses digests e falha, em vez de construir, quando o mapa falta, exceto num pull request vindo de um fork, que não tem registry para onde empurrar e constrói no runner. No `main`, um passo de promoção que espera todos os outros jobs confere o registro da release e só então marca os digests testados, e o script de deploy lê os digests desse registro e os puxa, sem construir nada no servidor.
 
 O preço é um registro que o servidor precisa alcançar. O deploy pelo digest está escrito, mas ainda não rodou contra o servidor, um caminho de emergência ainda constrói lá, e o grupo de integração do checkout ainda constrói o simulador do Service Bus no próprio runner. O caminho completo está na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).
+
+## A home da documentação mostra capturas feitas com dados fixos, conferidas por impressão digital {#captures-from-fixtures}
+
+@ruled-out Capturar o console contra a pilha rodando, o que exige todos os serviços e um usuário semeado e desenha datas e ids diferentes a cada execução, e comparar as imagens pixel a pixel no CI, o que quebra sempre que uma fonte renderiza diferente em outra máquina.
+
+A imagem de uma tela na home da documentação fica velha no dia em que alguém muda aquela tela, e nada no build percebe.
+
+Por isso o `make screenshots` dirige o console num navegador com os mesmos dados fixos de demonstração e o mesmo relógio travado que os testes de navegador usam, nas duas línguas e nos dois temas, e grava duas impressões digitais ao lado das imagens: uma para cada arquivo do repositório que as telas capturadas e o shell em volta delas executam, e uma para cada imagem. A checagem da documentação recalcula as duas em todo pull request e falha, dizendo qual arquivo, quando uma tela mudou depois da captura.
+
+O preço é que as imagens mostram o console desenhando dados de demonstração, não os serviços de verdade respondendo, e que qualquer mudança numa tela capturada, mesmo uma que não mexe em nada visível, pede uma captura nova, enquanto a atualização de um pacote de terceiros, que o lockfile trava, não pede. Os detalhes estão na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).
+
+## As imagens são assinadas sem chave e conferidas antes da promoção {#keyless-signing}
+
+@ruled-out Uma chave do cosign de longa duração guardada como segredo do repositório, que precisa ser protegida e girada e só prova quem tinha a chave, e as atestações de SBOM e provenance que o próprio buildx sabe gerar, que embrulham cada imagem num índice e mudam o digest que o pipeline testa e promove.
+
+O digest prova que o servidor roda o que o CI testou, mas nada provava quem empurrou aquele digest nem o que havia dentro dele, então qualquer um com escrita no registry poderia ter posto uma imagem lá.
+
+Por isso um job próprio, o único que recebe token OIDC, gera um SBOM SPDX de cada digest publicado, assina o digest com o cosign por meio de um certificado de curta duração do Sigstore que registra o workflow, o ref e o commit, e anexa o SBOM como atestação assinada. O passo de promoção confere as duas coisas contra o `ci.yml` no `main` e o commit do push antes de gravar o registro da release, e o deploy roda a mesma conferência quando a estação de trabalho tem o cosign.
+
+O preço é cerca de oito minutos de runner em cada execução, em paralelo com os jobs de pilha, e a dependência dos serviços públicos do Sigstore: se eles caírem, nada é promovido. As imagens ainda não carregam provenance do build, e nenhuma varredura de CVE lê os SBOMs por enquanto. Os detalhes estão na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).
+
+## Uma pessoa entrega cada release a partir de uma estação de trabalho {#deploy-by-hand}
+
+@superseded-by deploy-on-green
+
+Mesmo depois de as imagens passarem a ser promovidas pelo digest, uma release só chegava à demo pública quando o dono rodava o script de deploy da própria máquina, com o `main` já verde.
+
+A estação de trabalho descobria a release promovida, e o servidor a implantava por um hook que roda o deploy a partir do commit exato. A conexão usava a chave pessoal do dono, que abre um shell num servidor dividido com outras aplicações, e nada no GitHub registrava que commit foi ao ar nem quando.
+
+O preço era uma demo que ficava atrás do `main` sempre que ninguém lembrava de entregar, um deploy que não deixava rastro no histórico de runs e uma chave com shell como única porta de entrada.
+
+## Um main verde faz o próprio deploy, por uma chave que só sabe implantar {#deploy-on-green}
+
+@supersedes deploy-by-hand
+@ruled-out Uma chave SSH comum no Actions, que num servidor em que o usuário de deploy usa o Docker vale, na prática, o root de uma máquina dividida com outras aplicações; um agente no servidor consultando de tempos em tempos os commits verdes, que tira toda credencial do GitHub mas esconde cada deploy do histórico de runs e acrescenta o atraso da consulta; e mandar o registro da release pela conexão, que o servidor teria de aceitar em vez de buscá-lo a partir do commit.
+
+Um merge deveria chegar à produção sem que alguém precise lembrar de entregar, e cada deploy deveria aparecer como um run com commit, log e endereço.
+
+Por isso o workflow `deploy` roda depois que o `ci` passa num push no `main`, num environment `production` que só o `main` pode usar, e manda ao servidor apenas `deploy <sha>` e depois `status`. No servidor, a chave dele é instalada com um comando forçado que só alcança o hook, e o hook recusa qualquer outro pedido, um commit fora do `main`, um que o CI nunca promoveu e um mais velho que a release do ar, além de buscar sozinho a release promovida. Uma guarda no CI prende o workflow ao seu portão, ao environment, às permissões só de leitura, a um grupo de concorrência que nunca cancela um deploy e à ausência de expressões dentro do script.
+
+O preço é que quem consegue fazer merge no `main` consegue mudar o que roda no servidor, então a proteção do `main` é a fronteira de verdade, e uma chave vazada ainda consegue implantar de novo qualquer commit promovido mais novo que o do ar. O workflow fica inerte até o dono terminar a preparação única e ligar o `LAB_CD`, então, até a primeira execução de verdade, o deploy automático está pronto, mas não ligado, e o próprio hook ainda não rodou no servidor. O caminho está na [página de entrega](delivery).
 
 ## A revisão de dependências barra todo pull request, e o CodeQL informa por conta própria {#security-scanning}
 
