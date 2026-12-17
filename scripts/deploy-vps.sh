@@ -311,8 +311,17 @@ else
 fi
 
 if [ -z "${LAB_SKIP_WEB:-}" ]; then
-  say "Sync the console of this release"
-  rsync -az --delete "$console_dist/" "$(on_host "$LAB_DIR/web/")"
+  say "Console: new chunks first, then the pages that point at them; the previous release's chunks stay for tabs opened before this deploy"
+  if [ -d "$console_dist/assets" ]; then
+    (cd "$console_dist/assets" && find . -type f | sed 's|^\./||' | sort) > "$work/console-assets"
+    rsync -az "$console_dist/assets/" "$(on_host "$LAB_DIR/web/assets/")"
+    rsync -az --delete --exclude /assets/ "$console_dist/" "$(on_host "$LAB_DIR/web/")"
+    rsync -az "$work/console-assets" "$(on_host "$LAB_DIR/console-assets.new")"
+    remote "bash -s -- $LAB_DIR/web/assets $LAB_DIR/console-assets" < "$src/scripts/vps/prune-console-assets.sh"
+  else
+    echo "this console has no assets folder, so there are no chunks to keep or prune"
+    rsync -az --delete --exclude /assets/ "$console_dist/" "$(on_host "$LAB_DIR/web/")"
+  fi
 fi
 say "The edge runs as uid 65534, so the console and its Caddyfile must be readable by others"
 edge_mounts_readable

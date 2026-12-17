@@ -376,6 +376,63 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  web-bundle:
+    name: Console bundle split by screen and held to its byte budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            clients/typescript/package-lock.json
+            clients/web/package-lock.json
+      - name: Install the console and the typed client it imports from source
+        run: |
+          (cd clients/typescript && npm ci)
+          (cd clients/web && npm ci)
+      - name: The budget check's own tests
+        working-directory: clients/web
+        run: npm run test:budget
+      - name: Caddy (VPS edge and console) and nginx answer a chunk a deploy removed with a 404 no cache keeps, and the VPS deploy keeps the previous release's chunks
+        working-directory: clients/web
+        run: npm run test:edge
+      - name: Build with the manifest and fail when the initial JS, or what a screen adds to it, grows past bundle-budget.json, or a screen stops loading on demand
+        working-directory: clients/web
+        run: npm run budget
+      - name: The same budget for the build the VPS ships, with the commerce screens off the menu
+        working-directory: clients/web
+        run: npm run budget:vps
+      - name: The browser spec for screens loaded on demand, against the first production build under the strict CSP, checking every file a visitor downloads against its report
+        working-directory: clients/web
+        run: E2E_PREVIEW=bundle-report npx playwright test e2e/lazy-screens.spec.ts
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-bundle-report
+          path: |
+            clients/web/bundle-report/report.json
+            clients/web/bundle-report/report.md
+            clients/web/bundle-report/vps/report.json
+            clients/web/bundle-report/vps/report.md
+          if-no-files-found: ignore
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-bundle-e2e
+          path: |
+            clients/web/test-results
+            clients/web/playwright-report
+          if-no-files-found: ignore
+
   integration:
     name: Integration, ${{ matrix.group }}
     runs-on: ubuntu-latest
@@ -920,7 +977,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, vps-boot, dependency-review]
+    needs: [guardrails, images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, vps-boot, dependency-review]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -935,7 +992,7 @@ jobs:
   promote:
     name: Promote the tested images (main tag and release.json)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, vps-boot, dependency-review, ci-ok]
+    needs: [guardrails, images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, vps-boot, dependency-review, ci-ok]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
