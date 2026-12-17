@@ -32,7 +32,7 @@ public static class TransfersService
 
     private const string CallerClient = "accounts-as-caller";
 
-    private const string Schema = SagaSchema.Ddl + ReceiptStore.Ddl + """
+    private const string Schema = SagaSchema.Ddl + ReceiptStore.Ddl + TransferOpsStore.Ddl + """
         CREATE TABLE IF NOT EXISTS transfer_notifications (reference text PRIMARY KEY, transfer_id uuid NOT NULL, body text NOT NULL);
         """;
 
@@ -46,11 +46,15 @@ public static class TransfersService
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(_ => NpgsqlDataSource.Create(PostgresDatabase.WithDatabase(admin, database)));
         services.AddHostedService(sp => new SchemaInitializer(admin, database, sp.GetRequiredService<NpgsqlDataSource>()));
-        services.AddSingleton<ISagaStateStore, PostgresSagaStateStore>();
+        services.AddSingleton<PostgresSagaStateStore>();
+        services.AddSingleton<ISagaStateStore>(sp => sp.GetRequiredService<PostgresSagaStateStore>());
+        services.AddSingleton<TransferOpsStore>();
         services.AddSingleton<ITransferNotifier, PostgresTransferNotifier>();
         services.AddSingleton(new ReceiptCodes(ReceiptCodes.KeyFrom(configuration)));
         services.AddSingleton<ReceiptStore>();
         services.AddHttpClient<IAccountsGateway, HttpAccountsGateway>(client =>
+            client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "http://localhost:5080")).AddCorrelationPropagation().AddServiceToken(Name);
+        services.AddHttpClient<IAccountDirectory, HttpAccountDirectory>(client =>
             client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "http://localhost:5080")).AddCorrelationPropagation().AddServiceToken(Name);
         services.AddHttpClient(CallerClient, client =>
             client.BaseAddress = new Uri(configuration["Accounts:BaseUrl"] ?? "http://localhost:5080")).AddCorrelationPropagation();
@@ -93,13 +97,15 @@ public static class TransfersService
         services.AddSingleton<WaitingRoomReleaser>();
         services.AddHostedService(sp => sp.GetRequiredService<WaitingRoomReleaser>());
         services.AddHostedService<SagaRunnerService>();
+        services.AddSingleton<TransferAttentionMonitor>();
+        services.AddHostedService(sp => sp.GetRequiredService<TransferAttentionMonitor>());
         services.AddFxQuotes(configuration);
     }
 
     private static void MapEndpoints(WebApplication app)
     {
         app.MapPost("/transfers", async (
-            HttpRequest http, ClaimsPrincipal user, IConfiguration configuration, IHttpClientFactory clients,
+            HttpRequest http, ClaimsPrincipal user, IConfiguration configuration, IHttpClientFactory clients, IAccountDirectory directory,
             StartTransferRequest body, SagaOrchestrator<TransferContext> orchestrator, TransferGate gate, ReceiptStore receipts, ISagaStateStore store,
             [FromHeader(Name = TransferGate.HeaderName)] string? queueToken, CancellationToken ct) =>
         {
@@ -124,19 +130,39 @@ public static class TransfersService
                 return held;
             }
 
-            if (configuration.IsEnabled() && !user.IsService() && await OwnershipProblemAsync(http, clients, body.FromAccountId, ct) is { } refused)
+            string? currency = null;
+            if (configuration.IsEnabled() && !user.IsService())
             {
-                return refused;
+                var (refused, seen) = await OwnershipProblemAsync(http, clients, body.FromAccountId, ct);
+                if (refused is not null)
+                {
+                    return refused;
+                }
+
+                currency = seen;
+            }
+
+            if (currency is null && await store.LoadAsync(transferId, ct) is null)
+            {
+                using var scope = TenantContext.Begin(tenant);
+                var found = await directory.CurrencyOfAsync(body.FromAccountId, ct);
+                if (found.IsFailure)
+                {
+                    return found.Error.ToProblem();
+                }
+
+                currency = found.Value;
             }
 
             var code = await receipts.AssignAsync(transferId, tenant, owner, ct);
             var saga = await orchestrator.StartAsync(
-                transferId, new TransferContext(transferId, body.FromAccountId, body.ToAccountId, body.Amount, tenant, owner), ct);
+                transferId, new TransferContext(transferId, body.FromAccountId, body.ToAccountId, body.Amount, tenant, owner, currency), ct);
             return Results.Accepted($"/transfers/{transferId}", ToResponse(saga, ReadContext(saga), code));
         })
             .RequiresIdempotencyKey().RequireCustomer()
             .Produces<TransferResponse>(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status410Gone)
             .WithName("startTransfer");
 
@@ -186,6 +212,7 @@ public static class TransfersService
             .WithName("streamTransfer");
 
         app.MapFxQuotes();
+        app.MapTransferOps();
     }
 
     private static async Task<IResult> StreamAsync(
@@ -247,21 +274,30 @@ public static class TransfersService
 
     private static readonly JsonSerializerOptions StreamJson = new(JsonSerializerDefaults.Web);
 
-    private static async Task<IResult?> OwnershipProblemAsync(HttpRequest http, IHttpClientFactory clients, Guid fromAccountId, CancellationToken ct)
+    /// <summary>
+    /// Asks Accounts, with the caller's own token, whether the source account is the caller's. A yes carries the account, so its currency comes
+    /// back too and no second call is needed to count the transfer's money in minor units.
+    /// </summary>
+    private static async Task<(IResult? Problem, string? Currency)> OwnershipProblemAsync(
+        HttpRequest http, IHttpClientFactory clients, Guid fromAccountId, CancellationToken ct)
     {
         using var probe = new HttpRequestMessage(HttpMethod.Get, $"/accounts/{fromAccountId}/ledger");
         probe.Headers.Authorization = AuthenticationHeaderValue.Parse(http.Headers.Authorization.ToString());
         using var response = await clients.CreateClient(CallerClient).SendAsync(probe, ct);
-        return response.StatusCode switch
+        if (response.IsSuccessStatusCode)
+        {
+            return (null, await HttpAccountDirectory.ReadCurrencyAsync(response, ct));
+        }
+
+        return (response.StatusCode switch
         {
             HttpStatusCode.Forbidden => Error.Forbidden("transfer.forbidden", "The source account belongs to another customer.").ToProblem(),
             HttpStatusCode.NotFound => Error.NotFound("account.not_found", $"Account '{fromAccountId}' was not found.").ToProblem(),
             HttpStatusCode.TooManyRequests => LabRateLimiting.Retryable(
                 StatusCodes.Status429TooManyRequests, LabRateLimiting.RateLimitedCode, "Too many requests. Try again after the time in the Retry-After header.",
                 response.Headers.RetryAfter?.Delta is { } wait ? Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)) : 1),
-            _ when response.IsSuccessStatusCode => null,
             _ => LabRateLimiting.Retryable(StatusCodes.Status503ServiceUnavailable, "accounts.unavailable", "The source account could not be checked.", 1),
-        };
+        }, null);
     }
 
     /// <summary>

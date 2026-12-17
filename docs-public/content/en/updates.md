@@ -8,6 +8,12 @@ sources:
   - docs/en/PROOF-MATRIX.md
   - docs/MATRIZ-DE-PROVA.md
 ---
+## 2026-12-16 | transfers | A parked transfer shows the money at risk, has an owner and is released exactly once
+
+A transfer that ran out of retries used to sit in `NeedsAttention` with nobody assigned and no way to release it, and its alert cleared itself after five minutes. Worse, a step whose answer never came was treated as a failure: an unanswered credit refunded the source, which pays out twice if the credit had landed, and an unanswered debit ended as compensated with no refund. Now any step whose outcome stays unknown parks the saga without undoing anything, and every parked transfer becomes an attention item with the step, the reason, the amount at risk in minor units, an owner and a deadline. Staff of the same tenant take it, resume it or push a stuck refund on, each with an `Idempotency-Key`, every request is recorded, and a replay returns the first answer, so a late retry of an old assignment can't take the item back. A step whose outcome is unknown can only be resumed: forcing its compensation would keep a debit that landed or refund a credit that did, so it returns 409 `saga.outcome_unknown`. `GET /ops/transfers/in-transit` adds up the debits with neither a credit nor a refund by age, and two alerts stay on while a saga is parked or money has been in transit for over 5 minutes. Integration tests make the credit fail for good, watch the exact amount show up in the item and in the report, then resume and see the transfer finish once, the item close, the report return to zero and a second resume change nothing. The queue has no screen yet, and the alerts were tested with promtool rather than seen firing in a running Prometheus.
+
+Read the [Transfers module](area:transfers).
+
 ## 2026-12-16 | platform | A green main can now deploy itself, once the owner turns it on
 
 A new `deploy` workflow runs after a green push run on `main`, from a `production` environment that only `main` can use, and sends the server's hook nothing but `deploy <sha>` and then `status`, over a pinned host key. A CI guard holds it to its gate, read-only permissions, a concurrency group that never cancels a deploy and no expression inside its script, and its script passes 38 scenarios against a fake ssh. It stays inert until the owner finishes a one-time setup, so the automatic deploy is ready, not enabled, and the hook hasn't run on the server yet.

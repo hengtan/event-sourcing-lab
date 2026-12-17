@@ -73,13 +73,13 @@ O status vem do ponto em que o código nasce: a fábrica de `Error` define o sta
 | `account.invalid_currency` | 400 | accounts | `src/Services/Accounts/Lab.Accounts.Domain/AccountErrors.cs` |
 | `account.invalid_id` | 400 | accounts | `src/Services/Accounts/Lab.Accounts.Domain/AccountErrors.cs` |
 | `account.invalid_shard_count` | 400 | accounts | `src/Services/Accounts/Lab.Accounts.Domain/AccountErrors.cs` |
-| `account.not_found` | 404 | transfers | `src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs` |
+| `account.not_found` | 404 | transfers | `src/Services/Transfers/Lab.Transfers.Host/HttpAccountDirectory.cs`<br>`src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs` |
 | `account.not_hot` | 422 | accounts | `src/Services/Accounts/Lab.Accounts.Domain/AccountErrors.cs` |
 | `account.route_to_shard` | 500 | accounts | `src/Services/Accounts/Lab.Accounts.Application/Handlers.cs` |
 | `account.same_account` | 422 | accounts | `src/Services/Accounts/Lab.Accounts.Domain/AccountErrors.cs` |
 | `account.shard_went_backwards` | 422 | accounts | `src/Services/Accounts/Lab.Accounts.Domain/AccountErrors.cs` |
 | `accounts.refused` | - | transfers | `src/Services/Transfers/Lab.Transfers.Host/HttpAccountsGateway.cs` |
-| `accounts.unavailable` | 503 | transfers | `src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs` |
+| `accounts.unavailable` | 503 | transfers | `src/Services/Transfers/Lab.Transfers.Host/HttpAccountDirectory.cs`<br>`src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs` |
 | `agent_token.invalid` | 400 | agenttools | `src/Services/AgentTools/Lab.AgentTools.Api/Program.cs` |
 | `aggregate.already_exists` | 409 | ledger, shared | `src/BuildingBlocks/Lab.EventSourcing/AggregateExecutor.cs`<br>`src/Services/Ledger/Lab.Ledger.Application/LedgerExecutor.cs` |
 | `aggregate.concurrency` | 409 | ledger, shared, transfers | `src/BuildingBlocks/Lab.EventSourcing/AggregateExecutor.cs`<br>`src/Services/Ledger/Lab.Ledger.Application/LedgerExecutor.cs`<br>`src/Services/Transfers/Lab.Transfers.Host/HttpAccountsGateway.cs` |
@@ -147,7 +147,7 @@ O status vem do ponto em que o código nasce: a fábrica de `Error` define o sta
 | `fx.no_quote` | 503 | shared | `src/BuildingBlocks/Lab.Providers/Fx/FxQuoteBroker.cs` |
 | `http.{status}` | - | shared | `src/BuildingBlocks/Lab.Web/FrameworkProblems.cs` |
 | `idempotency.in_progress` | 409 | ledger, shared, transfers | `src/BuildingBlocks/Lab.Application/IdempotentCommandHandler.cs`<br>`src/Services/Ledger/Lab.Ledger.Api/DurableIdempotency.cs`<br>`src/Services/Ledger/Lab.Ledger.Infrastructure/PostgresJournalStore.cs`<br>`src/Services/Transfers/Lab.Transfers.Host/HttpAccountsGateway.cs` |
-| `idempotency.key_reuse` | 422 | accounts, ledger, shared | `src/BuildingBlocks/Lab.Application/IdempotentCommandHandler.cs`<br>`src/Services/Accounts/Lab.Accounts.Application/Handlers.cs`<br>`src/Services/Ledger/Lab.Ledger.Api/DurableIdempotency.cs`<br>`src/Services/Ledger/Lab.Ledger.Domain/Journal.cs` |
+| `idempotency.key_reuse` | 422 | accounts, ledger, shared, transfers | `src/BuildingBlocks/Lab.Application/IdempotentCommandHandler.cs`<br>`src/Services/Accounts/Lab.Accounts.Application/Handlers.cs`<br>`src/Services/Ledger/Lab.Ledger.Api/DurableIdempotency.cs`<br>`src/Services/Ledger/Lab.Ledger.Domain/Journal.cs`<br>`src/Services/Transfers/Lab.Transfers.Host/TransferOpsStore.cs` |
 | `identity.confirmation_rate_limited` | 429 | identity | `src/Services/Identity/Lab.Identity/IdentityService.cs` |
 | `identity.email_taken` | 409 | identity | `src/Services/Identity/Lab.Identity/IdentityService.cs` |
 | `identity.hashing_saturated` | 503 | identity | `src/Services/Identity/Lab.Identity/HashingGate.cs` |
@@ -204,14 +204,15 @@ O status vem do ponto em que o código nasce: a fábrica de `Error` define o sta
 | `onboarding.incomplete` | 400 | shared | `src/BuildingBlocks/Lab.Providers/Verification/Onboarding.cs` |
 | `onboarding.not_approved` | 422 | shared | `src/BuildingBlocks/Lab.Providers/Verification/Onboarding.cs` |
 | `onboarding.wrong_state` | 422 | shared | `src/BuildingBlocks/Lab.Providers/Verification/Onboarding.cs` |
-| `ops.already_resolved` | 409 | ledger | `src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs` |
+| `ops.already_resolved` | 409 | ledger, transfers | `src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs`<br>`src/Services/Transfers/Lab.Transfers.Application/TransferAttention.cs` |
 | `ops.concurrent_update` | 409 | ledger | `src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs` |
 | `ops.currency_invalid` | 400 | ledger | `src/Services/Ledger/Lab.Ledger.Api/OpsEndpoints.cs` |
 | `ops.needs_owner` | 422 | ledger | `src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs` |
-| `ops.not_found` | 404 | ledger | `src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs` |
-| `ops.owner_required` | 400 | ledger | `src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs` |
+| `ops.not_found` | 404 | ledger, transfers | `src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs`<br>`src/Services/Transfers/Lab.Transfers.Application/TransferAttention.cs` |
+| `ops.owner_required` | 400 | ledger, transfers | `src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs`<br>`src/Services/Transfers/Lab.Transfers.Application/TransferAttention.cs` |
+| `ops.reason_required` | 400 | transfers | `src/Services/Transfers/Lab.Transfers.Application/TransferAttention.cs` |
 | `ops.resolution_required` | 400 | ledger | `src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs` |
-| `ops.status_invalid` | 400 | ledger | `src/Services/Ledger/Lab.Ledger.Api/OpsEndpoints.cs` |
+| `ops.status_invalid` | 400 | ledger, transfers | `src/Services/Ledger/Lab.Ledger.Api/OpsEndpoints.cs`<br>`src/Services/Transfers/Lab.Transfers.Application/TransferAttention.cs` |
 | `order.customer_email_required` | 400 | checkout | `src/Services/Checkout/Lab.Orders/Orders.cs` |
 | `order.empty` | 400 | checkout | `src/Services/Checkout/Lab.Orders/Orders.cs` |
 | `order.forbidden` | 403 | checkout | `src/Services/Checkout/Lab.Orders.Host/OrdersService.cs` |
@@ -247,6 +248,9 @@ O status vem do ponto em que o código nasce: a fábrica de `Error` define o sta
 | `request.not_acceptable` | 406 | shared | `src/BuildingBlocks/Lab.Web/FrameworkProblems.cs` |
 | `request.unsupported_media_type` | 415 | shared | `src/BuildingBlocks/Lab.Web/FrameworkProblems.cs` |
 | `route.not_found` | 404 | shared | `src/BuildingBlocks/Lab.Web/FrameworkProblems.cs` |
+| `saga.not_parked` | 409 | shared | `src/BuildingBlocks/Lab.Sagas/SagaInstance.cs` |
+| `saga.outcome_unknown` | 409 | shared | `src/BuildingBlocks/Lab.Sagas/SagaInstance.cs` |
+| `saga.past_pivot` | 409 | shared | `src/BuildingBlocks/Lab.Sagas/SagaInstance.cs` |
 | `saga.step.exception` | 500 | shared | `src/BuildingBlocks/Lab.Sagas/SagaOrchestrator.cs` |
 | `saga.step.exhausted` | 500 | shared | `src/BuildingBlocks/Lab.Sagas/SagaOrchestrator.cs` |
 | `search.invalid_limit` | 400 | accounts | `src/Services/Accounts/Lab.Accounts.Application/MerchantAutocomplete.cs`<br>`src/Services/Accounts/Lab.Accounts.Application/StatementSearch.cs` |
@@ -274,9 +278,9 @@ O status vem do ponto em que o código nasce: a fábrica de `Error` define o sta
 | `tenant.unknown` | 403 | shared | `src/BuildingBlocks/Lab.Tenancy/TenantCatalog.cs` |
 | `tenant_quota_exceeded` | 429 | shared | `src/BuildingBlocks/Lab.Web/TenantQuota.cs` |
 | `tenant_quota_unavailable` | 503 | shared | `src/BuildingBlocks/Lab.Web/TenantQuota.cs` |
-| `transfer.forbidden` | 403 | transfers | `src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs` |
+| `transfer.forbidden` | 403 | transfers | `src/Services/Transfers/Lab.Transfers.Host/HttpAccountDirectory.cs`<br>`src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs` |
 | `transfer.invalid` | 400 | transfers | `src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs` |
-| `transfer.not_found` | 404 | transfers | `src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs` |
+| `transfer.not_found` | 404 | transfers | `src/Services/Transfers/Lab.Transfers.Application/TransferAttention.cs`<br>`src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs` |
 | `transfer_queued` | 503 | transfers | `src/Services/Transfers/Lab.Transfers.Host/TransferGate.cs` |
 | `webhook.bad_signature` | 401 | shared | `src/BuildingBlocks/Lab.Providers/Payments/PaymentPort.cs`<br>`src/BuildingBlocks/Lab.Providers/Verification/VerificationPort.cs` |
 | `webhook.invalid_body` | 400 | ledger | `src/Services/Ledger/Lab.Ledger.Api/PayoutEndpoints.cs` |

@@ -8,6 +8,12 @@ sources:
   - docs/en/PROOF-MATRIX.md
   - docs/MATRIZ-DE-PROVA.md
 ---
+## 2026-12-16 | transfers | Uma transferência parada mostra o dinheiro em risco, tem dono e é liberada uma vez só
+
+Uma transferência que esgotava as tentativas ficava em `NeedsAttention` sem ninguém responsável e sem como ser liberada, e o alerta dela se apagava sozinho depois de cinco minutos. Pior, um passo cuja resposta nunca chegava era tratado como falha: um crédito sem resposta estornava a origem, o que paga duas vezes se o crédito tiver caído, e um débito sem resposta terminava como compensado sem estorno. Agora todo passo de resultado desconhecido para a saga sem desfazer nada, e toda transferência parada vira um item de atenção com o passo, o motivo, o valor em risco em unidade menor, um dono e um prazo. A equipe do mesmo tenant assume o item, retoma a transferência ou faz um estorno travado seguir adiante, sempre com `Idempotency-Key`, todo pedido fica registrado e uma repetição devolve a primeira resposta, por isso o retry atrasado de uma atribuição antiga não toma o item de volta. Um passo de resultado desconhecido só pode ser retomado: forçar a compensação manteria um débito que caiu ou estornaria um crédito que chegou, então a resposta é 409 `saga.outcome_unknown`. `GET /ops/transfers/in-transit` soma por idade os débitos sem crédito nem estorno, e dois alertas ficam acesos enquanto houver saga parada ou dinheiro em trânsito há mais de 5 minutos. Testes de integração fazem o crédito falhar de vez, veem o valor exato aparecer no item e no relatório, retomam e veem a transferência terminar uma vez, o item fechar, o relatório voltar a zero e uma segunda retomada não mudar nada. A fila ainda não tem tela, e os alertas foram testados com promtool, sem vê-los disparar num Prometheus em execução.
+
+Leia o [módulo Transferências](area:transfers).
+
 ## 2026-12-16 | platform | Um main verde já pode fazer o próprio deploy, assim que o dono ligar
 
 Um workflow `deploy` novo roda depois de um run verde de push no `main`, a partir de um environment `production` que só o `main` pode usar, e manda ao hook do servidor apenas `deploy <sha>` e depois `status`, com o host key fixado. Uma guarda no CI o prende ao seu portão, a permissões só de leitura, a um grupo de concorrência que nunca cancela um deploy e à ausência de expressões dentro do script, e o script dele passa em 38 cenários contra um ssh falso. Ele fica inerte até o dono terminar uma preparação única, então o deploy automático está pronto, não ligado, e o hook ainda não rodou no servidor.

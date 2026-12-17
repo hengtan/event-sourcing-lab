@@ -87,6 +87,12 @@ public class DependencyRules
     }
 
     [Fact]
+    public void The_agent_tools_service_knows_no_saga_and_no_transfer_so_releasing_a_parked_transfer_stays_off_the_mcp_surface()
+    {
+        MustNotDependOn(typeof(Lab.AgentTools.Api.GetOnlyHandler).Assembly, ["Lab.Sagas", "Lab.Transfers", "Lab.Postgres", "Lab.Web"]);
+    }
+
+    [Fact]
     public void Privacy_is_pure_cryptography_with_no_adapter_and_no_service_knowledge()
     {
         MustNotDependOn(typeof(Lab.Privacy.IKeyStore).Assembly,
