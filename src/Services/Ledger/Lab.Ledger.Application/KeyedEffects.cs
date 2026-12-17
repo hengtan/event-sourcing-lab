@@ -31,13 +31,21 @@ public sealed class NoKeyJournals : IKeyJournals
 /// reference, that reference. A write that may move money under one of several references lists them all. A write that takes several events, like an opening, lists them all, and its answer is the aggregate after the
 /// last of them.
 /// </summary>
-public sealed record KeyedStep(string Category, Func<StoredEvent, bool> Records, params Func<Guid, string>[] Journals);
+public sealed record KeyedStep(string Category, Func<StoredEvent, bool> Records, params Func<Guid, string>[] Journals)
+{
+    /// <summary>
+    /// Whether the write that left this event moved money under <see cref="Journals"/>. Only then is a journal the key posted proof that
+    /// the write is the key's own. A write that moved nothing leaves the reference free for another request's journal, which proves nothing.
+    /// </summary>
+    public Func<StoredEvent, bool> MovedMoney { get; init; } = _ => true;
+}
 
 /// <summary>
 /// Every keyed write of the ledger's aggregates. A capture is its event with its amount, so the same key asking for another amount never
 /// finds it. A release also counts the expiry the worker may have recorded over the release's own journal, since both return the same lines.
 /// Opening or advancing a term deposit is the whole drive to Active, and it names the journal that locks the principal and the outcome that
-/// pays the reward. A cancellation names the outcome, which is where it refunds the principal. A payout is driven
+/// pays the reward. A cancellation names the outcome, which is where it refunds the principal, and that proof counts only for a cancellation of a funded
+/// deposit: one that cancelled an opened deposit posted nothing, and the lock refund another request later returns under the outcome is not its money. A payout is driven
 /// by requests only as far as the bank's answer to the call that submitted it: a settlement or a failure counts when a request recorded
 /// it, and never when a bank event did, because those keep moving the payout long after the request answered.
 /// </summary>
@@ -70,7 +78,10 @@ public static class KeyedSteps
 
     public static readonly KeyedStep RedeemDeposit = new(ServiceCollectionExtensions.DepositCategory, e => e.Data is TermDepositRedeemed, Books.DepositReleaseReference);
 
-    public static readonly KeyedStep CancelDeposit = new(ServiceCollectionExtensions.DepositCategory, e => e.Data is TermDepositCancelled, Books.DepositOutcomeReference);
+    public static readonly KeyedStep CancelDeposit = new(ServiceCollectionExtensions.DepositCategory, e => e.Data is TermDepositCancelled, Books.DepositOutcomeReference)
+    {
+        MovedMoney = e => e.Data is TermDepositCancelled { WasFunded: true },
+    };
 
     public static readonly KeyedStep RequestPayout = new(ServiceCollectionExtensions.PayoutCategory, e => e.Data is PayoutRequested or PayoutSubmitted || ClosedByARequest(e));
 
@@ -104,7 +115,7 @@ public sealed class KeyedEffects(IEventStore events, IKeyJournals journals)
         }
 
         var own = stream.Any(e => step.Records(e) && e.Metadata.CausationId == key)
-            || (step.Journals.Length > 0 && (posted || await AnyPostedAsync(step, id, ct)));
+            || (step.Journals.Length > 0 && step.MovedMoney(stream[last]) && (posted || await AnyPostedAsync(step, id, ct)));
         return own ? [.. stream.Take(last + 1).Select(e => e.Data)] : null;
     }
 

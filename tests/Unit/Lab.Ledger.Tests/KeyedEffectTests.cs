@@ -383,6 +383,40 @@ public class KeyedEffectTests
         (await submittedByTheBankEvent.HistoryAsync(KeyedSteps.AdvancePayout, second, "an-advance-that-found-nothing-to-do", default)).ShouldBeNull();
     }
 
+    /// <summary>
+    /// A deposit cancelled before it was funded, by a key whose answer was lost. Its cancellation posted nothing, so the lock refund the next
+    /// cancel returns under the outcome reference is no cancellation of that key's own: on Postgres the book records that refund on the key
+    /// that happened to post it, and that record must not turn a second cancel into the owner of the first one's event. A cancellation of a
+    /// funded deposit refunds the principal under the same reference, and there the refund on the key still proves it.
+    /// </summary>
+    [Fact]
+    public async Task A_lock_refund_another_cancel_posted_never_makes_it_the_owner_of_a_cancellation_that_moved_no_money()
+    {
+        async Task<KeyedEffects> CancelledAsync(Guid id, bool funded)
+        {
+            var events = new InMemoryEventStore();
+            var history = new List<NewEvent>
+            {
+                new(new TermDepositOpened(Guid.CreateVersion7(), T0, id, Guid.NewGuid(), Harness.Tenant, Harness.Ccy, 1_000_00, 30, 250, "acme"), new EventMetadata(CausationId: "the-opening")),
+            };
+            if (funded)
+            {
+                history.Add(new(new TermDepositFunded(Guid.CreateVersion7(), T0), new EventMetadata(CausationId: "the-opening")));
+            }
+
+            history.Add(new(new TermDepositCancelled(Guid.CreateVersion7(), T0, funded), new EventMetadata(CausationId: "the-first-cancel")));
+            await events.AppendAsync(StreamId.For(LedgerServices.DepositCategory, id), ExpectedRevision.NoStream, history, default);
+            return new KeyedEffects(events, new Posted(Books.DepositOutcomeReference(id)));
+        }
+
+        var opened = Guid.NewGuid();
+        var funded = Guid.NewGuid();
+
+        (await (await CancelledAsync(opened, funded: false)).AppliedAsync(KeyedSteps.CancelDeposit, opened, "the-second-cancel", default)).ShouldBeFalse();
+        (await (await CancelledAsync(opened, funded: false)).AppliedAsync(KeyedSteps.CancelDeposit, opened, "the-second-cancel", default, posted: true)).ShouldBeFalse();
+        (await (await CancelledAsync(funded, funded: true)).AppliedAsync(KeyedSteps.CancelDeposit, funded, "the-key-that-refunded", default)).ShouldBeTrue();
+    }
+
     private sealed class Posted(params string[] references) : IKeyJournals
     {
         public Task<bool> PostedAsync(string reference, CancellationToken ct) => Task.FromResult(references.Contains(reference));
