@@ -288,3 +288,8 @@
 .an-table thead th { color: var(--t2); font-weight: 500; border-top: none; }
 .an-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .an-table thead th:not(:first-child) { text-align: right; }
+@media (max-width: 640px) {
+  .kind, .meta { white-space: normal; overflow-wrap: anywhere; }
+  .lg { align-items: start; }
+  .lg-name { white-space: normal; overflow-wrap: anywhere; }
+}

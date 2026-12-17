@@ -173,23 +173,23 @@ export function AnalyticsScreen({ api, tenantAdmin }: { api: AccountsApi; tenant
           <AnalyticsChart bars={bars} metric={metric} series={series} label={chartLabel} />
           <p className="an-note" data-testid="analytics-freshness">{fresh}</p>
           <p className="an-note" data-testid="analytics-zone">{t("analytics.zone", { zone: series.timeZone })}</p>
-          <table className="an-table" data-testid="analytics-table">
+          <table className="an-table restack" role="table" data-testid="analytics-table">
             <caption>{chartLabel}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t("analytics.colWeek")}</th>
-                <th scope="col">{t("analytics.thisYear")}</th>
-                <th scope="col">{t("analytics.yearEarlier")}</th>
-                <th scope="col">{t("analytics.change")}</th>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">{t("analytics.colWeek")}</th>
+                <th scope="col" role="columnheader">{t("analytics.thisYear")}</th>
+                <th scope="col" role="columnheader">{t("analytics.yearEarlier")}</th>
+                <th scope="col" role="columnheader">{t("analytics.change")}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {bars.map((b) => (
-                <tr key={b.week}>
-                  <th scope="row">{t("analytics.weekOf", { week: b.week, start: dayMonth(b.start, series.currency) })}</th>
-                  <td className="num">{valueText(b.nowExact, metric, series)}</td>
-                  <td className="num">{b.priorExact === null ? t("analytics.noComparable") : valueText(b.priorExact, metric, series)}</td>
-                  <td className="num">{changeText(b.nowExact, b.priorExact)}</td>
+                <tr key={b.week} role="row">
+                  <th scope="row" role="rowheader" className="is-lead">{t("analytics.weekOf", { week: b.week, start: dayMonth(b.start, series.currency) })}</th>
+                  <td className="num" role="cell" data-label={t("analytics.thisYear")}>{valueText(b.nowExact, metric, series)}</td>
+                  <td className="num" role="cell" data-label={t("analytics.yearEarlier")}>{b.priorExact === null ? t("analytics.noComparable") : valueText(b.priorExact, metric, series)}</td>
+                  <td className="num" role="cell" data-label={t("analytics.change")}>{changeText(b.nowExact, b.priorExact)}</td>
                 </tr>
               ))}
             </tbody>
