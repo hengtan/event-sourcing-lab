@@ -1,7 +1,7 @@
 {
   "version": 1,
   "sources": {
-    "clients/typescript/src/error-codes.ts": "61e455c339c31dacf9c868229a91a00ae0f459f6d301e291aaffa126f124ef25",
+    "clients/typescript/src/error-codes.ts": "a4294dc3354e5bf26d2f32ba3080633d46160d202dafaadf5e18781b9a171663",
     "clients/typescript/src/index.ts": "cfd75b76c53dfaea5cf4ad01258c440373da4dd3fbd43093fc301dd0f7d4433e",
     "clients/typescript/src/stream.ts": "ab88f810fb91d39134284a43a8076c05510c0fe2f3d51db1ed39eed4d695003c",
     "clients/web/e2e-captures/console.capture.ts": "4378f063738430dcccec73701608788dbd4893b27ac9a9beff307fd0abd34a8e",
@@ -111,7 +111,7 @@
     "docs/imagens/console/en/account-dark.png": "de34218fc874e139a57fd44b14ac0f8bc94308314117c1866e91dc7fa1c56037",
     "docs/imagens/console/en/account-light.png": "a118f5999d5c38af2e8b4066754144c6115e27b06bb3b2dc3c5b2a80f27f0eb3",
     "docs/imagens/console/en/transfer-compensated-dark.png": "c9869a8c9ffeb0f41036a9207d22177c395a7735e332ddd5aeda139464db94ec",
-    "docs/imagens/console/en/transfer-compensated-light.png": "25da4b9f1bfe31182e83cb40b5ff6e47be1d90c8845776a7d818b58d4f6e273b",
+    "docs/imagens/console/en/transfer-compensated-light.png": "1809d35e0160276c2001a5672a137e0c545081161f7ea04e0dd428540b7eade5",
     "docs/imagens/console/en/transfer-completed-dark.png": "59ef74b586ba01e6adc38a2a0bf256cf39fde16b4469c37c8adf3090eee3456a",
     "docs/imagens/console/en/transfer-completed-light.png": "5720199f8b405e691e9d58fdf29dc744f77e0fdd9980feb56a695b5562ce8bcc",
     "docs/imagens/console/pt/account-dark.png": "47f71ee7266e259ee06b2bb9df26471ff9ea3af237d01cf9dca84151a5db7ab3",

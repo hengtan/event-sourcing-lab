@@ -8,7 +8,7 @@
       },
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
-        "docs/imagens/console": "da594d967ff0fae886697ef70ac1d45d0f03a1ab534ecd1cb3f37ec5d3c32049",
+        "docs/imagens/console": "8409bfe41da7b209260a34fc6e338f24e8bc8a75fd924568dc318cf99bc48f5c",
         "README.md": "ad88ac436fd7d1b70ba6d633c023209e60df5844fca67a3f160bee4aabb1178a"
       }
     },
@@ -56,8 +56,8 @@
         "pt": "cc075ae28235802f"
       },
       "sources": {
-        "contracts/errors/catalog.json": "2927deee48405d50c4ac7ed0dc778e32e93c36bc377af7f6024ef651dcb42567",
-        "contracts/openapi": "3e93b230108f83de829c07bd150ee2619cf7cb5936558143ac41783d852f2758",
+        "contracts/errors/catalog.json": "7814ecdbd6644c374bab9c74f4f85661452c731e2af21db72d31849c32c1286e",
+        "contracts/openapi": "b8c5c6a2e5afbad5e986eb6076cdebf06393c924f6cb9f07367a940e2f018345",
         "docs-site/content/manifest.json": "c9834ad1b2700def147c6da2cfcc379027331d8bdba8059d17583ce5837046f5",
         "docs-site/openapi-examples": "1b9aed75d29a967f3f3a3e5fad88f325200057efd1be609a61cf0b2516226e70"
       }
