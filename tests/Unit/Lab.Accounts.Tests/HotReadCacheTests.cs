@@ -226,9 +226,12 @@ public sealed class HotReadCacheTests
     public async Task A_caller_that_gives_up_is_not_counted_as_a_cache_failure()
     {
         var cache = HotCaches.Over(new HungCache(), TimeProvider.System);
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        using var cts = new CancellationTokenSource();
 
-        await Should.ThrowAsync<OperationCanceledException>(() => cache.TryGetAsync(Guid.NewGuid(), cts.Token));
+        var read = cache.TryGetAsync(Guid.NewGuid(), cts.Token);
+        await cts.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => read);
 
         cache.State.ShouldBe(CircuitState.Closed);
     }
