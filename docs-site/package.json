@@ -32,8 +32,8 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.65.2",
-    "@types/node": "^22.0.0",
+    "@playwright/test": "1.66.0",
+    "@types/node": "^26.6.12",
     "ajv": "^8.18.0",
     "ajv-formats": "^3.0.1"
   }

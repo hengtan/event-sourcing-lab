@@ -18,24 +18,36 @@ interface Props<T> {
   footer?: ReactNode;
 }
 
+/**
+ * On a phone each row restacks into a small labeled grid instead of scrolling sideways: the first column leads the row,
+ * a column whose header is only for screen readers stays beside it, and every other cell shows its header, kept in `data-label`, as a visible label.
+ * The explicit table roles keep the row and column semantics once the cells stop being laid out as a table.
+ */
 export function Table<T>({ rows, columns, rowKey, label, footer }: Props<T>) {
   return (
     <div className="table-wrap">
-      <table className="table" aria-label={label}>
-        <thead>
-          <tr>
+      <table className="table restack" role="table" aria-label={label}>
+        <thead role="rowgroup">
+          <tr role="row">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={cn(c.align === "end" && "is-end", c.hideOnSmall && "hide-sm")}>
+              <th key={c.key} scope="col" role="columnheader" className={cn(c.align === "end" && "is-end", c.hideOnSmall && "hide-sm")}>
                 <span className={cn(c.srOnlyHeader && "sr")}>{c.header}</span>
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((row) => (
-            <tr key={rowKey(row)}>
-              {columns.map((c) => (
-                <td key={c.key} className={cn(c.align === "end" && "is-end", c.hideOnSmall && "hide-sm")}>{c.cell(row)}</td>
+            <tr key={rowKey(row)} role="row">
+              {columns.map((c, i) => (
+                <td
+                  key={c.key}
+                  role="cell"
+                  data-label={i > 0 && !c.srOnlyHeader ? c.header : undefined}
+                  className={cn(c.align === "end" && "is-end", c.hideOnSmall && "hide-sm", i === 0 && "is-lead", i > 0 && c.srOnlyHeader && "is-tool")}
+                >
+                  {c.cell(row)}
+                </td>
               ))}
             </tr>
           ))}

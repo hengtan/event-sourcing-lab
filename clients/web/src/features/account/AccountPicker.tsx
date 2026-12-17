@@ -65,7 +65,7 @@ export function AccountPicker({ api, known, onOpen, onForget }: Props) {
         </button>
       ),
     },
-    { key: "currency", header: t("picker.colCurrency"), hideOnSmall: true, cell: (r) => (r.currency ? <Badge>{r.currency}</Badge> : <Skeleton width={36} height={18} />) },
+    { key: "currency", header: t("picker.colCurrency"), cell: (r) => (r.currency ? <Badge>{r.currency}</Badge> : <Skeleton width={36} height={18} />) },
     { key: "trend", header: t("picker.colTrend"), hideOnSmall: true, cell: (r) => (r.trend ? <Sparkline values={r.trend} /> : <Skeleton width={96} height={24} />) },
     {
       key: "balance",
