@@ -348,7 +348,9 @@ recover_target() {
 }
 slot_kind() {
   if [ ! -d "$1" ]; then echo missing
-  elif [ -f "$1/images.env" ]; then echo digests
+  elif [ -f "$1/images.env" ] && pinned "$1"; then echo digests
+  elif [ -f "$1/images.env" ] && [ -f local-images.rebuilt ]; then echo mixed-rebuilt
+  elif [ -f "$1/images.env" ]; then echo mixed
   elif [ -f "$1/deploy-vps/docker-compose.yml" ] && [ -f local-images.rebuilt ]; then echo built-rebuilt
   elif [ -f "$1/deploy-vps/docker-compose.yml" ]; then echo built
   else echo none
@@ -410,6 +412,8 @@ case "$(slot_kind running)" in
   digests) digests="digests in images.env" ;;
   built) digests="no images.env, the stack was built on the server and its lab/*:local images are what a rollback starts again" ;;
   built-rebuilt) digests="no images.env, the stack was built on the server, but a LAB_BUILD_ON_VPS=1 build ($(cat local-images.rebuilt)) has rebuilt lab/*:local since that stack was proven, so a rollback to it refuses" ;;
+  mixed) digests="an images.env that does not pin every image (a docs deploy changed it), so a rollback starts the images it leaves out again from lab/*:local" ;;
+  mixed-rebuilt) digests="an images.env that does not pin every image (a docs deploy changed it), but a LAB_BUILD_ON_VPS=1 build ($(cat local-images.rebuilt)) has rebuilt lab/*:local since that stack was proven, so a rollback to it refuses" ;;
   *) digests="no images.env and no compose file, nothing deployed yet" ;;
 esac
 if [ -f running/proven ]; then state="proven by its health checks and smoke"; else state="not proven by a health check and smoke"; fi
@@ -429,14 +433,14 @@ release_restore() {
 if [ ! -d "$SLOT" ]; then echo "there is no $LAB_DIR/$SLOT on the server, so there is nothing to put back" >&2; exit 1; fi
 if [ "$WHAT" = all ]; then
   case "$(slot_kind "$SLOT")" in
-    digests)
+    digests|mixed)
       rm -f release.proven
       cp -p "$SLOT/images.env" images.env.restore
       mv -f images.env.restore images.env ;;
     built)
       rm -f release.proven images.env ;;
-    built-rebuilt)
-      echo "$LAB_DIR/$SLOT holds a stack built on the server, but a LAB_BUILD_ON_VPS=1 build ($(cat local-images.rebuilt)) has rebuilt the lab/*:local images since that stack was proven, so starting it again would run other images. Nothing was put back" >&2
+    built-rebuilt|mixed-rebuilt)
+      echo "$LAB_DIR/$SLOT holds a stack that runs images built on the server, but a LAB_BUILD_ON_VPS=1 build ($(cat local-images.rebuilt)) has rebuilt the lab/*:local images since that stack was proven, so starting it again would run other images. Nothing was put back" >&2
       exit 1 ;;
     *)
       echo "$LAB_DIR/$SLOT has neither an images.env nor a compose file, so there is no release to go back to" >&2
@@ -580,8 +584,8 @@ rollback_release() {
   if [ "$gate" = rehearsal-not-broken ]; then outcome=pass; fi
   release_log "failed-$gate" "$outcome" "$commit" || true
   kind=$(release_slot_kind running) || kind=""
-  if [ "$kind" = built-rebuilt ] && [ -z "$built_here" ]; then
-    echo "release $commit failed at the $gate gate. The stack it replaced was built on the server, but an earlier LAB_BUILD_ON_VPS=1 build that did not finish has rebuilt lab/*:local since that stack was proven ($(remote "cat $LAB_DIR/local-images.rebuilt" 2>/dev/null || echo 'when is unknown')), so starting it again would run other images and there is nothing to roll back to. It is still running, broken; LAB_BUILD_ON_VPS=1 from a good commit, or a deploy by digest, brings the lab back." >&2
+  if { [ "$kind" = built-rebuilt ] || [ "$kind" = mixed-rebuilt ]; } && [ -z "$built_here" ]; then
+    echo "release $commit failed at the $gate gate. The stack it replaced runs images built on the server, but an earlier LAB_BUILD_ON_VPS=1 build that did not finish has rebuilt lab/*:local since that stack was proven ($(remote "cat $LAB_DIR/local-images.rebuilt" 2>/dev/null || echo 'when is unknown')), so starting it again would run other images and there is nothing to roll back to. It is still running, broken; LAB_BUILD_ON_VPS=1 from a good commit, or a deploy by digest, brings the lab back." >&2
     LAB_SNAPSHOT_DONE=1
     return 3
   fi
@@ -595,6 +599,13 @@ rollback_release() {
         return 3
       fi
       echo "release $commit failed at the $gate gate, rolling back to the stack it replaced, which was built on the server and starts again from its lab/*:local images" >&2 ;;
+    mixed|mixed-rebuilt)
+      if [ -n "$built_here" ]; then
+        echo "release $commit failed at the $gate gate. The stack it replaced did not pin every image by digest (a docs deploy changed it), so the images it left out ran from lab/*:local, and this deploy rebuilt the lab/*:local images that stack ran, so there is nothing to roll back to. It is still running, broken; LAB_BUILD_ON_VPS=1 from a good commit, or a deploy by digest, brings the lab back." >&2
+        LAB_SNAPSHOT_DONE=1
+        return 3
+      fi
+      echo "release $commit failed at the $gate gate, rolling back to the stack it replaced, which a docs deploy changed: the digests it pins come back and the images it leaves out start again from lab/*:local" >&2 ;;
     none|missing)
       echo "release $commit failed at the $gate gate and there is no previous release on the server to roll back to ($LAB_DIR/running holds none, so nothing ran before it). It is still running, broken." >&2
       LAB_SNAPSHOT_DONE=1
