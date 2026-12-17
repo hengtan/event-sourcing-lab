@@ -48,7 +48,7 @@ test("no request the page makes carries an Authorization header, and every call 
   await page.goto("/#/orders");
   const written = page.waitForResponse((r) => r.url().includes("/api/inventory/") && r.request().method() !== "GET");
   await page.getByRole("button", { name: "Repor estoque (10)" }).click();
-  expect((await written).status()).toBeLessThan(500);
+  expect((await written).status(), "the customer's cookie reaches the inventory, which refuses a staff write").toBe(403);
   await page.goto("/#/");
   await page.waitForTimeout(500);
 

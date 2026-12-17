@@ -1,7 +1,7 @@
 {
   "info": {
     "title": "Invoices API",
-    "description": "Issues an invoice for each paid order, triggered by the payment approval event. The HTTP endpoint only reads the invoice of an order."
+    "description": "Issues an invoice for each paid order, triggered by the payment approval event. The HTTP endpoint only reads the invoice of an order and needs a Bearer token from the identity service."
   },
   "tags": {
     "Lab.Invoices.Host": "Read the invoice issued for an order."
@@ -9,7 +9,7 @@
   "operations": {
     "getInvoice": {
       "summary": "Get the invoice of an order",
-      "description": "Returns the order id, the invoice number and the amount. In this lab the number has the form `NF-` followed by 8 characters taken from the order id. `404` `invoice.not_found` until the invoice is issued, which only happens after the payment is approved. No Bearer token is declared for this endpoint."
+      "description": "Returns the order id, the invoice number and the amount. In this lab the number has the form `NF-` followed by 8 characters taken from the order id. `404` `invoice.not_found` until the invoice is issued, which only happens after the payment is approved. Requires a Bearer token with any role; a missing, expired or invalid token is `401`. The order's owner is not checked yet, so any signed-in caller who knows the order id can read its invoice."
     }
   }
 }

@@ -21,6 +21,12 @@ if [ ! -f "$list" ]; then
   exit 0
 fi
 
+if [ "$(grep -v '^$' "$list.new" | sort -u)" = "$(grep -v '^$' "$list" | sort -u)" ]; then
+  rm -f "$list.new"
+  echo "same files as the release already recorded: nothing removed, and the release before it stays for the tabs still open on it"
+  exit 0
+fi
+
 keep=$(mktemp)
 trap 'rm -f "$keep"' EXIT
 cat "$list.new" "$list" | grep -v '^$' | sort -u > "$keep"

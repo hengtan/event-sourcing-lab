@@ -2,6 +2,7 @@ using Lab.SharedKernel;
 using Lab.Checkout.Contracts;
 using Lab.Choreography;
 using Lab.Postgres;
+using Lab.Auth;
 using Lab.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -37,6 +38,7 @@ public static class InvoicesService
                 : Error.NotFound("invoice.not_found", $"No invoice for order '{orderId}' yet.").ToProblem())
             .Produces<InvoiceResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireCustomer()
             .WithName("getInvoice");
 }
 

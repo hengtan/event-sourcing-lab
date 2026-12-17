@@ -11,7 +11,7 @@
     "src/features/privacy/PrivacyScreen.tsx": { "maxBytes": 9000, "maxGzipBytes": 4500 },
     "src/features/stock/StockScreen.tsx": { "maxBytes": 5000, "maxGzipBytes": 2500 },
     "src/features/transfer/TransferForm.tsx": { "maxBytes": 101000, "maxGzipBytes": 38500 },
-    "src/features/transfer/TransferRun.tsx": { "maxBytes": 101000, "maxGzipBytes": 39000 },
+    "src/features/transfer/TransferRun.tsx": { "maxBytes": 111500, "maxGzipBytes": 42000 },
     "src/features/workshop/WorkshopScreen.tsx": { "maxBytes": 5000, "maxGzipBytes": 2500 }
   }
 }

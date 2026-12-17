@@ -42,14 +42,14 @@ Um RPO maior que zero entre regiões significa que um lançamento confirmado ao 
 
 O razão posta o lançamento no Postgres antes de gravar o evento do agregado no EventStoreDB, justamente para que uma queda no meio deixe dinheiro sem evento, nunca evento sem dinheiro ([LEDGER.md](LEDGER.md)). Só que essa ordem vale dentro de uma região. Na secundária, cada armazenamento chega até onde a sua réplica chegou, e se o EventStoreDB estiver mais adiantado que o Postgres, pode aparecer um evento sem o lançamento que o sustentava, que é exatamente o defeito que a ordem evita.
 
-Por isso o roteiro compara os dois antes de abrir a escrita. Um evento sem lançamento com a mesma referência é reposto a partir do evento ou marcado para revisão, e essa ferramenta ainda não existe. O mesmo cuidado vale entre as sagas no Postgres e os streams das contas, mas ali o problema é menor: uma saga retomada repete o passo com a mesma chave de idempotência, e o Accounts não move o dinheiro duas vezes.
+Por isso o roteiro compara os dois antes de abrir a escrita, e a ferramenta para isso é a conciliação interna do razão (`make reconcile-internal`, descrita em [LEDGER.md](LEDGER.md#conciliação-interna-entre-o-razão-e-os-streams)). Ela classifica cada diferença como `JournalWithoutEvent`, `EventWithoutJournal`, `AmountMismatch` ou `StateMismatch`. O lançamento sem evento cujo passo tem regra de adoção é registrado a partir do razão, e o evento sem lançamento, que é justamente o defeito de um EventStoreDB adiantado, nunca é reposto sozinho: vira item de ops para uma pessoa decidir, porque inventar o lançamento a partir do evento moveria dinheiro sem aprovação. O mesmo cuidado vale entre as sagas no Postgres e os streams das contas, mas ali o problema é menor: uma saga retomada repete o passo com a mesma chave de idempotência, e o Accounts não move o dinheiro duas vezes.
 
 ## Roteiro de failover
 
 1. Declarar o incidente e congelar a escrita de dinheiro na entrada global, respondendo 503 com `Retry-After`. Os clientes repetem depois com a mesma `Idempotency-Key`.
 2. Confirmar que a primária está mesmo fora, para não ter duas regiões aceitando escrita ao mesmo tempo. Na dúvida, cercar a primária (tirar a rota e revogar o acesso dela aos dados) antes de seguir.
 3. Promover a réplica do Postgres na secundária e subir o cluster do EventStoreDB a partir da cópia replicada.
-4. Comparar os dois armazenamentos por referência e repor ou marcar os eventos sem lançamento.
+4. Rodar `make reconcile-internal` na secundária e só seguir quando ele sair com 0 ou quando cada item de ops que ele abriu (os eventos sem lançamento acima de tudo) tiver dono e decisão.
 5. Conferir o dinheiro por célula: o balancete de cada moeda precisa dar zero, como o `cells checksum` já faz numa migração entre células ([MULTITENANCY.md](MULTITENANCY.md)).
 6. Reconstruir as projeções do Mongo a partir dos streams e esperar o atraso zerar.
 7. Ligar o relay do outbox e os consumidores na secundária. O que já tinha sido publicado sai de novo e a inbox descarta.
@@ -69,4 +69,4 @@ Tipos que convergem sozinhos (CRDTs) não resolvem, porque a regra "saldo nunca 
 
 - Nada foi implantado. O Bicep não tem segunda região, alta disponibilidade, réplica nem backup geo-redundante.
 - As metas não foram medidas. Não houve ensaio de failover, e a promoção do EventStoreDB a partir de uma réplica não foi testada.
-- A ferramenta que compara o Postgres e o EventStoreDB por referência depois de um failover não existe.
+- A conciliação interna existe e está provada contra EventStoreDB e Postgres reais numa região só, com um crash injetado e um corpus feito à mão ([LEDGER.md](LEDGER.md#o-que-está-provado)). Ela nunca rodou depois de um restore ou de um failover de verdade, com um Postgres atrás do EventStoreDB, e o tempo que ela leva com o histórico inteiro não foi medido, então ainda não entra no RTO.

@@ -1,4 +1,5 @@
 import { t, type Key } from "../../lib/i18n";
+import { localeFor } from "../../lib/money";
 
 export interface TransferView {
   transferId: string;
@@ -46,6 +47,21 @@ export function stepsFrom(history: readonly string[], steps: TransferView["steps
 }
 
 export const stateLabel = (state: StepState): string => t(`transfer.state.${state}`);
+
+/**
+ * What a step reads like while the transfer runs or once it has stopped. A step that never ran on a finished transfer
+ * says it was not executed, and a step undone after it was done says so.
+ */
+export function stepStatusText(step: StepView, running: boolean): string {
+  const base = step.state === "waiting" && !running ? t("transfer.notExecuted") : stateLabel(step.state);
+  return `${base}${step.state === "compensated" && step.wasDone ? t("transfer.afterDone") : ""}`;
+}
+
+export const clock = (at: string, currency?: string): string =>
+  new Date(at).toLocaleTimeString(localeFor(currency), { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+export const dateTimeOf = (at: string, currency?: string): string =>
+  new Date(at).toLocaleString(localeFor(currency), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "");
 
 export interface LogRow {
   entry: string;

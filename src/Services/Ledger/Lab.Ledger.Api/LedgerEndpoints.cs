@@ -34,15 +34,15 @@ public static partial class LedgerEndpoints
         deposits.MapGet("/{id:guid}", GetDepositAsync).WithName("getDeposit")
             .Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         deposits.MapPost("/{id:guid}/advance", (Guid id, HttpContext http, ICommandHandler<AdvanceDepositCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
-                DepositStepAsync(id, http, q, c, key => h.HandleAsync(new AdvanceDepositCommand(id, key), ct), ct))
+                DepositStepAsync(id, http, q, c, KeyedSteps.AdvanceDeposit, key => h.HandleAsync(new AdvanceDepositCommand(id, key), ct), ct))
             .WithName("advanceDeposit").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         deposits.MapPost("/{id:guid}/redeem", (Guid id, HttpContext http, ICommandHandler<RedeemDepositCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
-                DepositStepAsync(id, http, q, c, key => h.HandleAsync(new RedeemDepositCommand(id, key), ct), ct))
+                DepositStepAsync(id, http, q, c, KeyedSteps.RedeemDeposit, key => h.HandleAsync(new RedeemDepositCommand(id, key), ct), ct))
             .WithName("redeemDeposit").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         deposits.MapPost("/{id:guid}/cancel", (Guid id, HttpContext http, ICommandHandler<CancelDepositCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
-                DepositStepAsync(id, http, q, c, key => h.HandleAsync(new CancelDepositCommand(id, key), ct), ct))
+                DepositStepAsync(id, http, q, c, KeyedSteps.CancelDeposit, key => h.HandleAsync(new CancelDepositCommand(id, key), ct), ct))
             .WithName("cancelDeposit").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<DepositResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
 
         var cards = app.MapGroup("/card-payments").WithTags("Card payments").RequireCustomer().AddEndpointFilter(AdmitCallerTenant).ProducesProblem(StatusCodes.Status403Forbidden);
@@ -53,17 +53,17 @@ public static partial class LedgerEndpoints
         cards.MapGet("/{id:guid}", GetCardAsync).WithName("getCardPayment")
             .Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         cards.MapPost("/{id:guid}/capture", (Guid id, CaptureCardRequest body, HttpContext http, ICommandHandler<CaptureCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
-                CardStepAsync(id, http, q, c, staffOnly: true, key => h.HandleAsync(new CaptureCardCommand(id, body.AmountMinor, key), ct), ct))
+                CardStepAsync(id, http, q, c, staffOnly: true, KeyedSteps.CaptureCard(body.AmountMinor), key => h.HandleAsync(new CaptureCardCommand(id, body.AmountMinor, key), ct), ct))
             .WithName("captureCardPayment").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         cards.MapPost("/{id:guid}/settle", (Guid id, HttpContext http, ICommandHandler<SettleCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
-                CardStepAsync(id, http, q, c, staffOnly: true, key => h.HandleAsync(new SettleCardCommand(id, key), ct), ct))
+                CardStepAsync(id, http, q, c, staffOnly: true, KeyedSteps.SettleCard, key => h.HandleAsync(new SettleCardCommand(id, key), ct), ct))
             .WithName("settleCardPayment").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         cards.MapPost("/{id:guid}/reverse", (Guid id, HttpContext http, ICommandHandler<ReverseCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
-                CardStepAsync(id, http, q, c, staffOnly: false, key => h.HandleAsync(new ReverseCardCommand(id, key), ct), ct))
+                CardStepAsync(id, http, q, c, staffOnly: false, KeyedSteps.ReverseCard, key => h.HandleAsync(new ReverseCardCommand(id, key), ct), ct))
             .WithName("reverseCardPayment").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         cards.MapPost("/{id:guid}/refund", (Guid id, HttpContext http, ICommandHandler<RefundCardCommand, Unit> h, ILedgerQueries q, IConfiguration c, CancellationToken ct) =>
-                CardStepAsync(id, http, q, c, staffOnly: true, key => h.HandleAsync(new RefundCardCommand(id, key), ct), ct))
+                CardStepAsync(id, http, q, c, staffOnly: true, KeyedSteps.RefundCard, key => h.HandleAsync(new RefundCardCommand(id, key), ct), ct))
             .WithName("refundCardPayment").RequiresIdempotencyKey().WithDurableIdempotency().ProducesProblem(StatusCodes.Status400BadRequest).Produces<CardPaymentResponse>().ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
 
         MapPayoutEndpoints(app);
@@ -195,7 +195,9 @@ public static partial class LedgerEndpoints
 
         var result = await handler.HandleAsync(
             new OpenDepositCommand(tenant, body.CustomerId, body.Currency, body.PrincipalMinor, body.TermDays, body.RewardBasisPoints, body.Merchant, key), ct);
-        return result.IsFailure ? result.Error.ToProblem() : Results.Created($"/deposits/{result.Value}", await queries.DepositAsync(result.Value, ct));
+        return result.IsFailure
+            ? result.Error.ToProblem()
+            : Results.Created($"/deposits/{result.Value}", await queries.DepositAsync(result.Value, KeyedSteps.OpenDeposit, key, ct));
     }
 
     private static async Task<IResult> GetDepositAsync(Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
@@ -204,8 +206,9 @@ public static partial class LedgerEndpoints
         return view is null ? NotFound("Deposit", id) : Guard(http, configuration, view.TenantId, view.CustomerId) ?? Results.Ok(view);
     }
 
+    /// <summary>A step answers with the deposit as this key's own event left it, so a retry after a crash says what the first answer would have said.</summary>
     private static async Task<IResult> DepositStepAsync(
-        Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, Func<string, Task<Result<Unit>>> step, CancellationToken ct)
+        Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, KeyedStep effect, Func<string, Task<Result<Unit>>> step, CancellationToken ct)
     {
         if (!http.Request.TryGetIdempotencyKey(out var key))
         {
@@ -224,7 +227,7 @@ public static partial class LedgerEndpoints
         }
 
         var result = await step(key);
-        return result.IsFailure ? result.Error.ToProblem() : Results.Ok(await queries.DepositAsync(id, ct));
+        return result.IsFailure ? result.Error.ToProblem() : Results.Ok(await queries.DepositAsync(id, effect, key, ct));
     }
 
     private static async Task<IResult> AuthorizeCardAsync(
@@ -242,7 +245,9 @@ public static partial class LedgerEndpoints
         }
 
         var result = await handler.HandleAsync(new AuthorizeCardCommand(tenant, body.CustomerId, body.Currency, body.AmountMinor, body.Merchant, key), ct);
-        return result.IsFailure ? result.Error.ToProblem() : Results.Created($"/card-payments/{result.Value}", await queries.CardAsync(result.Value, ct));
+        return result.IsFailure
+            ? result.Error.ToProblem()
+            : Results.Created($"/card-payments/{result.Value}", await queries.CardAsync(result.Value, KeyedSteps.AuthorizeCard, key, ct));
     }
 
     private static async Task<IResult> GetCardAsync(Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, CancellationToken ct)
@@ -251,8 +256,10 @@ public static partial class LedgerEndpoints
         return view is null ? NotFound("Card payment", id) : Guard(http, configuration, view.TenantId, view.CustomerId) ?? Results.Ok(view);
     }
 
+    /// <summary>A step answers with the payment as this key's own event left it, so a capture retried after the payment settled still answers Captured.</summary>
     private static async Task<IResult> CardStepAsync(
-        Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, bool staffOnly, Func<string, Task<Result<Unit>>> step, CancellationToken ct)
+        Guid id, HttpContext http, ILedgerQueries queries, IConfiguration configuration, bool staffOnly, KeyedStep effect, Func<string, Task<Result<Unit>>> step,
+        CancellationToken ct)
     {
         if (!http.Request.TryGetIdempotencyKey(out var key))
         {
@@ -276,7 +283,7 @@ public static partial class LedgerEndpoints
         }
 
         var result = await step(key);
-        return result.IsFailure ? result.Error.ToProblem() : Results.Ok(await queries.CardAsync(id, ct));
+        return result.IsFailure ? result.Error.ToProblem() : Results.Ok(await queries.CardAsync(id, effect, key, ct));
     }
 
     private static async Task<IResult> TrialBalanceAsync(HttpContext http, ILedgerQueries queries, CancellationToken ct) =>

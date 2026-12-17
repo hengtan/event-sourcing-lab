@@ -154,8 +154,10 @@ def main():
     check(status in (401, 404), f"/dev/outbox is not reachable publicly ({status})")
     status, data, _ = s.request("POST", "/api/identity/customers", {"email": "x@example.com", "password": "a-long-enough-password"})
     check(status == 403 and "demo.registration_closed" in json.dumps(data), "open registration is closed in the demo")
-    status, _, _ = s.request("GET", "/bff/session")
+    status, _, headers = s.request("GET", "/bff/session")
     check(status == 401, "no session means 401")
+    policy, state = headers.get("ratelimit-policy", ""), headers.get("ratelimit", "")
+    check(policy.startswith('"all";q=') and state.startswith('"all";r='), f"the BFF reports the shared limit in RateLimit-Policy and RateLimit ({policy}; {state})")
 
     status, data, _ = s.request("POST", "/bff/session", {"email": EMAIL, "password": PASSWORD}, csrf=False)
     check(status == 403 and "csrf.rejected" in json.dumps(data), "login without the CSRF header is refused")

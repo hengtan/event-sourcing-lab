@@ -69,6 +69,28 @@ describe("prune-console-assets.sh", () => {
     assert.deepEqual(files(vps.assets), [...new Set([...v3, ...v1])].sort());
   });
 
+  it("keeps the previous release when the same asset list ships twice, as a backend-only commit or a rerun of the deploy does", () => {
+    const vps = server();
+    deploy(vps, v1);
+    deploy(vps, v2);
+
+    const rerun = deploy(vps, v2);
+    assert.equal(rerun.status, 0, rerun.stderr);
+    assert.deepEqual(files(vps.assets), [...new Set([...v1, ...v2])].sort());
+    assert.ok(existsSync(join(vps.assets, "StockScreen-A.js")), "a tab still on v1 can open its stock screen");
+    assert.equal(readFileSync(vps.list, "utf8"), v2.join("\n") + "\n");
+    assert.ok(!existsSync(`${vps.list}.new`));
+
+    const reordered = deploy(vps, [...v2].reverse());
+    assert.equal(reordered.status, 0, reordered.stderr);
+    assert.deepEqual(files(vps.assets), [...new Set([...v1, ...v2])].sort());
+
+    const next = deploy(vps, v3);
+    assert.equal(next.status, 0, next.stderr);
+    assert.deepEqual(files(vps.assets), [...new Set([...v2, ...v3])].sort());
+    assert.equal(readFileSync(vps.list, "utf8"), v3.join("\n") + "\n");
+  });
+
   it("refuses to prune without the new release's list, and removes nothing", () => {
     const vps = server();
     deploy(vps, v1);
