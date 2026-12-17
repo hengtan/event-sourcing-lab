@@ -73,7 +73,7 @@ A espera é limitada nas duas pontas: o teto de tempo vale para qualquer causa, 
 |---|---|
 | Revisão igual ou menor nunca substitui; escritores concorrentes; TTL; teto de entradas | `HotReadCacheTests` (unidade) |
 | Acerto não toca o Mongo; conta inexistente não é guardada; preenchimento lento não sobrescreve a projeção | `HotReadCacheTests` |
-| Cache fora do ar, travado (timeout) ou com breaker aberto cai para o read model e nunca falha; o chamador que desiste não conta como falha | `HotReadCacheTests` |
+| Cache fora do ar, travado (timeout) ou com breaker aberto cai para o read model e nunca falha; o chamador que desiste não conta como falha | `HotReadCacheTests`; o teste do chamador que desiste cancela o token logo depois de chamar, e não por um timer de 50 ms, que num runner lento disparava depois do teto de 250 ms do cache e virava falha de cache |
 | Entrada que perdeu uma atualização morre no TTL e o Mongo vence | `HotReadCacheTests` |
 | Projeção grava no cache depois do read model e não falha com cache quebrado | `HotReadCacheTests` |
 | Mesmos casos de regressão e TTL contra o Redis real, incluindo 300 escritores paralelos | `RedisHotPathTests` (integração) |
