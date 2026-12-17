@@ -315,3 +315,13 @@ Um merge deveria chegar à produção sem que alguém precise lembrar de entrega
 Por isso o workflow `deploy` roda depois que o `ci` passa num push no `main`, num environment `production` que só o `main` pode usar, e manda ao servidor apenas `deploy <sha>` e depois `status`. No servidor, a chave dele é instalada com um comando forçado que só alcança o hook, e o hook recusa qualquer outro pedido, um commit fora do `main`, um que o CI nunca promoveu e um mais velho que a release do ar, além de buscar sozinho a release promovida. Uma guarda no CI prende o workflow ao seu portão, ao environment, às permissões só de leitura, a um grupo de concorrência que nunca cancela um deploy e à ausência de expressões dentro do script.
 
 O preço é que quem consegue fazer merge no `main` consegue mudar o que roda no servidor, então a proteção do `main` é a fronteira de verdade, e uma chave vazada ainda consegue implantar de novo qualquer commit promovido mais novo que o do ar. O workflow fica inerte até o dono terminar a preparação única e ligar o `LAB_CD`, então, até a primeira execução de verdade, o deploy automático está pronto, mas não ligado, e o próprio hook ainda não rodou no servidor. O caminho está na [página de entrega](delivery).
+
+## A revisão de dependências barra todo pull request, e o CodeQL informa por conta própria {#security-scanning}
+
+@ruled-out Pular o job de revisão fora de pull request e ensinar ao check agregado que um job pulado pode contar como verde, e pôr o check do CodeQL dentro do `ci-ok` antes de triar os primeiros alertas.
+
+Um pull request podia trazer um pacote com vulnerabilidade conhecida, e nada lia o código atrás de falhas de segurança, embora as duas checagens não custem nada num repositório público.
+
+Por isso o `ci.yml` ganhou um job de revisão de dependências que roda em todo evento e só revisa em pull request, onde reprova uma dependência nova ou atualizada com vulnerabilidade conhecida alta ou crítica. Como o job sempre roda, o `ci-ok` mantém a regra de que job pulado é falha. O CodeQL roda num workflow próprio sobre C#, JavaScript e TypeScript, Python e os próprios workflows, em todo pull request, em todo push no `main` e uma vez por semana, e os alertas vão para o code scanning, que informa o próprio check.
+
+O preço é um check que não impede merge enquanto a regra do repositório não o exigir, e uma revisão que só enxerga o que o grafo de dependências lê dos manifestos. Esse grafo ainda está desligado no repositório, então por enquanto o job de revisão falha fechado em todo pull request. O detalhe está na [página do pipeline de CI](repo:docs/PIPELINE-DE-CI.md).

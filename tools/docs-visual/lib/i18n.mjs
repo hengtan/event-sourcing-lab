@@ -5,7 +5,7 @@ const optional = new Set(["code", "doc", "see", "run"]);
 
 const names = new Set(["BFF", "Identity", "Accounts", "Transfers", "Ledger", "Redis", "MongoDB", "EventStoreDB", "Kafka", "Postgres", "Mailpit", "FakeBank", "AgentTools", "Orders", "Inventory", "Account", "Keycloak", "HTTPS", "TOTP", "JWT", "SSE", "MCP"]);
 
-const keepAsIs = (text) => names.has(text) || !/[A-Za-z]/.test(text) || /^[A-Z][a-z0-9]+([A-Z][A-Za-z0-9]*)+$/.test(text);
+const keepAsIs = (text) => names.has(text) || !/[A-Za-z]/.test(text) || /^[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*$/.test(text);
 
 const isText = (key) => required.has(key) || optional.has(key);
 

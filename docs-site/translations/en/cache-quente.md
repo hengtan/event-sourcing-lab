@@ -73,7 +73,7 @@ The wait is bounded at both ends: the time cap holds whatever the cause, includi
 |---|---|
 | An equal or lower revision never replaces; concurrent writers; TTL; entry cap | `HotReadCacheTests` (unit) |
 | A hit does not touch Mongo; a nonexistent account is not stored; a slow fill does not overwrite the projection | `HotReadCacheTests` |
-| A cache that is down, stuck (timeout), or behind an open breaker falls back to the read model and never fails; a caller that gives up does not count as a failure | `HotReadCacheTests` |
+| A cache that is down, stuck (timeout), or behind an open breaker falls back to the read model and never fails; a caller that gives up does not count as a failure | `HotReadCacheTests`; the test for a caller that gives up cancels the token right after the call, not with a 50 ms timer, which on a slow runner fired after the cache's 250 ms cap and turned into a cache failure |
 | An entry that missed an update dies at the TTL and Mongo wins | `HotReadCacheTests` |
 | The projection writes to the cache after the read model and does not fail with a broken cache | `HotReadCacheTests` |
 | The same regression and TTL cases against real Redis, including 300 parallel writers | `RedisHotPathTests` (integration) |

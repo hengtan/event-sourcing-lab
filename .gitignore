@@ -8,6 +8,7 @@ obj/
 infra/data/
 node_modules/
 dist/
+TestResults/
 .k8s/
 .lab/
 deploy/release/manifest/
