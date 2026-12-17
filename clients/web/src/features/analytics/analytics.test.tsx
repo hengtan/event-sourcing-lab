@@ -136,6 +136,17 @@ describe("AnalyticsScreen", () => {
     expect(within(screen.getByTestId("analytics-table")).getAllByRole("row")[2]).toHaveTextContent("No comparable week");
   });
 
+  it("labels each figure with its column so the table can restack on a phone, and keeps the table roles", async () => {
+    const { api } = fakeAnalytics();
+    render(<AnalyticsScreen api={api} tenantAdmin />);
+    const table = await screen.findByTestId("analytics-table");
+    expect(table).toHaveClass("restack");
+    expect(table).toHaveAttribute("role", "table");
+    const row = within(table).getAllByRole("row")[1]!;
+    expect(within(row).getByRole("rowheader")).toHaveClass("is-lead");
+    expect(within(row).getAllByRole("cell").map((c) => c.getAttribute("data-label"))).toEqual(["Este ano", "Um ano antes", "Variação"]);
+  });
+
   it("prints a total past 2^53 to the last cent and says which time zone cuts the weeks", async () => {
     const huge: Series = {
       ...series,
