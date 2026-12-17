@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../../lib/i18n";
 import { endSession, startSession } from "../../lib/session";
 import { compensatedHistory, completedHistory, fakeTransfers, transfer } from "../../test/fakeFlows";
 import { profile } from "../../test/sessions";
+import { usePrintMoment } from "./ReceiptPaper";
 import { barcodeOf } from "./receipt";
 import { TransferRun } from "./TransferRun";
 
@@ -110,5 +112,46 @@ describe("TransferRun, the receipt to keep", () => {
     expect(await screen.findByRole("button", { name: "Copy as text" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Print or save as PDF" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Barcode of receipt TRF-8kQ2xzAb" })).toBeInTheDocument();
+  });
+});
+
+describe("usePrintMoment", () => {
+  it("hears the browser print the moment the print button reaches the page, before React's passive effects run", async () => {
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const was = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    function Probe({ enabled }: { enabled: boolean }) {
+      const [at] = usePrintMoment(enabled);
+      return (
+        <>
+          {enabled && <button type="button">print</button>}
+          {at && <p data-testid="sheet" />}
+        </>
+      );
+    }
+    let printed = false;
+    const observer = new MutationObserver(() => {
+      if (printed || !host.querySelector("button")) return;
+      printed = true;
+      window.dispatchEvent(new Event("beforeprint"));
+    });
+    observer.observe(host, { childList: true, subtree: true });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    try {
+      root.render(<Probe enabled={false} />);
+      await settle();
+      root.render(<Probe enabled />);
+      await settle();
+      expect(printed).toBe(true);
+      expect(host.querySelector('[data-testid="sheet"]')).not.toBeNull();
+    } finally {
+      observer.disconnect();
+      root.unmount();
+      host.remove();
+      env.IS_REACT_ACT_ENVIRONMENT = was;
+    }
   });
 });
