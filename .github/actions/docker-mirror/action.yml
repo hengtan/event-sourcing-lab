@@ -8,7 +8,7 @@ description: >
   same digest either way.
 inputs:
   username:
-    description: Docker Hub user that owns the token (secrets.DOCKERHUB_USERNAME)
+    description: Docker Hub user that owns the token (vars.DOCKERHUB_USERNAME, never a secret, or GitHub masks it inside every image reference)
     required: false
     default: ""
   token:

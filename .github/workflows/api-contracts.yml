@@ -31,7 +31,7 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/docker-mirror
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          username: ${{ vars.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: The gate's own tests (a removed field and a narrowed enum fail, an added optional field passes, the override needs both parts)
         run: python3 -m unittest discover -s tests/scripts -v

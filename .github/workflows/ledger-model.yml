@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/docker-mirror
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          username: ${{ vars.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: ./.github/actions/lab-env
       - name: Start Postgres, so it boots while the tests build
