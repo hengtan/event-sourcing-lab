@@ -5,6 +5,7 @@ using Confluent.Kafka.Admin;
 using Lab.Antifraud.Host;
 using Lab.Checkout.Contracts;
 using Lab.Inventory.Host;
+using Lab.Messaging;
 using Lab.Invoices.Host;
 using Lab.Notifications.Host;
 using Lab.Orders.Host;
@@ -33,8 +34,13 @@ internal sealed class CheckoutHarness : IAsyncDisposable
     private readonly string _masterKey = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
     private readonly List<WebApplication> _apps = [];
     private readonly decimal _paymentLimit;
+    private readonly IReadOnlyDictionary<string, string?> _extraConfig;
 
-    private CheckoutHarness(decimal paymentLimit) => _paymentLimit = paymentLimit;
+    private CheckoutHarness(decimal paymentLimit, IReadOnlyDictionary<string, string?>? extraConfig)
+    {
+        _paymentLimit = paymentLimit;
+        _extraConfig = extraConfig ?? new Dictionary<string, string?>();
+    }
 
     public HttpClient Orders { get; private set; } = null!;
 
@@ -48,15 +54,19 @@ internal sealed class CheckoutHarness : IAsyncDisposable
 
     public HttpClient? Antifraud { get; private set; }
 
-    private string Prefix => $"t{_suffix}.";
+    /// <summary>The prefix of every topic and consumer group of this run.</summary>
+    public string Prefix => $"t{_suffix}.";
+
+    public static IReadOnlyList<string> ServiceNames => Services;
 
     public static async Task<CheckoutHarness> StartAsync(
-        Action<IServiceCollection>? invoiceServices = null, bool antifraud = true, decimal paymentLimit = 10_000m)
+        Action<IServiceCollection>? invoiceServices = null, bool antifraud = true, decimal paymentLimit = 10_000m,
+        Action<IServiceCollection>? paymentServices = null, IReadOnlyDictionary<string, string?>? extraConfig = null)
     {
-        var harness = new CheckoutHarness(paymentLimit);
+        var harness = new CheckoutHarness(paymentLimit, extraConfig);
         harness.Orders = await harness.StartServiceAsync("orders", OrdersService.Build);
         harness.Inventory = await harness.StartServiceAsync("inventory", InventoryService.Build);
-        harness.Payments = await harness.StartServiceAsync("payments", PaymentsService.Build);
+        harness.Payments = await harness.StartServiceAsync("payments", PaymentsService.Build, paymentServices);
         harness.Invoices = await harness.StartServiceAsync("invoices", InvoicesService.Build, invoiceServices);
         harness.Notifications = await harness.StartServiceAsync("notifications", NotificationsService.Build);
         if (antifraud)
@@ -178,10 +188,39 @@ internal sealed class CheckoutHarness : IAsyncDisposable
         return values;
     }
 
+    /// <summary>The outbox backlog of one service, read from its own database the way its relay reports it.</summary>
+    public async Task<OutboxBacklog> OutboxBacklogAsync(string service)
+    {
+        await using var source = NpgsqlDataSource.Create(PostgresDatabase.WithDatabase(PgSchema.Admin, $"{service}_{_suffix}"));
+        return await new PostgresOutboxStore(source, TimeProvider.System).GetBacklogAsync(default);
+    }
+
+    public async Task<long> CountAsync(string service, string sql)
+    {
+        await using var source = NpgsqlDataSource.Create(PostgresDatabase.WithDatabase(PgSchema.Admin, $"{service}_{_suffix}"));
+        await using var command = source.CreateCommand(sql);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The configuration a second instance of a service needs to join this run, as command line arguments.</summary>
+    public IReadOnlyList<string> ArgumentsFor(string service) =>
+        [.. Configuration(service).Select(c => $"--{c.Key}={c.Value}")];
+
     public async Task<int> StockAsync(string sku) => (await GetOrNullAsync<StockResponse>(Inventory, $"/stock/{sku}"))!.Available;
 
     private async Task<HttpClient> StartServiceAsync(
         string service, Func<string[], HostOverrides?, WebApplication> build, Action<IServiceCollection>? services = null)
+    {
+        var app = build([], new HostOverrides(
+            Config: Configuration(service),
+            WebHost: host => host.UseTestServer(),
+            Services: services));
+        await app.StartAsync();
+        _apps.Add(app);
+        return app.GetTestClient();
+    }
+
+    private Dictionary<string, string?> Configuration(string service)
     {
         var config = new Dictionary<string, string?>
         {
@@ -190,6 +229,7 @@ internal sealed class CheckoutHarness : IAsyncDisposable
             ["Privacy:Database"] = $"privacy_{_suffix}",
             ["Privacy:MasterKey"] = _masterKey,
             ["Payments:Limit"] = _paymentLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            [Lab.Auth.AuthExtensions.OpenWhenUnconfiguredSetting] = "true",
         };
         if (LabBroker.IsServiceBus)
         {
@@ -197,13 +237,12 @@ internal sealed class CheckoutHarness : IAsyncDisposable
             config["Broker:ServiceBus:BaseUrl"] = LabBroker.ServiceBusUrl;
         }
 
-        var app = build([], new HostOverrides(
-            Config: config,
-            WebHost: host => host.UseTestServer(),
-            Services: services));
-        await app.StartAsync();
-        _apps.Add(app);
-        return app.GetTestClient();
+        foreach (var (key, value) in _extraConfig)
+        {
+            config[key] = value;
+        }
+
+        return config;
     }
 
     public async ValueTask DisposeAsync()

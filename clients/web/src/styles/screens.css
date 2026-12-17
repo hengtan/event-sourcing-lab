@@ -200,6 +200,8 @@
 .receipt-id-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .receipt-id-row code { font-size: var(--fs-sm); line-height: 20px; overflow-wrap: anywhere; }
 .receipt-actions { display: flex; flex-direction: column; gap: var(--sp-2); }
+.barcode { display: block; width: 100%; height: 28px; color: var(--t2); }
+.receipt-tools { display: flex; flex-direction: column; gap: var(--sp-2); }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

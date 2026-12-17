@@ -26,7 +26,7 @@ variable "SERVICES" {
 }
 
 group "default" {
-  targets = ["services", "docs", "study"]
+  targets = ["services", "docs", "study", "console"]
 }
 
 target "_common" {
@@ -67,4 +67,18 @@ target "study" {
   tags       = ["${PREFIX}/study:${TAG}"]
   cache-from = CACHE == "" ? [] : ["type=${CACHE},scope=study"]
   cache-to   = CACHE == "" ? [] : ["type=${CACHE},mode=max,scope=study"]
+}
+
+target "console" {
+  inherits   = ["_common"]
+  dockerfile = "clients/web/Dockerfile"
+  tags       = ["${PREFIX}/console:${TAG}"]
+  cache-from = CACHE == "" ? [] : ["type=${CACHE},scope=console"]
+  cache-to   = CACHE == "" ? [] : ["type=${CACHE},mode=max,scope=console"]
+}
+
+target "release" {
+  inherits   = ["_common"]
+  dockerfile = "deploy/release/Dockerfile"
+  tags       = ["${PREFIX}/release:${TAG}"]
 }

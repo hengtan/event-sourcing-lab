@@ -33,7 +33,7 @@ Before a removal, the policy is to deprecate first. Mark the operation `deprecat
 - A change in behaviour that keeps the same shape, such as a new error code in `title` or a different business rule, never reaches the contract and passes.
 - Two cases are handled conservatively: a looser limit in a response passes, and a composition (`allOf`, `oneOf`, `anyOf`) with a different number of schemas always counts as a break.
 - A push to `main` runs only the gate's tests, because there is no label to read there; the decision belongs to the pull request.
-- The check is not a required status check: the `main` ruleset requires a pull request but no passing check, so a red gate warns and the reviewer decides. Making it required is a repository setting, not a code change, and it isn't on yet.
+- The check is not a required status check: the `main` ruleset requires a pull request and the two aggregate checks, `ci-ok` and `docs-ok`, but this gate runs in its own workflow and isn't one of them, so a red gate warns and the reviewer decides. Making it required is a repository setting, not a code change, and it isn't on yet.
 - Security requirements are compared by scheme name, so tighter OAuth scopes would pass. Every contract uses a bearer token today, so nothing depends on scopes yet.
 - The workflow runs the copy of `scripts/openapi-breaking.py` that the pull request carries, so a pull request can loosen the gate in the same change. Review a diff to the script or to the workflow as a change to the gate itself.
 - The override accepts any added line in this file that names the contract. The label still needs a person, so the check can't be satisfied by accident.
@@ -44,7 +44,13 @@ Before a removal, the policy is to deprecate first. Mark the operation `deprecat
 
 ## Entries
 
-No breaking change has merged since the gate went live.
+### Deny by default on the checkout services
+
+Contracts: `inventory`, `antifraud`, `invoices`, `notifications`, `payments`.
+
+- What changed: six operations that were anonymous now require a bearer token, `GET /stock/{sku}`, `PUT /stock/{sku}`, `GET /flags/{orderId}`, `GET /invoices/{orderId}`, `GET /notifications/{orderId}` and `GET /payments/{orderId}`. `PUT /stock/{sku}` also requires a staff role, so a customer token gets 403.
+- Why: every route on a host built on the shared web stack is now denied unless it declares otherwise, and these reads and the stock write were open by omission, not by decision.
+- How a client migrates: send the same `Authorization: Bearer` token the other contracts already take. Through the BFF nothing changes for a signed-in customer reading these resources; only staff can set stock.
 
 ### Before the gate
 

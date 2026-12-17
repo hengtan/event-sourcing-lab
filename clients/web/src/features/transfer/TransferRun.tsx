@@ -4,7 +4,6 @@ import type { TransferState } from "@lab/api-client";
 import type { AccountsApi, LabStreams, TransfersApi } from "../../lib/lab";
 import { useDetailsShown } from "../../lib/claims";
 import { t } from "../../lib/i18n";
-import { localeFor } from "../../lib/money";
 import { useWatch } from "../../lib/poll";
 import { useStream, type StreamOpener } from "../../lib/useStream";
 import { Amount, Badge, Button, CopyButton, Description, ErrorState, Notice, PageGrid, PageHeader, Section, Skeleton, type Tone } from "../../ui";
@@ -12,7 +11,9 @@ import { maskOf } from "../account/useAccounts";
 import { draftOf } from "./draft";
 import { SagaLog } from "./SagaLog";
 import { SagaTimeline } from "./SagaTimeline";
-import { failureText, headline, isFinal, outcome, type TransferView } from "./model";
+import { dateTimeOf, failureText, headline, isFinal, outcome, type TransferView } from "./model";
+import { Barcode, ReceiptSheet, ReceiptTools, usePrintMoment } from "./ReceiptPaper";
+import { receiptKeyOf, type ReceiptSource } from "./receipt";
 
 interface Props {
   api: TransfersApi & Partial<AccountsApi>;
@@ -94,12 +95,16 @@ export function TransferRun({ api, id, wait, streams }: Props) {
   const amount = value?.amount ?? draft?.amount;
   const startedAt = value?.startedAt ?? draft?.startedAt;
   const currency = useCurrency(api, draft?.currency, [from, to]);
-  const when = startedAt ? new Date(startedAt).toLocaleString(localeFor(currency), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(/\./g, "") : undefined;
+  const when = startedAt ? dateTimeOf(startedAt, currency) : undefined;
   const moved = status === "Completed";
   const details = useDetailsShown();
   const [log, setLog] = useState(false);
   const logOpener = useRef<HTMLButtonElement>(null);
   const entries = value?.history.length ?? 0;
+  const final = value !== undefined && isFinal(value);
+  const receipt = (generatedAt: Date): ReceiptSource | undefined => (value ? { transfer: value, amount, currency, from, to, startedAt, generatedAt } : undefined);
+  const [printedAt, print] = usePrintMoment(final);
+  const sheet = final && printedAt ? receipt(printedAt) : undefined;
 
   const aside = (
     <Section title={t("transfer.receipt")} first>
@@ -113,6 +118,12 @@ export function TransferRun({ api, id, wait, streams }: Props) {
         <span className="receipt-label">{t("transfer.operationId")}</span>
         <span className="receipt-id-row"><code className="mono" data-testid="operation-id">{id}</code><CopyButton value={id} label={t("transfer.copyId")} /></span>
       </div>
+      {final && value && (
+        <>
+          <Barcode code={receiptKeyOf(value)} />
+          <ReceiptTools source={() => receipt(new Date())!} onPrint={print} />
+        </>
+      )}
       <Description
         items={[
           ...(from && to ? [{ term: t("transfer.from"), value: maskOf(from) }, { term: t("transfer.to"), value: maskOf(to) }] : []),
@@ -167,6 +178,7 @@ export function TransferRun({ api, id, wait, streams }: Props) {
           {value && error && <Notice tone="error">{error}</Notice>}
         </Section>
       </PageGrid>
+      {sheet && <ReceiptSheet {...sheet} />}
       {value && details && <SagaLog open={log} onOpenChange={setLog} history={value.history} steps={value.steps} correlationId={value.correlationId} currency={currency} onCloseAutoFocus={(event) => { event.preventDefault(); logOpener.current?.focus(); }} />}
     </>
   );

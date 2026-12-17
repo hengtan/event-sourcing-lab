@@ -89,7 +89,7 @@ public static partial class LedgerEndpoints
     }
 
     private static async Task<IResult> GetOpsItemAsync(Guid id, HttpContext http, IOpsStore store, TimeProvider time, CancellationToken ct) =>
-        await store.GetAsync(id, ct) is { } item && item.TenantId == TenantOf(http.User) ? Results.Ok(Map(item, time.GetUtcNow())) : OpsErrors.NotFound.ToProblem();
+        await store.GetAsync(TenantOf(http.User), id, ct) is { } item && item.TenantId == TenantOf(http.User) ? Results.Ok(Map(item, time.GetUtcNow())) : OpsErrors.NotFound.ToProblem();
 
     private static async Task<IResult> GetDivergenceEvidenceAsync(
         Guid? itemId, string? currency, string? reference, DateTimeOffset? asOf, long? revision, int? maxEvents, int? windowHours,
@@ -122,12 +122,12 @@ public static partial class LedgerEndpoints
             return LabWebExtensions.MissingIdempotencyKey();
         }
 
-        if (await store.GetAsync(id, ct) is not { } item || item.TenantId != TenantOf(http.User))
+        if (await store.GetAsync(TenantOf(http.User), id, ct) is not { } item || item.TenantId != TenantOf(http.User))
         {
             return OpsErrors.NotFound.ToProblem();
         }
 
-        var result = await ops.AssignAsync(id, body.Owner, Actor(http), ct);
+        var result = await ops.AssignAsync(TenantOf(http.User), id, body.Owner, Actor(http), ct);
         return result.IsFailure ? result.Error.ToProblem() : Results.Ok(Map(result.Value, time.GetUtcNow()));
     }
 
@@ -139,12 +139,12 @@ public static partial class LedgerEndpoints
             return LabWebExtensions.MissingIdempotencyKey();
         }
 
-        if (await store.GetAsync(id, ct) is not { } item || item.TenantId != TenantOf(http.User))
+        if (await store.GetAsync(TenantOf(http.User), id, ct) is not { } item || item.TenantId != TenantOf(http.User))
         {
             return OpsErrors.NotFound.ToProblem();
         }
 
-        var result = await ops.ResolveAsync(id, body.Resolution, Actor(http), ct);
+        var result = await ops.ResolveAsync(TenantOf(http.User), id, body.Resolution, Actor(http), ct);
         return result.IsFailure ? result.Error.ToProblem() : Results.Ok(Map(result.Value, time.GetUtcNow()));
     }
 

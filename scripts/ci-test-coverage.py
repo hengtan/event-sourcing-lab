@@ -14,6 +14,9 @@ Two more rules keep the gates honest. Each workflow ends in one aggregate job (c
 wait for every job except the one that publishes, be the only job whose `if:` carries a status function, and hand `toJSON(needs)` to
 scripts/ci-ok.py, so it can go red but never be skipped or green by construction. And no job may write packages before the guardrails
 job, which runs the secret scan, has passed.
+
+The supply chain has its own rule: only the supply-chain job may mint an OIDC token, it has to sign, attest the SBOM and verify every
+pushed digest, and promote has to run the signature check, never with --optional, before it writes release.json.
 """
 import pathlib
 import re
@@ -28,6 +31,12 @@ KEYCLOAK = re.compile(r"\[RequiresKeycloak(Fact|Theory)\b")
 SERVICE_BUS = re.compile(r"\[RequiresCheckoutInfra(Fact|Theory)\(LabBroker\.ServiceBusSimulated\)")
 # The only filter allowed on a gated project: it removes the timing tests, which run alone in the unit job and carry no gate.
 ALLOWED_FILTER = '--filter "Category!=TimingParity"'
+# Broker chaos tests stop the shared Kafka container, so they skip in the full run and get a run of their own, opted in and filtered to them.
+BROKER_CHAOS = re.compile(r"\[RequiresBrokerChaos(Fact|Theory)\b")
+CHAOS_RUN = 'LAB_BROKER_CHAOS=1 dotnet test'
+CHAOS_FILTER = '--filter "Category=BrokerChaos" --logger "console;verbosity=detailed" --logger "trx;LogFileName=broker-chaos.trx" --results-directory /tmp/broker-chaos'
+# A filtered run exits 0 when it matches nothing or every test skips, so the step has to read the results and fail on either.
+CHAOS_VERIFY = "python3 scripts/ci-trx-ran.py /tmp/broker-chaos/broker-chaos.trx"
 # Gates CI does not satisfy yet. The projects still run, and these tests skip; listed so the summary does not overstate coverage.
 KNOWN_SKIPPED = {
     "tests/Integration/Lab.Messaging.IntegrationTests": "the Debezium tests need the connect image, which CI does not pull",
@@ -191,11 +200,56 @@ def image_problems(text):
     return problems
 
 
+RELEASE_PROMOTION = ("RELEASE: ${{ needs.images.outputs.release }}", 'for tag in main "promoted-$GITHUB_SHA"; do', 'scripts/vps/fetch-release.sh "$GITHUB_SHA"')
+
+
+def release_problems():
+    """Promote must tag the release image the images job pushed as promoted-<commit> and then fetch it back by the commit alone, because
+    that tag is the only thing a server has to tell a tested commit from one that was merely built."""
+    promote = jobs(WORKFLOW.read_text(encoding="utf-8")).get("promote", "")
+    return [f"promote lacks `{piece}`, so no server could fetch a tested release from the commit alone" for piece in RELEASE_PROMOTION if piece not in promote]
+
+
+OIDC_JOBS = {"supply-chain"}
+ID_TOKEN_WRITE = re.compile(r"""\bid-token["']?\s*:\s*["']?write\b|\bwrite-all\b""")
+SIGNING = ("cosign sign --yes", "cosign attest --yes --type spdxjson", "scripts/verify-signatures.sh")
+PROMOTE_VERIFY = 'scripts/verify-signatures.sh --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --sha "$GITHUB_SHA"'
+PROMOTE_WRITES_RELEASE = 'cp "$RUNNER_TEMP/candidate/release.json" release.json'
+
+
+def supply_chain_problems(text):
+    """Only the signing job holds an OIDC token, it signs, attests and verifies every pushed digest, and promote checks those
+    signatures, in a step that cannot skip, before it writes the release.json a server deploys from."""
+    all_jobs = jobs(text)
+    problems = []
+    header = "\n".join(line for line in text[: text.index("\njobs:\n")].split("\n") if not line.lstrip().startswith("#"))
+    if ID_TOKEN_WRITE.search(header):
+        problems.append("the workflow grants id-token: write to every job; only the signing job may mint an OIDC token")
+    for name, job in all_jobs.items():
+        if name not in OIDC_JOBS and ID_TOKEN_WRITE.search(job):
+            problems.append(f"job {name} can mint an OIDC token, which only {', '.join(sorted(OIDC_JOBS))} may, because that token signs images")
+    signer = all_jobs.get("supply-chain")
+    if signer is None:
+        return problems + ["the workflow needs a supply-chain job that signs every pushed image"]
+    if "images" not in needs(signer):
+        problems.append("supply-chain does not wait for the images job, so it has no digest to sign")
+    problems += [f"supply-chain lacks `{piece}`, so a pushed image could reach promote unsigned or without its SBOM" for piece in SIGNING if piece not in signer]
+    promote = all_jobs.get("promote", "")
+    verify, write = promote.find(PROMOTE_VERIFY), promote.find(PROMOTE_WRITES_RELEASE)
+    if verify < 0:
+        problems.append(f"promote does not run `{PROMOTE_VERIFY}`, so an unsigned digest could be promoted")
+    elif write < 0 or verify > write:
+        problems.append("promote writes release.json before it verifies the signatures, so a server could deploy an unsigned digest")
+    if "--optional" in promote:
+        problems.append("promote verifies with --optional, which would skip the check on a runner without cosign")
+    return problems
+
+
 def main():
     text = WORKFLOW.read_text(encoding="utf-8")
     section = integration_section(text)
     keys = set(re.findall(r"\n            key: ([a-z0-9-]+)", section))
-    problems = image_problems(text) + guardrail_problems(text) + gate_problems(text, "ci.yml", "ci-ok", "promote")
+    problems = image_problems(text) + guardrail_problems(text) + supply_chain_problems(text) + gate_problems(text, "ci.yml", "ci-ok", "promote")
     problems += gate_problems(DOCS_WORKFLOW.read_text(encoding="utf-8"), "docs.yml", "docs-ok", "deploy")
     runs = {}
     for key, text, commands in steps(section):
@@ -220,17 +274,26 @@ def main():
         if not found:
             problems.append(f"{relative} has tests that need the infrastructure, but no integration step runs it")
             continue
-        for _, arguments, line in found:
+        if not any(not line.startswith(CHAOS_RUN) for _, _, line in found):
+            problems.append(f"{relative} only runs its broker chaos tests; the rest of the project needs a full run too")
+        for step, arguments, line in found:
             rest = arguments.replace("--no-build", "").replace("--nologo", "").strip()
+            if line.startswith(CHAOS_RUN) and rest == CHAOS_FILTER:
+                if CHAOS_VERIFY not in step:
+                    problems.append(f"{relative} runs its broker chaos tests without '{CHAOS_VERIFY}', so a run that skipped them all would pass")
+                continue
             if rest and rest != ALLOWED_FILTER:
                 problems.append(f"{relative} is run with '{rest}', which could leave gated tests out; run the whole project ({line})")
         if any("TimingParity" in s for s in gated_sources):
             problems.append(f"{relative} mixes gated tests with TimingParity tests, which the integration jobs filter out")
         if any(KEYCLOAK.search(s) for s in sources) and not any("LAB_KEYCLOAK_URL" in text for text, _, _ in found):
             problems.append(f"{relative} has Keycloak tests, but no step that runs it sets LAB_KEYCLOAK_URL")
+        if any(BROKER_CHAOS.search(s) for s in sources) and not any(line.startswith(CHAOS_RUN) for _, _, line in found):
+            problems.append(f"{relative} has broker chaos tests, but no step runs it with LAB_BROKER_CHAOS=1")
         if any(SERVICE_BUS.search(s) for s in sources) and not any("LAB_BROKER=servicebus dotnet test" in line for _, _, line in found):
             problems.append(f"{relative} has Service Bus tests, but no step runs it with LAB_BROKER=servicebus")
 
+    problems += release_problems()
     for problem in problems:
         print(f"  FAIL {problem}")
     for project, reason in KNOWN_SKIPPED.items():
