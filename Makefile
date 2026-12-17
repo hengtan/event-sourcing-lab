@@ -68,6 +68,9 @@ bicep-check:
 .PHONY: fetch-release-test
 fetch-release-test:
 	bash tests/Scripts/fetch-release.test.sh
+.PHONY: resolve-release-test
+resolve-release-test:
+	bash tests/Scripts/resolve-release.test.sh
 .PHONY: verify-signatures-test
 verify-signatures-test:
 	bash tests/Scripts/verify-signatures.test.sh
