@@ -4,6 +4,8 @@ lead: Oito módulos, cada um dono dos próprios dados, com páginas sobre fundam
 sources:
   - docs/en/ARCHITECTURE.md
   - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
 ---
 ## Por onde começar
 

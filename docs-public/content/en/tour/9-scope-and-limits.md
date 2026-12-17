@@ -4,7 +4,8 @@ short: Scope and limits
 lead: What tests or a live run prove, what is simulated, and what is not proven.
 icon: logs
 sources:
-  - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
   - docs/ROADMAP-PRODUTO.md
   - docs/AGENTES.md
   - docs/BANCO-SIMULADO.md
