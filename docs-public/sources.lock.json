@@ -9,7 +9,7 @@
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
         "docs/en/PROOF-MATRIX.md": "6e07a735c659c3a7b0dd14d3e84842319556ed1d70e3cfe480e1bd94a3f1b100",
-        "docs/imagens/console": "331255fb8305e4992b0ae284406d5f0e3d730491d9290109583cb33861611575",
+        "docs/imagens/console": "111e84674eefefcb4f56b10038e310448068201b5c490ae170925a9a26c4fa5d",
         "docs/MATRIZ-DE-PROVA.md": "a193579d72c39a6df2720e2252d4abb8d21363aed3fcf8a9cb9b058e2913ab44",
         "README.md": "6e4502b34bfbbc3f47b5f60404ba07e47636dfa35ccfdd308682efab3d101bd3"
       }
@@ -309,7 +309,7 @@
         "docs-site/openapi-examples/transfers.json": "7454c3cf94ef34e705cf4707b6c606c0f9ca2c2b04ff4238753330eeb86abde1",
         "docs/en/CONCURRENCY-AND-PARALLELISM.md": "c3004e1f8f16de4df408448c54d74e120d1bc57ffbdee6d035ad7e0e55722869",
         "docs/en/ORCHESTRATION-VS-CHOREOGRAPHY.md": "dc0b97581285eb18f091082215fb2e1297226987619c706ceeecfde1afcb5c45",
-        "docs/en/RECEIPT-CODES.md": "708bc2a1fd397d077e2de1719287884c3cc54ee159ef8d31ee39b38e31dc3422",
+        "docs/en/RECEIPT-CODES.md": "32ba252a5d67352337cd1a315a644d1ceae46a38228bc2535a0390c2ab5e1c1f",
         "docs/LIMITES-E-DEGRADACAO.md": "63e19cb534c3f2ac07e3141eb8f5498a99e477189bad4c05e8cac496d5495214",
         "src/Services/Transfers": "ebdf34bb620d60fedae83c3674e8e2e33915179fa365cf8ac912ac98316b7eb8"
       }
