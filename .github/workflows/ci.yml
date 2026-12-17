@@ -270,6 +270,8 @@ jobs:
         run: make init-test
       - name: Demo seed timeline meets its targets
         run: make seed-check
+      - name: Onboarding scripts (make bootstrap is idempotent, make doctor names what is missing, the seed writes each customer once, make lab-stop stops only the console)
+        run: python3 -m unittest discover -s tests/Scripts -v
       - name: VPS deploy rolls back by digest when a release fails (fake server, no network)
         run: make deploy-test
       - name: The deploy workflow sends the server only deploy <sha> and status, over a pinned host key, and reads every hook exit right (fake ssh, no network)
@@ -680,6 +682,56 @@ jobs:
         with:
           name: compose-logs-e2e-${{ matrix.shard }}
 
+  onboarding:
+    name: Onboarding, make lab from a fresh clone to a seeded console, timed, then run again to show it changes nothing
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: ./.github/actions/lab-stack
+        with:
+          stack: images
+          images: ${{ needs.images.outputs.images }}
+          fork: ${{ needs.images.outputs.fork }}
+      - name: Nothing is prepared beforehand, as on a fresh clone (no .env, no node_modules, no container running)
+        run: |
+          test ! -e .env
+          test ! -e clients/web/node_modules
+          test ! -e clients/typescript/node_modules
+          test -z "$(docker ps -q)"
+      - name: make lab, timed until every seeded demo customer signs in through the console
+        run: |
+          set -o pipefail
+          make lab | tee /tmp/lab-first-run.log
+          test "$(grep -c '  seeded$' /tmp/lab-first-run.log)" = 3
+          test "$(grep -c 'signs in through the console' /tmp/lab-first-run.log)" = 3
+          echo "make lab on a fresh clone: ready in $(cat .lab/ready-seconds) s (service images pulled by digest, not built)" >> "$GITHUB_STEP_SUMMARY"
+      - name: A second run keeps .env byte for byte, writes nothing for any of the three customers and reuses the running console
+        run: |
+          set -o pipefail
+          before=$(sha256sum .env)
+          make bootstrap
+          test "$(sha256sum .env)" = "$before"
+          make lab | tee /tmp/lab-second-run.log
+          test "$(sha256sum .env)" = "$before"
+          test "$(grep -c 'already seeded, nothing written' /tmp/lab-second-run.log)" = 3
+          test "$(grep -c 'signs in through the console' /tmp/lab-second-run.log)" = 3
+          grep -q "already running" /tmp/lab-second-run.log
+          echo "second make lab: ready in $(cat .lab/ready-seconds) s" >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: cat .lab/web.log || true
+      - if: failure()
+        uses: ./.github/actions/lab-logs
+        with:
+          name: compose-logs-onboarding
+
   docs-live:
     name: Docs portal against the running services (Schemathesis, examples, snippets, Try it)
     needs: images
@@ -925,7 +977,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [guardrails, images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review]
+    needs: [guardrails, images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, vps-boot, dependency-review]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -940,7 +992,7 @@ jobs:
   promote:
     name: Promote the tested images (main tag and release.json)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [guardrails, images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]
+    needs: [guardrails, images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, onboarding, docs-live, docs-image, vps-boot, dependency-review, ci-ok]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

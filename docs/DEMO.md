@@ -9,10 +9,12 @@ Com este roteiro você apresenta o lab em dez minutos, do event sourcing ao outb
 ## Preparo, antes de começar
 
 ```bash
-make key                 # cole o valor em PRIVACY_MASTER_KEY no .env, uma vez
-make up-checkout up-transfers   # sobe também o BFF; precisa de BFF_SESSION_KEY no .env (openssl rand -base64 48)
+make bootstrap           # grava o .env com todos os segredos obrigatórios; rodar de novo não muda nada
+make up-checkout up-transfers   # sobe também o BFF
 make demo                # confirma que está tudo de pé; leva cerca de 9 segundos
 ```
+
+O `make bootstrap` nunca troca um segredo que já está preenchido, por isso também serve para um `.env` antigo ao qual falta uma chave nova. Se o que você quer é o lab inteiro, com o console aberto e três bancos com dados, o `make lab` faz tudo num comando só, e o `make doctor` diz o que falta quando algo se recusa a subir.
 
 Deixe abertos o EventStoreDB em http://localhost:2113 (aba Stream Browser) e, se você subiu `make up-all`, o Kafka UI em http://localhost:8080.
 
