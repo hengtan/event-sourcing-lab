@@ -110,8 +110,8 @@ ledger-verify:
 ledger-repair-balances:
 	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate repair-balances
 ledger-correct-journal:
-	@test -n "$(TENANT)" -a -n "$(REF)" -a -n "$(ACCOUNT)" -a -n "$(REASON)" || { echo "usage: make ledger-correct-journal TENANT=uk REF=fund-bia ACCOUNT=uk:wallet:bia:GBP REASON='incident'"; exit 1; }
-	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate correct-journal "$(TENANT)" "$(REF)" "$(ACCOUNT)" "$(REASON)"
+	@test -n "$(TENANT)" -a -n "$(REF)" -a -n "$(ACCOUNT)" -a -n "$(REASON)" || { echo "usage: make ledger-correct-journal TENANT=uk REF=fund-bia ACCOUNT=uk:wallet:bia:GBP [MORE='fund-bia-2 uk:wallet:bia:GBP'] REASON='incident'"; exit 1; }
+	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate correct-journal "$(TENANT)" "$(REF)" "$(ACCOUNT)" $(MORE) "$(REASON)"
 ledger-accept-journal:
 	@test -n "$(TENANT)" -a -n "$(REF)" -a -n "$(REASON)" || { echo "usage: make ledger-accept-journal TENANT=uk REF=fund-bia REASON='incident and how its money was settled'"; exit 1; }
 	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate accept-journal "$(TENANT)" "$(REF)" "$(REASON)"

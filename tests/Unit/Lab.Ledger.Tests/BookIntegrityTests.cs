@@ -227,6 +227,19 @@ public class LedgerCommandTests
         LedgerRepairCommand.Refusal(args, BookIntegrityScheduleTests.Config(("Postgres:MigrationConnectionString", Owner))).ShouldNotBeNull().ShouldContain(reason);
 
     [Fact]
+    public void Correct_journal_reads_every_reference_and_account_pair_before_the_reason()
+    {
+        var (one, why) = LedgerRepairCommand.JournalsToCorrect(["correct-journal", "uk", "fund-a", "uk:wallet:a:GBP", "Incident", "46"]);
+        one.ShouldBe([new JournalToCorrect("fund-a", "uk:wallet:a:GBP")]);
+        why.ShouldBe("Incident 46");
+        var (journals, reason) = LedgerRepairCommand.JournalsToCorrect(
+            ["correct-journal", "uk", "fund-a", "uk:wallet:a:GBP", "fund-b", "uk:wallet:a:GBP", "fund-c", "uk:clearing:bank:GBP", "Incident", "46", "uk:wallet:a:GBP"]);
+        journals.ShouldBe([new("fund-a", "uk:wallet:a:GBP"), new("fund-b", "uk:wallet:a:GBP"), new("fund-c", "uk:clearing:bank:GBP")]);
+        reason.ShouldBe("Incident 46 uk:wallet:a:GBP");
+        LedgerRepairCommand.JournalsToCorrect(["correct-journal", "uk", "fund-a", "uk:wallet:a:GBP", "fund-b", "br:wallet:a:BRL"]).Journals.ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public void A_repair_runs_only_as_the_owner_and_only_on_the_single_store()
     {
         LedgerRepairCommand.Refusal(["repair-balances"], BookIntegrityScheduleTests.Config(("Postgres:MigrationConnectionString", Owner))).ShouldBeNull();
