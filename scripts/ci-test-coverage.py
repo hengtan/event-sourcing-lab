@@ -17,6 +17,15 @@ job, which runs the secret scan, has passed.
 
 The supply chain has its own rule: only the supply-chain job may mint an OIDC token, it has to sign, attest the SBOM and verify every
 pushed digest, and promote has to run the signature check, never with --optional, before it writes release.json.
+
+The test reports have rules of their own. Every `dotnet test` of an integration leg ends by writing a TRX file named after its suite into
+TestResults/<suite>, no two runs share a folder, and the only options a run may add to its command are that report and the coverage
+collector; the unit job and each integration leg turn those folders into the job summary and keep them as an artifact. Without the report
+a project would vanish from the summary that names every skipped test, and a shared folder would let one run overwrite the TRX of another.
+
+The security checks are held as well: ci.yml has a dependency-review job that runs on every event, so ci-ok never sees it skipped, and
+runs the review on pull requests with a failing severity of high or lower; codeql.yml analyses every language the repository holds, on a
+weekly schedule too, with the security-and-quality suite and the config file that leaves the generated client out.
 """
 import pathlib
 import re
@@ -25,6 +34,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 DOCS_WORKFLOW = ROOT / ".github" / "workflows" / "docs.yml"
+CODEQL_WORKFLOW = ROOT / ".github" / "workflows" / "codeql.yml"
 # Docker gated tests run in the unit job too, because every runner has a Docker socket. Env gated tests wait for sandbox keys CI does not have.
 GATE = re.compile(r"\[(RequiresInfra|RequiresCheckoutInfra|RequiresKeycloak|RequiresDebezium|RequiresPostgres)(Fact|Theory)\b")
 KEYCLOAK = re.compile(r"\[RequiresKeycloak(Fact|Theory)\b")
@@ -37,6 +47,15 @@ CHAOS_RUN = 'LAB_BROKER_CHAOS=1 dotnet test'
 CHAOS_FILTER = '--filter "Category=BrokerChaos" --logger "console;verbosity=detailed" --logger "trx;LogFileName=broker-chaos.trx" --results-directory /tmp/broker-chaos'
 # A filtered run exits 0 when it matches nothing or every test skips, so the step has to read the results and fail on either.
 CHAOS_VERIFY = "python3 scripts/ci-trx-ran.py /tmp/broker-chaos/broker-chaos.trx"
+# What every integration run appends to its command: a TRX file named after its suite, in a folder of its own, and optionally coverage.
+REPORT = re.compile(r'\s*--logger "trx;LogFileName=([a-z0-9-]+)\.trx" --results-directory TestResults/([a-z0-9-]+)(?: --collect "XPlat Code Coverage")?$')
+SUMMARY_RUN = "python3 scripts/ci-test-summary.py"
+REVIEW_ACTION = "uses: actions/dependency-review-action@"
+REVIEW_IF = "if: github.event_name == 'pull_request'"
+REVIEW_SEVERITY = re.compile(r"\n +fail-on-severity: (low|moderate|high)\n")
+CODEQL_LANGUAGES = {"csharp", "javascript-typescript", "python", "actions"}
+CODEQL_CONFIG = ".github/codeql/codeql-config.yml"
+GENERATED_CLIENT = "clients/typescript/src/generated"
 # Gates CI does not satisfy yet. The projects still run, and these tests skip; listed so the summary does not overstate coverage.
 KNOWN_SKIPPED = {
     "tests/Integration/Lab.Messaging.IntegrationTests": "the Debezium tests need the connect image, which CI does not pull",
@@ -203,6 +222,55 @@ def image_problems(text):
 RELEASE_PROMOTION = ("RELEASE: ${{ needs.images.outputs.release }}", 'for tag in main "promoted-$GITHUB_SHA"; do', 'scripts/vps/fetch-release.sh "$GITHUB_SHA"')
 
 
+def report_problems(text):
+    """The unit job and every integration leg turn their test results into the job summary and keep them as an artifact."""
+    all_jobs = jobs(text)
+    problems = []
+    for name in ("build-and-unit", "integration"):
+        job = all_jobs.get(name, "")
+        if SUMMARY_RUN not in job:
+            problems.append(f"job {name} does not write its test results to the job summary with `{SUMMARY_RUN}`")
+        uploads = [part for part in re.split(r"\n      - ", job) if "uses: actions/upload-artifact@" in part]
+        if not any(re.search(r"\n          (?:path: |  )TestResults\n", part + "\n") for part in uploads):
+            problems.append(f"job {name} does not keep TestResults as an artifact, so the raw TRX and coverage files are lost with the runner")
+    return problems
+
+
+def security_problems(text, codeql):
+    """Dependency review gates every pull request through ci-ok, and CodeQL reads every language, weekly as well as on each change."""
+    problems = []
+    review = jobs(text).get("dependency-review")
+    if review is None:
+        problems.append("ci.yml has no dependency-review job, so a pull request could add a dependency with a known vulnerability")
+    else:
+        if conditions(review):
+            problems.append("dependency-review has a job-level `if:`; it would be skipped outside pull requests and ci-ok counts a skipped job as a failure, so put the condition on the step")
+        found = [part for part in re.split(r"\n      - ", review) if REVIEW_ACTION in part]
+        if len(found) != 1 or review.count(REVIEW_ACTION) != 1:
+            problems.append(f"dependency-review must run `{REVIEW_ACTION}` exactly once")
+        else:
+            step = "\n        " + found[0] + "\n"
+            if f"\n        {REVIEW_IF}\n" not in step:
+                problems.append(f"the review step must run under exactly `{REVIEW_IF}`, or it would be skipped on pull requests or fail on pushes")
+            if not REVIEW_SEVERITY.search(step):
+                problems.append("the review step must set `fail-on-severity` to high or lower, or a known high vulnerability would pass")
+    if codeql is None:
+        return problems + ["there is no .github/workflows/codeql.yml, so no code is scanned"]
+    languages = re.search(r"\n +language: \[([^\]]*)\]\n", codeql)
+    missing = sorted(CODEQL_LANGUAGES - set(re.findall(r"[a-z-]+", languages.group(1) if languages else "")))
+    if missing:
+        problems.append(f"codeql.yml does not analyse {', '.join(missing)}, which the repository holds")
+    if not re.search(r"\n  schedule:\n    - cron: ", codeql):
+        problems.append("codeql.yml has no schedule, so queries GitHub adds to the suite are not run while no one pushes")
+    if not re.search(r"\n +queries: security-and-quality\n", codeql):
+        problems.append("codeql.yml must run the security-and-quality suite")
+    if not re.search(rf"\n +config-file: \./{re.escape(CODEQL_CONFIG)}\n", codeql):
+        problems.append(f"codeql.yml must read {CODEQL_CONFIG}, which leaves the generated client out")
+    elif GENERATED_CLIENT not in (ROOT / CODEQL_CONFIG).read_text(encoding="utf-8"):
+        problems.append(f"{CODEQL_CONFIG} does not leave {GENERATED_CLIENT} out, so alerts would point at generated code")
+    return problems
+
+
 def release_problems():
     """Promote must tag the release image the images job pushed as promoted-<commit> and then fetch it back by the commit alone, because
     that tag is the only thing a server has to tell a tested commit from one that was merely built."""
@@ -251,6 +319,8 @@ def main():
     keys = set(re.findall(r"\n            key: ([a-z0-9-]+)", section))
     problems = image_problems(text) + guardrail_problems(text) + supply_chain_problems(text) + gate_problems(text, "ci.yml", "ci-ok", "promote")
     problems += gate_problems(DOCS_WORKFLOW.read_text(encoding="utf-8"), "docs.yml", "docs-ok", "deploy")
+    problems += report_problems(text)
+    problems += security_problems(text, CODEQL_WORKFLOW.read_text(encoding="utf-8") if CODEQL_WORKFLOW.exists() else None)
     runs = {}
     for key, text, commands in steps(section):
         if key is not None and key not in keys:
@@ -260,6 +330,16 @@ def main():
             match = re.fullmatch(r"(?:[A-Z_]+=\S+\s+)*dotnet test (\S+)(.*)", line)
             if match:
                 runs.setdefault(match.group(1).rstrip("/"), []).append((text, match.group(2).strip(), line))
+
+    folders = {}
+    for line in (line for found in runs.values() for _, _, line in found if not line.startswith(CHAOS_RUN)):
+        report = REPORT.search(line)
+        if report is None or report.group(1) != report.group(2):
+            problems.append(f"`{line}` does not end with `--logger \"trx;LogFileName=<suite>.trx\" --results-directory TestResults/<suite>`, so the job summary and the artifact would leave it out")
+        elif report.group(2) in folders:
+            problems.append(f"two runs write to TestResults/{report.group(2)}, so one TRX would overwrite the other ({folders[report.group(2)]} and {line})")
+        else:
+            folders[report.group(2)] = line
 
     projects = sorted(p.parent for p in (ROOT / "tests").glob("*/*/*.csproj") if p.parent.parent.name != "Support")
     gated = 0
@@ -277,7 +357,7 @@ def main():
         if not any(not line.startswith(CHAOS_RUN) for _, _, line in found):
             problems.append(f"{relative} only runs its broker chaos tests; the rest of the project needs a full run too")
         for step, arguments, line in found:
-            rest = arguments.replace("--no-build", "").replace("--nologo", "").strip()
+            rest = REPORT.sub("", arguments).replace("--no-build", "").replace("--nologo", "").strip()
             if line.startswith(CHAOS_RUN) and rest == CHAOS_FILTER:
                 if CHAOS_VERIFY not in step:
                     problems.append(f"{relative} runs its broker chaos tests without '{CHAOS_VERIFY}', so a run that skipped them all would pass")

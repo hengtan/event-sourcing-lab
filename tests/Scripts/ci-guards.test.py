@@ -42,6 +42,8 @@ action_scripts = load("action-scripts")
 hygiene = load("workflow-hygiene")
 invariants = load("ci-invariants")
 trx = load("ci-trx-ran")
+summary = load("ci-test-summary")
+CODEQL = (ROOT / ".github" / "workflows" / "codeql.yml").read_text(encoding="utf-8")
 cd_guard = load("cd-guard")
 
 
@@ -140,10 +142,10 @@ class PipelineGraph(unittest.TestCase):
         self.assertIn("problems found: 0", done.stdout)
 
     def test_ci_ok_has_to_wait_for_every_job_except_promote(self):
-        for job in ("guardrails", "images", "supply-chain", "checks", "build-and-unit", "web-bundle", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot"):
+        for job in ("guardrails", "images", "supply-chain", "checks", "build-and-unit", "web-bundle", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot", "dependency-review"):
             with self.subTest(job=job):
-                names = [name for name in ("guardrails", "images", "supply-chain", "checks", "build-and-unit", "web-bundle", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot") if name != job]
-                broken = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot]\n", f"    needs: [{', '.join(names)}]\n")
+                names = [name for name in ("guardrails", "images", "supply-chain", "checks", "build-and-unit", "web-bundle", "integration", "contracts-and-front", "e2e", "docs-live", "docs-image", "vps-boot", "dependency-review") if name != job]
+                broken = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review]\n", f"    needs: [{', '.join(names)}]\n")
 
                 self.assertOneProblem(self.ci(broken), f"ci-ok does not wait for {job}")
 
@@ -207,7 +209,7 @@ class PipelineGraph(unittest.TestCase):
         self.assertOneProblem(self.ci(broken), "grants packages: write to every job")
 
     def test_ci_ok_cannot_wait_for_promote(self):
-        broken = swap(CI, "vps-boot]\n    runs-on: ubuntu-latest\n    timeout-minutes: 5", "vps-boot, promote]\n    runs-on: ubuntu-latest\n    timeout-minutes: 5")
+        broken = swap(CI, "dependency-review]\n    runs-on: ubuntu-latest\n    timeout-minutes: 5", "dependency-review, promote]\n    runs-on: ubuntu-latest\n    timeout-minutes: 5")
 
         self.assertOneProblem(self.ci(broken), "ci-ok waits for promote")
 
@@ -237,7 +239,7 @@ class PipelineGraph(unittest.TestCase):
                 self.assertOneProblem(self.ci(swap(CI, old, new)), "ci-ok must pass `NEEDS: ${{ toJSON(needs) }}` to `python3 scripts/ci-ok.py`")
 
     def test_promote_has_to_wait_for_ci_ok(self):
-        broken = swap(CI, "vps-boot, ci-ok]\n", "vps-boot]\n")
+        broken = swap(CI, "dependency-review, ci-ok]\n", "dependency-review]\n")
 
         self.assertOneProblem(self.ci(broken), "promote does not wait for ci-ok")
 
@@ -265,7 +267,7 @@ class PipelineGraph(unittest.TestCase):
         self.assertIn("job supply-chain can write packages but does not wait for guardrails", problems[1])
 
     def test_waiting_for_the_guardrails_through_another_job_counts(self):
-        through = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]\n", "    needs: [images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]\n")
+        through = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n", "    needs: [images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n")
 
         self.assertEqual(guard.guardrail_problems(through), [])
         self.assertIn("guardrails", guard.waits_for(guard.jobs(through), "promote"))
@@ -364,7 +366,7 @@ class SupplyChain(unittest.TestCase):
         self.assertIn("--optional", problems[1])
 
     def test_ci_ok_and_promote_wait_for_the_signing_job(self):
-        broken = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]\n", "    needs: [guardrails, images, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]\n")
+        broken = swap(CI, "    needs: [guardrails, images, supply-chain, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n", "    needs: [guardrails, images, checks, build-and-unit, web-bundle, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]\n")
 
         problems = guard.gate_problems(broken, "ci.yml", "ci-ok", "promote")
 
@@ -828,6 +830,293 @@ class BrokerChaosRun(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("runs its broker chaos tests without 'python3 scripts/ci-trx-ran.py", out.getvalue())
         self.assertIn("problems found: 1", out.getvalue())
+
+
+def guard_on(test, workflow):
+    """Runs the whole pipeline guard against a copy of ci.yml, and returns its exit code and what it printed."""
+    folder = tempfile.mkdtemp()
+    test.addCleanup(shutil.rmtree, folder)
+    path = pathlib.Path(folder) / "ci.yml"
+    path.write_text(workflow, encoding="utf-8")
+    original = guard.WORKFLOW
+    guard.WORKFLOW = path
+    test.addCleanup(setattr, guard, "WORKFLOW", original)
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        code = guard.main()
+    return code, out.getvalue()
+
+
+class TestReports(unittest.TestCase):
+    """Every integration run writes a TRX file of its own, and the unit job and each integration leg publish the summary and the files."""
+
+    BFF = 'dotnet test tests/Integration/Lab.Bff.IntegrationTests --no-build --nologo --logger "trx;LogFileName=bff.trx" --results-directory TestResults/bff --collect "XPlat Code Coverage"\n'
+
+    def test_the_real_workflow_passes(self):
+        self.assertEqual(guard.report_problems(CI), [])
+
+    def test_a_run_without_its_report_is_refused(self):
+        code, out = guard_on(self, swap(CI, self.BFF, "dotnet test tests/Integration/Lab.Bff.IntegrationTests --no-build --nologo\n"))
+
+        self.assertEqual(code, 1)
+        self.assertIn("Lab.Bff.IntegrationTests --no-build --nologo` does not end with", out)
+        self.assertIn("problems found: 1", out)
+
+    def test_the_report_and_the_coverage_are_the_only_options_a_run_may_add(self):
+        hidden = 'dotnet test tests/Integration/Lab.Bff.IntegrationTests --no-build --nologo --filter "Category=Fast" --logger "trx;LogFileName=bff.trx" --results-directory TestResults/bff --collect "XPlat Code Coverage"\n'
+        code, out = guard_on(self, swap(CI, self.BFF, hidden))
+
+        self.assertEqual(code, 1)
+        self.assertIn("""is run with '--filter "Category=Fast"', which could leave gated tests out""", out)
+
+    def test_coverage_is_optional_but_the_report_is_not(self):
+        code, out = guard_on(self, swap(CI, self.BFF, self.BFF.replace(' --collect "XPlat Code Coverage"', "")))
+
+        self.assertEqual(code, 0, out)
+
+    def test_the_file_has_to_be_named_after_its_folder(self):
+        code, out = guard_on(self, swap(CI, self.BFF, self.BFF.replace("LogFileName=bff.trx", "LogFileName=other.trx")))
+
+        self.assertEqual(code, 1)
+        self.assertIn("does not end with", out)
+
+    def test_two_runs_cannot_share_a_folder(self):
+        code, out = guard_on(self, swap(CI, self.BFF, self.BFF.replace("bff", "transfers").replace("Lab.Transfers", "Lab.Bff")))
+
+        self.assertEqual(code, 1)
+        self.assertIn("two runs write to TestResults/transfers", out)
+        self.assertIn("problems found: 1", out)
+
+    def test_each_job_writes_the_summary_and_keeps_the_files(self):
+        for job, piece, fragment in (
+            ("build-and-unit", '        run: python3 scripts/ci-test-summary.py --skips count "Build and unit tests"', "job build-and-unit does not write its test results"),
+            ("integration", '          python3 scripts/ci-test-summary.py "$TITLE"', "job integration does not write its test results"),
+            ("build-and-unit", "          name: test-results-unit\n          path: TestResults\n", "job build-and-unit does not keep TestResults"),
+            ("integration", "          name: test-results-integration-${{ matrix.key }}\n          path: TestResults\n", "job integration does not keep TestResults"),
+        ):
+            with self.subTest(job=job, piece=piece):
+                broken = swap(CI, piece, piece.replace("ci-test-summary", "ci-other").replace("TestResults\n", "Elsewhere\n", 1))
+
+                problems = guard.report_problems(broken)
+
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(fragment, problems[0])
+
+
+class SecurityChecks(unittest.TestCase):
+    """Dependency review gates each pull request through ci-ok, and CodeQL covers every language the repository holds."""
+
+    STEP = "        if: github.event_name == 'pull_request'\n        uses: actions/dependency-review-action@"
+
+    def assertOneProblem(self, problems, fragment):
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(fragment, problems[0])
+
+    def test_the_real_workflows_pass(self):
+        self.assertEqual(guard.security_problems(CI, CODEQL), [])
+
+    def test_ci_has_to_have_a_dependency_review_job(self):
+        broken = swap(CI, "\n  dependency-review:\n", "\n  dependency-check:\n")
+
+        self.assertOneProblem(guard.security_problems(broken, CODEQL), "ci.yml has no dependency-review job")
+
+    def test_the_review_job_runs_on_every_event_and_only_its_step_is_conditional(self):
+        broken = swap(CI, "\n  dependency-review:\n    name:", "\n  dependency-review:\n    if: github.event_name == 'pull_request'\n    name:")
+
+        self.assertOneProblem(guard.security_problems(broken, CODEQL), "dependency-review has a job-level `if:`")
+
+    def test_the_review_step_runs_on_pull_requests(self):
+        for condition in ("", "        if: github.event_name == 'push'\n", "        if: always()\n"):
+            with self.subTest(condition=condition):
+                broken = swap(CI, self.STEP, condition + "        uses: actions/dependency-review-action@")
+
+                self.assertOneProblem(guard.security_problems(broken, CODEQL), "the review step must run under exactly")
+
+    def test_the_review_fails_on_high_or_lower(self):
+        for severity in ("critical", "none"):
+            with self.subTest(severity=severity):
+                broken = swap(CI, "          fail-on-severity: high\n", f"          fail-on-severity: {severity}\n")
+
+                self.assertOneProblem(guard.security_problems(broken, CODEQL), "must set `fail-on-severity` to high or lower")
+
+    def test_codeql_has_to_exist(self):
+        self.assertOneProblem(guard.security_problems(CI, None), "there is no .github/workflows/codeql.yml")
+
+    def test_codeql_analyses_every_language(self):
+        for language in ("csharp", "javascript-typescript", "python", "actions"):
+            with self.subTest(language=language):
+                languages = ", ".join(name for name in ("csharp", "javascript-typescript", "python", "actions") if name != language)
+                broken = swap(CODEQL, "language: [csharp, javascript-typescript, python, actions]", f"language: [{languages}]")
+
+                self.assertOneProblem(guard.security_problems(CI, broken), f"codeql.yml does not analyse {language}")
+
+    def test_codeql_runs_weekly_with_the_full_suite_and_the_config_file(self):
+        for piece, replacement, fragment in (
+            ("  schedule:\n    - cron: ", "  merge_group:\n    - cron: ", "codeql.yml has no schedule"),
+            ("          queries: security-and-quality\n", "          queries: security-extended\n", "security-and-quality suite"),
+            ("          config-file: ./.github/codeql/codeql-config.yml\n", "", "must read .github/codeql/codeql-config.yml"),
+        ):
+            with self.subTest(piece=piece):
+                self.assertOneProblem(guard.security_problems(CI, swap(CODEQL, piece, replacement)), fragment)
+
+    def test_the_config_leaves_the_generated_client_out(self):
+        self.assertIn("  - clients/typescript/src/generated\n", (ROOT / ".github" / "codeql" / "codeql-config.yml").read_text(encoding="utf-8"))
+
+
+class TestSummary(unittest.TestCase):
+    """The job summary names each failure and each skip, counts per assembly and merges coverage, and never decides the result itself."""
+
+    def trx(self, folder, name, assembly, outcomes, messages=None):
+        results = []
+        for index, outcome in enumerate(outcomes):
+            message = (messages or {}).get(index)
+            error = f"<Output><ErrorInfo><Message>{message}</Message></ErrorInfo></Output>" if message else ""
+            results.append(f'<UnitTestResult testName="{assembly}.T{index}" outcome="{outcome}">{error}</UnitTestResult>')
+        counters = 'total="{0}" passed="{1}" failed="{2}" notExecuted="{3}"'.format(
+            len(outcomes), outcomes.count("Passed"), outcomes.count("Failed"), outcomes.count("NotExecuted"))
+        text = (
+            '<?xml version="1.0" encoding="utf-8"?>\n<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">'
+            '<Times start="2026-01-01T10:00:00.1234567+00:00" finish="2026-01-01T10:00:02.6234567+00:00" />'
+            f'<TestDefinitions><UnitTest storage="/x/{assembly.lower()}.dll"><TestMethod codeBase="/x/bin/{assembly}.dll" /></UnitTest></TestDefinitions>'
+            f'<Results>{"".join(results)}</Results><ResultSummary outcome="Completed"><Counters {counters} /></ResultSummary></TestRun>'
+        )
+        path = pathlib.Path(folder) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def cobertura(self, folder, name, lines, source=None, filename="C.cs", more=""):
+        rows = "".join(
+            f'<line number="{number}" hits="{hits}"' + (f' branch="True" condition-coverage="50% ({branch})"' if branch else ' branch="False"') + " />"
+            for number, hits, branch in lines)
+        sources = f"<sources><source>{source}</source></sources>" if source else ""
+        text = (
+            f'<coverage>{sources}<packages><package name="Lab.Ledger"><classes><class name="C" filename="{filename}"><lines>{rows}</lines></class>'
+            f'{more}</classes></package></packages></coverage>')
+        path = pathlib.Path(folder) / name / "coverage.cobertura.xml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def folder(self, name):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        path = pathlib.Path(root) / name
+        path.mkdir()
+        return path
+
+    def test_one_row_per_assembly_with_its_counts_and_time(self):
+        suite = self.folder("unit")
+        self.trx(suite, "a.trx", "Lab.Ledger.Tests", ["Passed", "Passed", "NotExecuted"])
+        self.trx(suite, "b.trx", "Lab.Accounts.Tests", ["Passed"])
+
+        done = run("ci-test-summary.py", "Unit", str(suite))
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("| unit | Lab.Ledger.Tests | passed, with skips | 3 | 2 | 0 | 1 | 2.5 s |", done.stdout)
+        self.assertIn("| unit | Lab.Accounts.Tests | passed | 1 | 1 | 0 | 0 | 2.5 s |", done.stdout)
+
+    def test_a_failed_test_is_listed_with_the_first_line_of_its_message_and_the_script_still_exits_0(self):
+        suite = self.folder("ledger")
+        self.trx(suite, "ledger.trx", "Lab.Ledger.IntegrationTests", ["Passed", "Failed"], {1: "Expected 0 | got 5\nat Ledger.cs:12"})
+
+        done = run("ci-test-summary.py", "Integration", str(suite))
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("| ledger | Lab.Ledger.IntegrationTests | failed | 2 | 1 | 1 | 0 |", done.stdout)
+        self.assertIn("| ledger | `Lab.Ledger.IntegrationTests.T1` | Expected 0 / got 5 |", done.stdout)
+        self.assertNotIn("Ledger.cs:12", done.stdout)
+
+    def test_each_skipped_test_is_named_unless_the_job_asks_for_the_count(self):
+        suite = self.folder("messaging")
+        self.trx(suite, "messaging.trx", "Lab.Messaging.IntegrationTests", ["Passed", "NotExecuted", "NotExecuted"])
+
+        named = run("ci-test-summary.py", "Integration", str(suite))
+        counted = run("ci-test-summary.py", "--skips", "count", "Unit", str(suite))
+
+        self.assertIn("- messaging: `Lab.Messaging.IntegrationTests.T1`", named.stdout)
+        self.assertIn("- messaging: `Lab.Messaging.IntegrationTests.T2`", named.stdout)
+        self.assertNotIn("`Lab.Messaging.IntegrationTests.T1`", counted.stdout)
+        self.assertIn("2 tests skipped themselves.", counted.stdout)
+
+    def test_coverage_is_the_union_of_every_report_of_the_suite(self):
+        suite = self.folder("unit")
+        self.trx(suite, "a.trx", "Lab.Ledger.Tests", ["Passed"])
+        self.cobertura(suite, "first", [(1, 1, None), (2, 0, None), (3, 1, "1/2"), (4, 0, None)])
+        self.cobertura(suite, "second", [(1, 0, None), (2, 3, None), (3, 1, "2/2"), (4, 0, None)])
+        self.cobertura(suite, "run/In/host", [(1, 1, None), (2, 0, None), (3, 1, "1/2"), (4, 0, None)])
+
+        done = run("ci-test-summary.py", "Unit", str(suite))
+
+        self.assertIn("| unit | Lab.Ledger | 75.0% | 3 of 4 | 100.0% |", done.stdout)
+
+    def test_one_file_under_different_source_roots_is_counted_once(self):
+        suite = self.folder("unit")
+        self.trx(suite, "a.trx", "Lab.Ledger.Tests", ["Passed"])
+        self.cobertura(suite, "first", [(1, 1, None), (2, 0, None), (3, 1, "1/2")], "/w/lab/", "src/Services/Ledger/Lab.Ledger/C.cs")
+        self.cobertura(suite, "second", [(1, 0, None), (2, 1, None), (3, 1, "2/2")], "/w/lab/src/", "Services/Ledger/Lab.Ledger/C.cs")
+        self.cobertura(suite, "third", [(1, 0, None), (2, 0, None), (3, 0, "0/2")], "/w/lab/src/Services/", "Ledger/Lab.Ledger/C.cs")
+
+        done = run("ci-test-summary.py", "Unit", str(suite))
+
+        self.assertIn("| unit | Lab.Ledger | 100.0% | 3 of 3 | 100.0% |", done.stdout)
+
+    def test_the_same_name_under_different_source_roots_is_two_files(self):
+        suite = self.folder("unit")
+        self.trx(suite, "a.trx", "Lab.Ledger.Tests", ["Passed"])
+        self.cobertura(suite, "first", [(1, 1, None), (2, 1, None)], "/w/lab/src/Services/Ledger/", "C.cs")
+        self.cobertura(suite, "second", [(1, 0, None), (2, 0, None)], "/w/lab/src/Services/Accounts/", "C.cs")
+
+        done = run("ci-test-summary.py", "Unit", str(suite))
+
+        self.assertIn("| unit | Lab.Ledger | 50.0% | 2 of 4 | n/a |", done.stdout)
+
+    def test_a_report_with_several_roots_takes_the_root_under_which_the_file_exists(self):
+        suite = self.folder("unit")
+        tree = self.folder("tree")
+        (tree / "b" / "Ledger").mkdir(parents=True)
+        (tree / "b" / "Ledger" / "C.cs").write_text("", encoding="utf-8")
+        self.trx(suite, "a.trx", "Lab.Ledger.Tests", ["Passed"])
+        self.cobertura(suite, "first", [(1, 1, None), (2, 0, None)], f"{tree}/b/", "Ledger/C.cs")
+        several = f"{tree}/a/</source><source>{tree}/b/"
+        self.cobertura(suite, "second", [(1, 0, None), (2, 1, None)], several, "Ledger/C.cs")
+
+        done = run("ci-test-summary.py", "Unit", str(suite))
+
+        self.assertIn("| unit | Lab.Ledger | 100.0% | 2 of 2 | n/a |", done.stdout)
+
+    def test_generated_code_under_obj_is_left_out_of_the_coverage(self):
+        suite = self.folder("unit")
+        self.trx(suite, "a.trx", "Lab.Ledger.Tests", ["Passed"])
+        generator = ('<class name="G" filename="src/Lab.Ledger/obj/Debug/net9.0/Gen/RegexGenerator.g.cs"><lines>'
+                     '<line number="1" hits="0" branch="False" /><line number="2" hits="0" branch="False" /></lines></class>')
+        self.cobertura(suite, "first", [(1, 1, None), (2, 0, None)], "/w/lab/", "src/Lab.Ledger/Ledger.cs", generator)
+
+        done = run("ci-test-summary.py", "Unit", str(suite))
+
+        self.assertIn("| unit | Lab.Ledger | 50.0% | 1 of 2 | n/a |", done.stdout)
+
+    def test_a_folder_without_results_says_so_instead_of_disappearing(self):
+        suite = self.folder("bff")
+
+        done = run("ci-test-summary.py", "Integration", str(suite), str(suite.parent / "missing"))
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("| bff | | no results |", done.stdout)
+        self.assertIn("| missing | | no results |", done.stdout)
+        self.assertIn("No coverage report was found.", done.stdout)
+
+    def test_an_unreadable_file_is_left_out_without_failing_the_job(self):
+        suite = self.folder("unit")
+        (suite / "broken.trx").write_text("<TestRun", encoding="utf-8")
+        self.trx(suite, "good.trx", "Lab.Ledger.Tests", ["Passed"])
+
+        done = run("ci-test-summary.py", "Unit", str(suite))
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("| unit | Lab.Ledger.Tests | passed | 1 |", done.stdout)
+
+    def test_wrong_arguments_are_a_usage_error(self):
+        for arguments in ((), ("Only a title",), ("--skips", "all", "Unit", "x")):
+            with self.subTest(arguments=arguments):
+                self.assertEqual(run("ci-test-summary.py", *arguments).returncode, 2)
 
 
 class Repository(unittest.TestCase):

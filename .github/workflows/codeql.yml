@@ -1,0 +1,52 @@
+name: codeql
+
+# Static analysis of every language the repository holds: the services in C#, the console, the typed client and the docs portals in
+# JavaScript and TypeScript, the CI and VPS scripts in Python, and the workflows and composite actions themselves. Every language is read
+# without a build (build-mode none), so the analysis needs no stack and no restore and each language finishes in minutes. The query suite is
+# security-and-quality, and the alerts land in the repository's code scanning page. A pull request runs it against its own change, every push
+# to main refreshes the baseline, and the weekly run catches the queries GitHub adds to the suite when no one is pushing. This workflow is not
+# part of ci-ok: code scanning reports its own check, and a branch rule asks for it separately once the first alerts are triaged.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: codeql-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: CodeQL, ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [csharp, javascript-typescript, python, actions]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Initialise CodeQL without a build, with the generated code left out
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-and-quality
+          config-file: ./.github/codeql/codeql-config.yml
+      - name: Analyse and upload the results to code scanning
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
