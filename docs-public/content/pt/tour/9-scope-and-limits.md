@@ -4,7 +4,8 @@ short: Escopo e limites
 lead: O que testes ou uma execução real provam, o que é simulado e o que ainda não está provado.
 icon: logs
 sources:
-  - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
   - docs/ROADMAP-PRODUTO.md
   - docs/AGENTES.md
   - docs/BANCO-SIMULADO.md

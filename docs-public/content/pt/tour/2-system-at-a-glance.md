@@ -8,6 +8,8 @@ sources:
   - docs/ARQUITETURA.md
   - docs/diagramas/fontes/system-overview.json
   - README.md
+  - docs/en/PROOF-MATRIX.md
+  - docs/MATRIZ-DE-PROVA.md
 links:
   - Contas | area:accounts
   - Decisão: por que Event Sourcing | decision:event-sourcing

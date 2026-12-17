@@ -266,6 +266,8 @@ jobs:
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: make init writes a complete .env and never replaces a value that is set
+        run: make init-test
       - name: Demo seed timeline meets its targets
         run: make seed-check
       - name: VPS deploy rolls back by digest when a release fails (fake server, no network)

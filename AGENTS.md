@@ -91,6 +91,7 @@ A checagem mecânica cobre as quatro primeiras linhas da tabela e, da quinta, s�
 
 - Toda mudança de comportamento ou de arquitetura atualiza os docs de estudo (`docs/` em pt-BR e o espelho em inglês) **e** a página pública cujas fontes mudaram (`docs-public/content/en` e `pt`, um arquivo por idioma, mesmos ids e mesmas fontes).
 - Cada página pública declara `sources:` com arquivos do repositório. O CI falha quando uma fonte muda e a página não foi reconhecida de novo. Leia a página nos dois idiomas, edite se preciso, depois rode `make docs-public-ack`.
+- A matriz Provado, Simulado e Não provado mora em `docs/MATRIZ-DE-PROVA.md` e `docs/en/PROOF-MATRIX.md`, com as mesmas linhas nos dois idiomas. O README mostra o produto na primeira tela, traz só o resumo de três linhas da matriz e tem um orçamento de linhas e palavras cobrado por `docs-public/tests/readme.test.mjs`, então material longo vai para `docs/` e ganha uma linha no índice (`docs/README.md` e `docs/en/README.md`).
 - `make docs-public` gera o site público, `make docs-public-check` roda a checagem de fontes e os testes, `make docs-study` abre a edição de estudo (Docusaurus). A edição pública não cita empresa, processo seletivo, material pessoal de preparo, credencial nem número sem fonte.
 
 ## Decisões
