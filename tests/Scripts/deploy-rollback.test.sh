@@ -941,6 +941,35 @@ expect_eq "$rc" 2 "once a build is proven, a failed deploy by digest rolls back 
 expect_grep "result=rolled-back	smoke=pass	images=none, built on the server" "$dir/srv/releases.log" "rolled-back line"
 finish "$before"
 
+scenario "a build on the server that fails partway over a stack changed by a docs deploy makes a later failed deploy by digest refuse to roll back to it"
+before=$failures
+deploy "$dir" A >/dev/null
+sed -i.bak '/^LAB_IMAGE_DOCS=/d; /^LAB_IMAGE_STUDY=/d' "$dir/srv/images.env"
+rm -f "$dir/srv/images.env.bak" "$dir/srv/release.proven"
+rc=$(deploy "$dir" B LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1 FAKE_BUILD_FAIL=1)
+expect_eq "$rc" 1 "failed build exit code"
+expect_eq "$(test -e "$dir/srv/local-images.rebuilt" && echo yes || echo no)" yes "the server records that lab/*:local was rebuilt"
+rc=$(deploy "$dir" C FAKE_BROKEN_HEALTH="$c")
+expect_eq "$rc" 3 "failed deploy by digest exit code"
+expect_grep "an earlier LAB_BUILD_ON_VPS=1 build that did not finish has rebuilt lab/\*:local" "$dir/out.log" "refusal message"
+expect_no_grep "ROLLED BACK" "$dir/out.log" "no rollback is claimed"
+expect_no_grep "result=rolled-back" "$dir/srv/releases.log" "no rolled-back line"
+expect_eq "$(proven_marker "$dir")" no "nothing is marked as proven"
+finish "$before"
+
+scenario "a build on the server over a stack changed by a docs deploy that then fails exits 3 instead of claiming a rollback"
+before=$failures
+deploy "$dir" A >/dev/null
+sed -i.bak '/^LAB_IMAGE_DOCS=/d; /^LAB_IMAGE_STUDY=/d' "$dir/srv/images.env"
+rm -f "$dir/srv/images.env.bak" "$dir/srv/release.proven"
+rc=$(deploy "$dir" B LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1 FAKE_BROKEN_HEALTH="transfers=none")
+expect_eq "$rc" 3 "exit code"
+expect_grep "this deploy rebuilt the lab/\*:local images that stack ran" "$dir/out.log" "message"
+expect_no_grep "ROLLED BACK" "$dir/out.log" "no rollback is claimed"
+expect_no_grep "result=rolled-back" "$dir/srv/releases.log" "no rolled-back line"
+expect_eq "$(proven_marker "$dir")" no "nothing is marked as proven"
+finish "$before"
+
 scenario "a build on the server stopped by Ctrl-C leaves the stack unproven and marked as rebuilt"
 before=$failures
 deploy "$dir" A LAB_BUILD_ON_VPS=1 LAB_ALLOW_DIRTY=1 >/dev/null
