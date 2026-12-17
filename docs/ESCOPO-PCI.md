@@ -64,12 +64,14 @@ Cada regra foi quebrada de propósito, o teste ficou vermelho, e o código volto
 | `forbidden_name` sempre falso no script | 12 casos de `test_pci_scope.py` |
 | Luhn sempre verdadeiro, no script e no `CardData` | o caso `4111111111111112`, que deixou de ser recusado como não cartão |
 | não separar GUIDs e ids de trace antes de procurar | quatro casos de `CardDataTests` com GUID, `traceparent`, `SpanId` e `span_id` |
+| não separar os nomes que o MongoDB dá às coleções e aos índices | dois casos de `CardDataTests` e três de `test_pci_scope.py`, com `index-1-`, `collection-0-` e o número negativo |
 
 ## Os limites da heurística
 
 Um detector de número de cartão sempre erra para algum lado, por isso as escolhas ficam escritas aqui.
 
 - Ids hexadecimais estão cheios de dígitos. Um span id de 16 caracteres só com dígitos decimais passa no Luhn e no BIN de vez em quando, e um GUID também, quando juntamos dois grupos. O primeiro rascunho, que não separava esses ids, falhou uma vez numa rodada da suíte do Accounts e não repetiu a falha nas rodadas seguintes, o que bate com esse tipo de falso positivo. Por isso a busca ignora uma sequência colada a letra ou dígito, porque ela faz parte de um token maior, e antes de procurar separa os GUIDs, o cabeçalho `traceparent` e os valores de `TraceId`, `SpanId` e `ParentId` (em qualquer caixa, com `_` ou `-`). O custo é que um número escrito dentro de um desses campos, ou colado a uma palavra, como `Padaria4111111111111111`, passa.
+- O MongoDB dá a cada coleção e a cada índice um nome interno com um número aleatório de até 19 dígitos, como `collection-0-<número>` e `index-1-<número>`, e escreve esse nome no log a cada subida. De tempos em tempos o número sorteado começa com prefixo de bandeira e passa no Luhn: foi assim que a varredura dos logs no CI falhou num commit do `main` que não mexia em nada disso, com 124 achados que eram o mesmo nome repetido no log do MongoDB. Por isso esses dois formatos também são separados antes da busca, inclusive quando o número sai negativo e o nome fica com dois hifens. O custo é o mesmo dos ids: um número escrito exatamente depois de `index-1-` ou `collection-0-` passa, enquanto um cartão ao lado do nome, na mesma linha, continua sendo achado.
 - Maestro nas faixas 63 e 67 fica de fora, porque os ticks do .NET começam com 63 e virariam cartão em qualquer log.
 - Um número com dígitos a mais grudados por espaço, como `4111 1111 1111 1111 5`, é lido como uma sequência só de 17 dígitos e pode não ser achado.
 - Um número de 13 a 19 dígitos que passa no Luhn e tem prefixo de bandeira é recusado no estabelecimento e na `reference` mesmo que não seja um cartão. Num campo de estabelecimento isso é raro, e o cliente recebe um código estável para mudar o texto.
