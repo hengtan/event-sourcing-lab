@@ -2,6 +2,8 @@
 
 # Roteiro de demo, 10 minutos
 
+> O roteiro de referência agora é um só: [o roteiro de 12 minutos](../docs-public/content/pt/walkthrough.md), em cinco paradas pela demo ao vivo, em que cada afirmação cita o teste que a prova ou um número medido, e uma checagem no CI (`docs-public/tests/walkthrough.test.mjs`) falha quando um teste citado some. Este roteiro mais antigo, focado no checkout, continua aqui como material de estudo.
+
 Com este roteiro você apresenta o lab em dez minutos, do event sourcing ao outbox, sabendo o que mostrar e o que dizer em cada momento. Tudo aqui foi executado de verdade, e a saída mostrada vem do `make demo`.
 
 ## Preparo, antes de começar

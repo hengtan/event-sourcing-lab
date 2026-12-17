@@ -86,8 +86,8 @@ In Mongo, `PendingSince` and `PasswordChangedAt` are stored as ISO 8601 text, wh
 |---|---|---|---|
 | `Auth:PasswordResetMinutes` | 30 | 5 to 120 | How long a reset link works |
 | `Auth:PasswordResetMaxPerHour` | 3 | 1 to 100 | Requests per address per hour |
-| `RateLimit:PasswordResetRequest` | 3 per 60 s | | Requests per IP |
-| `RateLimit:PasswordReset` | 10 per 60 s | | Confirmations per IP |
+| `RateLimit:PasswordResetRequest` | 3 per 60 s | | Requests per IP. In Compose, `RATE_LIMIT_PASSWORD_RESET_REQUEST_PERMIT` |
+| `RateLimit:PasswordReset` | 10 per 60 s | | Confirmations per IP. In Compose, `RATE_LIMIT_PASSWORD_RESET_PERMIT` |
 | `Auth:PendingAccountDays` | 7 | 1 to 365, longer than the confirmation window | Maximum age of a pending account |
 | `Auth:PendingCleanupMinutes` | 60 | 1 to 1440 | How often the sweep runs |
 

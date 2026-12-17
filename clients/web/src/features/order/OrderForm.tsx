@@ -50,7 +50,7 @@ export function OrderForm({ api, onStarted }: Props) {
     try {
       const result = await api.inventory.PUT("/stock/{sku}", { params: { path: { sku: target }, header: {} }, body: { available: 10 } });
       if (result.data) setStock(t("order.stockLevel", { sku: result.data.sku, available: result.data.available }));
-      else setProblem(t("order.restockFailed"));
+      else setProblem(t(result.response.status === 403 ? "order.restockStaffOnly" : "order.restockFailed"));
     } catch (e) {
       setProblem(explain(e));
     }

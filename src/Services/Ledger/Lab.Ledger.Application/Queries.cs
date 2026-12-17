@@ -19,11 +19,24 @@ public interface ILedgerQueries
     Task<PayoutResponse?> PayoutAsync(Guid id, CancellationToken ct);
 
     Task<FundHoldResponse?> FundHoldAsync(Guid id, CancellationToken ct);
+
+    /// <summary>
+    /// The answer of a keyed write, here and in the three overloads below: the aggregate as the last event of <paramref name="step"/> that
+    /// belongs to <paramref name="key"/> left it, whatever happened to it afterwards, so the first answer and a retry after a crash say the
+    /// same. When the key left no event of its own, because the write found its work already done, the answer is the aggregate as it stands now.
+    /// </summary>
+    Task<DepositResponse?> DepositAsync(Guid id, KeyedStep step, string key, CancellationToken ct);
+
+    Task<CardPaymentResponse?> CardAsync(Guid id, KeyedStep step, string key, CancellationToken ct);
+
+    Task<PayoutResponse?> PayoutAsync(Guid id, KeyedStep step, string key, CancellationToken ct);
+
+    Task<FundHoldResponse?> FundHoldAsync(Guid id, KeyedStep step, string key, CancellationToken ct);
 }
 
 public sealed class LedgerQueries(
     IJournalStore journals, IAggregateRepository<TermDeposit, Guid> deposits, IAggregateRepository<CardPayment, Guid> cards, IAggregateRepository<Payout, Guid> payouts,
-    IAggregateRepository<FundHold, Guid> holds)
+    IAggregateRepository<FundHold, Guid> holds, KeyedEffects effects)
     : ILedgerQueries
 {
     public Task<WalletResponse> WalletAsync(string tenantId, Guid customerId, string currency, CancellationToken ct) =>
@@ -39,25 +52,37 @@ public sealed class LedgerQueries(
         return new TrialBalanceResponse(tenantId, sum == 0, (long)Int128.Clamp(sum, long.MinValue, long.MaxValue), balances);
     }
 
-    public async Task<DepositResponse?> DepositAsync(Guid id, CancellationToken ct) =>
-        await deposits.LoadAsync(id, ct) is { } d
-            ? new DepositResponse(d.Id, d.CustomerId, d.TenantId, d.Currency, d.Principal, d.Reward, d.TermDays, d.RewardBasisPoints, d.Merchant, d.Status.ToString(), d.MaturesAt)
-            : null;
+    public async Task<DepositResponse?> DepositAsync(Guid id, CancellationToken ct) => await deposits.LoadAsync(id, ct) is { } d ? View(d) : null;
 
-    public async Task<CardPaymentResponse?> CardAsync(Guid id, CancellationToken ct) =>
-        await cards.LoadAsync(id, ct) is { } c
-            ? new CardPaymentResponse(c.Id, c.CustomerId, c.TenantId, c.Currency, c.Authorized, c.Captured, c.Merchant, c.Status.ToString())
-            : null;
+    public async Task<CardPaymentResponse?> CardAsync(Guid id, CancellationToken ct) => await cards.LoadAsync(id, ct) is { } c ? View(c) : null;
 
-    public async Task<PayoutResponse?> PayoutAsync(Guid id, CancellationToken ct) =>
-        await payouts.LoadAsync(id, ct) is { } p
-            ? new PayoutResponse(p.Id, p.CustomerId, p.TenantId, p.Currency, p.Amount, p.Destination, p.Status.ToString(), p.TransferId, p.FailureReason)
-            : null;
+    public async Task<PayoutResponse?> PayoutAsync(Guid id, CancellationToken ct) => await payouts.LoadAsync(id, ct) is { } p ? View(p) : null;
 
-    public async Task<FundHoldResponse?> FundHoldAsync(Guid id, CancellationToken ct) =>
-        await holds.LoadAsync(id, ct) is { } h
-            ? new FundHoldResponse(h.Id, h.CustomerId, h.TenantId, h.Currency, h.Amount, h.Captured, h.Released, h.Merchant, h.Status.ToString(), h.PlacedAt, h.ExpiresAt)
-            : null;
+    public async Task<FundHoldResponse?> FundHoldAsync(Guid id, CancellationToken ct) => await holds.LoadAsync(id, ct) is { } h ? View(h) : null;
+
+    public async Task<DepositResponse?> DepositAsync(Guid id, KeyedStep step, string key, CancellationToken ct) =>
+        await effects.HistoryAsync(step, id, key, ct) is { } own ? View(TermDeposit.FromHistory(own)) : await DepositAsync(id, ct);
+
+    public async Task<CardPaymentResponse?> CardAsync(Guid id, KeyedStep step, string key, CancellationToken ct) =>
+        await effects.HistoryAsync(step, id, key, ct) is { } own ? View(CardPayment.FromHistory(own)) : await CardAsync(id, ct);
+
+    public async Task<PayoutResponse?> PayoutAsync(Guid id, KeyedStep step, string key, CancellationToken ct) =>
+        await effects.HistoryAsync(step, id, key, ct) is { } own ? View(Payout.FromHistory(own)) : await PayoutAsync(id, ct);
+
+    public async Task<FundHoldResponse?> FundHoldAsync(Guid id, KeyedStep step, string key, CancellationToken ct) =>
+        await effects.HistoryAsync(step, id, key, ct) is { } own ? View(FundHold.FromHistory(own)) : await FundHoldAsync(id, ct);
+
+    private static DepositResponse View(TermDeposit d) =>
+        new(d.Id, d.CustomerId, d.TenantId, d.Currency, d.Principal, d.Reward, d.TermDays, d.RewardBasisPoints, d.Merchant, d.Status.ToString(), d.MaturesAt);
+
+    private static CardPaymentResponse View(CardPayment c) =>
+        new(c.Id, c.CustomerId, c.TenantId, c.Currency, c.Authorized, c.Captured, c.Merchant, c.Status.ToString());
+
+    private static PayoutResponse View(Payout p) =>
+        new(p.Id, p.CustomerId, p.TenantId, p.Currency, p.Amount, p.Destination, p.Status.ToString(), p.TransferId, p.FailureReason);
+
+    private static FundHoldResponse View(FundHold h) =>
+        new(h.Id, h.CustomerId, h.TenantId, h.Currency, h.Amount, h.Captured, h.Released, h.Merchant, h.Status.ToString(), h.PlacedAt, h.ExpiresAt);
 }
 
 /// <summary>The wallet and statement reads, against whichever copy of the book the caller hands in: the primary or a replica.</summary>

@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="en" width="1600" height="1521" viewBox="0 0 1600 1521" role="img" aria-labelledby="title-delivery-deploy desc-delivery-deploy">
+  <title id="title-delivery-deploy">One deploy, from the runner to the server</title>
+  <desc id="desc-delivery-deploy">The deploy job connects with a key the server only lets run its hook, against a pinned host key, and sends deploy with the full commit. The hook checks the request, the hold file, its lock and that the commit is on main, fetches the promoted release image anonymously and runs the deploy script of that commit detached from the session. The script pulls the digests, starts the stack, runs the public smoke and rolls back by digest when something fails. The job then asks for status and checks that the server runs the commit and marked it proven.</desc>
+  <style>
+    text { font-family: 'Geist Variable', 'Geist', -apple-system, 'Helvetica Neue', 'Liberation Sans', Arial, sans-serif; fill: #0e1317; }
+    .title { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle { font-size: 15px; fill: #47525c; }
+    .zone { fill: #f5f6f7; }
+    .zone-inner { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1.5; stroke-dasharray: 8 6; }
+    .zone-label { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #47525c; }
+    .box { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1; }
+    .box-planned { fill: #ffffff; stroke: #8a5100; stroke-width: 1; stroke-dasharray: 5 4; }
+    .note { fill: #ffffff; stroke: #8b959d; stroke-width: 1; stroke-dasharray: 4 4; }
+    .frame { fill: none; stroke: #8b959d; stroke-width: 1; }
+    .frame-tag { fill: #f5f6f7; stroke: #8b959d; stroke-width: 1; }
+    .band { fill: #f5f6f7; }
+    .node-title { font-size: 15px; font-weight: 600; }
+    .node-detail { font-size: 13px; fill: #47525c; }
+    .node-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; fill: #8a5100; }
+    .text { font-size: 12.5px; fill: #47525c; }
+    .label { font-size: 12.5px; fill: #0e1317; }
+    .label-code { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 11.5px; fill: #0a6e94; }
+    .label-fail { fill: #b42318; }
+    .halo { paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+    .halo-zone { paint-order: stroke; stroke: #f5f6f7; stroke-width: 5px; stroke-linejoin: round; }
+    .edge { fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .lifeline { stroke: #8b959d; stroke-width: 1; stroke-dasharray: 3 5; }
+    .num { fill: #0a6e94; }
+    .num-fail { fill: #b42318; }
+    .num-text { font-size: 11.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .icon { color: #0e1317; }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; }
+    .title-big { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+    .subtitle-big { font-size: 19px; fill: #47525c; }
+    .card { fill: #ffffff; stroke: #cdd1d4; stroke-width: 1.5; }
+    .card-accent { fill: #ffffff; stroke: #0a6e94; stroke-width: 2.5; }
+    .card-ok { fill: #ffffff; stroke: #0b7a4b; stroke-width: 2.5; }
+    .card-fail { fill: #ffffff; stroke: #b42318; stroke-width: 2.5; }
+    .card-warn { fill: #ffffff; stroke: #8a5100; stroke-width: 2.5; stroke-dasharray: 8 6; }
+    .f-title { font-size: 25px; font-weight: 600; letter-spacing: -0.01em; }
+    .f-detail { font-size: 19px; fill: #47525c; }
+    .f-tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .f-tag-accent { fill: #0a6e94; }
+    .f-tag-ok { fill: #0b7a4b; }
+    .f-tag-fail { fill: #b42318; }
+    .f-tag-warn { fill: #8a5100; }
+    .f-num { font-size: 22px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+    .f-badge-accent { fill: #0a6e94; }
+    .f-badge-ok { fill: #0b7a4b; }
+    .f-badge-fail { fill: #b42318; }
+    .f-badge-warn { fill: #8a5100; }
+    .f-call-title { font-size: 22px; font-weight: 600; }
+    .f-call { font-size: 19px; fill: #47525c; }
+    .m-head { font-size: 14px; font-weight: 700; letter-spacing: .08em; fill: #47525c; }
+    .m-question { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
+    .m-item { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; font-size: 16px; fill: #0a6e94; }
+    .m-note { font-size: 15px; fill: #47525c; }
+    .m-note-warn { font-size: 15px; fill: #8a5100; }
+    .src { font-size: 11px; fill: #5f6b76; }
+  </style>
+  <defs id="markers">
+    <marker id="m-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#0a6e94" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-grey" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#5f6b76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="m-fail" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M2.5 1.5L8.5 5l-6 3.5" fill="none" stroke="#b42318" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <defs id="icons">
+    <symbol id="i-container" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="7" width="18" height="11" rx="2.5" />
+      <path d="M7.5 7v11M12 7v11M16.5 7v11" stroke="#0a6e94"/>
+      <path d="M5 4.5h14"/>
+    </symbol>
+    <symbol id="i-internet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17" opacity="0.5"/>
+      <ellipse cx="12" cy="12" rx="3.75" ry="8.5" stroke="#0a6e94"/>
+    </symbol>
+    <symbol id="i-proxy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="4" width="6" height="16" rx="2" />
+      <path d="M2.5 12h4.5M5 9.5L7.5 12 5 14.5" stroke="#0a6e94"/>
+      <path d="M16.5 12h5M19 9.5l2.5 2.5-2.5 2.5" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="6.5" rx="2.5" />
+      <rect x="3" y="13.5" width="18" height="6.5" rx="2.5" />
+      <circle cx="7" cy="7.25" r="1" fill="#0a6e94" stroke="none"/>
+      <circle cx="7" cy="16.75" r="1" fill="#0a6e94" stroke="none"/>
+      <path d="M11 7.25h6M11 16.75h6" opacity="0.5"/>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l7.5 3v5.5c0 4.5-3 7.8-7.5 9.5-4.5-1.7-7.5-5-7.5-9.5V6z"/>
+      <path d="M8.75 12l2.25 2.25L15.25 10" stroke="#0a6e94"/>
+    </symbol>
+  </defs>
+  <rect width="1600" height="1521" fill="#ffffff"/>
+  <text x="40" y="64" class="title" data-max="1520">One deploy, from the runner to the server</text>
+  <text x="40" y="92" class="subtitle" data-max="1520">The runner holds a key that can ask for two things. The server fetches what it deploys by itself, and a release that fails its smoke is rolled back by digest.</text>
+  <rect class="frame" x="1056" y="773" width="448" height="232" rx="10"/>
+  <line class="lifeline" x1="160" y1="200" x2="160" y2="1257"/>
+  <line class="lifeline" x1="480" y1="200" x2="480" y2="1257"/>
+  <line class="lifeline" x1="800" y1="200" x2="800" y2="1257"/>
+  <line class="lifeline" x1="1120" y1="200" x2="1120" y2="1257"/>
+  <line class="lifeline" x1="1440" y1="200" x2="1440" y2="1257"/>
+  <rect class="box" data-id="runner" x="40" y="128" width="240" height="72" rx="12"/>
+  <use href="#i-proxy" x="56" y="148" width="32" height="32" class="icon"/>
+  <text x="104" y="159.5" class="node-title" data-max="164">Deploy job</text>
+  <text x="104" y="179.5" class="node-detail" data-max="164">production environment</text>
+  <rect class="box" data-id="hook" x="360" y="128" width="240" height="72" rx="12"/>
+  <use href="#i-shield" x="376" y="148" width="32" height="32" class="icon"/>
+  <text x="424" y="159.5" class="node-title" data-max="164">Server hook</text>
+  <text x="424" y="179.5" class="node-detail" data-max="164">forced command</text>
+  <rect class="box" data-id="ghcr" x="680" y="128" width="240" height="72" rx="12"/>
+  <use href="#i-container" x="696" y="148" width="32" height="32" class="icon"/>
+  <text x="744" y="159.5" class="node-title" data-max="164">GHCR</text>
+  <text x="744" y="179.5" class="node-detail" data-max="164">public packages</text>
+  <rect class="box" data-id="deploy" x="1000" y="128" width="240" height="72" rx="12"/>
+  <use href="#i-server" x="1016" y="148" width="32" height="32" class="icon"/>
+  <text x="1064" y="159.5" class="node-title" data-max="164">Deploy script</text>
+  <text x="1064" y="179.5" class="node-detail" data-max="164">of that commit</text>
+  <rect class="box" data-id="web" x="1320" y="128" width="240" height="72" rx="12"/>
+  <use href="#i-internet" x="1336" y="148" width="32" height="32" class="icon"/>
+  <text x="1384" y="159.5" class="node-title" data-max="164">Public address</text>
+  <text x="1384" y="179.5" class="node-detail" data-max="164">HTTPS</text>
+  <rect class="band" x="40" y="236" width="1520" height="28" rx="8"/>
+  <text x="56" y="255" class="zone-label">ASK: ONLY TWO REQUESTS EXIST</text>
+  <path class="edge" stroke="#0a6e94" d="M160 338L480 338" marker-end="url(#m-accent)"/>
+  <text x="328" y="308" class="label elabel halo" text-anchor="middle" data-max="264">ssh, pinned host key</text>
+  <text x="328" y="325" class="label-code elabel halo" text-anchor="middle" data-max="264">deploy &lt;40-hex sha&gt;</text>
+  <circle class="num" cx="174" cy="338" r="10"/>
+  <text x="174" y="342" class="num-text">1</text>
+  <rect class="note" x="300" y="358" width="360" height="80" rx="10"/>
+  <text x="314" y="380" class="text" data-max="332">Rejects any other text with 64.</text>
+  <text x="314" y="397" class="text" data-max="332">HOLD 78, lock busy 75,</text>
+  <text x="314" y="414" class="text" data-max="332">not on main 65.</text>
+  <path class="edge" stroke="#5f6b76" d="M480 508L800 508" marker-end="url(#m-grey)"/>
+  <text x="648" y="478" class="label elabel halo" text-anchor="middle" data-max="264">anonymous pull</text>
+  <text x="648" y="495" class="label-code elabel halo" text-anchor="middle" data-max="264">release:promoted-&lt;commit&gt;</text>
+  <circle class="num" cx="494" cy="508" r="10"/>
+  <text x="494" y="512" class="num-text">2</text>
+  <path class="edge" stroke="#0a6e94" d="M480 578L1120 578" marker-end="url(#m-accent)"/>
+  <text x="808" y="548" class="label elabel halo" text-anchor="middle" data-max="584">run detached from the session</text>
+  <text x="808" y="565" class="label-code elabel halo" text-anchor="middle" data-max="584">git archive &lt;commit&gt;</text>
+  <circle class="num" cx="494" cy="578" r="10"/>
+  <text x="494" y="582" class="num-text">3</text>
+  <rect class="band" x="40" y="598" width="1520" height="28" rx="8"/>
+  <text x="56" y="617" class="zone-label">DEPLOY: BY DIGEST, PROVEN BY THE SMOKE</text>
+  <path class="edge" stroke="#5f6b76" d="M1120 700L800 700" marker-end="url(#m-grey)"/>
+  <text x="952" y="670" class="label elabel halo" text-anchor="middle" data-max="264">pull the tested digests</text>
+  <text x="952" y="687" class="label-code elabel halo" text-anchor="middle" data-max="264">images.env</text>
+  <circle class="num" cx="1106" cy="700" r="10"/>
+  <text x="1106" y="704" class="num-text">4</text>
+  <path class="edge" stroke="#0a6e94" d="M1120 753L1440 753" marker-end="url(#m-accent)"/>
+  <text x="1288" y="740" class="label elabel halo" text-anchor="middle" data-max="264">public smoke after the swap</text>
+  <circle class="num" cx="1134" cy="753" r="10"/>
+  <text x="1134" y="757" class="num-text">5</text>
+  <path class="edge" stroke="#5f6b76" d="M1120 840L1156 840Q1164 840 1164 848L1164 858Q1164 866 1156 866L1120 866" marker-end="url(#m-grey)"/>
+  <text x="1172" y="836" class="label halo">mark proven, exit 0</text>
+  <circle class="num" cx="1134" cy="840" r="10"/>
+  <text x="1134" y="844" class="num-text">6</text>
+  <line x1="1056" y1="890" x2="1504" y2="890" stroke="#8b959d" stroke-width="1" stroke-dasharray="6 5"/>
+  <text x="1070" y="910" class="text halo" data-max="420">[health check or smoke fails]</text>
+  <path class="edge" stroke="#b42318" d="M1120 955L1156 955Q1164 955 1164 963L1164 973Q1164 981 1156 981L1120 981" marker-end="url(#m-fail)"/>
+  <text x="1172" y="951" class="label halo label-fail">roll back by digest, exit 2</text>
+  <circle class="num-fail" cx="1134" cy="955" r="10"/>
+  <text x="1134" y="959" class="num-text">7</text>
+  <rect class="frame-tag" x="1056" y="773" width="34.616" height="22" rx="6"/>
+  <text x="1073.308" y="788" class="text" text-anchor="middle" font-weight="600">alt</text>
+  <text x="1100.616" y="788" class="text" data-max="389.384">[smoke passes]</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M480 1062L160 1062" marker-end="url(#m-accent)"/>
+  <text x="312" y="1049" class="label elabel halo" text-anchor="middle" data-max="264">log and exit code</text>
+  <circle class="num" cx="466" cy="1062" r="10"/>
+  <text x="466" y="1066" class="num-text">8</text>
+  <rect class="band" x="40" y="1082" width="1520" height="28" rx="8"/>
+  <text x="56" y="1101" class="zone-label">CONFIRM</text>
+  <path class="edge" stroke="#0a6e94" d="M160 1184L480 1184" marker-end="url(#m-accent)"/>
+  <text x="328" y="1154" class="label elabel halo" text-anchor="middle" data-max="264">ssh</text>
+  <text x="328" y="1171" class="label-code elabel halo" text-anchor="middle" data-max="264">status</text>
+  <circle class="num" cx="174" cy="1184" r="10"/>
+  <text x="174" y="1188" class="num-text">9</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M480 1237L160 1237" marker-end="url(#m-accent)"/>
+  <text x="312" y="1224" class="label elabel halo" text-anchor="middle" data-max="264">commit, proven, hook sha256</text>
+  <circle class="num" cx="466" cy="1237" r="10"/>
+  <text x="466" y="1241" class="num-text">10</text>
+  <rect class="box" x="40" y="1281" width="360" height="168" rx="12"/>
+  <text x="64" y="1313" class="zone-label">LEGEND</text>
+  <path class="edge" stroke="#0a6e94" d="M64 1343L112 1343" marker-end="url(#m-accent)"/>
+  <text x="128" y="1347" class="text" data-max="256">request</text>
+  <path class="edge" stroke="#5f6b76" d="M64 1371L112 1371" marker-end="url(#m-grey)"/>
+  <text x="128" y="1375" class="text" data-max="256">read</text>
+  <path class="edge" stroke="#b42318" d="M64 1399L112 1399" marker-end="url(#m-fail)"/>
+  <text x="128" y="1403" class="text" data-max="256">rollback</text>
+  <path class="edge" stroke="#0a6e94" stroke-dasharray="7 5" d="M64 1427L112 1427" marker-end="url(#m-accent)"/>
+  <text x="128" y="1431" class="text" data-max="256">answer to the runner</text>
+  <text x="40" y="1481" class="src mono">Derived from: .github/workflows/deploy.yml, scripts/cd-deploy.sh, scripts/vps/deploy-hook, scripts/vps/fetch-release.sh, scripts/deploy-vps.sh</text>
+</svg>

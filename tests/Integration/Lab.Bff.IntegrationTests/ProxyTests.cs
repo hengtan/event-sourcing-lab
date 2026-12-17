@@ -135,6 +135,22 @@ public sealed class ProxyTests
     }
 
     [Fact]
+    public async Task An_upstream_status_without_a_body_is_relayed_as_is_and_never_dressed_as_a_bff_problem()
+    {
+        await using var upstream = await FakeUpstream.StartAsync();
+        await using var bff = await RunningBff.StartAsync(upstream);
+        using var browser = bff.Browser();
+        await browser.LoginAsync();
+
+        var response = await browser.SendAsync("GET", "/api/accounts/bare-404");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        upstream.To("GET", "/bare-404").ShouldHaveSingleItem();
+        (await response.Content.ReadAsStringAsync()).ShouldBeEmpty();
+        response.Content.Headers.ContentType.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Unknown_services_and_the_identity_session_routes_are_404_and_never_reach_an_upstream()
     {
         await using var upstream = await FakeUpstream.StartAsync();

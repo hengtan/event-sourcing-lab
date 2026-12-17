@@ -32,7 +32,8 @@ public sealed class FundWalletHandler(IJournalStore journals, TenantCatalog tena
 }
 
 public sealed class DepositHandlers(
-    LedgerExecutor<TermDeposit> executor, IAggregateRepository<TermDeposit, Guid> deposits, TenantCatalog tenants, TimeProvider time)
+    LedgerExecutor<TermDeposit> executor, IAggregateRepository<TermDeposit, Guid> deposits, IJournalStore journals, TenantCatalog tenants, TimeProvider time,
+    KeyedEffects effects)
     : ICommandHandler<OpenDepositCommand, Guid>,
       ICommandHandler<AdvanceDepositCommand, Unit>,
       ICommandHandler<RedeemDepositCommand, Unit>,
@@ -67,33 +68,54 @@ public sealed class DepositHandlers(
                 : created.Error;
         }
 
-        return await DriveOrCancelAsync(id, ct);
+        return await DriveOrCancelAsync(id, c.IdempotencyKey, ct);
     }
 
-    /// <summary>A repeat of the same opening takes the deposit on from where it stopped. One that was cancelled stays an error, as its first attempt was.</summary>
-    private async Task<Result<Guid>> ResumeAsync(TermDeposit known, OpenDepositCommand c, CancellationToken ct) =>
-        !SameDeposit(known, c) ? LedgerErrors.KeyReused
-        : known.Status == TermDepositStatus.Cancelled ? DepositErrors.CancelledOnOpen(known.Id)
-        : await DriveOrCancelAsync(known.Id, ct);
-
-    private async Task<Result<Guid>> DriveOrCancelAsync(Guid id, CancellationToken ct)
+    /// <summary>
+    /// A repeat of the same opening takes the deposit on from where it stopped. One that was cancelled stays an error, as its first attempt
+    /// was, and gets back any principal its own attempt locked after the cancellation.
+    /// </summary>
+    private async Task<Result<Guid>> ResumeAsync(TermDeposit known, OpenDepositCommand c, CancellationToken ct)
     {
-        var driven = await DriveAsync(id, ct);
+        if (!SameDeposit(known, c))
+        {
+            return LedgerErrors.KeyReused;
+        }
+
+        if (known.Status == TermDepositStatus.Cancelled)
+        {
+            await ReturnLockAsync(known.Id, ct);
+            return DepositErrors.CancelledOnOpen(known.Id);
+        }
+
+        return await DriveOrCancelAsync(known.Id, c.IdempotencyKey, ct);
+    }
+
+    /// <summary>An opening that another request cancelled while it ran ends the way a retry of it would: refused, with nothing locked.</summary>
+    private async Task<Result<Guid>> DriveOrCancelAsync(Guid id, string key, CancellationToken ct)
+    {
+        var driven = await DriveAsync(id, key, ct);
         if (driven.IsFailure)
         {
             await executor.ExecuteAsync(id, d => d.Cancel(time.GetUtcNow()).Then(() => (Journal?)null), Meta(), ct);
+            await ReturnLockAsync(id, ct);
             return driven.Error;
         }
 
-        return id;
+        return await deposits.LoadAsync(id, ct) is { Status: TermDepositStatus.Cancelled } ? DepositErrors.CancelledOnOpen(id) : id;
     }
 
     private static bool SameDeposit(TermDeposit deposit, OpenDepositCommand c) =>
         deposit.CustomerId == c.CustomerId && deposit.TenantId == c.TenantId && string.Equals(deposit.Currency, c.Currency, StringComparison.OrdinalIgnoreCase)
         && deposit.Principal == c.PrincipalMinor && deposit.TermDays == c.TermDays && deposit.RewardBasisPoints == c.RewardBasisPoints && deposit.Merchant == c.Merchant;
 
-    /// <summary>Takes a deposit as far as it can go on its own: Opened to Funded to Active. Safe to call again after a crash.</summary>
-    private async Task<Result> DriveAsync(Guid id, CancellationToken ct)
+    /// <summary>
+    /// Takes a deposit as far as it can go on its own: Opened to Funded to Active. Safe to call again after a crash. Each event carries the
+    /// key of the request that drove it, which is how that request's answer finds the state it left. A deposit with no reward to pay is
+    /// funded and activated in one append, so it never waits in Funded with nothing in the book to stop a cancellation. An activation the
+    /// book refuses lost to a cancellation: it records that cancellation from the book and the drive ends there.
+    /// </summary>
+    private async Task<Result> DriveAsync(Guid id, string key, CancellationToken ct)
     {
         var fund = await executor.ExecuteAsync(id, d =>
         {
@@ -102,45 +124,122 @@ public sealed class DepositHandlers(
                 return (Journal?)null;
             }
 
-            var marked = d.MarkFunded(time.GetUtcNow());
+            var now = time.GetUtcNow();
+            var marked = d.MarkFunded(now);
             if (marked.IsFailure)
             {
                 return marked.Error;
             }
 
-            var lockIn = Books.LockPrincipal(d, time.GetUtcNow());
+            if (TermDeposit.RewardFor(d.Principal, d.RewardBasisPoints) == 0 && d.Activate(now) is { IsFailure: true } unrewarded)
+            {
+                return unrewarded.Error;
+            }
+
+            var lockIn = Books.LockPrincipal(d, now);
             return lockIn.IsFailure ? lockIn.Error : lockIn.Value;
-        }, Meta(), ct);
+        }, Meta(key), ct);
         if (fund.IsFailure)
         {
             return fund;
         }
 
-        return await executor.ExecuteAsync(id, d =>
+        await AdoptOutcomeAsync(id, PaysTheReward, ct);
+        var activation = await executor.ExecuteAsync(id, d =>
         {
             if (d.Status != TermDepositStatus.Funded)
             {
                 return (Journal?)null;
             }
 
-            var activated = d.Activate(time.GetUtcNow());
-            return activated.IsFailure ? activated.Error : Books.PayReward(d, time.GetUtcNow());
-        }, Meta(), ct);
+            var now = time.GetUtcNow();
+            var activated = d.Activate(now);
+            return activated.IsFailure ? activated.Error : Books.PayReward(d, now);
+        }, Meta(key), ct);
+        if (activation.IsFailure && activation.Error.Code == LedgerErrors.ReferenceReused.Code)
+        {
+            await AdoptOutcomeAsync(id, PaysTheReward, ct);
+            activation = Result.Success();
+        }
+
+        await ReturnLockAsync(id, ct);
+        return activation;
+    }
+
+    private static bool PaysTheReward(Journal outcome, TermDeposit d) =>
+        outcome.Reference == Books.DepositOutcomeReference(d.Id) && Books.PaidReward(outcome, d);
+
+    private static bool RefundsThePrincipal(Journal outcome, TermDeposit d) =>
+        outcome.Reference == Books.DepositOutcomeReference(d.Id) && !Books.PaidReward(outcome, d);
+
+    /// <summary>The outcome of a funded deposit already in the book: under the shared reference, or under the one the reward or the refund used before.</summary>
+    private async Task<Journal?> OutcomeAsync(TermDeposit d, CancellationToken ct)
+    {
+        foreach (var reference in (IEnumerable<string>)[Books.DepositOutcomeReference(d.Id), .. Books.LegacyDepositOutcomeReferences(d.Id)])
+        {
+            if (await journals.ByReferenceAsync(d.TenantId, reference, ct) is { } outcome)
+            {
+                return outcome;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A funded deposit whose outcome is already in the book, posted by a request that has not recorded it, perhaps because it died, is
+    /// recorded from the book before this request decides anything: activated at the time the reward was paid, or cancelled at the time
+    /// the principal was refunded. The outcome this very request would post is left alone, so a retry of the request that posted it still
+    /// records it under its own key.
+    /// </summary>
+    internal async Task AdoptOutcomeAsync(Guid id, Func<Journal, TermDeposit, bool> ownKind, CancellationToken ct)
+    {
+        if (await deposits.LoadAsync(id, ct) is not { Status: TermDepositStatus.Funded } deposit
+            || await OutcomeAsync(deposit, ct) is not { } outcome
+            || ownKind(outcome, deposit))
+        {
+            return;
+        }
+
+        var rewarded = Books.PaidReward(outcome, deposit);
+        await executor.ExecuteAsync(id, d => d.Status != TermDepositStatus.Funded
+            ? (Journal?)null
+            : (rewarded ? d.Activate(outcome.At) : d.Cancel(outcome.At)).Then(() => (Journal?)null), Meta(), ct);
+    }
+
+    /// <summary>
+    /// A cancelled deposit holds no principal. A lock that reached the book after the cancellation was recorded, from an opening or an
+    /// advance that decided while the deposit was still Opened, is refunded under the outcome reference, once, by whichever request finds it.
+    /// </summary>
+    private async Task ReturnLockAsync(Guid id, CancellationToken ct)
+    {
+        if (await deposits.LoadAsync(id, ct) is not { Status: TermDepositStatus.Cancelled } deposit
+            || await journals.ByReferenceAsync(deposit.TenantId, Books.DepositFundReference(id), ct) is null
+            || await OutcomeAsync(deposit, ct) is not null)
+        {
+            return;
+        }
+
+        if (Books.RefundPrincipal(deposit, time.GetUtcNow()) is { IsSuccess: true } refund)
+        {
+            await journals.PostAsync(refund.Value, ct);
+        }
     }
 
     public async Task<Result<Unit>> HandleAsync(AdvanceDepositCommand c, CancellationToken ct)
     {
-        var driven = await DriveAsync(c.DepositId, ct);
+        var driven = await DriveAsync(c.DepositId, c.IdempotencyKey, ct);
         return driven.IsSuccess ? Unit.Value : driven.Error;
     }
 
     public async Task<Result<Unit>> HandleAsync(RedeemDepositCommand c, CancellationToken ct)
     {
+        var booked = await BookedReleaseAsync(c.DepositId, ct);
         var result = await executor.ExecuteAsync(c.DepositId, d =>
         {
-            var now = time.GetUtcNow();
-            var early = !d.IsMature(now);
-            var redeemed = d.Redeem(now);
+            var now = booked?.At ?? time.GetUtcNow();
+            var early = booked is null ? !d.IsMature(now) : Books.ReleasedEarly(booked, d);
+            var redeemed = d.Redeem(now, early);
             if (redeemed.IsFailure)
             {
                 return redeemed.Error;
@@ -148,16 +247,50 @@ public sealed class DepositHandlers(
 
             var release = Books.ReleasePrincipal(d, early, now);
             return release.IsFailure ? release.Error : release.Value;
-        }, Meta(), ct);
-        return result.IsSuccess ? Unit.Value : result.Error;
+        }, Meta(c.IdempotencyKey), ct);
+        return Done(await effects.OrAppliedAsync(result, KeyedSteps.RedeemDeposit, c.DepositId, c.IdempotencyKey, ct));
     }
 
+    /// <summary>
+    /// The release a redemption that died before its event already posted. A retry rebuilds exactly those lines, at that time, instead of
+    /// deciding early or mature again from the clock: once the term ends in between, a new decision would be other lines under the same
+    /// reference, which the book refuses for good while the stream still says Active.
+    /// </summary>
+    private async Task<Journal?> BookedReleaseAsync(Guid id, CancellationToken ct) =>
+        await deposits.LoadAsync(id, ct) is { Status: TermDepositStatus.Active or TermDepositStatus.Matured } deposit
+            ? await journals.ByReferenceAsync(deposit.TenantId, Books.DepositReleaseReference(id), ct)
+            : null;
+
+    /// <summary>
+    /// A cancellation the book refuses lost to an activation: it records that activation from the book and is then refused as any
+    /// cancellation of an active deposit is. Whatever the outcome, a principal locked behind the cancellation's back is returned.
+    /// </summary>
     public async Task<Result<Unit>> HandleAsync(CancelDepositCommand c, CancellationToken ct)
     {
-        var result = await executor.ExecuteAsync(c.DepositId, d =>
+        await AdoptOutcomeAsync(c.DepositId, RefundsThePrincipal, ct);
+        var posted = false;
+        var result = await CancelOnceAsync(c, () => posted = true, ct);
+        if (result.IsFailure && result.Error.Code == LedgerErrors.ReferenceReused.Code)
         {
+            await AdoptOutcomeAsync(c.DepositId, RefundsThePrincipal, ct);
+            result = await CancelOnceAsync(c, () => posted = true, ct);
+        }
+
+        await ReturnLockAsync(c.DepositId, ct);
+        if (result.IsFailure && await effects.AppliedAsync(KeyedSteps.CancelDeposit, c.DepositId, c.IdempotencyKey, ct, posted))
+        {
+            return Unit.Value;
+        }
+
+        return Done(result);
+    }
+
+    private Task<Result> CancelOnceAsync(CancelDepositCommand c, Action posted, CancellationToken ct) =>
+        executor.ExecuteAsync(c.DepositId, d =>
+        {
+            var now = time.GetUtcNow();
             var funded = d.Status == TermDepositStatus.Funded;
-            var cancelled = d.Cancel(time.GetUtcNow());
+            var cancelled = d.Cancel(now);
             if (cancelled.IsFailure)
             {
                 return cancelled.Error;
@@ -168,15 +301,16 @@ public sealed class DepositHandlers(
                 return (Journal?)null;
             }
 
-            var refund = Books.RefundPrincipal(d, time.GetUtcNow());
+            var refund = Books.RefundPrincipal(d, now);
             return refund.IsFailure ? refund.Error : refund.Value;
-        }, Meta(), ct);
-        return result.IsSuccess ? Unit.Value : result.Error;
-    }
+        }, Meta(c.IdempotencyKey), ct, posted);
+
+    private static Result<Unit> Done(Result result) => result.IsSuccess ? Unit.Value : result.Error;
 }
 
 public sealed class CardHandlers(
-    LedgerExecutor<CardPayment> executor, IAggregateRepository<CardPayment, Guid> payments, IJournalStore journals, TenantCatalog tenants, TimeProvider time)
+    LedgerExecutor<CardPayment> executor, IAggregateRepository<CardPayment, Guid> payments, IJournalStore journals, TenantCatalog tenants, TimeProvider time,
+    KeyedEffects effects)
     : ICommandHandler<AuthorizeCardCommand, Guid>,
       ICommandHandler<CaptureCardCommand, Unit>,
       ICommandHandler<SettleCardCommand, Unit>,
@@ -254,15 +388,15 @@ public sealed class CardHandlers(
             }
 
             var journal = Books.Capture(p, c.AmountMinor, walletAvailable, time.GetUtcNow());
-            posted = journal.IsSuccess;
             return journal.IsFailure ? journal.Error : journal.Value;
-        }, Meta(), ct);
+        }, Meta(c.IdempotencyKey), ct, () => posted = true);
 
-        return await AfterCloseAsync(c.PaymentId, result, posted, p => p.Status == CardPaymentStatus.Captured && p.Captured == c.AmountMinor, ct);
+        return await AfterCloseAsync(c.PaymentId, result, posted, KeyedSteps.CaptureCard(c.AmountMinor), c.IdempotencyKey, ct);
     }
 
-    public async Task<Result<Unit>> HandleAsync(SettleCardCommand c, CancellationToken ct) =>
-        Done(await executor.ExecuteAsync(c.PaymentId, p =>
+    public async Task<Result<Unit>> HandleAsync(SettleCardCommand c, CancellationToken ct)
+    {
+        var result = await executor.ExecuteAsync(c.PaymentId, p =>
         {
             var settled = p.Settle(time.GetUtcNow());
             if (settled.IsFailure)
@@ -272,7 +406,9 @@ public sealed class CardHandlers(
 
             var journal = Books.Settle(p, time.GetUtcNow());
             return journal.IsFailure ? journal.Error : journal.Value;
-        }, Meta(), ct));
+        }, Meta(c.IdempotencyKey), ct);
+        return Done(await effects.OrAppliedAsync(result, KeyedSteps.SettleCard, c.PaymentId, c.IdempotencyKey, ct));
+    }
 
     public async Task<Result<Unit>> HandleAsync(ReverseCardCommand c, CancellationToken ct)
     {
@@ -292,15 +428,15 @@ public sealed class CardHandlers(
             }
 
             var journal = Books.Release(p, time.GetUtcNow());
-            posted = journal.IsSuccess;
             return journal.IsFailure ? journal.Error : journal.Value;
-        }, Meta(), ct);
+        }, Meta(c.IdempotencyKey), ct, () => posted = true);
 
-        return await AfterCloseAsync(c.PaymentId, result, posted, p => p.Status == CardPaymentStatus.Reversed, ct);
+        return await AfterCloseAsync(c.PaymentId, result, posted, KeyedSteps.ReverseCard, c.IdempotencyKey, ct);
     }
 
-    public async Task<Result<Unit>> HandleAsync(RefundCardCommand c, CancellationToken ct) =>
-        Done(await executor.ExecuteAsync(c.PaymentId, p =>
+    public async Task<Result<Unit>> HandleAsync(RefundCardCommand c, CancellationToken ct)
+    {
+        var result = await executor.ExecuteAsync(c.PaymentId, p =>
         {
             var refunded = p.Refund(time.GetUtcNow());
             if (refunded.IsFailure)
@@ -310,16 +446,19 @@ public sealed class CardHandlers(
 
             var journal = Books.Refund(p, time.GetUtcNow());
             return journal.IsFailure ? journal.Error : journal.Value;
-        }, Meta(), ct));
+        }, Meta(c.IdempotencyKey), ct);
+        return Done(await effects.OrAppliedAsync(result, KeyedSteps.RefundCard, c.PaymentId, c.IdempotencyKey, ct));
+    }
 
     private static Result<Unit> Done(Result result) => result.IsSuccess ? Unit.Value : result.Error;
 
     /// <summary>
     /// The book refused these lines because the other close got there first: its event is recorded from the book, in case the winner died
-    /// before appending it, and the answer is that the payment was already closed. When this request did post its close and then found the
-    /// event already recorded by someone else, its money moved as asked and the answer is success.
+    /// before appending it, and the answer is that the payment was already closed. When the payment is already past this close and the
+    /// stream holds the close this very key asked for, its money moved as asked and the answer is success: the event carries the key, or it
+    /// was recorded by someone else from the journal this key posted, now or in an attempt that died before it answered.
     /// </summary>
-    private async Task<Result<Unit>> AfterCloseAsync(Guid id, Result result, bool posted, Func<CardPayment, bool> asRequested, CancellationToken ct)
+    private async Task<Result<Unit>> AfterCloseAsync(Guid id, Result result, bool posted, KeyedStep close, string key, CancellationToken ct)
     {
         if (result.IsSuccess)
         {
@@ -336,7 +475,7 @@ public sealed class CardHandlers(
             return CardErrors.AlreadyClosed;
         }
 
-        if (posted && result.Error.Code == "card.wrong_state" && await payments.LoadAsync(id, ct) is { } closed && asRequested(closed))
+        if (result.Error.Code == "card.wrong_state" && await effects.AppliedAsync(close, id, key, ct, posted))
         {
             return Unit.Value;
         }
@@ -355,7 +494,7 @@ public sealed class CardHandlers(
         return await payments.LoadAsync(payment.Id, ct) is { } adopted && asRequested(adopted) ? Unit.Value : CardErrors.AlreadyClosed;
     }
 
-    private async Task<bool> AdoptCloseAsync(CardPayment payment, IEnumerable<string> references, CancellationToken ct)
+    internal async Task<bool> AdoptCloseAsync(CardPayment payment, IEnumerable<string> references, CancellationToken ct)
     {
         if (payment.Status != CardPaymentStatus.Authorized)
         {

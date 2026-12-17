@@ -54,11 +54,21 @@ A consulta passa pelo mesmo limitador de todas as rotas, a janela deslizante por
 
 ## A chave
 
-A chave vem de `Transfers:Receipts:CodeKey`, com pelo menos 32 bytes. Sem ela, é derivada de `Auth:SigningKey` com um rótulo fixo, então réplicas que dividem a chave de autenticação geram os mesmos códigos sem segredo novo. Sem nenhuma das duas, como num `dotnet run` sem autenticação, a chave é aleatória e vive enquanto o processo vive. Os códigos já emitidos continuam valendo, porque estão gravados, e um código novo que bata com um antigo é trocado pelo índice único.
+A chave vem de `Transfers:Receipts:CodeKey`, com pelo menos 32 bytes. Sem ela, é derivada de `Auth:SigningKey` com um rótulo fixo, então réplicas que dividem a chave de autenticação geram os mesmos códigos sem segredo novo. Sem nenhuma das duas, como num `dotnet run` sem chave nenhuma, a chave é aleatória e vive enquanto o processo vive. Os códigos já emitidos continuam valendo, porque estão gravados, e um código novo que bata com um antigo é trocado pelo índice único.
 
 ## No console
 
 O comprovante da transferência mostra o código acima do identificador da operação, com um botão de copiar, em português e em inglês. O identificador da operação continua no mesmo lugar e com o mesmo `data-testid`, e o código aparece com `data-testid="receipt-code"` só quando o servidor o devolve.
+
+### Um comprovante para guardar
+
+Quando a transferência chega a um estado final, concluída, desfeita ou parada à espera de alguém, o comprovante ganha um código de barras e dois botões: "Copiar como texto" e "Imprimir ou salvar em PDF". Enquanto ela roda não aparece nenhum dos dois, porque ainda não existe um resultado para guardar.
+
+O texto copiado é um comprovante de 46 colunas em fonte fixa, na língua de quem lê, feito para colar num chat ou num e-mail sem perder o alinhamento. Ele traz a situação, o valor, a data, a tarifa, a chegada, cada etapa com o resultado e a hora, o código do comprovante e o identificador da operação. As contas aparecem só mascaradas (`•••• 4242`), então o texto nunca leva o identificador completo de uma conta nem o nome de uma conta do razão. Quem monta o texto é `transferText`, em `clients/web/src/features/transfer/receipt.ts`, e uma linha que não cabe nas 46 colunas quebra em duas, com o valor alinhado à direita.
+
+A impressão usa o próprio navegador, que já tem os dados na tela, por isso não existe PDF gerado no servidor. A folha A4 (`ReceiptSheet`) só entra na página entre os eventos `beforeprint` e `afterprint`, de modo que um leitor de tela nunca encontra uma segunda cópia do comprovante, e imprimir pelo menu do navegador ou com `Ctrl+P` passa pelo mesmo caminho do botão. A folha de estilo `clients/web/src/styles/print.css` é um arquivo, o que respeita o `style-src 'self'` do console, e na impressão ela esconde a barra lateral, a barra do topo, o aviso de offline, as notificações, o resto da tela e qualquer diálogo aberto. A folha sai sempre clara, mesmo com o console no tema escuro.
+
+O código de barras nasce do código do comprovante, ou do identificador da operação quando uma transferência desfeita não tem código. A mesma entrada desenha sempre as mesmas barras, sem diferença entre maiúsculas e minúsculas, e é desenhado com retângulos SVG, sem nenhum atributo `style`. Ele serve para reconhecer o comprovante de relance e não é uma simbologia que um leitor de código de barras decodifique: quem precisa digitar usa o código impresso ao lado.
 
 ## Como está provado
 
@@ -66,10 +76,15 @@ O comprovante da transferência mostra o código acima do identificador da opera
 - `tests/Integration/Lab.Transfers.IntegrationTests/TransferReceiptTests.cs`, contra Postgres real: o retry com a mesma `Idempotency-Key` devolve o mesmo código e grava uma linha só; 60 transferências pedidas três vezes cada, com 12 pedidos em paralelo, terminam com 60 códigos distintos e a sequência de 1 a 60 sem buraco; um código já ocupado é pulado e o número seguinte é usado; o dono lê o comprovante, e outro cliente do mesmo tenant, o mesmo cliente em outro tenant, um código desconhecido, um código em minúsculas e um texto qualquer recebem 404; sem token, 401; a quarta consulta com limite de 3 recebe 429 com `Retry-After`.
 - `tests/Integration/Lab.Transfers.IntegrationTests/TransferKeyScopeTests.cs`, contra Postgres real: a mesma `Idempotency-Key` enviada por outro tenant e por outro cliente do mesmo tenant gera uma transferência independente, com contas, valor e código próprios, e o retry de cada um devolve a sua.
 - `clients/web/src/features/flows.test.tsx`: o código aparece no comprovante com o botão de copiar em português e em inglês, copiar grava o código na área de transferência, e sem código no servidor nada aparece.
+- `clients/web/src/features/transfer/receipt.test.ts`: o texto copiado cabe em 46 colunas, sai idêntico ao esperado em português e na língua certa em inglês, nunca leva o identificador completo de uma conta nem o nome de uma conta do razão, e não carrega espaço inseparável; o código de barras é o mesmo para o mesmo código em maiúsculas ou minúsculas e muda quando o código muda.
+- `clients/web/src/features/transfer/ReceiptPaper.test.tsx`: copiar grava o texto na área de transferência; o botão monta a folha antes de abrir a impressão e ela sai da página no `afterprint`; imprimir pelo menu também monta a folha; uma transferência em andamento não oferece nada para guardar.
+- `clients/web/e2e/receipt-print.spec.ts`, no Chrome com a API simulada no navegador, no desktop e num celular de 390 px, com o axe nos temas claro e escuro (WCAG 2 e 2.1, A e AA) sem violação: o texto lido de volta da área de transferência, o botão de imprimir chamando `window.print`, e a impressão renderizada em PDF pelo próprio Chrome, que dispara o `beforeprint` sozinho, saindo em uma página A4 (595 por 842 pontos) só com a folha, para a transferência concluída e para a desfeita, mesmo com o registro da saga aberto num diálogo.
+- Cada uma dessas regras foi conferida com uma mutação que quebra o código de propósito e é pega pelos testes: tirar o `@page` A4, deixar o resto da tela ou os diálogos na impressão, ignorar maiúsculas no código de barras, não quebrar linhas longas, copiar o identificador completo da conta, manter o espaço inseparável, montar a folha numa transferência em andamento, esquecer o `beforeprint` e montar a folha depois de abrir a impressão.
 
 ## O que ainda não está provado
 
 - A permutação é uma Feistel de 4 rodadas sobre 40 bits, construída aqui, e não um algoritmo de criptografia com preservação de formato revisado, como o FF1 do NIST. Ela esconde a sequência de quem olha os códigos, mas não foi analisada contra quem junta muitos códigos de propósito.
 - A linha do contador serializa a emissão dentro de cada tenant. A vazão disso não foi medida, nem sob o teste de carga das transferências.
 - A troca de chave só foi provada pelo teste do código ocupado, num processo. Réplicas com chaves diferentes ao mesmo tempo não foram testadas.
+- A impressão só foi vista no Chrome sem interface. Safari, Firefox, uma impressora de verdade e o diálogo de impressão de cada sistema não foram testados, e o extrato da conta ainda não tem folha própria.
 - Na demo pública, o smoke confere que o código de uma transferência concluída leva a ela e que um código malformado responde 404. A vazão sob carga continua sem medida.

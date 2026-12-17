@@ -203,6 +203,7 @@ public sealed class BffProxy(
 
     private static async Task RelayAsync(HttpContext http, HttpResponseMessage response, string service)
     {
+        http.RelayAsIs();
         http.Response.StatusCode = (int)response.StatusCode;
         foreach (var header in response.Headers.Concat(response.Content.Headers))
         {

@@ -51,6 +51,7 @@ No `lab-overview.json`, o painel "Atraso dos consumidores Kafka (mensagens)" fic
 | Consumidor pausado (host parado) e 12 mensagens publicadas: atraso 12 e gauge 12; ao retomar, as 12 chegam e o atraso volta a 0 | `KafkaConsumerLagTests` |
 | O host em execução exporta o gauge sozinho: com o handler travado e 5 mensagens publicadas, o gauge chega a 5; com o handler liberado, volta a 0; com o host parado, a série deixa de ser emitida | `KafkaConsumerLagTests` |
 | Regra do alerta: não dispara com consumidor em dia nem com pico menor que 5 min; dispara só para o grupo e o tópico atrasados, com os rótulos e as anotações; resolve ao zerar | `infra/observability/tests/alerts_test.yml`, via `make slo-test` (`promtool test rules`) |
+| Com uma instância de Payments congelada por SIGSTOP segurando partições, o atraso do grupo `payments` sobe acima de 40 mensagens, o equivalente a 10 s de pedidos (95 na execução da CI), e volta a 0 depois que a instância saudável assume | `BrokerChaosTests` (perna de caos da CI, [MENSAGERIA.md](MENSAGERIA.md)) |
 | O gauge chega ao Prometheus com `group`, `topic` e `job` | consulta a `lab_kafka_consumer_lag` no Prometheus local depois de recriar o `inventory` com `OTEL_METRICS_ENDPOINT` |
 
 ## Limites
@@ -59,5 +60,6 @@ No `lab-overview.json`, o painel "Atraso dos consumidores Kafka (mensagens)" fic
 - Mensagens transacionais ou compactadas deixam buracos de offset, e `high - committed` conta esses buracos como mensagens. Os tópicos do laboratório não usam transações nem compactação.
 - Há uma amostra a cada 15 s e uma conexão extra por grupo no broker. Com muitos grupos, o custo de metadados e de `OffsetFetch` cresce linearmente, e eu não medi esse custo.
 - Consumidores fora do `KafkaConsumerHost` (como os de teste que usam `ConsumerBuilder` direto) não são medidos.
+- Com o broker fora do ar, o monitor não consegue ler o atraso e retira a série, então este alerta fica mudo durante a queda. Quem cobre esse intervalo são o `OutboxStuck` e o `OutboxBacklogGrowing`, mas só numa queda maior que uns 2 minutos: o teste de `promtool` de uma queda de vários minutos prova o disparo e a resolução, e o de uma queda como a do ensaio de caos (90 s) prova que nenhum dos dois dispara ([MENSAGERIA.md](MENSAGERIA.md)).
 - O gauge vem dos serviços que consomem, então um grupo cujo serviço morreu deixa de ter série, e o alerta de lag não dispara por isso. Quem cobre o serviço que parou de reportar métricas é o alerta `ServiceSilent`.
 - Só o tópico principal de cada consumidor é medido, porque os tópicos `.dlq` não têm consumidor no laboratório.
