@@ -116,6 +116,13 @@ export function useJournal(api: Pick<AccountsApi, "accounts">, id: string, enabl
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState(0);
+  const [readFor, setReadFor] = useState(id);
+
+  if (readFor !== id) {
+    setReadFor(id);
+    setEntries(undefined);
+    setFailed(false);
+  }
 
   useEffect(() => {
     if (!enabled) return;

@@ -180,4 +180,33 @@ describe("AccountScreen, the Statement tab", () => {
     expect(await screen.findByTestId("statement-customer")).toBeInTheDocument();
     localStorage.setItem("lab.engineering", "0");
   });
+
+  it("drops the journal of the account it left when the next account's journal can't be read", async () => {
+    localStorage.setItem("lab.engineering", "1");
+    const second = "5e2d7c41-8a3b-4c9d-b1e2-f3a4b5c6d7e8";
+    const opened = (owner: string) => ({ id: `${owner}:0`, kind: "account-opened", eventType: "AccountOpened", amount: 0, at: "2026-12-01T10:00:00Z", reference: null, revision: 0 });
+    const deposit = (owner: string) => ({ id: `${owner}:1`, kind: "deposit", eventType: "MoneyDeposited", amount: 100, at: "2026-12-01T10:01:00Z", reference: null, revision: 1 });
+    const posting = (accountId: string | null, debit: number, credit: number) => ({ ledger: accountId ? "2010" : "1010", ledgerName: accountId ? "Depósitos de clientes" : "Caixa e liquidação", accountId, debit, credit });
+    const ok = { status: 200, ok: true, headers: new Headers() };
+    const GET = vi.fn(async (path: string, init: { params: { path: { id: string } } }) => {
+      const owner = init.params.path.id;
+      if (path.endsWith("/ledger")) return { data: { accountId: owner, balance: 100, version: 1, currency: "BRL", holderId: owner }, response: ok };
+      if (path.endsWith("/statement")) return { data: { accountId: owner, balance: 100, lines: [opened(owner), deposit(owner)] }, response: ok };
+      if (path.endsWith("/journal") && owner === id) {
+        const line = deposit(owner);
+        return { data: { entries: [{ id: line.id, revision: 1, eventType: line.eventType, kind: line.kind, at: line.at, reference: null, postings: [posting(null, 100, 0), posting(owner, 0, 100)] }] }, response: ok };
+      }
+      return { error: { title: "server.error" }, response: { status: 500, ok: false, headers: new Headers() } };
+    });
+    const api = { accounts: { GET, POST: vi.fn() } } as unknown as Parameters<typeof AccountScreen>[0]["api"];
+    const view = render(<AccountScreen api={api} id={id} wait={instant} />);
+    await screen.findByTestId("balance");
+    await userEvent.setup().click(await screen.findByRole("tab", { name: "Extrato" }));
+    expect(await screen.findByTestId("journal-tally")).toHaveTextContent("O único lançamento fecha");
+    view.rerender(<AccountScreen api={api} id={second} wait={instant} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível ler o diário agora");
+    expect(screen.queryAllByTestId("statement-block")).toHaveLength(0);
+    expect(screen.queryByTestId("journal-tally")).not.toBeInTheDocument();
+    localStorage.setItem("lab.engineering", "0");
+  });
 });
