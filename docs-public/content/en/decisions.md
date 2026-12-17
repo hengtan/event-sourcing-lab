@@ -313,3 +313,13 @@ A merge should reach production without anyone remembering to ship it, and every
 So the `deploy` workflow runs after `ci` succeeds on a push to `main`, in a `production` environment that only `main` can use, and sends the server nothing but `deploy <sha>` and then `status`. On the server, its key is installed with a forced command that reaches only the hook, which rejects any other request, a commit off `main`, one CI never promoted and one older than the live release, and fetches the promoted release by itself. A guard in CI holds the workflow to its gate, its environment, read-only permissions, a concurrency group that never cancels a deploy and no expression inside its script.
 
 The price is that anyone who can merge to `main` can change what runs on the server, so the protection of `main` is the real boundary, and a leaked key can still redeploy any promoted commit newer than the live one. The workflow stays inert until the owner finishes the one-time setup and sets `LAB_CD`, so until its first real run the automatic deploy is ready, not enabled, and the hook itself hasn't run on the server yet. The path is on [the delivery page](delivery).
+
+## Dependency review gates every pull request, and CodeQL reports on its own {#security-scanning}
+
+@ruled-out Skipping the review job outside pull requests and teaching the aggregate check that a skipped job may count as green, and making the CodeQL check part of `ci-ok` before its first alerts were triaged.
+
+A pull request could add a package with a known vulnerability, and nothing read the code for security flaws, although both checks cost nothing on a public repository.
+
+So `ci.yml` gained a dependency review job that runs on every event and only reviews on pull requests, where it fails on a new or updated dependency with a known high or critical vulnerability. Because the job always runs, `ci-ok` keeps its rule that a skipped job is a failure. CodeQL runs in a workflow of its own over C#, JavaScript and TypeScript, Python and the workflows themselves, on every pull request, on every push to `main` and once a week, and its alerts land in code scanning, which reports its own check.
+
+The price is a check that doesn't block a merge until the repository's rule asks for it, and a review that only sees what the dependency graph reads from the manifests. That graph is still turned off on the repository, so for now the review job fails closed on every pull request. The detail is on [the CI pipeline page](repo:docs/en/CI-PIPELINE.md).

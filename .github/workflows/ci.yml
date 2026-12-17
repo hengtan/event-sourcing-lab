@@ -321,6 +321,20 @@ jobs:
       - name: The guardrails fail when they should (aggregate verdict, graph rules, workflow lint, compose files, docs fingerprints)
         run: make guards-test
 
+  dependency-review:
+    name: Dependency review (a pull request may not add a dependency with a known high or critical vulnerability)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Outside a pull request there is no base to compare against, so the job says so and passes
+        if: github.event_name != 'pull_request'
+        run: echo "Dependency review compares a pull request with its base; on a ${GITHUB_EVENT_NAME} run there is nothing to compare, and the pull request that brought this commit was already reviewed." >> "$GITHUB_STEP_SUMMARY"
+      - name: Refuse a new or updated dependency with a known high or critical vulnerability, in any manifest the dependency graph reads
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
   build-and-unit:
     name: Build and unit tests
     runs-on: ubuntu-latest
@@ -343,11 +357,22 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
       - run: dotnet build EventSourcingLab.sln --nologo -warnaserror
       - name: Replay the recorded corpus through every projector and upcaster and compare with the approved golden files
-        run: dotnet test tests/Unit/Lab.Replay.Tests --no-build --nologo
+        run: dotnet test tests/Unit/Lab.Replay.Tests --no-build --nologo --logger "trx;LogFileName=replay.trx" --results-directory TestResults/replay --collect "XPlat Code Coverage"
       - name: Tests (the ones that need real infrastructure skip themselves and run in the integration jobs)
-        run: dotnet test EventSourcingLab.sln --no-build --nologo --filter "Category!=TimingParity"
-      - name: Timing parity tests, alone on the runner so no other test project competes for the CPU
-        run: dotnet test tests/Integration/Lab.Identity.IntegrationTests --no-build --nologo --filter "Category=TimingParity"
+        run: dotnet test EventSourcingLab.sln --no-build --nologo --filter "Category!=TimingParity" --logger trx --results-directory TestResults/unit --collect "XPlat Code Coverage"
+      - name: Timing parity tests, alone on the runner so no other test project competes for the CPU, and without the coverage collector
+        run: dotnet test tests/Integration/Lab.Identity.IntegrationTests --no-build --nologo --filter "Category=TimingParity" --logger "trx;LogFileName=timing-parity.trx" --results-directory TestResults/timing-parity
+      - name: Test results and line coverage in the job summary (the steps above already decided the result)
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ci-test-summary.py --skips count "Build and unit tests" TestResults/replay TestResults/unit TestResults/timing-parity >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the raw test results and coverage reports for seven days
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-results-unit
+          path: TestResults
+          retention-days: 7
+          if-no-files-found: ignore
 
   integration:
     name: Integration, ${{ matrix.group }}
@@ -394,16 +419,16 @@ jobs:
       - name: Checkout choreography on Kafka, then on the simulated Service Bus (only the broker configuration changes)
         if: matrix.key == 'checkout'
         run: |
-          dotnet test tests/Integration/Lab.Checkout.IntegrationTests --no-build --nologo
+          dotnet test tests/Integration/Lab.Checkout.IntegrationTests --no-build --nologo --logger "trx;LogFileName=checkout-kafka.trx" --results-directory TestResults/checkout-kafka --collect "XPlat Code Coverage"
           make up-servicebus
           timeout 120 bash -c 'until curl -fs http://localhost:5091/health; do sleep 2; done'
-          LAB_BROKER=servicebus dotnet test tests/Integration/Lab.Checkout.IntegrationTests --no-build --nologo
+          LAB_BROKER=servicebus dotnet test tests/Integration/Lab.Checkout.IntegrationTests --no-build --nologo --logger "trx;LogFileName=checkout-servicebus.trx" --results-directory TestResults/checkout-servicebus --collect "XPlat Code Coverage"
       - name: Outbox, Kafka, CDC, transfers and BFF against the real infrastructure
         if: matrix.key == 'messaging'
         run: |
-          dotnet test tests/Integration/Lab.Messaging.IntegrationTests --no-build --nologo
-          dotnet test tests/Integration/Lab.Transfers.IntegrationTests --no-build --nologo
-          dotnet test tests/Integration/Lab.Bff.IntegrationTests --no-build --nologo
+          dotnet test tests/Integration/Lab.Messaging.IntegrationTests --no-build --nologo --logger "trx;LogFileName=messaging.trx" --results-directory TestResults/messaging --collect "XPlat Code Coverage"
+          dotnet test tests/Integration/Lab.Transfers.IntegrationTests --no-build --nologo --logger "trx;LogFileName=transfers.trx" --results-directory TestResults/transfers --collect "XPlat Code Coverage"
+          dotnet test tests/Integration/Lab.Bff.IntegrationTests --no-build --nologo --logger "trx;LogFileName=bff.trx" --results-directory TestResults/bff --collect "XPlat Code Coverage"
       - name: Broker chaos on the money path (kills the Kafka container for a minute under continuous orders, then freezes a Payments instance mid-charge with SIGSTOP)
         if: matrix.key == 'chaos'
         run: |
@@ -419,13 +444,31 @@ jobs:
         env:
           LAB_KEYCLOAK_URL: http://localhost:8180
         run: |
-          dotnet test tests/Integration/Lab.Accounts.IntegrationTests --no-build --nologo
-          dotnet test tests/Integration/Lab.Ledger.IntegrationTests --no-build --nologo
-          dotnet test tests/Unit/Lab.Ledger.Tests --no-build --nologo
-          dotnet test tests/Integration/Lab.Identity.IntegrationTests --no-build --nologo --filter "Category!=TimingParity"
-          dotnet test tests/Integration/Lab.EventSourcing.EventStoreDb.IntegrationTests --no-build --nologo
-          dotnet test tests/Integration/Lab.Observability.IntegrationTests --no-build --nologo
-          dotnet test tests/Unit/Lab.BuildingBlocks.Tests --no-build --nologo
+          dotnet test tests/Integration/Lab.Accounts.IntegrationTests --no-build --nologo --logger "trx;LogFileName=accounts.trx" --results-directory TestResults/accounts --collect "XPlat Code Coverage"
+          dotnet test tests/Integration/Lab.Ledger.IntegrationTests --no-build --nologo --logger "trx;LogFileName=ledger.trx" --results-directory TestResults/ledger --collect "XPlat Code Coverage"
+          dotnet test tests/Unit/Lab.Ledger.Tests --no-build --nologo --logger "trx;LogFileName=ledger-model-postgres.trx" --results-directory TestResults/ledger-model-postgres --collect "XPlat Code Coverage"
+          dotnet test tests/Integration/Lab.Identity.IntegrationTests --no-build --nologo --filter "Category!=TimingParity" --logger "trx;LogFileName=identity.trx" --results-directory TestResults/identity --collect "XPlat Code Coverage"
+          dotnet test tests/Integration/Lab.EventSourcing.EventStoreDb.IntegrationTests --no-build --nologo --logger "trx;LogFileName=eventstore.trx" --results-directory TestResults/eventstore --collect "XPlat Code Coverage"
+          dotnet test tests/Integration/Lab.Observability.IntegrationTests --no-build --nologo --logger "trx;LogFileName=observability.trx" --results-directory TestResults/observability --collect "XPlat Code Coverage"
+          dotnet test tests/Unit/Lab.BuildingBlocks.Tests --no-build --nologo --logger "trx;LogFileName=building-blocks.trx" --results-directory TestResults/building-blocks --collect "XPlat Code Coverage"
+      - name: Test results and line coverage in the job summary, every skipped test by name (the steps above already decided the result)
+        if: ${{ !cancelled() }}
+        env:
+          TITLE: Integration, ${{ matrix.group }}
+        run: |
+          if [ -d /tmp/broker-chaos ]; then mkdir -p TestResults && cp -R /tmp/broker-chaos TestResults/; fi
+          shopt -s nullglob
+          suites=(TestResults/*)
+          if [ ${#suites[@]} -eq 0 ]; then suites=(TestResults); fi
+          python3 scripts/ci-test-summary.py "$TITLE" "${suites[@]}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the raw test results and coverage reports for seven days
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-results-integration-${{ matrix.key }}
+          path: TestResults
+          retention-days: 7
+          if-no-files-found: ignore
       - if: failure()
         uses: ./.github/actions/lab-logs
         with:
@@ -825,7 +868,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot]
+    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -840,7 +883,7 @@ jobs:
   promote:
     name: Promote the tested images (main tag and release.json)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]
+    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, dependency-review, ci-ok]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
