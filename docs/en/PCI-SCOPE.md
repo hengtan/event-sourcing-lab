@@ -64,12 +64,14 @@ Each rule was broken on purpose, the test went red, and the code went back to wh
 | `forbidden_name` always false in the script | 12 cases of `test_pci_scope.py` |
 | Luhn always true, in the script and in `CardData` | the `4111111111111112` case, which stopped being treated as not a card |
 | GUIDs and trace ids not set aside before the search | four `CardDataTests` cases, with a GUID, a `traceparent`, a `SpanId` and a `span_id` |
+| the names MongoDB gives its collections and indexes not set aside | two `CardDataTests` cases and three of `test_pci_scope.py`, with `index-1-`, `collection-0-` and the negative number |
 
 ## Where the heuristic stops
 
 A card number detector always errs one way or the other, so the choices are written down here.
 
 - Hexadecimal ids are full of digits. A 16-character span id made only of decimal digits passes Luhn and the BIN check every so often, and so does a GUID when two of its groups line up. The first draft, which didn't set those ids aside, failed once in one run of the Accounts suite and never again in the runs after it, which fits that kind of false positive. That's why the search ignores a run glued to a letter or a digit, since it's part of a longer token, and why it first sets aside GUIDs, the `traceparent` header and the values of `TraceId`, `SpanId` and `ParentId` (in any case, with `_` or `-`). The cost is that a number written inside one of those fields, or glued to a word as in `Padaria4111111111111111`, gets through.
+- MongoDB gives every collection and every index an internal name with a random number of up to 19 digits, as in `collection-0-<number>` and `index-1-<number>`, and writes that name to its log at every start. Every so often the number it draws starts with a network prefix and passes Luhn: that's how the log scan in CI failed on a commit of `main` that touched none of this, with 124 findings that were the same name repeated in the MongoDB log. So those two layouts are set aside before the search as well, including when the number comes out negative and the name carries two hyphens. The cost is the same as for the ids: a number written right after `index-1-` or `collection-0-` gets through, while a card beside the name on the same line is still found.
 - Maestro's 63 and 67 ranges are left out, because .NET ticks start with 63 and would read as cards in any log.
 - A number with extra digits attached by a space, such as `4111 1111 1111 1111 5`, reads as a single 17-digit run and may be missed.
 - A run of 13 to 19 digits that passes Luhn and has a network prefix is rejected in the merchant and in the `reference` even when it isn't a card. That's rare in a merchant field, and the customer gets a stable code telling them to change the text.

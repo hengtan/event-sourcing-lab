@@ -29,6 +29,8 @@ public class CardDataTests
     [InlineData("4111 1111 1111 1111")]
     [InlineData("5555-5555-5555-4444")]
     [InlineData("ref 1 4111111111111111")]
+    [InlineData("index-1-4555637201984433171 paid with 4111111111111111")]
+    [InlineData("reindex-1-4111111111111111")]
     [InlineData("%B4111111111111111^DOE/JOHN^2512101000000000000000000000000?")]
     [InlineData(";4111111111111111=25121010000000000000?")]
     public void Spaced_hyphenated_embedded_and_track_layouts_are_card_data(string text) =>
@@ -51,6 +53,8 @@ public class CardDataTests
     [InlineData("traceparent: 00-0af7651916cd43dd8448eb211c80319c-4111111111111111-01")]
     [InlineData("{\"SpanId\":\"4111111111111111\",\"ParentId\":\"5555555555554444\"}")]
     [InlineData("span_id=4111111111111111")]
+    [InlineData("\"ident\":\"index-1-4555637201984433171\",\"collectionIdent\":\"collection-0-4555637201984433171\"")]
+    [InlineData("collection-0--6204129988301577262")]
     public void Text_without_a_card_number_is_not_card_data(string? text) =>
         CardData.Contains(text).ShouldBeFalse();
 
