@@ -502,7 +502,7 @@ class DeployWorkflowGuard(unittest.TestCase):
 
 
 class WorkflowHygiene(unittest.TestCase):
-    CHECKOUT = "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          persist-credentials: false\n"
+    CHECKOUT = "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n"
 
     def workflow(self, text, path=".github/workflows/ci.yml"):
         return hygiene.problems_in(path, text, path.startswith(".github/workflows/"))
@@ -549,12 +549,12 @@ class WorkflowHygiene(unittest.TestCase):
         self.assertOneProblem(self.workflow(broken), "`actions/checkout@v4` is not pinned to a full commit SHA")
 
     def test_a_pin_without_the_release_in_a_comment_is_refused(self):
-        broken = swap(CI, "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0\n", "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4\n")
+        broken = swap(CI, "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0\n", "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4\n")
 
         self.assertOneProblem(self.workflow(broken), "does not say which release the SHA is")
 
     def test_a_short_sha_is_not_a_pin(self):
-        broken = swap(CI, "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0\n", "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02 # v6.10.0\n")
+        broken = swap(CI, "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0\n", "        id: bake\n        if: steps.mode.outputs.push == 'true'\n        uses: docker/bake-action@5be5f02 # v6.10.0\n")
 
         self.assertOneProblem(self.workflow(broken), "not pinned to a full commit SHA")
 
@@ -567,25 +567,25 @@ class WorkflowHygiene(unittest.TestCase):
 
     def test_a_composite_action_is_held_to_the_same_pins(self):
         action = (ROOT / ".github" / "actions" / "lab-logs" / "action.yml").read_text(encoding="utf-8")
-        broken = action.replace("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2", "actions/upload-artifact@v4")
+        broken = action.replace("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2", "actions/upload-artifact@v7")
 
         self.assertEqual(self.workflow(action, ".github/actions/lab-logs/action.yml"), [])
-        self.assertOneProblem(self.workflow(broken, ".github/actions/lab-logs/action.yml"), "`actions/upload-artifact@v4` is not pinned")
+        self.assertOneProblem(self.workflow(broken, ".github/actions/lab-logs/action.yml"), "`actions/upload-artifact@v7` is not pinned")
 
     def test_a_checkout_that_keeps_the_token_is_refused(self):
-        broken = swap(CI, self.CHECKOUT + "      - name: No secret in the repository\n", "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n      - name: No secret in the repository\n")
+        broken = swap(CI, self.CHECKOUT + "      - name: No secret in the repository\n", "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: No secret in the repository\n")
 
         self.assertOneProblem(self.workflow(broken), "actions/checkout without `persist-credentials: false`")
 
     def test_persist_credentials_true_or_on_another_step_does_not_count(self):
-        kept = swap(CI, self.CHECKOUT + "      - name: No secret in the repository\n", "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          persist-credentials: true\n      - name: No secret in the repository\n")
-        elsewhere = swap(CI, self.CHECKOUT + "      - name: No secret in the repository\n        run: scripts/secret-scan.sh --all\n", "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n      - name: No secret in the repository\n        with:\n          persist-credentials: false\n        run: scripts/secret-scan.sh --all\n")
+        kept = swap(CI, self.CHECKOUT + "      - name: No secret in the repository\n", "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: true\n      - name: No secret in the repository\n")
+        elsewhere = swap(CI, self.CHECKOUT + "      - name: No secret in the repository\n        run: scripts/secret-scan.sh --all\n", "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n      - name: No secret in the repository\n        with:\n          persist-credentials: false\n        run: scripts/secret-scan.sh --all\n")
 
         self.assertOneProblem(self.workflow(kept), "persist-credentials: false")
         self.assertOneProblem(self.workflow(elsewhere), "persist-credentials: false")
 
     def test_a_checkout_with_a_condition_before_its_with_still_counts(self):
-        self.assertIn("      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        if: steps.mode.outputs.push == 'true'\n        with:\n          persist-credentials: false\n", CI)
+        self.assertIn("      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        if: steps.mode.outputs.push == 'true'\n        with:\n          persist-credentials: false\n", CI)
         self.assertEqual(self.workflow(CI), [])
 
     def test_a_job_without_a_timeout_is_refused(self):
