@@ -102,7 +102,7 @@
         "docs/AGENTES.md": "b2ec755261fb5e3ad03e214cca76fd3b64c0538d842059f6f6656d721f75fa56",
         "docs/BANCO-SIMULADO.md": "1ca6ee7cd150b41f6587da2d1aa90aa9bcd1ea19364211b1f985a06a98134fab",
         "docs/BFF.md": "487bbac276aba087d95303dd66517b18b1438feb9b6836685398277052eb6ffa",
-        "docs/CACHE-QUENTE.md": "91ca3ade9c79b016bde40a29f0f9eea01f1ab82f5b048852b2fed1ee0e0a8049",
+        "docs/CACHE-QUENTE.md": "06b83c0901c5014ba192e57136f8ec3f00a81f94ac1b571385eaa25321c287dd",
         "docs/DUAL-WRITE.md": "93999f6060bd5753c06e5b088624ea3d5aebaa705e8bc37cac346dba2ad76654",
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
         "docs/en/CI-PIPELINE.md": "aa279cd5d44d63cfd8ec3781705d896b2525a7f8587c97249a6df55233c1c203",
@@ -284,7 +284,7 @@
       },
       "sources": {
         "docs-site/openapi-examples/accounts.json": "cfaf76b2ce83a08a705b08ad32bda7b25938d2f43630ec0227fbb2bc4f91c5e7",
-        "docs/CACHE-QUENTE.md": "91ca3ade9c79b016bde40a29f0f9eea01f1ab82f5b048852b2fed1ee0e0a8049",
+        "docs/CACHE-QUENTE.md": "06b83c0901c5014ba192e57136f8ec3f00a81f94ac1b571385eaa25321c287dd",
         "docs/CONTA-QUENTE.md": "c506ec4c0c62ba4a49241b175dbc42a51ae709164bace083b84553387b3f69ed",
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
         "docs/en/CACHE-STAMPEDE.md": "01d0c0d1f4304aa161027538e9db882455a8d7414398898d02e219fa5ef02e19",
