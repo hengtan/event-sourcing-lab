@@ -5,12 +5,13 @@
   },
   "tags": {
     "Lab.Transfers.Host": "Iniciar uma transferência e consultar seu status, seus passos e o motivo da falha.",
-    "TransfersService": "Acompanhar uma transferência ao vivo por um stream de server-sent events."
+    "TransfersService": "Acompanhar uma transferência ao vivo por um stream de server-sent events.",
+    "Operations": "Transferências que pararam com dinheiro no meio do caminho: o dinheiro em trânsito, a fila de atenção e as formas auditadas de liberar uma transferência parada, só para a equipe."
   },
   "operations": {
     "startTransfer": {
       "summary": "Iniciar uma transferência",
-      "description": "Inicia a saga de transferência e responde `202 Accepted` com a transferência e o header `Location`; o dinheiro se move depois, então leia o resultado em `GET /transfers/{id}`. Exige token Bearer e `Idempotency-Key` que precisa ser um GUID. O id da transferência é derivado do seu tenant, da sua identidade e da chave, por isso o seu retry devolve a mesma transferência, enquanto outro tenant ou cliente que mande a mesma chave ganha uma transferência independente e nunca vê a sua. Leia o id na resposta, não na chave. Erros: `transfer.invalid` (400, valor não positivo ou mesma conta), `transfer.forbidden` (403, origem de outro cliente), `account.not_found` (404) e `503` com `Retry-After` quando há transferências demais em andamento. Com a sala de espera ligada, o 503 tem o título `transfer_queued` e traz um `queueToken` assinado e a posição; quando liberado, envie o mesmo pedido com a mesma `Idempotency-Key` e o header `Queue-Token`. Um token falsificado ou emprestado é `queue_token_invalid` (403), e um vencido é `queue_token_expired` (410)."
+      "description": "Inicia a saga de transferência e responde `202 Accepted` com a transferência e o header `Location`; o dinheiro se move depois, então leia o resultado em `GET /transfers/{id}`. Exige token Bearer e `Idempotency-Key` que precisa ser um GUID. O id da transferência é derivado do seu tenant, da sua identidade e da chave, por isso o seu retry devolve a mesma transferência, enquanto outro tenant ou cliente que mande a mesma chave ganha uma transferência independente e nunca vê a sua. Leia o id na resposta, não na chave. Erros: `transfer.invalid` (400, valor não positivo ou mesma conta), `transfer.forbidden` (403, você não pode movimentar a conta de origem), `account.not_found` (404), `503` com `Retry-After` quando há transferências demais em andamento e `accounts.unavailable` (503 com `Retry-After`, a espera pedida por Contas quando ela vem, entre 1 e 30 segundos) quando não foi possível ler a conta de origem, cuja moeda a transferência registra para que o dinheiro possa ser contado em unidades menores. Com a sala de espera ligada, o 503 tem o título `transfer_queued` e traz um `queueToken` assinado e a posição; quando liberado, envie o mesmo pedido com a mesma `Idempotency-Key` e o header `Queue-Token`. Um token falsificado ou emprestado é `queue_token_invalid` (403), e um vencido é `queue_token_expired` (410)."
     },
     "getTransfer": {
       "summary": "Consultar uma transferência",
@@ -31,6 +32,34 @@
     "quoteFx": {
       "summary": "Cotar uma conversão de câmbio",
       "description": "Pergunta a taxa a três mesas de câmbio simuladas ao mesmo tempo, cada uma com o próprio prazo, e devolve a melhor taxa com o valor convertido na unidade menor da moeda de destino. Envie `from` e `to` como códigos ISO 4217 e `amountMinor` como inteiro positivo na unidade menor da moeda de origem; `rateMicros` é a taxa multiplicada por 1.000.000. `providers` mostra como cada mesa respondeu: `quoted`, `timed_out`, `failed` ou `not_quoted`. Uma mesa travada ou em falha não segura as outras. Exige token Bearer. Erros: `400 fx.invalid_pair` ou `400 fx.invalid_amount` para entrada inválida, e `503 fx.no_quote` com `Retry-After` quando nenhuma mesa responde a tempo. As mesas são simulações com uma tabela fixa de taxas, não uma fonte de mercado."
+    },
+    "getMoneyInTransit": {
+      "summary": "Consultar o dinheiro em trânsito",
+      "description": "Lista as transferências do seu tenant cujo débito nem chegou ao destino nem voltou, da mais antiga para a mais nova, com totais por moeda em unidades menores e por faixa de idade (`under_5m`, `5m_to_1h`, `1h_to_24h`, `over_24h`). A idade conta desde o início da transferência, então inclui qualquer espera antes do débito e nunca sai menor que o tempo em que o dinheiro esteve fora. Uma transferência que se resolve em instantes aparece aqui só de passagem; a que fica está travada, e o alerta `MoneyInTransitTooLong` dispara quando a mais antiga espera há mais de cinco minutos. Uma transferência cujo valor não pode ser contado com exatidão, como uma gravada antes de a moeda ser registrada, fica agrupada sob moeda nula e nunca entra numa soma. `truncated` indica que havia mais do que o relatório lê, então os totais são um piso. Só para a equipe (`operator` ou `admin`)."
+    },
+    "listTransferAttention": {
+      "summary": "Listar as transferências paradas",
+      "description": "Lista os itens de atenção do seu tenant, do prazo mais próximo para o mais distante. Uma transferência ganha um quando a saga para em `NeedsAttention`: o item registra o passo, se ela parou ao desfazê-lo, o motivo e o dinheiro em risco em unidades menores, com prazo de quatro horas quando há dinheiro em risco e de um dia nos outros casos. Filtre com `status` (`Open`, `InProgress` ou `Resolved`); qualquer outro valor dá 400 `ops.status_invalid`. Só para a equipe (`operator` ou `admin`)."
+    },
+    "getTransferAttention": {
+      "summary": "Consultar uma transferência parada",
+      "description": "Lê o item de atenção de uma transferência, com o histórico e o status atual da transferência. Um item de outro tenant, ou uma transferência que nunca parou, dá 404 `ops.not_found`. Só para a equipe (`operator` ou `admin`)."
+    },
+    "assignTransferAttention": {
+      "summary": "Assumir uma transferência parada",
+      "description": "Define o dono e leva o item a `InProgress`, registrando quem fez. Assumir de novo com o mesmo dono não muda nada. O item não se fecha à mão: ele se fecha sozinho quando a transferência termina. Só para a equipe (`operator` ou `admin`), com `Idempotency-Key`. A mesma chave devolve a primeira resposta com `Idempotency-Replayed: true` e não muda mais nada, por isso o retry atrasado de uma atribuição antiga não tira o item de quem é dono agora; a mesma chave com outro dono dá 422 `idempotency.key_reuse`. Toda atribuição, aceita ou recusada, vai para a trilha de auditoria. Dono vazio ou com mais de 200 caracteres dá 400 `ops.owner_required`, item de outro tenant ou transferência que nunca parou dá 404 `ops.not_found` e item resolvido dá 409 `ops.already_resolved`."
+    },
+    "resumeTransfer": {
+      "summary": "Retomar uma transferência parada",
+      "description": "Devolve uma transferência parada em `NeedsAttention` ao ponto onde ela parou e responde `202 Accepted`; um runner a conduz dali. Um estorno que esgotou as tentativas continua do cursor, e um passo de ida roda de novo com a mesma referência, então nada é aplicado duas vezes. `reason` é obrigatório (até 500 caracteres) e vai para a trilha de auditoria com quem pediu. A mesma `Idempotency-Key` devolve a mesma resposta com `Idempotency-Replayed: true` e não muda mais nada; a mesma chave com outro pedido dá 422 `idempotency.key_reuse`. Uma transferência que não está parada dá 409 `saga.not_parked` e uma de outro tenant dá 404 `transfer.not_found`, e as duas recusas ficam na trilha de auditoria. Só para a equipe (`operator` ou `admin`)."
+    },
+    "compensateTransfer": {
+      "summary": "Compensar uma transferência parada",
+      "description": "Faz um estorno que esgotou as tentativas continuar de onde parou e responde `202 Accepted`; um runner o conduz dali e nenhum passo é desfeito duas vezes. Só uma transferência que parou compensando aceita esse pedido. Uma transferência parada num passo de resultado desconhecido dá 409 `saga.outcome_unknown`, porque ali nenhuma compensação é segura: deixar o passo como está mantém um débito que caiu, e desfazê-lo estorna um dinheiro que nunca saiu ou um crédito que já chegou. Nesse caso, retome: a retomada repete o passo com a mesma referência e deixa o resultado real decidir. Depois do pivô o dinheiro já chegou ao destino e não há o que desfazer, o que dá 409 `saga.past_pivot`. `reason`, idempotência e trilha de auditoria funcionam como na retomada. Só para a equipe (`operator` ou `admin`)."
+    },
+    "listTransferStaffActions": {
+      "summary": "Consultar a trilha de auditoria de uma transferência",
+      "description": "Lista cada pedido de atribuição, de retomada e de compensação que o seu tenant enviou para uma transferência, aceito ou recusado, com quem pediu, o motivo, quando, o status que recebeu e a chave usada. Numa atribuição, `reason` traz o dono indicado. Repetir a mesma chave não cria uma entrada nova. Só para a equipe (`operator` ou `admin`)."
     }
   }
 }

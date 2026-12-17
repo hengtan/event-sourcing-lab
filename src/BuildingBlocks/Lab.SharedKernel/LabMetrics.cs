@@ -60,6 +60,9 @@ public static class LabMetrics
     private static readonly Lock LagGate = new();
     private static readonly Dictionary<(string Group, string Topic), long> ConsumerLags = [];
 
+    private static readonly Lock SagaWatchGate = new();
+    private static readonly Dictionary<string, SagaWatch> SagaWatches = [];
+
     private static long _outboxPending;
     private static long _outboxOldestAgeMs;
 
@@ -67,6 +70,9 @@ public static class LabMetrics
     {
         Meter.CreateObservableGauge("lab.outbox.pending", () => Interlocked.Read(ref _outboxPending), description: "Outbox rows not yet published.");
         Meter.CreateObservableGauge("lab.outbox.oldest_age", () => Interlocked.Read(ref _outboxOldestAgeMs) / 1000.0, unit: "s", description: "Age of the oldest unpublished outbox row.");
+        Meter.CreateObservableGauge("lab.saga.parked", () => ObserveSagaWatch(w => (long)w.Parked), description: "Sagas parked in NeedsAttention right now, by saga. It stays up while they wait, until a person resumes or compensates them.");
+        Meter.CreateObservableGauge("lab.saga.unsettled", () => ObserveSagaWatch(w => (long)w.Unsettled), description: "Sagas holding unsettled work right now, by saga. For a transfer: money that left the source and has neither reached the destination nor come back.");
+        Meter.CreateObservableGauge("lab.saga.unsettled_oldest_age", () => ObserveSagaWatch(w => w.OldestUnsettledAgeSeconds), unit: "s", description: "How long the oldest saga holding unsettled work has held it, by saga. Zero when none does.");
         Meter.CreateObservableGauge("lab.kafka.consumer_lag", ObserveConsumerLag, description: "Messages a consumer group has not committed yet, summed over the partitions of a topic (high watermark minus committed offset).");
     }
 
@@ -75,6 +81,25 @@ public static class LabMetrics
         lock (LagGate)
         {
             return [.. ConsumerLags.Select(l => new Measurement<long>(l.Value, new TagList { { "group", l.Key.Group }, { "topic", l.Key.Topic } }))];
+        }
+    }
+
+    private sealed record SagaWatch(int Parked, int Unsettled, double OldestUnsettledAgeSeconds);
+
+    private static IEnumerable<Measurement<T>> ObserveSagaWatch<T>(Func<SagaWatch, T> value) where T : struct
+    {
+        lock (SagaWatchGate)
+        {
+            return [.. SagaWatches.Select(w => new Measurement<T>(value(w.Value), new TagList { { "saga", w.Key } }))];
+        }
+    }
+
+    /// <summary>What a saga monitor last saw for one saga definition. The gauges report it until the next look, so a parked saga keeps them up.</summary>
+    public static void SagaWatched(string saga, int parked, int unsettled, double oldestUnsettledAgeSeconds)
+    {
+        lock (SagaWatchGate)
+        {
+            SagaWatches[saga] = new SagaWatch(parked, unsettled, Math.Max(0, oldestUnsettledAgeSeconds));
         }
     }
 

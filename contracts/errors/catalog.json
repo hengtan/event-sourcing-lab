@@ -107,6 +107,7 @@
         "transfers"
       ],
       "sources": [
+        "src/Services/Transfers/Lab.Transfers.Host/HttpAccountDirectory.cs",
         "src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs"
       ]
     },
@@ -177,6 +178,7 @@
         "transfers"
       ],
       "sources": [
+        "src/Services/Transfers/Lab.Transfers.Host/HttpAccountDirectory.cs",
         "src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs"
       ]
     },
@@ -1022,13 +1024,15 @@
       "services": [
         "accounts",
         "ledger",
-        "shared"
+        "shared",
+        "transfers"
       ],
       "sources": [
         "src/BuildingBlocks/Lab.Application/IdempotentCommandHandler.cs",
         "src/Services/Accounts/Lab.Accounts.Application/Handlers.cs",
         "src/Services/Ledger/Lab.Ledger.Api/DurableIdempotency.cs",
-        "src/Services/Ledger/Lab.Ledger.Domain/Journal.cs"
+        "src/Services/Ledger/Lab.Ledger.Domain/Journal.cs",
+        "src/Services/Transfers/Lab.Transfers.Host/TransferOpsStore.cs"
       ]
     },
     {
@@ -1712,10 +1716,12 @@
         409
       ],
       "services": [
-        "ledger"
+        "ledger",
+        "transfers"
       ],
       "sources": [
-        "src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs"
+        "src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs",
+        "src/Services/Transfers/Lab.Transfers.Application/TransferAttention.cs"
       ]
     },
     {
@@ -1760,10 +1766,12 @@
         404
       ],
       "services": [
-        "ledger"
+        "ledger",
+        "transfers"
       ],
       "sources": [
-        "src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs"
+        "src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs",
+        "src/Services/Transfers/Lab.Transfers.Application/TransferAttention.cs"
       ]
     },
     {
@@ -1772,10 +1780,24 @@
         400
       ],
       "services": [
-        "ledger"
+        "ledger",
+        "transfers"
       ],
       "sources": [
-        "src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs"
+        "src/Services/Ledger/Lab.Ledger.Domain/OpsItem.cs",
+        "src/Services/Transfers/Lab.Transfers.Application/TransferAttention.cs"
+      ]
+    },
+    {
+      "code": "ops.reason_required",
+      "status": [
+        400
+      ],
+      "services": [
+        "transfers"
+      ],
+      "sources": [
+        "src/Services/Transfers/Lab.Transfers.Application/TransferAttention.cs"
       ]
     },
     {
@@ -1796,10 +1818,12 @@
         400
       ],
       "services": [
-        "ledger"
+        "ledger",
+        "transfers"
       ],
       "sources": [
-        "src/Services/Ledger/Lab.Ledger.Api/OpsEndpoints.cs"
+        "src/Services/Ledger/Lab.Ledger.Api/OpsEndpoints.cs",
+        "src/Services/Transfers/Lab.Transfers.Application/TransferAttention.cs"
       ]
     },
     {
@@ -2229,6 +2253,42 @@
       ]
     },
     {
+      "code": "saga.not_parked",
+      "status": [
+        409
+      ],
+      "services": [
+        "shared"
+      ],
+      "sources": [
+        "src/BuildingBlocks/Lab.Sagas/SagaInstance.cs"
+      ]
+    },
+    {
+      "code": "saga.outcome_unknown",
+      "status": [
+        409
+      ],
+      "services": [
+        "shared"
+      ],
+      "sources": [
+        "src/BuildingBlocks/Lab.Sagas/SagaInstance.cs"
+      ]
+    },
+    {
+      "code": "saga.past_pivot",
+      "status": [
+        409
+      ],
+      "services": [
+        "shared"
+      ],
+      "sources": [
+        "src/BuildingBlocks/Lab.Sagas/SagaInstance.cs"
+      ]
+    },
+    {
       "code": "saga.step.exception",
       "status": [
         500
@@ -2563,6 +2623,7 @@
         "transfers"
       ],
       "sources": [
+        "src/Services/Transfers/Lab.Transfers.Host/HttpAccountDirectory.cs",
         "src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs"
       ]
     },
@@ -2587,6 +2648,7 @@
         "transfers"
       ],
       "sources": [
+        "src/Services/Transfers/Lab.Transfers.Application/TransferAttention.cs",
         "src/Services/Transfers/Lab.Transfers.Host/TransfersService.cs"
       ]
     },

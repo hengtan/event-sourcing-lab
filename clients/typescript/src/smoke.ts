@@ -681,6 +681,37 @@ async function transfers(from: string, to: string) {
   });
   const credit = landed.data!.lines.find((l) => l.reference?.endsWith(":credit"));
   expect(credit?.counterpartyAccountId === from && credit.eventType === "MoneyDeposited" && !!credit.correlationId, "the credit names the source account, its event and its correlation id");
+  await transferOperations(started.data!.transferId);
+}
+
+async function transferOperations(transferId: string) {
+  const tenant = JSON.parse(Buffer.from(session.token!.split(".")[1]!, "base64url").toString()).tenant as string;
+  const staff = { Authorization: `Bearer ${serviceToken("ops", "operator", tenant)}` };
+  const key = () => ({ "Idempotency-Key": newIdempotencyKey() });
+  const path = { id: transferId };
+  const notStaff = await lab.transfers.GET("/ops/transfers/in-transit", { params: { header: {} } });
+  expect(notStaff.response.status === 403, "a customer cannot see the money in transit");
+
+  const transit = await call("getMoneyInTransit", () => lab.transfers.GET("/ops/transfers/in-transit", { params: { header: {} }, headers: staff }));
+  expect(transit.response.status === 200 && transit.data!.tenantId === tenant.toLowerCase() && !transit.data!.lines.some((l) => l.transferId === transferId),
+    "a completed transfer is not money in transit");
+  const queue = await call("listTransferAttention", () =>
+    lab.transfers.GET("/ops/transfers/attention", { params: { query: { status: "Open" }, header: {} }, headers: staff }));
+  expect(queue.response.status === 200 && !queue.data!.some((i) => i.transferId === transferId), "a completed transfer is not in the attention queue");
+  const item = await call("getTransferAttention", () => lab.transfers.GET("/ops/transfers/attention/{id}", { params: { path, header: {} }, headers: staff }));
+  expect(item.response.status === 404 && errorCode(item.error) === "ops.not_found", "a transfer that never parked has no attention item");
+  const assigned = await call("assignTransferAttention", () =>
+    lab.transfers.POST("/ops/transfers/attention/{id}/assign", { params: { path, header: key() }, body: { owner: "ana" }, headers: staff }));
+  expect(assigned.response.status === 404 && errorCode(assigned.error) === "ops.not_found", "there is no item to assign");
+  const resumed = await call("resumeTransfer", () =>
+    lab.transfers.POST("/ops/transfers/{id}/resume", { params: { path, header: key() }, body: { reason: "Smoke test." }, headers: staff }));
+  expect(resumed.response.status === 409 && errorCode(resumed.error) === "saga.not_parked", "only a parked transfer can be resumed");
+  const compensated = await call("compensateTransfer", () =>
+    lab.transfers.POST("/ops/transfers/{id}/compensate", { params: { path, header: key() }, body: { reason: "Smoke test." }, headers: staff }));
+  expect(compensated.response.status === 409 && errorCode(compensated.error) === "saga.not_parked", "only a parked transfer can be compensated");
+  const trail = await call("listTransferStaffActions", () => lab.transfers.GET("/ops/transfers/{id}/actions", { params: { path, header: {} }, headers: staff }));
+  expect(trail.data?.map((a) => `${a.action}:${a.status}:${a.actor}`).join() === "assigned:404:ops,resumed:409:ops,compensation_forced:409:ops",
+    "every refused request, the assignment included, is in the audit trail");
 }
 
 async function fxQuote() {

@@ -75,6 +75,29 @@ public sealed class MetricsTests
     }
 
     [Fact]
+    public void The_saga_watch_gauges_report_what_was_last_seen_on_every_scrape_until_it_changes()
+    {
+        using var metrics = new MetricRecorder();
+        var saga = "metrics-" + Guid.NewGuid().ToString("N");
+
+        LabMetrics.SagaWatched(saga, parked: 1, unsettled: 2, oldestUnsettledAgeSeconds: 420.5);
+        metrics.Gauge("lab.saga.parked");
+        metrics.Gauge("lab.saga.parked");
+        var whileParked = (
+            Parked: metrics.Of("lab.saga.parked", "saga", saga).Select(s => s.Value).ToList(),
+            Unsettled: metrics.Of("lab.saga.unsettled", "saga", saga)[^1].Value,
+            Oldest: metrics.Of("lab.saga.unsettled_oldest_age", "saga", saga)[^1].Value);
+        LabMetrics.SagaWatched(saga, parked: 0, unsettled: 0, oldestUnsettledAgeSeconds: -3);
+        metrics.Gauge("lab.saga.parked");
+
+        whileParked.Parked.ShouldBe([1, 1]);
+        whileParked.Unsettled.ShouldBe(2);
+        whileParked.Oldest.ShouldBe(420.5);
+        metrics.Of("lab.saga.parked", "saga", saga)[^1].Value.ShouldBe(0);
+        metrics.Of("lab.saga.unsettled_oldest_age", "saga", saga)[^1].Value.ShouldBe(0);
+    }
+
+    [Fact]
     public void A_read_model_reports_how_stale_the_event_it_just_applied_was()
     {
         using var metrics = new MetricRecorder();

@@ -242,9 +242,9 @@ Nada disso está implantado: o Bicep descreve uma região, sem alta disponibilid
 
 Uma transferência precisa de estado que sobreviva a uma queda, de estorno quando o crédito falha e de passos que nunca rodam duas vezes, e uma plataforma de workflow completa é mais um cluster para operar.
 
-Por isso as transferências rodam num motor de cerca de 300 linhas que grava a saga depois de cada passo no Postgres com versão otimista, retoma as sagas abertas pelo mesmo laço que as inicia, compensa em ordem inversa e deixa a saga parada para uma pessoa quando a compensação se esgota.
+Por isso as transferências rodam num motor de cerca de 300 linhas que grava a saga depois de cada passo no Postgres com versão otimista, retoma as sagas abertas pelo mesmo laço que as inicia, compensa em ordem inversa e deixa a saga parada para uma pessoa quando a compensação se esgota ou quando o resultado de um passo fica desconhecido. Uma transferência parada vira um item de atenção com o valor em risco, e a equipe a retoma, ou faz um estorno travado seguir adiante, por endpoints auditados.
 
-O motor não tem timeout, timer durável, sinal externo, versionamento de workflow nem ferramenta de operação. Quando um fluxo precisar esperar horas ou dias, ou esperar um evento de fora, um motor de workflow durável como o Temporal passa a valer o custo.
+O motor não tem timeout, timer durável, sinal externo nem versionamento de workflow, e a ferramenta de operação para nessa fila: não dá para pular um passo, não há busca entre sagas nem tela. Quando um fluxo precisar esperar horas ou dias, ou esperar um evento de fora, um motor de workflow durável como o Temporal passa a valer o custo.
 
 ## Eventos antigos são reprocessados contra arquivos aprovados a cada build {#event-replay}
 

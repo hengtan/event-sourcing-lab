@@ -5,9 +5,12 @@ namespace Lab.Transfers.Application;
 
 /// <summary>
 /// Owner is the caller that started the transfer (the token subject). Only that caller, a service of the same tenant or a platform service may
-/// read the transfer back. It is null on transfers stored before the field existed; their owner is then the one on the receipt.
+/// read the transfer back. It is null on transfers stored before the field existed; their owner is then the one on the receipt. Currency is the
+/// source account's, read when the transfer starts, so the money at risk of a stuck transfer can be counted in minor units; it is null on
+/// transfers stored before the field existed.
 /// </summary>
-public sealed record TransferContext(Guid TransferId, Guid FromAccountId, Guid ToAccountId, decimal Amount, string TenantId = "default", string? Owner = null)
+public sealed record TransferContext(
+    Guid TransferId, Guid FromAccountId, Guid ToAccountId, decimal Amount, string TenantId = "default", string? Owner = null, string? Currency = null)
 {
     public void Trace() =>
         LabTelemetry.Tags(
@@ -24,6 +27,12 @@ public interface IAccountsGateway
     Task<Result> DebitAsync(Guid accountId, Guid destinationAccountId, decimal amount, string reference, CancellationToken ct);
 
     Task<Result> CreditAsync(Guid accountId, decimal amount, string reference, CancellationToken ct, Guid? counterpartyAccountId = null);
+}
+
+/// <summary>Reads what Transfers needs to know about an account without moving money: today, its currency. A missing account is a NotFound result.</summary>
+public interface IAccountDirectory
+{
+    Task<Result<string>> CurrencyOfAsync(Guid accountId, CancellationToken ct);
 }
 
 public interface ITransferNotifier

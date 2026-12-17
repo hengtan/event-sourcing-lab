@@ -15,36 +15,129 @@ public static class SagaSchema
         ALTER TABLE sagas ADD COLUMN IF NOT EXISTS timeline text NULL;
         CREATE INDEX IF NOT EXISTS ix_sagas_open ON sagas (updated_at) WHERE status IN ('Running', 'Compensating');
         CREATE INDEX IF NOT EXISTS ix_sagas_open_tenant ON sagas ((context::jsonb ->> 'TenantId')) WHERE status IN ('Running', 'Compensating');
+        CREATE INDEX IF NOT EXISTS ix_sagas_parked ON sagas (name, updated_at) WHERE status = 'NeedsAttention';
         """;
 }
+
+/// <summary>How many sagas hold unsettled work and since when the oldest of them has. OldestSince is null when there is none.</summary>
+public sealed record UnsettledSagas(int Count, DateTimeOffset? OldestSince);
 
 /// <summary>The saga state is the only thing a crash must not lose, so it lives in a database and is saved with an optimistic version.</summary>
 public sealed class PostgresSagaStateStore(NpgsqlDataSource dataSource) : ISagaStateStore
 {
+    private const string Columns = "id, name, status, next_step, compensation_cursor, context, version, failure_reason, history, updated_at, correlation_id, started_at, timeline";
+
+    private const string UnsettledFilter = """
+        name = @name AND (
+            (status = 'Running' AND next_step > 0 AND next_step <= @settles)
+            OR (status = 'Compensating' AND compensation_cursor >= 0)
+            OR (status = 'NeedsAttention' AND (compensation_cursor >= 0 OR next_step <= @settles)))
+        """;
+
     public async Task<SagaInstance?> LoadAsync(Guid sagaId, CancellationToken ct)
     {
-        await using var command = dataSource.CreateCommand(
-            "SELECT name, status, next_step, compensation_cursor, context, version, failure_reason, history, updated_at, correlation_id, started_at, timeline FROM sagas WHERE id = @id");
+        await using var command = dataSource.CreateCommand($"SELECT {Columns} FROM sagas WHERE id = @id");
         command.Parameters.AddWithValue("id", sagaId);
         await using var reader = await command.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct))
-        {
-            return null;
-        }
-
-        return new SagaInstance(
-            sagaId, reader.GetString(0), Enum.Parse<SagaStatus>(reader.GetString(1)), reader.GetInt32(2), reader.GetInt32(3),
-            reader.GetString(4), reader.GetInt32(5), reader.IsDBNull(6) ? null : reader.GetString(6),
-            JsonSerializer.Deserialize<List<string>>(reader.GetString(7))!, reader.GetFieldValue<DateTimeOffset>(8),
-            reader.IsDBNull(9) ? null : reader.GetString(9),
-            reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10),
-            reader.IsDBNull(11) ? [] : JsonSerializer.Deserialize<List<SagaHistoryEntry>>(reader.GetString(11)) ?? []);
+        return await reader.ReadAsync(ct) ? Read(reader) : null;
     }
 
     public async Task<SagaInstance> SaveAsync(SagaInstance instance, CancellationToken ct)
     {
+        await using var command = dataSource.CreateCommand();
+        return await SaveAsync(command, instance, ct);
+    }
+
+    /// <summary>Reads a saga and locks its row until <paramref name="transaction"/> ends, so a change and the record of who asked for it commit together.</summary>
+    public static async Task<SagaInstance?> LoadForUpdateAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid sagaId, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand($"SELECT {Columns} FROM sagas WHERE id = @id FOR UPDATE", connection, transaction);
+        command.Parameters.AddWithValue("id", sagaId);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? Read(reader) : null;
+    }
+
+    /// <summary>The optimistic save inside a transaction the caller owns.</summary>
+    public static async Task<SagaInstance> SaveAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, SagaInstance instance, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand(null, connection, transaction);
+        return await SaveAsync(command, instance, ct);
+    }
+
+    /// <summary>
+    /// How many sagas of one definition hold unsettled work, and since when the oldest of them has. It asks the same question as
+    /// <see cref="SagaDefinition{TContext}.IsUnsettled"/>, in SQL, so it can count every row without reading them.
+    /// </summary>
+    public async Task<UnsettledSagas> CountUnsettledAsync<TContext>(SagaDefinition<TContext> definition, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand($"SELECT count(*), min(coalesce(started_at, updated_at)) FROM sagas WHERE {UnsettledFilter}");
+        command.Parameters.AddWithValue("name", definition.Name);
+        command.Parameters.AddWithValue("settles", definition.SettlesAt);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        return new UnsettledSagas((int)reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1));
+    }
+
+    /// <summary>
+    /// The sagas of one definition that hold unsettled work, oldest first, optionally only those whose context names <paramref name="tenantId"/>.
+    /// Every row is checked again with the definition, so the SQL filter can only narrow what is read, never add to it.
+    /// </summary>
+    public async Task<IReadOnlyList<SagaInstance>> ListUnsettledAsync<TContext>(
+        SagaDefinition<TContext> definition, string? tenantId, int limit, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand(
+            $"SELECT {Columns} FROM sagas WHERE {UnsettledFilter} " +
+            "AND (@tenant::text IS NULL OR lower(coalesce(context::jsonb ->> 'TenantId', 'default')) = @tenant::text) " +
+            "ORDER BY coalesce(started_at, updated_at), id LIMIT @limit");
+        command.Parameters.AddWithValue("name", definition.Name);
+        command.Parameters.AddWithValue("settles", definition.SettlesAt);
+        command.Parameters.Add(new NpgsqlParameter("tenant", NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)tenantId?.ToLowerInvariant() ?? DBNull.Value });
+        command.Parameters.AddWithValue("limit", limit);
+        return [.. (await ReadAllAsync(command, ct)).Where(definition.IsUnsettled)];
+    }
+
+    /// <summary>The sagas of one definition parked in NeedsAttention, oldest first.</summary>
+    public async Task<IReadOnlyList<SagaInstance>> ListParkedAsync(string name, int limit, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand(
+            $"SELECT {Columns} FROM sagas WHERE name = @name AND status = 'NeedsAttention' ORDER BY updated_at, id LIMIT @limit");
+        command.Parameters.AddWithValue("name", name);
+        command.Parameters.AddWithValue("limit", limit);
+        return await ReadAllAsync(command, ct);
+    }
+
+    public async Task<int> CountParkedAsync(string name, CancellationToken ct)
+    {
+        await using var command = dataSource.CreateCommand("SELECT count(*) FROM sagas WHERE name = @name AND status = 'NeedsAttention'");
+        command.Parameters.AddWithValue("name", name);
+        return (int)(long)(await command.ExecuteScalarAsync(ct))!;
+    }
+
+    private static async Task<IReadOnlyList<SagaInstance>> ReadAllAsync(NpgsqlCommand command, CancellationToken ct)
+    {
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var found = new List<SagaInstance>();
+        while (await reader.ReadAsync(ct))
+        {
+            found.Add(Read(reader));
+        }
+
+        return found;
+    }
+
+    private static SagaInstance Read(NpgsqlDataReader reader) =>
+        new(
+            reader.GetGuid(0), reader.GetString(1), Enum.Parse<SagaStatus>(reader.GetString(2)), reader.GetInt32(3), reader.GetInt32(4),
+            reader.GetString(5), reader.GetInt32(6), reader.IsDBNull(7) ? null : reader.GetString(7),
+            JsonSerializer.Deserialize<List<string>>(reader.GetString(8))!, reader.GetFieldValue<DateTimeOffset>(9),
+            reader.IsDBNull(10) ? null : reader.GetString(10),
+            reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11),
+            reader.IsDBNull(12) ? [] : JsonSerializer.Deserialize<List<SagaHistoryEntry>>(reader.GetString(12)) ?? []);
+
+    private static async Task<SagaInstance> SaveAsync(NpgsqlCommand command, SagaInstance instance, CancellationToken ct)
+    {
         var next = instance with { Version = instance.Version + 1 };
-        await using var command = dataSource.CreateCommand(instance.Version == 0 ? Insert : Update);
+        command.CommandText = instance.Version == 0 ? Insert : Update;
         command.Parameters.AddWithValue("id", next.Id);
         command.Parameters.AddWithValue("name", next.Name);
         command.Parameters.AddWithValue("status", next.Status.ToString());

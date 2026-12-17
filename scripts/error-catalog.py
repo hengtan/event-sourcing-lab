@@ -62,6 +62,7 @@ RELAYS = {
     ("BuildingBlocks/Lab.Web/StoreOutcomeUnknown.cs", "code"): (1, "Picks StoreOutcomeUnknownException.Code or StoreUnavailableException.Code, both cataloged constants."),
     ("Services/Transfers/Lab.Transfers.Host/HttpAccountsGateway.cs", "code"): (2, "Relays the code the Accounts service answered, which is cataloged in Accounts."),
     ("Services/Bff/Lab.Bff.Host/BffProblems.cs", "error.Code"): (1, "Writes the code of an Error made by the session service, which is cataloged there."),
+    ("Services/Transfers/Lab.Transfers.Host/TransferOpsStore.cs", "reader.GetString(2)"): (1, "Replays the code stored with the first answer to the same Idempotency-Key, which came from an Error cataloged where it was made."),
 }
 
 LEGACY_TITLES = {

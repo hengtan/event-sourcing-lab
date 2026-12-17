@@ -1,7 +1,7 @@
 {
   "version": 1,
   "sources": {
-    "clients/typescript/src/error-codes.ts": "61e455c339c31dacf9c868229a91a00ae0f459f6d301e291aaffa126f124ef25",
+    "clients/typescript/src/error-codes.ts": "a4294dc3354e5bf26d2f32ba3080633d46160d202dafaadf5e18781b9a171663",
     "clients/typescript/src/index.ts": "cfd75b76c53dfaea5cf4ad01258c440373da4dd3fbd43093fc301dd0f7d4433e",
     "clients/typescript/src/stream.ts": "ab88f810fb91d39134284a43a8076c05510c0fe2f3d51db1ed39eed4d695003c",
     "clients/web/e2e-captures/console.capture.ts": "4378f063738430dcccec73701608788dbd4893b27ac9a9beff307fd0abd34a8e",
