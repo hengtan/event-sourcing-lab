@@ -43,12 +43,17 @@ public static class LabRateLimiting
     public static IServiceCollection AddLabRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
         var settings = RateLimitSettings.From(configuration);
-        var distributed = DistributedRateLimitSettings.From(configuration).Enabled;
+        var shared = DistributedRateLimitSettings.From(configuration);
+        var distributed = shared.Enabled;
+        var replicas = distributed ? shared.Replicas : 1;
+        var global = distributed ? shared.Share(settings.Global) : settings.Global;
+        var write = distributed ? shared.Share(settings.Write) : settings.Write;
         var local = PartitionedRateLimiter.CreateChained(
-            PartitionedRateLimiter.Create<HttpContext, string>(context => Sliding(context, "all", settings.Global, _ => true)),
-            PartitionedRateLimiter.Create<HttpContext, string>(context => Sliding(context, "write", settings.Write, IsWrite)));
+            PartitionedRateLimiter.Create<HttpContext, string>(context => Sliding(context, "all", global, _ => true)),
+            PartitionedRateLimiter.Create<HttpContext, string>(context => Sliding(context, "write", write, IsWrite)));
         services.AddSingleton(settings);
         services.AddSingleton(new LocalRateLimiter(local));
+        services.AddSingleton(new LocalAddressRateLimiter(replicas));
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -62,15 +67,21 @@ public static class LabRateLimiting
         return services;
     }
 
-    /// <summary>Runs the named policies (Identity's) and then the per caller limit: in memory by default, in Redis where RateLimit:Distributed:Enabled is true.</summary>
+    /// <summary>
+    /// Runs the address limits (Identity's login, sign up and e-mail routes) and the per caller limit: in memory by default, in Redis
+    /// where RateLimit:Distributed:Enabled is true. With the shared store down, each replica falls back to 1/N of every rule.
+    /// </summary>
     public static WebApplication UseLabRateLimiting(WebApplication app)
     {
-        app.UseRateLimiter();
         if (app.Services.GetService<IRateLimitStore>() is not null)
         {
+            app.UseRateLimiter();
             DistributedRateLimiting.UseDistributedRateLimiting(app);
+            return app;
         }
 
+        AddressRateLimiting.UseLocalAddressRateLimiting(app, app.Services.GetRequiredService<LocalAddressRateLimiter>());
+        app.UseRateLimiter();
         return app;
     }
 

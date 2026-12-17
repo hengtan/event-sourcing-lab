@@ -2,8 +2,7 @@ import { ExternalLink } from "lucide-react";
 import { t } from "../../lib/i18n";
 import { traceUrl } from "../../lib/lab";
 import { CopyButton, Sheet } from "../../ui";
-import { clock } from "./SagaTimeline";
-import { logRows, type TransferView } from "./model";
+import { clock, logRows, type TransferView } from "./model";
 
 interface Props {
   open: boolean;

@@ -25,6 +25,7 @@ public static class LabMetrics
     private static readonly Histogram<double> ProjectionAge = Meter.CreateHistogram<double>("lab.projection.event_age", unit: "s", description: "Time between an event happening and its read model showing it.");
     private static readonly Counter<long> Reconciliations = Meter.CreateCounter<long>("lab.reconciliation.runs", description: "Reconciliation runs, by outcome.");
     private static readonly Counter<long> ReconciliationDivergences = Meter.CreateCounter<long>("lab.reconciliation.divergences", description: "Accounts whose journal disagreed with their balance.");
+    private static readonly Counter<long> InternalDivergences = Meter.CreateCounter<long>("lab.ledger.internal_divergences", description: "Divergences between the ledger's book and its event streams found by a run of the internal reconciliation, by tenant, kind (JournalWithoutEvent, EventWithoutJournal, AmountMismatch, StateMismatch) and action (InGrace, Adopted, OpsItem).");
     private static readonly Counter<long> IdempotencyHits = Meter.CreateCounter<long>("lab.idempotency.hits", description: "Writes answered from the idempotency record instead of running again.");
     private static readonly Counter<long> Commands = Meter.CreateCounter<long>("lab.aggregate.commands", description: "Aggregate commands, by outcome.");
     private static readonly Counter<long> HotSweeps = Meter.CreateCounter<long>("lab.accounts.hot_sweeps", description: "Sweeps that moved money from the shards of a hot account into its primary balance.");
@@ -177,6 +178,9 @@ public static class LabMetrics
             ReconciliationDivergences.Add(divergences);
         }
     }
+
+    public static void InternalDivergence(string tenant, string kind, string action) =>
+        InternalDivergences.Add(1, new TagList { { "tenant", tenant }, { "kind", kind }, { "action", action } });
 
     public static void IdempotencyHit(string command, string kind) =>
         IdempotencyHits.Add(1, new TagList { { "command", command }, { "kind", kind } });

@@ -42,14 +42,14 @@ A cross-region RPO above zero means a posting the customer saw confirmed may not
 
 The ledger posts the journal to Postgres before it appends the aggregate event to EventStoreDB, precisely so that a crash in between leaves money without an event, never an event without money ([LEDGER.md](LEDGER.md)). That order only holds inside one region, though. In the secondary each store gets as far as its own replica got, and if EventStoreDB is ahead of Postgres you can end up with an event whose journal never arrived, which is exactly the defect the order is there to prevent.
 
-That's why the runbook compares the two before reopening writes. An event with no journal under the same reference gets its journal rebuilt from the event or is flagged for review, and that tool doesn't exist yet. The same care applies between the sagas in Postgres and the account streams, but the problem is smaller there: a resumed saga repeats its step with the same idempotency key, and Accounts never moves the money twice.
+That's why the runbook compares the two before reopening writes, and the tool for it is the ledger's internal reconciliation (`make reconcile-internal`, described in [LEDGER.md](LEDGER.md#internal-reconciliation-between-the-book-and-the-streams)). It classifies each difference as `JournalWithoutEvent`, `EventWithoutJournal`, `AmountMismatch` or `StateMismatch`. A journal without its event whose step has an adoption rule is recorded from the book, while an event without its journal, which is exactly what an EventStoreDB running ahead leaves, is never put back automatically: it becomes an ops item for a person to decide, because inventing the journal from the event would move money nobody approved. The same care applies between the sagas in Postgres and the account streams, but the problem is smaller there: a resumed saga repeats its step with the same idempotency key, and Accounts never moves the money twice.
 
 ## Failover runbook
 
 1. Declare the incident and freeze money writes at the global entry point, answering 503 with `Retry-After`. Clients retry later with the same `Idempotency-Key`.
 2. Make sure the primary is really down, so two regions never accept writes at once. If in doubt, fence the primary (pull its route and revoke its access to the data) before going on.
 3. Promote the Postgres replica in the secondary and start the EventStoreDB cluster from the replicated copy.
-4. Compare the two stores by reference and rebuild or flag the events that have no journal.
+4. Run `make reconcile-internal` in the secondary and only go on once it exits with 0, or once every ops item it opened (above all the events without a journal) has an owner and a decision.
 5. Check the money per cell: each currency's trial balance must come to zero, just as `cells checksum` already checks during a move between cells ([MULTITENANCY.md](MULTITENANCY.md)).
 6. Rebuild the Mongo projections from the streams and wait for the lag to reach zero.
 7. Start the outbox relay and the consumers in the secondary. Whatever had already been published goes out again and the inbox drops it.
@@ -69,4 +69,4 @@ Types that converge on their own (CRDTs) don't help, because "the balance never 
 
 - Nothing has been deployed. The Bicep has no second region, no high availability, no replica and no geo-redundant backup.
 - None of the targets were measured. No failover was rehearsed, and promoting EventStoreDB from a replica wasn't tested.
-- The tool that compares Postgres and EventStoreDB by reference after a failover doesn't exist.
+- The internal reconciliation exists and is proven against real EventStoreDB and Postgres in a single region, with an injected crash and a hand-made corpus ([LEDGER.md](LEDGER.md#what-is-proven)). It has never run after a real restore or failover, with Postgres behind EventStoreDB, and how long it takes over the whole history hasn't been measured, so it isn't part of the RTO yet.

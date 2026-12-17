@@ -86,8 +86,8 @@ No Mongo, `PendingSince` e `PasswordChangedAt` são guardados como texto ISO 860
 |---|---|---|---|
 | `Auth:PasswordResetMinutes` | 30 | 5 a 120 | Validade do link de redefinição |
 | `Auth:PasswordResetMaxPerHour` | 3 | 1 a 100 | Pedidos por endereço por hora |
-| `RateLimit:PasswordResetRequest` | 3 por 60 s | | Pedidos por IP |
-| `RateLimit:PasswordReset` | 10 por 60 s | | Confirmações por IP |
+| `RateLimit:PasswordResetRequest` | 3 por 60 s | | Pedidos por IP. No Compose, `RATE_LIMIT_PASSWORD_RESET_REQUEST_PERMIT` |
+| `RateLimit:PasswordReset` | 10 por 60 s | | Confirmações por IP. No Compose, `RATE_LIMIT_PASSWORD_RESET_PERMIT` |
 | `Auth:PendingAccountDays` | 7 | 1 a 365, acima da validade da confirmação | Idade máxima de uma conta pendente |
 | `Auth:PendingCleanupMinutes` | 60 | 1 a 1440 | Intervalo da varredura |
 

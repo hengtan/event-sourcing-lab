@@ -1,5 +1,7 @@
 # Ten-minute demo script
 
+> There is now a single reference script: [the 12-minute tour](../docs-public/content/en/walkthrough.md), five stops through the live demo where every claim names the test that proves it or a measured number, and a CI check (`docs-public/tests/walkthrough.test.mjs`) fails when a quoted test disappears. This older script, centered on the checkout, stays here as study material.
+
 <img src="../assets/icons/saga.svg" width="56" align="right" alt="">
 
 This script lets you present the lab in ten minutes, from event sourcing to the outbox, with what to show and what to say at each step. Everything here was actually run, and the output shown comes from `make demo`.

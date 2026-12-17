@@ -287,14 +287,70 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
             };
             /** @description The token is valid but may not act on this resource. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
             };
             /** @description Too many requests from this caller. Wait the time in Retry-After and try again. The title is rate_limited. */
             429: {
@@ -322,7 +378,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -366,7 +422,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -407,14 +463,70 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
             };
             /** @description The token is valid but may not act on this resource. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
             };
             /** @description Not Found */
             404: {
@@ -460,7 +572,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -517,14 +629,70 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
             };
             /** @description The token is valid but may not act on this resource. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
             };
             /** @description Gone */
             410: {
@@ -561,7 +729,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -598,7 +766,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -633,7 +801,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -682,14 +850,70 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
             };
             /** @description The token is valid but may not act on this resource. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
             };
             /** @description Gone */
             410: {
@@ -726,7 +950,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -770,7 +994,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -811,14 +1035,70 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
             };
             /** @description The token is valid but may not act on this resource. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
             };
             /** @description Not Found */
             404: {
@@ -855,7 +1135,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -890,7 +1170,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -931,14 +1211,70 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
             };
             /** @description The token is valid but may not act on this resource. */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": {
+                        /** @description Human-readable explanation. */
+                        detail?: string | null;
+                        instance?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: writes the tenant may make per window.
+                         */
+                        quota?: number | null;
+                        /**
+                         * Format: int32
+                         * @description Only on 429, 503 and a 409 idempotency.in_progress: seconds to wait, the same value as the Retry-After header.
+                         */
+                        retryAfterSeconds?: number | null;
+                        /** Format: int32 */
+                        status?: number | null;
+                        /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
+                        tenant?: string | null;
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
+                        title?: string | null;
+                        type?: string | null;
+                        /**
+                         * Format: int32
+                         * @description Only on tenant_quota_exceeded: length of the quota window in seconds.
+                         */
+                        windowSeconds?: number | null;
+                    };
+                };
             };
             /** @description Not Found */
             404: {
@@ -984,7 +1320,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**

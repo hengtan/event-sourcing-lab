@@ -22,7 +22,7 @@ The bank reports back by webhook. The header `Bank-Signature: t=<unix>,v1=<hmac>
 
 ## Errors and troubleshooting
 
-A missing, wrong, old or altered signature gets 401, and a missing secret on our side gets 503. A body that is not an event gets 400, while an unknown event is acknowledged with `applied: false` so the bank stops retrying. A destination that starts with `closed` is refused for good with 422.
+A missing, wrong, old or altered signature gets 401, and a missing secret on our side gets 503. A body that isn't an event gets 400, while an unknown event is acknowledged with `applied: false` so the bank stops retrying. A destination that starts with `closed` is rejected for good with 422.
 
 ## Scope and limits
 

@@ -111,7 +111,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -155,7 +155,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -264,7 +264,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -331,7 +331,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**
@@ -375,7 +375,7 @@ export interface operations {
                         status?: number | null;
                         /** @description Only on tenant_quota_exceeded: the tenant whose shared write quota is used up. */
                         tenant?: string | null;
-                        /** @description Stable, machine-readable error code. */
+                        /** @description Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json. */
                         title?: string | null;
                         type?: string | null;
                         /**

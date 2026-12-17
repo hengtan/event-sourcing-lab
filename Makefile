@@ -1,4 +1,4 @@
-.PHONY: bootstrap doctor lab lab-stop api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger up-replica test down logs ps connector clean test-cdc
+.PHONY: bootstrap doctor lab lab-stop deploy-test vps-policy api-breaking api-breaking-test test-timing ledger-model up-gateway down-gateway replay-test replay-approve replay-record seed-check docs-public docs-public-check docs-public-ack screenshots screenshots-check docs-study docs-visual docs-visual-check up-bff logs-bff web-e2e-refresh load k8s-up k8s-down k8s-keda k8s-keda-proof k8s-check slo-test hooks secret-scan up-agents up-servicebus web web-test web-e2e key jwt-key openapi audit client smoke demo up-tracing up-infra up up-services up-all up-checkout down-checkout up-transfers up-ledger reconcile-internal ledger-verify ledger-repair-balances ledger-correct-journal ledger-accept-journal up-replica test down logs ps connector clean test-cdc
 C=docker compose -f infra/docker-compose.yml --env-file .env
 UP_BUILD?=--build
 
@@ -68,23 +68,40 @@ bicep-check:
 .PHONY: fetch-release-test
 fetch-release-test:
 	bash tests/Scripts/fetch-release.test.sh
+.PHONY: verify-signatures-test
+verify-signatures-test:
+	bash tests/Scripts/verify-signatures.test.sh
 hooks:
 	git config core.hooksPath .githooks
 	@echo "pre-commit hook active"
 secret-scan:
 	scripts/secret-scan.sh --all
 
-.PHONY: guardrails guards-test actionlint compose-check docs-check
+.PHONY: guardrails guards-test pci-scope actionlint workflow-hygiene compose-check docs-check error-catalog error-catalog-check
 guardrails:
 	scripts/secret-scan.sh --all
 	python3 scripts/ci-test-coverage.py
 	scripts/actionlint.sh
+	python3 scripts/workflow-hygiene.py
+	python3 scripts/cd-guard.py
 	scripts/compose-check.sh
 	scripts/docs-check.sh
+	$(MAKE) error-catalog-check
+	$(MAKE) pci-scope
+error-catalog:
+	python3 scripts/error-catalog.py
+error-catalog-check:
+	python3 scripts/error-catalog.py --check
+	python3 tests/Scripts/test_error_catalog.py
 guards-test:
 	python3 tests/Scripts/ci-guards.test.py
+pci-scope:
+	python3 scripts/pci-scope.py
+	python3 tests/Scripts/test_pci_scope.py
 actionlint:
 	scripts/actionlint.sh
+workflow-hygiene:
+	python3 scripts/workflow-hygiene.py
 compose-check:
 	scripts/compose-check.sh
 docs-check:
@@ -96,6 +113,18 @@ up-servicebus:
 	$(C) --profile core --profile saga --profile checkout up -d $(UP_BUILD) fakeservicebus
 up-ledger:
 	$(C) --profile core --profile saga --profile ledger up -d $(UP_BUILD) eventstore postgres fakebank ledger
+reconcile-internal:
+	$(C) --profile core --profile saga --profile ledger exec -T ledger dotnet Lab.Ledger.Api.dll reconcile-internal
+ledger-verify:
+	$(C) --profile core --profile saga --profile ledger exec -T ledger dotnet Lab.Ledger.Api.dll verify
+ledger-repair-balances:
+	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate repair-balances
+ledger-correct-journal:
+	@test -n "$(TENANT)" -a -n "$(REF)" -a -n "$(ACCOUNT)" -a -n "$(REASON)" || { echo "usage: make ledger-correct-journal TENANT=uk REF=fund-bia ACCOUNT=uk:wallet:bia:GBP REASON='incident'"; exit 1; }
+	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate correct-journal "$(TENANT)" "$(REF)" "$(ACCOUNT)" "$(REASON)"
+ledger-accept-journal:
+	@test -n "$(TENANT)" -a -n "$(REF)" -a -n "$(REASON)" || { echo "usage: make ledger-accept-journal TENANT=uk REF=fund-bia REASON='incident and how its money was settled'"; exit 1; }
+	$(C) --profile core --profile saga --profile ledger run --rm -T ledger-migrate accept-journal "$(TENANT)" "$(REF)" "$(REASON)"
 up-replica:
 	./scripts/replica-up.sh
 down-checkout:
@@ -168,8 +197,19 @@ demo-product:
 seed:
 	./scripts/seed-demo.sh
 
+vps-policy:
+	/bin/bash scripts/vps-policy.sh
+
 seed-check:
 	python3 scripts/verify-seed-timeline.py
+
+deploy-test:
+	bash tests/Scripts/deploy-rollback.test.sh
+
+.PHONY: cd-test
+cd-test:
+	python3 scripts/cd-guard.py
+	bash tests/Scripts/cd-deploy.test.sh
 
 docs-public:
 	cd docs-public && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && node build/build.mjs
@@ -179,6 +219,14 @@ docs-public-check:
 
 docs-public-ack:
 	cd docs-public && node build/sources.mjs ack
+
+screenshots:
+	cd clients/typescript && { [ -d node_modules ] || npm ci --no-audit --no-fund; }
+	cd clients/web && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npx playwright test -c playwright.captures.config.ts
+	cd docs-public && node build/captures.mjs record
+
+screenshots-check:
+	cd docs-public && node build/captures.mjs check
 
 docs-study:
 	cd docs-site && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npm start

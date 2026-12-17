@@ -4,7 +4,7 @@ using Lab.SharedKernel;
 
 namespace Lab.Ledger.Infrastructure;
 
-public sealed class InMemoryJournalStore : IJournalStore
+public sealed class InMemoryJournalStore : IJournalStore, IJournalCatalog
 {
     private readonly object _gate = new();
     private readonly List<Journal> _journals = [];
@@ -59,6 +59,15 @@ public sealed class InMemoryJournalStore : IJournalStore
         {
             return Task.FromResult<IReadOnlyDictionary<string, long>>(
                 _balances.Where(b => b.Key.StartsWith(tenantId + ":", StringComparison.Ordinal)).ToDictionary(b => b.Key, b => b.Value));
+        }
+    }
+
+    public Task<IReadOnlyList<Journal>> ByPrefixAsync(string tenantId, string prefix, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            return Task.FromResult<IReadOnlyList<Journal>>(
+                _journals.Where(j => j.TenantId == tenantId && j.Reference.StartsWith(prefix, StringComparison.Ordinal)).ToList());
         }
     }
 

@@ -133,6 +133,28 @@ public static class OpenApiConventions
             });
         });
 
+    /// <summary>
+    /// Gives every declared error response that names no body (the 401 and 403 of a bearer route, the 401 of an admin route, a bare
+    /// <c>Produces(404)</c>) the problem document the service now always writes, so a generated client types it. Registered after the
+    /// auth conventions, because those add the 401 and 403 this fills in.
+    /// </summary>
+    public static IServiceCollection AddLabProblemResponses(this IServiceCollection services) =>
+        services.Configure<OpenApiOptions>("v1", o => o.AddOperationTransformer((operation, _, _) =>
+        {
+            foreach (var (code, response) in operation.Responses)
+            {
+                if ((code.StartsWith('4') || code.StartsWith('5')) && response.Content is not { Count: > 0 })
+                {
+                    response.Content = new Dictionary<string, OpenApiMediaType>
+                    {
+                        ["application/problem+json"] = new() { Schema = ProblemSchema() },
+                    };
+                }
+            }
+
+            return Task.CompletedTask;
+        }));
+
     private const string StoreUnansweredDescription =
         "The service is at its write capacity, a dependency is saturated, or the event store stopped answering. Repeat the same request with the same Idempotency-Key after the time in Retry-After. The title is service_saturated, or tenant_quota_unavailable when the tenant quota store cannot answer and the service is set to fail closed: in both cases nothing was done. The title store.unavailable means the event store did not answer a read in time, so the request stopped before it finished. The title store.outcome_unknown means the event store did not confirm a write in time, so it may or may not have been applied.";
 
@@ -176,7 +198,7 @@ public static class OpenApiConventions
         Properties = new Dictionary<string, OpenApiSchema>
         {
             ["type"] = new() { Type = "string", Nullable = true },
-            ["title"] = new() { Type = "string", Nullable = true, Description = "Stable, machine-readable error code." },
+            ["title"] = new() { Type = "string", Nullable = true, Description = "Stable, machine-readable error code. Every code a service can return is listed in contracts/errors/catalog.json." },
             ["status"] = new() { Type = "integer", Format = "int32", Nullable = true },
             ["detail"] = new() { Type = "string", Nullable = true, Description = "Human-readable explanation." },
             ["instance"] = new() { Type = "string", Nullable = true },
