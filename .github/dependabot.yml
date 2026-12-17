@@ -7,6 +7,13 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # The services target .NET 9, and a major of these packages follows a newer runtime: 11.x refuses to build for net9.0.
+    # They move with the TargetFramework, by hand, not with the weekly group.
+    ignore:
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget:
         patterns: ["*"]
@@ -21,6 +28,13 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # TypeScript 7 is outside the peer range of openapi-typescript, and @mermaid-js/layout-elk 1.x outside that of the
+    # Docusaurus mermaid theme: npm ci refuses either lockfile. They move when the packages that depend on them allow it.
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@mermaid-js/layout-elk"
+        update-types: ["version-update:semver-major"]
     groups:
       npm:
         patterns: ["*"]
@@ -36,6 +50,13 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # The .NET images move with the TargetFramework, and Node stays on its long-term support line: the first group brought
+    # sdk and aspnet 11.0, which can't build the net9.0 services, and Node 25, which has no long-term support.
+    ignore:
+      - dependency-name: "mcr.microsoft.com/dotnet/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
     groups:
       docker:
         patterns: ["*"]

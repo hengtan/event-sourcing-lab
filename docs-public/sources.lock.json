@@ -8,7 +8,7 @@
       },
       "sources": {
         "docs/ARQUITETURA.md": "097f1d8a75b9373f9da859621d63e3916873e51ed99da09c7cf64c9a3a0af73e",
-        "docs/imagens/console": "d3a8008e8b696bfd52a3dcf13135ed3259498a45a72a9e59804b5d3e35ff2ba0",
+        "docs/imagens/console": "595b60686fd385d9a705ff57ac975981a1a9654beb4c176ff537f85331c0ad6a",
         "README.md": "ad88ac436fd7d1b70ba6d633c023209e60df5844fca67a3f160bee4aabb1178a"
       }
     },
@@ -95,7 +95,7 @@
         "docs/CACHE-QUENTE.md": "91ca3ade9c79b016bde40a29f0f9eea01f1ab82f5b048852b2fed1ee0e0a8049",
         "docs/DUAL-WRITE.md": "93999f6060bd5753c06e5b088624ea3d5aebaa705e8bc37cac346dba2ad76654",
         "docs/en/ARCHITECTURE.md": "647dc67c7a4bd6ecda293dec3b59d2da0ed907882a4c00c87ec483e3adc08a19",
-        "docs/en/CI-PIPELINE.md": "527cbde5120270e96fdc28de1847a16e7c82137f2df14f39eac3589c261a5aa4",
+        "docs/en/CI-PIPELINE.md": "d2722ed24bf6d6b40aa627a57e3629f4abfc1b99e419ab953a05ccc0ab323db6",
         "docs/en/CONSISTENCY-PER-OPERATION.md": "5db7d5e6670d1fc8cecb7c4aad19f66bbb43ed214798b46a6c5c69be9705b14e",
         "docs/en/DISTRIBUTED-RATE-LIMIT.md": "138c9b918a0dced4ade5e619b66c191c2f0981b40f9ad73ffc6ebe6523330a94",
         "docs/en/EVENT-REPLAY.md": "e8d8ea169196d298c09868dc85024bdc9f404b208a3ef013c50042e656d3e6ac",
@@ -141,12 +141,12 @@
         "pt": "648894501a4b282d"
       },
       "sources": {
-        ".github/workflows/deploy.yml": "49e02db8fd3fb8558418bc7590f1c615ffa098377c4c6c3ce1ad6ccd51444ea3",
+        ".github/workflows/deploy.yml": "c99f1a8b1fc5e1601cec1b4dfe8b4ef21cfae2ca6c5983629102698f9767042f",
         "docs/DEPLOY.md": "ff983c57f7f0b3923e1796c29b286a0ca1e3187af4e80c97269133a4ee3e6b61",
         "docs/diagramas/fontes/delivery-deploy.json": "379911263f3fc564efea979a12c7defba1046368bfb224a4228d483bfe6b421c",
         "docs/diagramas/fontes/delivery-pipeline.json": "00e43f7bb80d43a611ca410bc09a1fbbe04883bcafa8d4a982f12d76716be20f",
-        "docs/en/CI-PIPELINE.md": "527cbde5120270e96fdc28de1847a16e7c82137f2df14f39eac3589c261a5aa4",
-        "docs/PIPELINE-DE-CI.md": "6374a196dc30c18e7e62c9408a81b9921170ef4b1ac0910b82dcb9edb7bdb3f6",
+        "docs/en/CI-PIPELINE.md": "d2722ed24bf6d6b40aa627a57e3629f4abfc1b99e419ab953a05ccc0ab323db6",
+        "docs/PIPELINE-DE-CI.md": "c90d9ab250c01e4b26be1f95265159da2464e32bef44ae517025459770a26e6f",
         "scripts/cd-deploy.sh": "7821114898bdd74b7527b1d436b2d63107d324adb9dd227890246ad7746e2cd5",
         "scripts/vps/deploy-hook": "5a641089d967fd4673a2cdcfd1cfe923a13c8ef84e4eff1efb830e10a3fa7923"
       }
