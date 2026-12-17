@@ -47,6 +47,9 @@ jobs:
       - name: No secret in the repository
         run: scripts/secret-scan.sh --all
       - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Every test project is run by some CI job, and the gates of the job graph hold
         run: python3 scripts/ci-test-coverage.py
       - name: Workflows pass actionlint, and every script in them and in the composite actions passes shellcheck
@@ -99,6 +102,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/docker-mirror
         if: steps.mode.outputs.push == 'true'
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         if: steps.mode.outputs.push == 'true'
         with:
@@ -197,6 +203,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/docker-mirror
         if: needs.images.outputs.fork != 'true'
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: needs.images.outputs.fork != 'true'
         with:
@@ -254,6 +263,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Demo seed timeline meets its targets
         run: make seed-check
       - name: VPS deploy rolls back by digest when a release fails (fake server, no network)
@@ -316,6 +328,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
@@ -353,6 +368,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: ./.github/actions/lab-env
       - name: Start the infrastructure early, so it boots while the solution builds
         run: make up-infra
@@ -422,6 +440,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: ./.github/actions/lab-env
       - uses: ./.github/actions/lab-stack
         with:
@@ -519,6 +540,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: ./.github/actions/lab-env
       - uses: ./.github/actions/lab-stack
         with:
@@ -564,6 +588,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: ./.github/actions/lab-env
       - uses: ./.github/actions/lab-stack
         with:
@@ -623,6 +650,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -761,6 +791,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Pull access to the images job digests (built here on a fork pull request)
         env:
           IMAGES: ${{ needs.images.outputs.images }}
