@@ -4,18 +4,28 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
-# On a pull request branch a newer push makes the older run pointless, so it is cancelled. On main every commit keeps its full run.
+# On a pull request branch a newer push makes the older run pointless, so it is cancelled. On main a run that started is never cancelled,
+# but GitHub keeps one pending run per group, so a commit whose run is still waiting can be replaced by a newer one. The event is part of
+# the group, so a manual run on main never takes the place of a pending push run, which is the one that promotes.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-# The images job builds every image once, in one bake that shares the compile, and pushes it to GHCR tagged with the commit. The jobs that
-# run the services wait for it and pull those exact digests; every other job starts at once and brings up its own infrastructure. On a
-# push to main, promote runs after everything passed, moves the main tag and records the digests in release.json, which is what the VPS
-# deploy pulls. A fork pull request gets no package write token, so there the images job pushes nothing, flags the run as a fork and each
-# stack job builds its own; anywhere else an empty image map fails the stack job.
-# No check was dropped: scripts/ci-test-coverage.py fails the run if a test project stops being run by some job.
+# The guardrails job runs the checks that take seconds (secret scan, pipeline shape, workflow lint, compose files, docs fingerprints) and
+# only the images job waits for it, so nothing is built or published before the secret scan passed. The images job builds every image
+# once, in one bake that shares the compile, and pushes it to GHCR tagged with the commit. The jobs that run the services wait for it and
+# pull those exact digests; every other job starts at once and brings up its own infrastructure. The supply-chain job, the only one
+# that gets an OIDC token (id-token: write), generates an SPDX SBOM for every pushed digest, signs it keylessly with cosign, attests the
+# SBOM and verifies both, and promote verifies them again before it writes release.json. ci-ok runs last on every run, even after
+# a failure, and is green only when every job before it succeeded: it is the one check a branch rule has to require. On a push to main,
+# promote runs after everything passed, ci-ok included, moves the main tag and records the digests in release.json, which is what the
+# VPS deploy pulls. A fork pull request gets no package write token, so there the images job pushes nothing, flags the run as a fork and
+# each stack job builds its own; anywhere else an empty image map fails the stack job. A manual run (workflow_dispatch) builds and tests
+# like a pull request and never promotes.
+# No check was dropped: scripts/ci-test-coverage.py fails the run if a test project stops being run by some job, or if one of these
+# gates is loosened.
 
 permissions:
   contents: read
@@ -26,14 +36,50 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
 
 jobs:
+  guardrails:
+    name: Guardrails (secrets, pipeline shape, workflow lint and hygiene, compose files, docs fingerprints)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: No secret in the repository
+        run: scripts/secret-scan.sh --all
+      - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Every test project is run by some CI job, and the gates of the job graph hold
+        run: python3 scripts/ci-test-coverage.py
+      - name: Workflows pass actionlint, and every script in them and in the composite actions passes shellcheck
+        run: scripts/actionlint.sh
+      - name: Actions are pinned to a commit, no checkout keeps the token, every job has a timeout and write scopes are named per job, never for the whole workflow
+        run: python3 scripts/workflow-hygiene.py
+      - name: The deploy workflow stays gated, main only, in the production environment, with read-only permissions and no expression in its script
+        run: python3 scripts/cd-guard.py
+      - name: The lab compose file and the one the VPS runs both resolve
+        run: scripts/compose-check.sh
+      - name: VPS compose file is hardened and every third-party image is pinned by digest
+        run: make vps-policy
+      - name: Every public page was reviewed after its sources changed
+        run: scripts/docs-check.sh
+      - name: Every error code the services answer is in the generated catalog, and the catalog lists no dead code
+        run: make error-catalog-check
+      - name: No contract names a card number, security code or track data field, and the card data scanner catches what it should
+        run: make pci-scope
+
   images:
     name: Build every image once and push it by commit
+    needs: guardrails
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    timeout-minutes: 20
     outputs:
       images: ${{ steps.digests.outputs.images }}
+      release: ${{ steps.release.outputs.release }}
       fork: ${{ steps.mode.outputs.fork }}
     steps:
       - name: Decide whether this run can push (a fork pull request cannot)
@@ -50,20 +96,31 @@ jobs:
             echo "fork=false" >> "$GITHUB_OUTPUT"
           fi
           echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.mode.outputs.push == 'true'
-      - uses: docker/setup-buildx-action@v3
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
         if: steps.mode.outputs.push == 'true'
-      - uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        if: steps.mode.outputs.push == 'true'
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         if: steps.mode.outputs.push == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build the services, the public docs and the study edition in one bake, and push them tagged with the commit
+      - name: Build the services, the public docs, the study edition and the console in one bake, and push them tagged with the commit
         id: bake
         if: steps.mode.outputs.push == 'true'
-        uses: docker/bake-action@v6
+        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0
         env:
           PREFIX: ${{ steps.mode.outputs.prefix }}
           TAG: sha-${{ github.sha }}
@@ -88,26 +145,136 @@ jobs:
           jq -r 'to_entries[] | "\(.key) \(.value)"' images.json
           { echo '```'; jq . images.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           echo "images=$(jq -c . images.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.mode.outputs.push == 'true'
         with:
           name: images
           path: images.json
+      - name: Write release.json (this commit, this run and every digest just pushed)
+        if: steps.mode.outputs.push == 'true'
+        run: |
+          mkdir -p deploy/release/manifest
+          jq -n -S --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --slurpfile images images.json \
+            '{commit: $commit, run_id: ($run | tonumber), run_attempt: ($attempt | tonumber), images: $images[0]}' > deploy/release/manifest/release.json
+          cat deploy/release/manifest/release.json
+      - name: Build the release image (release.json with this commit's compose file, Caddyfile, seed and smoke) and push it tagged with the commit
+        id: release-bake
+        if: steps.mode.outputs.push == 'true'
+        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0
+        env:
+          PREFIX: ${{ steps.mode.outputs.prefix }}
+          TAG: sha-${{ github.sha }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          REVISION: ${{ github.sha }}
+          BUILDX_METADATA_PROVENANCE: disabled
+          BUILDX_METADATA_WARNINGS: "false"
+        with:
+          source: .
+          targets: release
+          push: true
+      - name: Pin the release image by digest
+        id: release
+        if: steps.mode.outputs.push == 'true'
+        env:
+          METADATA: ${{ steps.release-bake.outputs.metadata }}
+          PREFIX: ${{ steps.mode.outputs.prefix }}
+        run: |
+          digest=$(echo "$METADATA" | jq -er '.release["containerimage.digest"]')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "release $PREFIX/release@$digest"
+          echo "release=$PREFIX/release@$digest" >> "$GITHUB_OUTPUT"
+
+  supply-chain:
+    name: Sign every pushed image keylessly, attest its SBOM and verify both
+    needs: images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    timeout-minutes: 20
+    steps:
+      - name: A fork pull request pushed no image, so there is nothing to sign
+        if: needs.images.outputs.fork == 'true'
+        run: echo "A pull request from a fork pushes no image and gets no OIDC token, so nothing is signed." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: needs.images.outputs.fork != 'true'
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
+        if: needs.images.outputs.fork != 'true'
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: needs.images.outputs.fork != 'true'
+        with:
+          cosign-release: v3.1.5
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        id: syft
+        if: needs.images.outputs.fork != 'true'
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        if: needs.images.outputs.fork != 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate an SPDX SBOM for every pushed image and the release image, then sign the digest and attest the SBOM with the job's OIDC identity
+        if: needs.images.outputs.fork != 'true'
+        env:
+          IMAGES: ${{ needs.images.outputs.images }}
+          RELEASE: ${{ needs.images.outputs.release }}
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: |
+          echo "$IMAGES" | jq -e 'type == "object" and length > 0' >/dev/null
+          [[ "$RELEASE" =~ @sha256:[0-9a-f]{64}$ ]]
+          mkdir -p sbom
+          while IFS=$'\t' read -r name ref; do
+            "$SYFT" scan "registry:$ref" -q -o "spdx-json=sbom/$name.spdx.json"
+            jq -e '.spdxVersion and (.packages | length > 0)' "sbom/$name.spdx.json" >/dev/null
+            cosign sign --yes "$ref"
+            cosign attest --yes --type spdxjson --predicate "sbom/$name.spdx.json" "$ref"
+            echo "$name $ref: $(jq '.packages | length' "sbom/$name.spdx.json") packages in the SBOM, signed and attested"
+          done < <(echo "$IMAGES" | jq -r --arg release "$RELEASE" '. + {release: $release} | to_entries[] | [.key, .value] | @tsv')
+      - name: Verify every signature and SBOM attestation just made, with the same check promote and the deploy run
+        if: needs.images.outputs.fork != 'true'
+        env:
+          IMAGES: ${{ needs.images.outputs.images }}
+          RELEASE: ${{ needs.images.outputs.release }}
+        run: |
+          mapfile -t refs < <(echo "$IMAGES" | jq -r '.[]')
+          scripts/verify-signatures.sh --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --sha "$GITHUB_SHA" "${refs[@]}" "$RELEASE" > verified.log 2>&1 || status=$?
+          cat verified.log
+          { echo '```'; cat verified.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "${status:-0}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: needs.images.outputs.fork != 'true'
+        with:
+          name: sbom
+          path: sbom/
+          retention-days: 90
 
   checks:
-    name: Repository checks (secrets, seed, visuals, SLO, Kubernetes, Bicep, docs portal)
+    name: Repository checks (seed, visuals, SLO, Kubernetes, Bicep, docs portal, guardrail tests)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - name: No secret in the repository
-        run: scripts/secret-scan.sh --all
-      - name: Every test project is run by some CI job
-        run: python3 scripts/ci-test-coverage.py
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: make init writes a complete .env and never replaces a value that is set
         run: make init-test
       - name: Demo seed timeline meets its targets
         run: make seed-check
-      - uses: actions/setup-node@v4
+      - name: VPS deploy rolls back by digest when a release fails (fake server, no network)
+        run: make deploy-test
+      - name: The deploy workflow sends the server only deploy <sha> and status, over a pinned host key, and reads every hook exit right (fake ssh, no network)
+        run: bash tests/Scripts/cd-deploy.test.sh
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -127,6 +294,10 @@ jobs:
           echo "${KUBECONFORM_SHA256}  /tmp/kubeconform.tar.gz" | sha256sum -c -
           tar -xzf /tmp/kubeconform.tar.gz -C /tmp kubeconform
           KUBECONFORM=/tmp/kubeconform make k8s-check
+      - name: A server fetches a whole release from the commit alone and refuses anything else (fake registry, no network)
+        run: make fetch-release-test
+      - name: The signature check refuses an unsigned image, one signed for another commit or branch, and a tag, and never skips silently (fake cosign)
+        run: make verify-signatures-test
       - name: Azure Bicep compiles and passes the linter (no subscription, so no deploy and no what-if)
         env:
           BICEP_VERSION: v0.49.2
@@ -143,16 +314,27 @@ jobs:
           npm run build
           npm run test:static
           npm run test:links
+      - name: The 12-minute tour cites only tests, paths and measured numbers that exist, in both languages, with the counts of the reference run
+        run: node --test docs-public/tests/walkthrough.test.mjs
+      - name: The guardrails fail when they should (aggregate verdict, graph rules, workflow lint, compose files, docs fingerprints)
+        run: make guards-test
 
   build-and-unit:
     name: Build and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
@@ -168,6 +350,7 @@ jobs:
   integration:
     name: Integration, ${{ matrix.group }}
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -178,18 +361,26 @@ jobs:
             key: messaging
           - group: accounts, ledger, identity and event store
             key: accounts
+          - group: broker chaos on the money path
+            key: chaos
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: ./.github/actions/lab-env
       - name: Start the infrastructure early, so it boots while the solution builds
         run: make up-infra
       - name: Build the simulated Service Bus image in the background while the solution builds
         if: matrix.key == 'checkout'
         run: nohup docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout build fakeservicebus > /tmp/fakeservicebus-build.log 2>&1 &
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
@@ -211,6 +402,11 @@ jobs:
           dotnet test tests/Integration/Lab.Messaging.IntegrationTests --no-build --nologo
           dotnet test tests/Integration/Lab.Transfers.IntegrationTests --no-build --nologo
           dotnet test tests/Integration/Lab.Bff.IntegrationTests --no-build --nologo
+      - name: Broker chaos on the money path (kills the Kafka container for a minute under continuous orders, then freezes a Payments instance mid-charge with SIGSTOP)
+        if: matrix.key == 'chaos'
+        run: |
+          LAB_BROKER_CHAOS=1 dotnet test tests/Integration/Lab.Checkout.IntegrationTests --no-build --nologo --filter "Category=BrokerChaos" --logger "console;verbosity=detailed" --logger "trx;LogFileName=broker-chaos.trx" --results-directory /tmp/broker-chaos
+          python3 scripts/ci-trx-ran.py /tmp/broker-chaos/broker-chaos.trx
       - name: Start Keycloak
         if: matrix.key == 'accounts'
         run: |
@@ -229,14 +425,24 @@ jobs:
           dotnet test tests/Integration/Lab.Observability.IntegrationTests --no-build --nologo
           dotnet test tests/Unit/Lab.BuildingBlocks.Tests --no-build --nologo
       - if: failure()
-        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile identity logs --tail 80
+        uses: ./.github/actions/lab-logs
+        with:
+          name: compose-logs-integration-${{ matrix.key }}
+          profiles: core saga checkout identity
 
   contracts-and-front:
     name: Contracts, typed client, front and short session e2e against the running services
     needs: images
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: ./.github/actions/lab-env
       - uses: ./.github/actions/lab-stack
         with:
@@ -248,7 +454,7 @@ jobs:
           OPENAPI_STRICT=1 ./scripts/openapi.sh
           git diff --exit-code contracts/
           python3 scripts/audit-contracts.py
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -270,40 +476,80 @@ jobs:
           npm ci
           npm run check
           npm test
-          export LAB_ADMIN_KEY="$(grep '^ADMIN_API_KEY=' ../../.env | cut -d= -f2-)"
+          LAB_ADMIN_KEY="$(grep '^ADMIN_API_KEY=' ../../.env | cut -d= -f2-)"
+          export LAB_ADMIN_KEY
           npm run test:live
           npm run build
+      - name: The ledger served the smoke as ledger_app, a second migration on a book with data changes nothing, and every balance matches its postings
+        run: |
+          set -o pipefail
+          C="docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile ledger"
+          $C logs --no-log-prefix ledger-migrate | tee /tmp/ledger-migrate.log
+          grep -qx "outcome: migrated" /tmp/ledger-migrate.log
+          $C run --rm -T --no-deps ledger-migrate | tee /tmp/ledger-migrate-again.log
+          grep -q "^role ledger_app already there" /tmp/ledger-migrate-again.log
+          test "$($C exec -T postgres psql -U lab -d ledger -Atc "SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls FROM pg_roles WHERE rolname = 'ledger_app'")" = f
+          make ledger-verify | tee /tmp/ledger-verify.log
+          grep -q "^tenant .*, clean$" /tmp/ledger-verify.log
+          grep -q "^outcome: clean" /tmp/ledger-verify.log
+      - name: Record the console part of the five stops of the 12-minute tour against the running services, a second bank's customer included
+        working-directory: clients/web
+        run: |
+          npx playwright install ffmpeg
+          E2E_TOUR=1 npx playwright test e2e/tour.spec.ts --output=/tmp/pw-tour
+      - name: Keep the recording of the tour as an artifact of the run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tour-video
+          path: /tmp/pw-tour/**/*.webm
+          if-no-files-found: error
       - name: Browser end to end with one minute access tokens (silent renewal, reuse, logout), last because it restarts identity
         run: make web-e2e-refresh
+      - name: After all the traffic, the book balances, no outbox row is stuck and no message went to a dead-letter topic
+        run: python3 scripts/ci-invariants.py
+      - name: After all the traffic, no service log carries a card number or track data
+        run: |
+          set -o pipefail
+          docker compose -f infra/docker-compose.yml --env-file .env --profile "*" logs --no-color | python3 scripts/pci-scope.py scan -
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: contracts-and-front-report
           path: |
             clients/web/test-results
             clients/web/playwright-report
             /tmp/pw-refresh
+            /tmp/pw-tour
           if-no-files-found: ignore
       - if: failure()
-        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
+        uses: ./.github/actions/lab-logs
+        with:
+          name: compose-logs-contracts-and-front
 
   e2e:
     name: Browser end to end, including the accessibility checks (part ${{ matrix.shard }} of 3)
     needs: images
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: ./.github/actions/lab-env
       - uses: ./.github/actions/lab-stack
         with:
           stack: full
           images: ${{ needs.images.outputs.images }}
           fork: ${{ needs.images.outputs.fork }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -317,8 +563,10 @@ jobs:
       - name: Every test makes its own user and data, so the suite is dealt out test by test to three stacks
         working-directory: clients/web
         run: npx playwright test --fully-parallel --shard=${{ matrix.shard }}/3
+      - name: After all the traffic, the book balances, no outbox row is stuck and no message went to a dead-letter topic
+        run: python3 scripts/ci-invariants.py
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-report-${{ matrix.shard }}
           path: |
@@ -326,28 +574,37 @@ jobs:
             clients/web/playwright-report
           if-no-files-found: ignore
       - if: failure()
-        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
+        uses: ./.github/actions/lab-logs
+        with:
+          name: compose-logs-e2e-${{ matrix.shard }}
 
   docs-live:
     name: Docs portal against the running services (Schemathesis, examples, snippets, Try it)
     needs: images
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: ./.github/actions/lab-env
       - uses: ./.github/actions/lab-stack
         with:
           stack: full
           images: ${{ needs.images.outputs.images }}
           fork: ${{ needs.images.outputs.fork }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: |
             docs-site/package-lock.json
             clients/typescript/package-lock.json
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install the typed client the guide snippets compile against
@@ -371,7 +628,7 @@ jobs:
         working-directory: docs-site
         run: npx playwright test tests/e2e/tryit.spec.mjs --output=/tmp/pw-docs-tryit
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: docs-live-report
           path: |
@@ -379,15 +636,24 @@ jobs:
             /tmp/docs-contract
           if-no-files-found: ignore
       - if: failure()
-        run: docker compose -f infra/docker-compose.yml --env-file .env --profile core --profile saga --profile checkout --profile services --profile transfers --profile ledger logs --tail 80
+        uses: ./.github/actions/lab-logs
+        with:
+          name: compose-logs-docs-live
 
   docs-image:
     name: Study edition image the VPS runs, under its own security policy, language switch and accessibility, and the public docs image
     needs: images
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -399,9 +665,10 @@ jobs:
           DOCS: ${{ fromJSON(needs.images.outputs.images || '{}').docs }}
           FORK: ${{ needs.images.outputs.fork }}
           GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
         run: |
           if [ -n "$STUDY" ] && [ -n "$DOCS" ]; then
-            echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
             docker pull --quiet "$STUDY"
             docker pull --quiet "$DOCS"
           elif [ "$FORK" != true ]; then
@@ -434,30 +701,184 @@ jobs:
           timeout 60 bash -c 'until curl -fs http://localhost:4182/docs/en/ >/dev/null; do sleep 1; done'
           curl -fs http://localhost:4182/docs/pt/ >/dev/null
           curl -fs http://localhost:4182/docs/en/reference/ >/dev/null
+          curl -fs -D "$RUNNER_TEMP/md.headers" -o "$RUNNER_TEMP/decisions.md" http://localhost:4182/docs/pt/decisions/index.md
+          grep -qi '^content-type: text/markdown; charset=utf-8' "$RUNNER_TEMP/md.headers"
+          sed -n 1p "$RUNNER_TEMP/decisions.md" | grep -qx '# Decisões'
+          curl -fs -D "$RUNNER_TEMP/llms.headers" -o "$RUNNER_TEMP/llms.txt" http://localhost:4182/docs/llms.txt
+          grep -qi '^content-type: text/plain; charset=utf-8' "$RUNNER_TEMP/llms.headers"
+          grep -qF '(/docs/pt/decisions/index.md)' "$RUNNER_TEMP/llms.txt"
+      - name: Fetch the release as a server will, without credentials, and compare it with this commit (on a fork pull request nothing was pushed, so the console is built here and the checkout stands in)
+        id: bundle
+        env:
+          RELEASE: ${{ needs.images.outputs.release }}
+          IMAGES: ${{ needs.images.outputs.images }}
+          FORK: ${{ needs.images.outputs.fork }}
+        run: |
+          out="$RUNNER_TEMP/release"
+          if [ -n "$RELEASE" ]; then
+            DOCKER_CONFIG="$(mktemp -d)" scripts/vps/fetch-release.sh --image "$RELEASE" "$GITHUB_SHA" "$out"
+            jq -e --arg run "$GITHUB_RUN_ID" --argjson images "$IMAGES" '.run_id == ($run | tonumber) and .images == $images' "$out/release.json" >/dev/null
+            diff -r deploy/vps "$out/deploy/vps"
+            for file in seed-demo.py smoke-public.py smoke-public.sh; do cmp "scripts/$file" "$out/scripts/$file"; done
+            test -x "$out/scripts/smoke-public.sh"
+          elif [ "$FORK" != true ]; then
+            echo "the images job published no release image and this is not a fork pull request, so building here would hide a broken images job" >&2
+            exit 1
+          else
+            mkdir -p "$out/deploy"
+            cp -R deploy/vps "$out/deploy/vps"
+            docker buildx bake --load console
+            id=$(docker create lab/console:local none)
+            docker cp "$id:/dist" "$out/web"
+            docker rm "$id" >/dev/null
+          fi
+          echo "dir=$out" >> "$GITHUB_OUTPUT"
+      - name: The compose file of the release runs every image the lab builds by the digest of its own release.json
+        if: needs.images.outputs.release != ''
+        env:
+          BUNDLE: ${{ steps.bundle.outputs.dir }}
+        run: |
+          set -a; . "$BUNDLE/images.env"; set +a
+          compose="$BUNDLE/deploy/vps/docker-compose.yml"
+          while IFS= read -r name; do export "$name=ci"; done < <(grep -Eo '\$\{[A-Z0-9_]+:\?' "$compose" | sed -E 's/^\$\{//; s/:\?$//' | sort -u)
+          config=$(docker compose -f "$compose" --profile '*' config --format json)
+          built=$(jq -r '.services[] | select(.build != null) | .image' <<<"$config" | sort -u)
+          pinned=$(grep -v '^LAB_IMAGE_CONSOLE=' "$BUNDLE/images.env" | cut -d= -f2- | sort)
+          test -n "$built"
+          diff <(echo "$built") <(echo "$pinned")
+          echo "$built"
+      - name: Serve the console of the release behind the edge Caddyfile of the same release, mounted as on the VPS
+        env:
+          BUNDLE: ${{ steps.bundle.outputs.dir }}
+        run: |
+          hash=$(docker run --rm caddy:2-alpine caddy hash-password --plaintext ci)
+          docker run -d --name lab-edge -p 4183:80 -e STUDY_BASIC_AUTH_USER=study -e STUDY_BASIC_AUTH_HASH="$hash" \
+            -v "$BUNDLE/deploy/vps/edge/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$BUNDLE/web:/srv/lab-web:ro" caddy:2-alpine
+          timeout 60 bash -c 'until curl -fs http://localhost:4183/ >/dev/null; do sleep 1; done'
+          curl -fsS -D /tmp/console-headers -o /tmp/console-index http://localhost:4183/
+          grep -q '<div id="root"></div>' /tmp/console-index
+          test "$(grep -o '<script' /tmp/console-index | wc -l)" -eq "$(grep -Eo '<script[^>]* src="/assets/[^"]+"' /tmp/console-index | wc -l)"
+          if grep -q '<style' /tmp/console-index; then echo "index.html carries an inline style, which the console policy would block" >&2; exit 1; fi
+          csp=$(sed -n 's/^[Cc]ontent-[Ss]ecurity-[Pp]olicy: //p' /tmp/console-headers | tr -d '\r')
+          test -n "$csp"
+          grep -Fq "\"$csp\"" clients/web/deploy/Caddyfile
+          asset=$(grep -Eo '/assets/[^"]+\.js' /tmp/console-index | head -n 1)
+          curl -fsS -o /dev/null -D /tmp/console-asset-headers "http://localhost:4183$asset"
+          grep -qi '^cache-control: public, max-age=31536000, immutable' /tmp/console-asset-headers
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:4183/estudo/)" = 401
+          grep -q 'label: "nav.orders"' clients/web/src/layout/nav.ts
+          grep -Eq 'label:.nav\.workshop.' "$BUNDLE"/web/assets/*.js
+          if grep -Eq 'label:.nav\.orders.' "$BUNDLE"/web/assets/*.js; then echo "the console was built with the commerce screens on, but the VPS does not run the checkout services" >&2; exit 1; fi
+          links=$(grep -Eo '\.md#[a-z0-9-]+' scripts/vps/build-console.sh | sort -u)
+          if [ -z "$links" ]; then echo "scripts/vps/build-console.sh names no demo guide link any more, so this check no longer tells the public build apart" >&2; exit 1; fi
+          while IFS= read -r link; do
+            grep -rqF "$link" "$BUNDLE/web/assets" || { echo "the console of the release lacks $link, which the workstation build (scripts/vps/build-console.sh) puts in" >&2; exit 1; }
+          done <<<"$links"
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: docs-image-report
           path: /tmp/pw-docs-*
           if-no-files-found: ignore
 
+  vps-boot:
+    name: VPS compose file boots hardened (read-only, no capabilities, no root), seeds and passes the public smoke
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-mirror
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          token: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Pull access to the images job digests (built here on a fork pull request)
+        env:
+          IMAGES: ${{ needs.images.outputs.images }}
+          FORK: ${{ needs.images.outputs.fork }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$IMAGES" ]; then
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          elif [ "$FORK" != true ]; then
+            echo "the images job published no digest and this is not a fork pull request, so building here would hide a broken images job" >&2
+            exit 1
+          else
+            docker buildx bake --load accounts identity transfers bff docs study ledger
+          fi
+      - name: Boot deploy/vps/docker-compose.yml with the deploy library, check the hardening of every container, seed and run the smoke
+        env:
+          IMAGES_JSON: ${{ needs.images.outputs.images }}
+          SEED_DAYS: "30"
+        run: scripts/vps/ci-boot.sh
+      - if: failure()
+        uses: ./.github/actions/lab-logs
+        with:
+          name: compose-logs-vps-boot
+          profiles: ""
+          compose-args: --project-directory deploy/vps -f deploy/vps/docker-compose.yml --env-file /srv/lab/.env -p lab
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Every job this run had to pass succeeded (a skipped or cancelled job counts as a failure)
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci-ok.py
+
   promote:
     name: Promote the tested images (main tag and release.json)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [images, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image]
+    needs: [guardrails, images, supply-chain, checks, build-and-unit, integration, contracts-and-front, e2e, docs-live, docs-image, vps-boot, ci-ok]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      - name: Every tested digest and the release image must be signed by this workflow on main for this commit and carry an SBOM attestation, or nothing is promoted
+        env:
+          IMAGES: ${{ needs.images.outputs.images }}
+          RELEASE: ${{ needs.images.outputs.release }}
+        run: |
+          mapfile -t refs < <(echo "$IMAGES" | jq -r '.[]')
+          scripts/verify-signatures.sh --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --sha "$GITHUB_SHA" "${refs[@]}" "$RELEASE" > verified.log 2>&1 || status=$?
+          cat verified.log
+          { echo '```'; cat verified.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "${status:-0}"
+      - name: The release image must describe this commit, this run and exactly the digests that were tested, or nothing is promoted
+        env:
+          IMAGES: ${{ needs.images.outputs.images }}
+          RELEASE: ${{ needs.images.outputs.release }}
+        run: |
+          echo "$IMAGES" | jq -e 'type == "object" and length > 0' >/dev/null
+          DOCKER_CONFIG="$(mktemp -d)" scripts/vps/fetch-release.sh --image "$RELEASE" "$GITHUB_SHA" "$RUNNER_TEMP/candidate"
+          jq -e --arg run "$GITHUB_RUN_ID" --argjson images "$IMAGES" '.run_id == ($run | tonumber) and .images == $images' "$RUNNER_TEMP/candidate/release.json" >/dev/null
+          cp "$RUNNER_TEMP/candidate/release.json" release.json
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Tag every tested digest as main and write release.json
+      - name: Tag every tested digest as main, and the release image as main and as promoted-<commit>
         env:
           IMAGES: ${{ needs.images.outputs.images }}
+          RELEASE: ${{ needs.images.outputs.release }}
         run: |
           echo "$IMAGES" | jq -e 'type == "object" and length > 0' >/dev/null
           while IFS=$'\t' read -r name ref; do
@@ -468,10 +889,20 @@ jobs:
             test "$moved" = "$digest"
             echo "$name $repo:main -> $digest"
           done < <(echo "$IMAGES" | jq -r 'to_entries[] | [.key, .value] | @tsv')
-          jq -n -S --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --argjson images "$IMAGES" \
-            '{commit: $commit, run_id: ($run | tonumber), run_attempt: ($attempt | tonumber), images: $images}' > release.json
+          repo="${RELEASE%@*}"
+          digest="${RELEASE#*@}"
+          for tag in main "promoted-$GITHUB_SHA"; do
+            docker buildx imagetools create --prefer-index=false --tag "$repo:$tag" "$RELEASE"
+            moved=$(docker buildx imagetools inspect "$repo:$tag" --format '{{json .Manifest}}' | jq -r .digest)
+            test "$moved" = "$digest"
+            echo "release $repo:$tag -> $digest"
+          done
           { echo '```'; cat release.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - name: Obtain the promoted release as a server does, from the commit alone and without credentials
+        run: |
+          DOCKER_CONFIG="$(mktemp -d)" scripts/vps/fetch-release.sh "$GITHUB_SHA" "$RUNNER_TEMP/promoted"
+          diff -r "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/promoted"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release
           path: release.json

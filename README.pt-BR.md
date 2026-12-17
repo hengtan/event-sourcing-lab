@@ -26,7 +26,7 @@ O Event Sourcing Lab é um sistema rodando de verdade para estudar e demonstrar 
 ## O que ele garante
 
 - Cada mudança numa conta é guardada como um evento, por isso o saldo é a soma desses eventos, nunca uma coluna que alguém edita, e qualquer estado pode ser reconstruído a partir do stream.
-- O dinheiro fica num razão em partidas dobradas no Postgres: todo lançamento soma zero, as tabelas recusam `UPDATE` e `DELETE`, e a conciliação compara os nossos livros com o extrato do banco.
+- O dinheiro fica num razão em partidas dobradas no Postgres: todo lançamento soma zero, as tabelas recusam `UPDATE`, `DELETE` e `TRUNCATE`, o serviço conecta com um papel que não consegue mudar essas regras, e a conciliação compara os nossos livros com o extrato do banco.
 - Repetir uma requisição não move o dinheiro duas vezes, porque o razão guarda cada `Idempotency-Key` no Postgres junto com os lançamentos que ela gerou e responde à repetição, mesmo num processo novo, com a resposta original, byte a byte. A [matriz](docs/MATRIZ-DE-PROVA.md) aponta o único arranjo em que isso ainda não está provado, o que usa células do razão.
 - Uma transferência que falha no meio devolve o dinheiro sozinha: a saga compensa o que já tinha feito, e um reinício no meio do caminho nunca debita duas vezes.
 - Os tenants não se misturam, já que o tenant vem do token em todo comando, evento e consulta, e os testes de isolamento garantem que continue assim.
@@ -113,6 +113,6 @@ Os testes de arquitetura travam as regras de dependência: o domínio não conhe
 | Simulado | O banco (FakeBank, com falhas programáveis), a rede de cartão, o Azure Service Bus, os adaptadores de open banking, de pagamento e de KYC, o emissor de identidade (do próprio lab) e o plantão |
 | Não provado | Um banco, uma bandeira ou um Service Bus de verdade, volumes de produção e capacidade além de uma execução local de carga num nó só, o desenho do Azure (nunca implantado), as partes do pipeline de entrega que estão escritas mas ainda não rodaram, e qualquer certificação de conformidade |
 
-A [matriz completa](docs/MATRIZ-DE-PROVA.md) vai área por área, com todas as ressalvas e a única falha de teste que ainda não conseguimos explicar.
+Na execução de referência, a [execução 49742338893 do CI](https://github.com/hengtan/event-sourcing-lab/actions/runs/49742338893), de 16 de dezembro de 2026, 4.302 execuções de teste passaram, 334 foram puladas e nenhuma falhou. A [matriz completa](docs/MATRIZ-DE-PROVA.md) vai área por área, com todas as ressalvas e a única falha de teste que ainda não conseguimos explicar.
 
 Engineering by [MocktStudio](https://mocktstudio.com).

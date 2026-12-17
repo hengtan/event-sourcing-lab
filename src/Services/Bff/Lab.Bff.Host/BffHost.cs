@@ -158,7 +158,7 @@ public static class BffHost
             NoStore(http);
             return Results.Ok(Profile(session));
         })
-            .WithTags("Bff").WithName("bffLogin")
+            .WithTags("Bff").WithName("bffLogin").AllowAnonymous()
             .Produces<BffSessionResponse>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status429TooManyRequests).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
@@ -179,7 +179,7 @@ public static class BffHost
             NoStore(http);
             return Results.Ok(Profile(fresh.Value));
         })
-            .WithTags("Bff").WithName("bffGetSession")
+            .WithTags("Bff").WithName("bffGetSession").AllowAnonymous()
             .Produces<BffSessionResponse>().ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         app.MapDelete("/bff/session", async (HttpContext http, SessionService sessions, SessionCookie cookie, CancellationToken ct) =>
@@ -194,11 +194,12 @@ public static class BffHost
             NoStore(http);
             return Results.NoContent();
         })
-            .WithTags("Bff").WithName("bffLogout")
+            .WithTags("Bff").WithName("bffLogout").AllowAnonymous()
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         app.MapMethods("/api/{service}/{**path}", ProxiedMethods, (HttpContext http, string service, string? path, BffProxy proxy) => proxy.HandleAsync(http, service, path))
             .WithMetadata(new WritesOnUnsafeMethods())
+            .AllowAnonymous()
             .ExcludeFromDescription();
     }
 

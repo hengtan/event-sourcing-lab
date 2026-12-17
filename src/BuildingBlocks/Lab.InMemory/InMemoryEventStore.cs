@@ -2,7 +2,7 @@ using Lab.EventSourcing;
 
 namespace Lab.InMemory;
 
-public sealed class InMemoryEventStore : IEventStore, IEventSubscriptionSource
+public sealed class InMemoryEventStore : IEventStore, IEventSubscriptionSource, IStreamCatalog
 {
     private sealed record LogEntry(long Position, StreamId Stream, StoredEvent Event);
 
@@ -29,6 +29,19 @@ public sealed class InMemoryEventStore : IEventStore, IEventSubscriptionSource
         lock (_gate)
         {
             return Task.FromResult(_streams.TryGetValue(stream, out var events) && events.Count > 0 ? events[^1] : null);
+        }
+    }
+
+    public Task<IReadOnlyList<StreamStart>> StartsAsync(string category, CancellationToken ct)
+    {
+        var prefix = category + "-";
+        lock (_gate)
+        {
+            IReadOnlyList<StreamStart> starts = _streams
+                .Where(s => s.Key.Value.StartsWith(prefix, StringComparison.Ordinal) && s.Value.Count > 0)
+                .Select(s => new StreamStart(s.Key, s.Value[0].Data))
+                .ToList();
+            return Task.FromResult(starts);
         }
     }
 

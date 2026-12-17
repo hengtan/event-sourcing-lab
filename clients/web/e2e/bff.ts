@@ -30,17 +30,17 @@ export interface User {
   customerId: string;
 }
 
-export async function registerConfirmed(http: APIRequestContext, email: string, password: string): Promise<void> {
-  await http.post("/api/identity/customers", { data: { email, password } });
+export async function registerConfirmed(http: APIRequestContext, email: string, password: string, tenant?: string): Promise<void> {
+  await http.post("/api/identity/customers", { data: { email, password, tenant } });
   const confirmed = await http.post("/api/identity/customers/confirm", { data: { token: await confirmationToken(email) } });
   if (confirmed.status() !== 204) throw new Error(`confirming ${email} answered ${confirmed.status()}`);
 }
 
-export async function registerAndSignIn(page: Page, prefix = "e2e", locale = "pt-BR"): Promise<User> {
+export async function registerAndSignIn(page: Page, prefix = "e2e", locale = "pt-BR", tenant?: string): Promise<User> {
   const email = `${prefix}-${crypto.randomUUID().slice(0, 8)}@example.com`;
   const password = `e2e ${crypto.randomUUID()}`;
   const http = throughBff(page.request);
-  await registerConfirmed(http, email, password);
+  await registerConfirmed(http, email, password, tenant);
   const login = await http.post("/bff/session", { data: { email, password } });
   if (login.status() !== 200) throw new Error(`login through the BFF answered ${login.status()}`);
   const profile = (await login.json()) as { customerId: string };
@@ -67,6 +67,17 @@ export function operatorToken(signingKey: string, tenant = "uk", minutes = 25): 
   const head = b64url({ alg: "HS256", typ: "JWT" });
   const body = b64url({ sub: "ana", role: "operator", tenant, jti: crypto.randomUUID(), iss: "lab-identity", aud: "lab", iat: now, nbf: now, exp: now + minutes * 60 });
   return `${head}.${body}.${createHmac("sha256", signingKey).update(`${head}.${body}`).digest("base64url")}`;
+}
+
+export async function restockAsStaff(http: APIRequestContext, sku: string, available: number): Promise<void> {
+  const signingKey = setting("AUTH_SIGNING_KEY");
+  if (!signingKey) throw new Error("AUTH_SIGNING_KEY is needed to restock as staff (it is in .env)");
+  const port = setting("INVENTORY_PORT") ?? "5082";
+  const set = await http.put(`http://localhost:${port}/stock/${encodeURIComponent(sku)}`, {
+    headers: { Authorization: `Bearer ${operatorToken(signingKey)}` },
+    data: { available },
+  });
+  if (set.status() !== 200) throw new Error(`restocking ${sku} as staff answered ${set.status()}`);
 }
 
 const redisContainer = process.env.BFF_REDIS_CONTAINER ?? "event-sourcing-lab-redis-1";

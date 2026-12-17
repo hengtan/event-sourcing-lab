@@ -48,7 +48,7 @@ public sealed class PostgresOpsStoreTests : IAsyncLifetime
         var item = Item("p1").Assign("ana", "boss", T0.AddMinutes(1)).Value;
         (await _store.TryInsertAsync(item, default)).ShouldBeTrue();
 
-        var read = (await _store.GetAsync(item.Id, default))!;
+        var read = (await _store.GetAsync(_tenant, item.Id, default))!;
 
         read.ShouldBe(item, new OpsItemComparer());
         read.History.Select(h => (h.Actor, h.Action)).ShouldBe([("system", "opened"), ("boss", "assigned")]);
@@ -64,7 +64,7 @@ public sealed class PostgresOpsStoreTests : IAsyncLifetime
 
         (await _store.TryInsertAsync(item with { Detail = "second" }, default)).ShouldBeFalse();
 
-        (await _store.GetAsync(item.Id, default))!.Detail.ShouldBe("detail");
+        (await _store.GetAsync(_tenant, item.Id, default))!.Detail.ShouldBe("detail");
     }
 
     [RequiresInfraFact(5432)]
@@ -78,7 +78,7 @@ public sealed class PostgresOpsStoreTests : IAsyncLifetime
         (await _store.TryReplaceAsync(ana, item.Version, default)).ShouldBeTrue();
         (await _store.TryReplaceAsync(bob, item.Version, default)).ShouldBeFalse();
 
-        (await _store.GetAsync(item.Id, default))!.Owner.ShouldBe("ana");
+        (await _store.GetAsync(_tenant, item.Id, default))!.Owner.ShouldBe("ana");
     }
 
     [RequiresInfraFact(5432)]

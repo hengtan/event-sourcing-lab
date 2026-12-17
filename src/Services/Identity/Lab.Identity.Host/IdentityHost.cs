@@ -81,6 +81,7 @@ public static class IdentityHost
 
     private static void MapEndpoints(WebApplication app)
     {
+        var limits = app.Services.GetRequiredService<IdentityRateLimitSettings>();
         if (EmailRegistration.DevOutboxEnabled(app.Configuration))
         {
             MapDevOutbox(app);
@@ -98,8 +99,8 @@ public static class IdentityHost
                 ? result.Error.ToProblem()
                 : Results.Accepted(uri: null, new RegistrationAcceptedResponse());
         })
-            .WithTags("Identity").WithName("register")
-            .RequireRateLimiting(IdentityRateLimiting.RegisterPolicy)
+            .WithTags("Identity").WithName("register").AllowAnonymous()
+            .RequireAddressRateLimit(IdentityRateLimiting.RegisterPolicy, limits.Register)
             .Produces<RegistrationAcceptedResponse>(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
@@ -109,8 +110,8 @@ public static class IdentityHost
             var result = await identity.ConfirmEmailAsync(body.Token, ct);
             return result.IsFailure ? result.Error.ToProblem() : Results.NoContent();
         })
-            .WithTags("Identity").WithName("confirmEmail")
-            .RequireRateLimiting(IdentityRateLimiting.ConfirmPolicy)
+            .WithTags("Identity").WithName("confirmEmail").AllowAnonymous()
+            .RequireAddressRateLimit(IdentityRateLimiting.ConfirmPolicy, limits.Confirm)
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         app.MapPost("/customers/confirmation", async (ResendConfirmationRequest body, HttpContext http, IdentityService identity, CancellationToken ct) =>
@@ -128,8 +129,8 @@ public static class IdentityHost
 
             return result.Error.ToProblem();
         })
-            .WithTags("Identity").WithName("resendConfirmation")
-            .RequireRateLimiting(IdentityRateLimiting.ResendPolicy)
+            .WithTags("Identity").WithName("resendConfirmation").AllowAnonymous()
+            .RequireAddressRateLimit(IdentityRateLimiting.ResendPolicy, limits.Resend)
             .Produces<RegistrationAcceptedResponse>(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         app.MapPost("/customers/password-reset", async (PasswordResetRequest body, HttpContext http, IdentityService identity, CancellationToken ct) =>
@@ -147,8 +148,8 @@ public static class IdentityHost
 
             return result.Error.ToProblem();
         })
-            .WithTags("Identity").WithName("requestPasswordReset")
-            .RequireRateLimiting(IdentityRateLimiting.PasswordResetRequestPolicy)
+            .WithTags("Identity").WithName("requestPasswordReset").AllowAnonymous()
+            .RequireAddressRateLimit(IdentityRateLimiting.PasswordResetRequestPolicy, limits.PasswordResetRequest)
             .Produces<RegistrationAcceptedResponse>(StatusCodes.Status202Accepted).ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         app.MapPost("/customers/password-reset/confirm", async (ResetPasswordRequest body, IdentityService identity, CancellationToken ct) =>
@@ -156,14 +157,14 @@ public static class IdentityHost
             var result = await identity.ResetPasswordAsync(body.Token, body.NewPassword, ct);
             return result.IsFailure ? result.Error.ToProblem() : Results.NoContent();
         })
-            .WithTags("Identity").WithName("resetPassword")
-            .RequireRateLimiting(IdentityRateLimiting.PasswordResetPolicy)
+            .WithTags("Identity").WithName("resetPassword").AllowAnonymous()
+            .RequireAddressRateLimit(IdentityRateLimiting.PasswordResetPolicy, limits.PasswordReset)
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         app.MapGet("/banks", (IdentityService identity) =>
             Results.Ok(identity.Banks().Select(b => new BankResponse(b.Id, b.Name, b.Currency, b.TimeZone, b.Locale))))
-            .WithTags("Identity").WithName("listBanks")
+            .WithTags("Identity").WithName("listBanks").AllowAnonymous()
             .Produces<IEnumerable<BankResponse>>();
 
         app.MapGet("/tenants/{id}/settings", (string id, string? product, ClaimsPrincipal user, IConfiguration configuration, IdentityService identity) =>
@@ -180,8 +181,8 @@ public static class IdentityHost
                 ? result.Error.ToProblem()
                 : Results.Ok(ToResponse(result.Value));
         })
-            .WithTags("Identity").WithName("login")
-            .RequireRateLimiting(IdentityRateLimiting.LoginPolicy)
+            .WithTags("Identity").WithName("login").AllowAnonymous()
+            .RequireAddressRateLimit(IdentityRateLimiting.LoginPolicy, limits.Login)
             .Produces<SessionResponse>().ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
@@ -190,8 +191,8 @@ public static class IdentityHost
             var result = await identity.RefreshAsync(body.RefreshToken, ct);
             return result.IsFailure ? result.Error.ToProblem() : Results.Ok(ToResponse(result.Value));
         })
-            .WithTags("Identity").WithName("refreshSession")
-            .RequireRateLimiting(IdentityRateLimiting.RefreshPolicy)
+            .WithTags("Identity").WithName("refreshSession").AllowAnonymous()
+            .RequireAddressRateLimit(IdentityRateLimiting.RefreshPolicy, limits.Refresh)
             .Produces<SessionResponse>().ProducesProblem(StatusCodes.Status401Unauthorized).ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         app.MapDelete("/sessions/current", async (ClaimsPrincipal user, [FromBody] LogoutRequest? body, IdentityService identity, ITokenRevocationStore revocations, CancellationToken ct) =>
@@ -240,12 +241,12 @@ public static class IdentityHost
     {
         app.MapGet("/dev/outbox", (string to, InMemoryEmailSender outbox) =>
             Results.Ok(outbox.To(to).Select(m => new OutboxMessage(m.To, m.Kind.ToString(), m.Subject, m.Body))))
-            .ExcludeFromDescription();
+            .AllowAnonymous().ExcludeFromDescription();
         app.MapDelete("/dev/outbox", (InMemoryEmailSender outbox) =>
         {
             outbox.Clear();
             return Results.NoContent();
-        }).ExcludeFromDescription();
+        }).AllowAnonymous().ExcludeFromDescription();
     }
 
     private sealed record OutboxMessage(string To, string Kind, string Subject, string Body);

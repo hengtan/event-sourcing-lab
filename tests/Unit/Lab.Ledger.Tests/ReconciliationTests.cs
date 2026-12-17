@@ -85,6 +85,8 @@ public class OpsItemTests
     [InlineData(nameof(DivergenceKind.MissingAtBank), 4)]
     [InlineData(nameof(DivergenceKind.UnknownAtLedger), 8)]
     [InlineData(OpsItem.DeadLetterKind, 24)]
+    [InlineData(BookIntegrityKinds.BalanceDrift, 4)]
+    [InlineData(BookIntegrityKinds.UnbalancedJournal, 4)]
     public void Every_kind_has_a_deadline_from_the_moment_it_opens(string kind, int hours) =>
         Fresh(kind).DueAt.ShouldBe(T0.AddHours(hours));
 
@@ -217,8 +219,8 @@ public class OpsServiceTests
     {
         var (ops, time, store) = Make();
         var id = (await ops.DetectAsync("uk", "StatusMismatch", "p1", "d", default)).Item.Id;
-        (await ops.AssignAsync(id, "ana", "ana", default)).IsSuccess.ShouldBeTrue();
-        (await ops.ResolveAsync(id, "fixed", "ana", default)).IsSuccess.ShouldBeTrue();
+        (await ops.AssignAsync("uk", id, "ana", "ana", default)).IsSuccess.ShouldBeTrue();
+        (await ops.ResolveAsync("uk", id, "fixed", "ana", default)).IsSuccess.ShouldBeTrue();
         time.Advance(TimeSpan.FromDays(1));
 
         var back = await ops.DetectAsync("uk", "StatusMismatch", "p1", "again", default);
@@ -235,10 +237,22 @@ public class OpsServiceTests
         var (ops, _, store) = Make();
         var item = (await ops.DetectAsync("uk", "StatusMismatch", "p1", "d", default)).Item;
         var stale = item.Assign("ana", "ana", DateTimeOffset.UnixEpoch).Value;
-        (await ops.AssignAsync(item.Id, "bob", "bob", default)).IsSuccess.ShouldBeTrue();
+        (await ops.AssignAsync("uk", item.Id, "bob", "bob", default)).IsSuccess.ShouldBeTrue();
 
         (await store.TryReplaceAsync(stale, item.Version, default)).ShouldBeFalse();
-        (await store.GetAsync(item.Id, default))!.Owner.ShouldBe("bob");
+        (await store.GetAsync("uk", item.Id, default))!.Owner.ShouldBe("bob");
+    }
+
+    [Fact]
+    public async Task Another_tenants_item_reads_as_missing_and_cannot_be_changed()
+    {
+        var (ops, _, store) = Make();
+        var item = (await ops.DetectAsync("uk", "StatusMismatch", "p1", "d", default)).Item;
+
+        (await store.GetAsync("us", item.Id, default)).ShouldBeNull();
+        (await ops.AssignAsync("us", item.Id, "eve", "eve", default)).Error.ShouldBe(OpsErrors.NotFound);
+        (await ops.ResolveAsync("us", item.Id, "closed by another tenant", "eve", default)).Error.ShouldBe(OpsErrors.NotFound);
+        (await store.GetAsync("uk", item.Id, default))!.Status.ShouldBe(OpsStatus.Open);
     }
 
     [Fact]
@@ -246,7 +260,7 @@ public class OpsServiceTests
     {
         var (ops, _, _) = Make();
 
-        (await ops.AssignAsync(Guid.NewGuid(), "ana", "ana", default)).Error.ShouldBe(OpsErrors.NotFound);
+        (await ops.AssignAsync("uk", Guid.NewGuid(), "ana", "ana", default)).Error.ShouldBe(OpsErrors.NotFound);
     }
 
     [Fact]
@@ -256,8 +270,8 @@ public class OpsServiceTests
         var a = (await ops.DetectAsync("uk", "StatusMismatch", "a", "d", default)).Item.Id;
         await ops.DetectAsync("uk", "StatusMismatch", "b", "d", default);
         await ops.DetectAsync("uk", "UnknownAtLedger", "c", "d", default);
-        await ops.AssignAsync(a, "ana", "ana", default);
-        await ops.ResolveAsync(a, "ok", "ana", default);
+        await ops.AssignAsync("uk", a, "ana", "ana", default);
+        await ops.ResolveAsync("uk", a, "ok", "ana", default);
         time.Advance(TimeSpan.FromHours(5));
 
         var summary = await ops.SummaryAsync("uk", default);

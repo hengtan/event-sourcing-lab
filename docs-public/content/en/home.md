@@ -6,6 +6,7 @@ sources:
   - docs/en/PROOF-MATRIX.md
   - docs/MATRIZ-DE-PROVA.md
   - docs/ARQUITETURA.md
+  - docs/imagens/console
 ---
 ## Every change is an event
 
@@ -13,7 +14,7 @@ An account balance is the sum of the events stored for it, never a column someon
 
 ## Failure is designed in
 
-Transfers refund themselves when a step fails, and retries never repeat an effect. To prove it, a simulated bank times out, answers twice and reports out of order on purpose.
+Transfers refund themselves when a step fails, and retries never repeat an effect. To prove it, a simulated bank times out, responds twice and reports out of order on purpose.
 
 ## Honest about scope
 

@@ -1,5 +1,7 @@
 # Ten-minute demo
 
+> There is now a single reference script: [the 12-minute tour](../docs-public/content/en/walkthrough.md), five stops through the live demo where every claim names the test that proves it or a measured number, and a CI check (`docs-public/tests/walkthrough.test.mjs`) fails when a quoted test disappears. This older script, centered on the money lifecycle, stays here as study material.
+
 This script walks you through the money lifecycle in ten minutes, from funding a wallet to an agent reading the books, with what to show and what to say at each step. Every command below was run against the stack in this repository, and the output shown is from `make demo-product`.
 
 ## Before you start

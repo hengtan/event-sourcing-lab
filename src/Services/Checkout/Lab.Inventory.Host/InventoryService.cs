@@ -2,6 +2,7 @@ using Lab.SharedKernel;
 using Lab.Checkout.Contracts;
 using Lab.Choreography;
 using Lab.Postgres;
+using Lab.Auth;
 using Lab.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -47,12 +48,15 @@ public static class InventoryService
             return Results.Ok(new StockResponse(sku, body.Available));
         })
             .Produces<StockResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .RequireStaff()
             .WithName("setStock");
 
         app.MapGet("/stock/{sku}", async (string sku, IStockRepository stock, CancellationToken ct) =>
             await stock.GetAsync(sku, ct) is { } available ? Results.Ok(new StockResponse(sku, available)) : Error.NotFound("stock.not_found", $"Unknown sku '{sku}'.").ToProblem())
             .Produces<StockResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .RequireCustomer()
             .WithName("getStock");
     }
 }

@@ -10,6 +10,7 @@ Portuguese version: [../README.md](../README.md).
 |---|---|
 | **First** | [Requirements](../../docs-site/translations/en/requisitos.md) ([PT](../REQUISITOS.md)): functional and non-functional requirements, scope and the evolution backlog, each with its proof or marked as a target |
 | **5 minutes** | The [proof matrix](PROOF-MATRIX.md), then the [overview diagram](../imagens/diagramas/system-overview.png) |
+| **12 minutes** | [The 12-minute tour](https://lab.mocktstudio.com/docs/en/walkthrough/): five stops through the live demo, each claim linked to the test that proves it or to a measured number |
 | **30 minutes** | [Architecture](ARCHITECTURE.md), [Ledger](LEDGER.md), [Saga of a transfer](SAGA-CHECKOUT.md), [Multi-tenancy](MULTITENANCY.md), then run `make demo-product` ([Demo](DEMO.md)) |
 | **A deep dive** | [Ten-minute demo](../DEMO-EN.md), then the documents by theme below, and the tests named in each one |
 | **Beginner terms** | [Glossary PT/EN](GLOSSARY.md) and the two beginner flowcharts: [a deposit step by step](../imagens/diagramas/a-deposit-step-by-step.png) and [a transfer and what happens when it fails](../imagens/diagramas/a-transfer-and-what-happens-when-it-fails.png) |
@@ -26,7 +27,7 @@ Portuguese version: [../README.md](../README.md).
 | [Hardening](../HARDENING.md) (PT) | Event versioning, personal-data shredding, dead letter, correlation id |
 | [Event replay against approved files](EVENT-REPLAY.md) ([PT](../REPLAY-DE-EVENTOS.md)) | A recorded, anonymized corpus of 88 events and 29 journals replayed through every projector, aggregate fold and upcaster in CI, compared with golden files |
 | [Event versioning with money in minor units](EVENT-VERSIONING.md) ([PT](../VERSIONAMENTO-DE-EVENTOS.md)) | Accounts money events as `long` plus currency, an upcaster that takes the currency from the stream's opening event and fails closed when an old amount has no exact conversion |
-| [Fail closed](FAIL-CLOSED.md) ([PT](../FALHA-FECHADA.md)) | Every place where a bank, provider or network answer is mapped, what an uncertain answer does now, and how ledger sums refuse a 64-bit overflow |
+| [Fail closed](FAIL-CLOSED.md) ([PT](../FALHA-FECHADA.md)) | Every place where a bank, provider or network response is mapped, what an uncertain response does now, and how ledger sums reject a 64-bit overflow |
 | [Cache stampede](CACHE-STAMPEDE.md) ([PT](../CACHE-STAMPEDE.md)) | Every cache-aside read, how concurrent misses for one key share a single load per process, and how jittered TTLs keep keys written together from expiring together |
 | [Isolation levels](ISOLATION-LEVELS.md) ([PT](../NIVEIS-DE-ISOLAMENTO.md)) | Lost update, write skew, non-repeatable reads and the last ticket sold twice reproduced on Postgres, the fix for each, and how the ledger and fund holds keep their guarantees under concurrent transactions |
 | [Concurrency and parallelism](CONCURRENCY-AND-PARALLELISM.md) ([PT](../CONCORRENCIA-E-PARALELISMO.md)) | I/O bound versus CPU bound in real code: the FX quote that waits on three providers together and the gate that caps how many Argon2id hashes Identity runs at once |
@@ -66,6 +67,7 @@ Portuguese version: [../README.md](../README.md).
 | [Auth and security summary](AUTH-AND-SECURITY.md) | English map and summary of the four documents below |
 | [Authentication](../AUTENTICACAO.md), [Identity security](../SEGURANCA-IDENTIDADE.md) (includes sign-up and e-mail confirmation), [BFF](../BFF.md), [Web security](../SEGURANCA-WEB.md) (PT) | Tokens, sessions, cookie-only browser, CSRF, refresh, what is not proven |
 | [Multi-tenancy](MULTITENANCY.md) ([PT](../MULTITENANCY.md)) | Tenant from the token, roles, Keycloak, the limits |
+| [PCI scope](PCI-SCOPE.md) ([PT](../ESCOPO-PCI.md)) | Why no card number, security code or track data gets in, and the tests that scan the card flow for it |
 | [Agents](../AGENTES.md) (PT), [Review rules](../REVIEW-RULES.md) (PT), [AGENTS.md](../../AGENTS.md) (PT) | Agent tooling, MCP, audit, rules for AI-written code |
 | [ES256 tokens, JWKS and key rotation](JWT-KEY-ROTATION.md) ([PT](../ROTACAO-DE-CHAVES-JWT.md)) | ES256 signing in Identity, validation against a published JWKS, and swapping the signing key without dropping a live session |
 | [Password reset and pending account cleanup](PASSWORD-RESET.md) ([PT](../RECUPERACAO-DE-SENHA.md)) | Getting back in without revealing which e-mails are registered, signing out every session on a password change, and removing accounts that were never confirmed |
@@ -103,6 +105,7 @@ Portuguese version: [../README.md](../README.md).
 | Document | What it covers |
 |---|---|
 | [Demo](DEMO.md), [Ten-minute demo](../DEMO-EN.md) ([PT](../DEMO.md)) | Scripts, failure drills, the public lab |
+| [Error codes](ERROR-CODES.md) ([PT](../CODIGOS-DE-ERRO.md)) | Every stable error code the services answer, generated from the source and checked in CI |
 | [Front contract](../FRONT-CONTRACT.md), [Front design](../FRONT-DESIGN.md), [Design](../DESIGN.md), [Design references](../DESIGN-REFERENCES.md) (PT) | OpenAPI, typed client, screens |
 | [Visual documentation](../DOCUMENTACAO-VISUAL.md) (PT) | The diagrams in two languages and how to regenerate them |
 

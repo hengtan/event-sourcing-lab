@@ -55,6 +55,11 @@ public sealed class CardPayment : AggregateRoot<Guid>
             return CardErrors.Invalid;
         }
 
+        if (CardData.Contains(merchant))
+        {
+            return CardData.Rejected;
+        }
+
         if (currency is not { Length: 3 } || !Lab.SharedKernel.Currency.TryFrom(currency.ToUpperInvariant(), out _))
         {
             return LedgerErrors.InvalidCurrency;

@@ -26,7 +26,7 @@ Event Sourcing Lab is one running system for studying and demonstrating event so
 ## What it guarantees
 
 - Every change to an account is stored as an event, so the balance is the sum of those events, never a column someone edits, and any state can be rebuilt from the stream.
-- Money lives in a double-entry ledger in Postgres: every journal sums to zero, the tables refuse `UPDATE` and `DELETE`, and reconciliation compares the books with the bank's statement.
+- Money lives in a double-entry ledger in Postgres: every journal sums to zero, the tables reject `UPDATE`, `DELETE` and `TRUNCATE`, the service connects as a role that can't change those rules, and reconciliation compares the books with the bank's statement.
 - A retried request doesn't move money twice, because the ledger keeps each `Idempotency-Key` in Postgres with the journals it posted and answers the retry, even on a new process, with the original response byte for byte. The [matrix](docs/en/PROOF-MATRIX.md) names the one setup where that isn't proven yet, ledger cells.
 - A transfer that fails halfway refunds itself: the saga compensates what it already did, and a restart in the middle never debits twice.
 - Tenants stay apart, since the tenant comes from the token on every command, event and query, and isolation tests keep it that way.
@@ -113,6 +113,6 @@ Architecture tests pin the dependency rules: the domain knows nothing about infr
 | Simulated | The core bank (FakeBank, with programmable faults), the card network, Azure Service Bus, the open banking, payment and KYC adapters, the identity issuer (the lab's own) and the pager |
 | Not proven | A real bank, card scheme or Service Bus, production volumes and capacity beyond one local load run on one node, the Azure design (never deployed), the parts of the delivery pipeline that are written but have not run yet, and any compliance certification |
 
-The [full matrix](docs/en/PROOF-MATRIX.md) goes area by area, with every caveat and the one test failure we could not explain yet.
+In the reference run, [CI run 49742338893](https://github.com/hengtan/event-sourcing-lab/actions/runs/49742338893) from 16 December 2026, 4,302 test executions passed, 334 were skipped and none failed. The [full matrix](docs/en/PROOF-MATRIX.md) goes area by area, with every caveat and the one test failure we could not explain yet.
 
 Engineering by [MocktStudio](https://mocktstudio.com).

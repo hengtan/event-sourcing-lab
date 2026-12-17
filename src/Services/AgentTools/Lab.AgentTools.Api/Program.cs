@@ -8,7 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 var settings = AuthExtensions.SettingsFrom(builder.Configuration)
     ?? throw new InvalidOperationException("Auth:SigningKey is required. The agent tools never run without authentication.");
-builder.Services.AddLabAuth(builder.Configuration);
+builder.Services.AddLabAuth(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<AgentTokenService>();
@@ -23,7 +23,7 @@ var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 
 app.MapPost("/mcp", async (HttpContext http, AgentTokenService tokens, McpServer server, IAuditLog audit, CancellationToken ct) =>
 {

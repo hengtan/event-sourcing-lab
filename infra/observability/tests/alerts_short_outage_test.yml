@@ -1,0 +1,29 @@
+rule_files:
+  - ../alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  - name: a broker outage as long as the drilled one raises no outbox alert
+    interval: 15s
+    input_series:
+      - series: 'lab_outbox_pending{job="orders"}'
+        values: '0 60 120 180 240 300 360 0x20'
+      - series: 'lab_outbox_oldest_age_seconds{job="orders"}'
+        values: '0 15 30 45 60 75 90 0x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: OutboxStuck
+        exp_alerts: []
+      - eval_time: 1m30s
+        alertname: OutboxStuck
+        exp_alerts: []
+      - eval_time: 1m30s
+        alertname: OutboxBacklogGrowing
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: OutboxStuck
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: OutboxBacklogGrowing
+        exp_alerts: []

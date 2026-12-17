@@ -1,0 +1,199 @@
+{
+  "type": "sequence",
+  "title": "One deploy, from the runner to the server",
+  "subtitle": "The runner holds a key that can ask for two things. The server fetches what it deploys by itself, and a release that fails its smoke is rolled back by digest.",
+  "description": "The deploy job connects with a key the server only lets run its hook, against a pinned host key, and sends deploy with the full commit. The hook checks the request, the hold file, its lock and that the commit is on main, fetches the promoted release image anonymously and runs the deploy script of that commit detached from the session. The script pulls the digests, starts the stack, runs the public smoke and rolls back by digest when something fails. The job then asks for status and checks that the server runs the commit and marked it proven.",
+  "width": 1600,
+  "participantWidth": 240,
+  "participants": [
+    {
+      "id": "runner",
+      "icon": "proxy",
+      "title": "Deploy job",
+      "detail": "production environment"
+    },
+    {
+      "id": "hook",
+      "icon": "shield",
+      "title": "Server hook",
+      "detail": "forced command"
+    },
+    {
+      "id": "ghcr",
+      "icon": "container",
+      "title": "GHCR",
+      "detail": "public packages"
+    },
+    {
+      "id": "deploy",
+      "icon": "server",
+      "title": "Deploy script",
+      "detail": "of that commit"
+    },
+    {
+      "id": "web",
+      "icon": "internet",
+      "title": "Public address",
+      "detail": "HTTPS"
+    }
+  ],
+  "steps": [
+    {
+      "divider": "Ask: only two requests exist"
+    },
+    {
+      "from": "runner",
+      "to": "hook",
+      "kind": "main",
+      "label": "ssh, pinned host key",
+      "code": "deploy <40-hex sha>"
+    },
+    {
+      "note": {
+        "over": [
+          "hook"
+        ],
+        "lines": [
+          "Rejects any other text with 64.",
+          "HOLD 78, lock busy 75,",
+          "not on main 65."
+        ],
+        "w": 360
+      }
+    },
+    {
+      "from": "hook",
+      "to": "ghcr",
+      "kind": "call",
+      "label": "anonymous pull",
+      "code": "release:promoted-<commit>"
+    },
+    {
+      "from": "hook",
+      "to": "deploy",
+      "kind": "main",
+      "label": "run detached from the session",
+      "code": "git archive <commit>"
+    },
+    {
+      "divider": "Deploy: by digest, proven by the smoke"
+    },
+    {
+      "from": "deploy",
+      "to": "ghcr",
+      "kind": "call",
+      "label": "pull the tested digests",
+      "code": "images.env"
+    },
+    {
+      "from": "deploy",
+      "to": "web",
+      "kind": "main",
+      "label": "public smoke after the swap"
+    },
+    {
+      "group": {
+        "type": "alt",
+        "span": [
+          "deploy",
+          "web"
+        ],
+        "branches": [
+          {
+            "label": "smoke passes",
+            "steps": [
+              {
+                "from": "deploy",
+                "to": "deploy",
+                "kind": "call",
+                "label": "mark proven, exit 0"
+              }
+            ]
+          },
+          {
+            "label": "health check or smoke fails",
+            "steps": [
+              {
+                "from": "deploy",
+                "to": "deploy",
+                "kind": "fail",
+                "label": "roll back by digest, exit 2"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "from": "hook",
+      "to": "runner",
+      "kind": "response",
+      "label": "log and exit code"
+    },
+    {
+      "divider": "Confirm"
+    },
+    {
+      "from": "runner",
+      "to": "hook",
+      "kind": "main",
+      "label": "ssh",
+      "code": "status"
+    },
+    {
+      "from": "hook",
+      "to": "runner",
+      "kind": "response",
+      "label": "commit, proven, hook sha256"
+    }
+  ],
+  "legend": {
+    "main": "request",
+    "call": "read",
+    "response": "answer to the runner",
+    "fail": "rollback"
+  },
+  "sources": [
+    ".github/workflows/deploy.yml",
+    "scripts/cd-deploy.sh",
+    "scripts/vps/deploy-hook",
+    "scripts/vps/fetch-release.sh",
+    "scripts/deploy-vps.sh"
+  ],
+  "pt": {
+    "One deploy, from the runner to the server": "Um deploy, do runner ao servidor",
+    "The runner holds a key that can ask for two things. The server fetches what it deploys by itself, and a release that fails its smoke is rolled back by digest.": "O runner tem uma chave que só pede duas coisas. O servidor busca sozinho o que implanta, e uma release que falha no smoke volta pelo digest.",
+    "The deploy job connects with a key the server only lets run its hook, against a pinned host key, and sends deploy with the full commit. The hook checks the request, the hold file, its lock and that the commit is on main, fetches the promoted release image anonymously and runs the deploy script of that commit detached from the session. The script pulls the digests, starts the stack, runs the public smoke and rolls back by digest when something fails. The job then asks for status and checks that the server runs the commit and marked it proven.": "O job de deploy conecta com uma chave que o servidor só deixa rodar o hook, contra um host key fixado, e manda deploy com o commit completo. O hook confere o pedido, o arquivo de HOLD, a trava e se o commit está no main, busca a imagem da release promovida sem credencial e roda o script de deploy daquele commit destacado da sessão. O script puxa os digests, sobe a stack, roda o smoke público e volta pelo digest quando algo falha. Depois o job pede o status e confere que o servidor roda o commit e o marcou como provado.",
+    "Deploy job": "Job de deploy",
+    "production environment": "environment production",
+    "Server hook": "Hook do servidor",
+    "forced command": "comando forçado",
+    "public packages": "pacotes públicos",
+    "Deploy script": "Script de deploy",
+    "of that commit": "daquele commit",
+    "Public address": "Endereço público",
+    "Ask: only two requests exist": "Pedido: só existem dois",
+    "ssh, pinned host key": "ssh, host key fixado",
+    "Rejects any other text with 64.": "Recusa qualquer outro texto com 64.",
+    "HOLD 78, lock busy 75,": "HOLD 78, trava ocupada 75,",
+    "not on main 65.": "fora do main 65.",
+    "anonymous pull": "pull sem credencial",
+    "run detached from the session": "roda destacado da sessão",
+    "Deploy: by digest, proven by the smoke": "Deploy: pelo digest, provado pelo smoke",
+    "pull the tested digests": "puxa os digests testados",
+    "public smoke after the swap": "smoke público depois da troca",
+    "smoke passes": "o smoke passa",
+    "mark proven, exit 0": "marca como provada, sai com 0",
+    "health check or smoke fails": "health check ou smoke falha",
+    "roll back by digest, exit 2": "volta pelo digest, sai com 2",
+    "log and exit code": "log e código de saída",
+    "Confirm": "Confirmação",
+    "commit, proven, hook sha256": "commit, provada, sha256 do hook",
+    "request": "pedido",
+    "read": "leitura",
+    "answer to the runner": "resposta ao runner",
+    "rollback": "rollback",
+    "GHCR": "GHCR",
+    "ssh": "ssh"
+  }
+}

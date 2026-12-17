@@ -114,15 +114,20 @@ public sealed class TermDeposit : AggregateRoot<Guid>
 
     public bool IsMature(DateTimeOffset now) => Status == TermDepositStatus.Matured || (Status == TermDepositStatus.Active && now >= MaturesAt);
 
-    public Result Redeem(DateTimeOffset now)
+    public Result Redeem(DateTimeOffset now) => Redeem(now, !IsMature(now));
+
+    /// <summary>
+    /// Records a redemption whose money the book already moved, at the time and with the early or mature release the book holds, so a
+    /// retry that comes back after the term ended still tells the story the book tells. See docs/LEDGER.md.
+    /// </summary>
+    public Result Redeem(DateTimeOffset at, bool early)
     {
         if (Status is not (TermDepositStatus.Active or TermDepositStatus.Matured))
         {
             return DepositErrors.WrongState(Status, "redeem");
         }
 
-        var early = !IsMature(now);
-        Raise(new TermDepositRedeemed(Guid.CreateVersion7(), now, early, early ? Reward : 0));
+        Raise(new TermDepositRedeemed(Guid.CreateVersion7(), at, early, early ? Reward : 0));
         return Result.Success();
     }
 

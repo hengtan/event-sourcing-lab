@@ -6,6 +6,7 @@ sources:
   - docs/en/PROOF-MATRIX.md
   - docs/MATRIZ-DE-PROVA.md
   - docs/ARQUITETURA.md
+  - docs/imagens/console
 ---
 ## Toda mudança é um evento
 

@@ -10,6 +10,7 @@ Versão em inglês: [en/README.md](en/README.md).
 |---|---|
 | **Antes de tudo** | [Requisitos](REQUISITOS.md) ([EN](../docs-site/translations/en/requisitos.md)): requisitos funcionais e não funcionais, escopo e backlog de evolução, cada item com a sua prova ou marcado como meta |
 | **5 minutos** | A [matriz de prova](MATRIZ-DE-PROVA.md) e o [diagrama de visão geral](imagens/diagramas/system-overview.pt.png) |
+| **12 minutos** | [O roteiro de 12 minutos](https://lab.mocktstudio.com/docs/pt/walkthrough/): cinco paradas pela demo ao vivo, com cada afirmação ligada ao teste que a prova ou a um número medido |
 | **30 minutos** | [Arquitetura](ARQUITETURA.md), [Razão](LEDGER.md), [Saga de transferência](SAGA-CHECKOUT.md), [Multi-tenancy](MULTITENANCY.md), e rode `make demo-product` ([Demo](DEMO.md)) |
 | **Mergulho** | [Demo de 10 minutos](DEMO.md), depois os documentos por tema logo abaixo e os testes citados em cada um |
 | **Termos para iniciantes** | [Glossário PT/EN](en/GLOSSARY.md) e os dois fluxogramas simples: [um depósito, passo a passo](imagens/diagramas/a-deposit-step-by-step.pt.png) e [uma transferência e o que acontece quando falha](imagens/diagramas/a-transfer-and-what-happens-when-it-fails.pt.png) |
@@ -65,6 +66,7 @@ Versão em inglês: [en/README.md](en/README.md).
 |---|---|
 | [Autenticação](AUTENTICACAO.md), [Segurança do Identity](SEGURANCA-IDENTIDADE.md) (inclui cadastro e confirmação de e-mail), [BFF](BFF.md), [Segurança web](SEGURANCA-WEB.md) ([resumo EN](en/AUTH-AND-SECURITY.md)) | Tokens, sessões, navegador só com cookie, CSRF, refresh, o que não foi provado |
 | [Multi-tenancy](MULTITENANCY.md) ([EN](en/MULTITENANCY.md)) | Tenant vindo do token, papéis, Keycloak, os limites |
+| [Escopo PCI](ESCOPO-PCI.md) ([EN](en/PCI-SCOPE.md)) | Por que nenhum número de cartão, código de segurança ou trilha entra, e os testes que varrem o fluxo de cartão atrás deles |
 | [Agentes](AGENTES.md), [Regras de revisão](REVIEW-RULES.md), [AGENTS.md](../AGENTS.md) | Ferramentas para agentes, MCP, auditoria, regras para código escrito por IA |
 | [Tokens ES256, JWKS e rotação de chave](ROTACAO-DE-CHAVES-JWT.md) ([EN](en/JWT-KEY-ROTATION.md)) | Assinatura ES256 no Identity, validação pela chave publicada num JWKS e troca da chave de assinatura sem derrubar sessão em andamento |
 | [Recuperação de senha e limpeza de contas pendentes](RECUPERACAO-DE-SENHA.md) ([EN](en/PASSWORD-RESET.md)) | Como o cliente volta para a conta sem revelar quais e-mails estão cadastrados, por que a troca de senha derruba todas as sessões e como saem as contas que nunca foram confirmadas |
@@ -102,6 +104,7 @@ Versão em inglês: [en/README.md](en/README.md).
 | Documento | O que cobre |
 |---|---|
 | [Demo de 10 minutos](DEMO.md), [Demo (EN)](en/DEMO.md), [Demo do ledger (EN)](DEMO-EN.md) | Roteiros, exercícios de falha, o lab público |
+| [Códigos de erro](CODIGOS-DE-ERRO.md) ([EN](en/ERROR-CODES.md)) | Todos os códigos de erro estáveis que os serviços respondem, gerados do código-fonte e conferidos no CI |
 | [Contrato do front](FRONT-CONTRACT.md), [Design do front](FRONT-DESIGN.md), [Design](DESIGN.md), [Referências de design](DESIGN-REFERENCES.md) | OpenAPI, client tipado, telas |
 | [Documentação visual](DOCUMENTACAO-VISUAL.md) | Os diagramas em dois idiomas e como regenerá-los |
 

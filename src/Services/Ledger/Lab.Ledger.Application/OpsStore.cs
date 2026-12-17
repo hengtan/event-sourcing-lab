@@ -8,7 +8,8 @@ namespace Lab.Ledger.Application;
 /// </summary>
 public interface IOpsStore
 {
-    Task<OpsItem?> GetAsync(Guid id, CancellationToken ct);
+    /// <summary>The item, only when it belongs to <paramref name="tenantId"/>; another tenant's item reads as missing.</summary>
+    Task<OpsItem?> GetAsync(string tenantId, Guid id, CancellationToken ct);
 
     Task<IReadOnlyList<OpsItem>> ListAsync(string tenantId, OpsStatus? status, CancellationToken ct);
 

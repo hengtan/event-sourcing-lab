@@ -32,7 +32,7 @@ dotnet test tests/Integration/Lab.Identity.IntegrationTests --nologo --filter "C
 ## Segurança
 
 - Nenhum segredo no código, no teste, no log nem na mensagem de commit. Valores vêm de variável de ambiente (`.env`, que está no `.gitignore`).
-- `scripts/secret-scan.sh --all` precisa passar. O gancho de pré-commit roda a mesma varredura nos arquivos em stage. Ative com `make hooks`.
+- `scripts/secret-scan.sh --all` precisa passar. O gancho de pré-commit roda a mesma varredura nos arquivos em stage e recusa o commit em que a fonte de uma página pública mudou sem o `make docs-public-ack`. Ative com `make hooks`, e rode `make guardrails` para repetir na sua máquina o que o CI confere antes de construir qualquer imagem.
 - Não registre e-mail, documento, token nem saldo em log ou em atributo de trace.
 - Não desligue autenticação, validação de assinatura de webhook ou checagem de tenant para um teste passar. Use o token de teste.
 - Ferramentas dadas a agentes (`Lab.AgentTools`) são somente leitura, com escopo mínimo e auditadas. Uma ferramenta nova que escreve exige decisão explícita do dono, não entra por conveniência.
@@ -66,12 +66,38 @@ Antes e depois, tirados dos docs reais:
 >
 > After: "Start here to see what the platform does, how well it does it, and what it leaves out. The full document covers 21 functional and 22 non-functional requirements, and each one links to the file that proves it and the backlog item that moves it forward."
 
+### Inglês escrito como inglês
+
+O inglês do repositório não pode soar como tradução do português. Estes são os decalques que mais aparecem e a forma que um engenheiro nativo usaria:
+
+| Escreva | Evite | Por quê |
+|---|---|---|
+| a API `returns 409`, `responds with 409`; "the response is 429" | `answers 409`, "the answer is 429" | em inglês, "answer" é atender a uma pergunta; uma API devolve um status |
+| `rejects`, `declines`, "won't start"; o substantivo é `rejection` | `refuses`, `refusal`, "refuses to start" | "refuse" em inglês técnico soa como recusa de vontade, não como validação |
+| `discrepancy`, `mismatch` | `divergence` | é o termo de conciliação em inglês |
+| `append-only`, "only ever increases" | "only grows" | o termo consagrado |
+| `enabled`, `disabled`, `required` | "switched on", "switched off", "needed" | é o vocabulário de configuração e de contrato |
+| contrações (`doesn't`, `isn't`, `can't`) e "you" na prosa | "does not", "is not" em todo lugar, voz passiva sem sujeito | é como um portal de desenvolvedor fala com o leitor |
+| botão e rótulo como verbo mais substantivo: "Open account", "Copy page" | substantivo solto ou frase inteira | o botão diz a ação que faz |
+| "status" no texto da interface | "state" no texto da interface | "state" fica para máquina de estados no código e nos docs |
+
+- Não afirme como exigido o que só está recomendado. Se nenhuma regra obriga um check, escreva que ele é "the check a rule would require", não que ele "is required".
+- Uma frase longa encadeada com "and... while... and" vira duas.
+- Nomes de código, códigos de erro, campos de API e nomes de teste ficam como estão, mesmo quando contêm `refused` ou `divergence`, porque mudar o texto não muda o contrato.
+
+A checagem mecânica cobre as quatro primeiras linhas da tabela e, da quinta, só "switched on" e "switched off": `node docs-public/build/english.mjs lint` procura esses decalques na prosa do `README.md` e de `docs-public/content/en`, fora de código, alvo de link, id de título e caminho, e o teste `docs-public/tests/english.test.mjs` roda a mesma checagem no CI. "needed" e as demais linhas dependem de contexto e ficam com a revisão. Depois de reescrever prosa em inglês, rode `node docs-public/build/english.mjs facts origin/main`, que compara cada arquivo alterado com o ponto em que o branch saiu da base (o `git merge-base`, não a ponta dela, para que o que entrou na base depois não pareça perdido) e falha se um número, trecho de código, bloco cercado, alvo de link, id de título ou fonte do frontmatter sumiu ou mudou.
+
 ## Documentação: duas edições
 
 - Toda mudança de comportamento ou de arquitetura atualiza os docs de estudo (`docs/` em pt-BR e o espelho em inglês) **e** a página pública cujas fontes mudaram (`docs-public/content/en` e `pt`, um arquivo por idioma, mesmos ids e mesmas fontes).
 - Cada página pública declara `sources:` com arquivos do repositório. O CI falha quando uma fonte muda e a página não foi reconhecida de novo. Leia a página nos dois idiomas, edite se preciso, depois rode `make docs-public-ack`.
 - A matriz Provado, Simulado e Não provado mora em `docs/MATRIZ-DE-PROVA.md` e `docs/en/PROOF-MATRIX.md`, com as mesmas linhas nos dois idiomas. O README mostra o produto na primeira tela, traz só o resumo de três linhas da matriz e tem um orçamento de linhas e palavras cobrado por `docs-public/tests/readme.test.mjs`, então material longo vai para `docs/` e ganha uma linha no índice (`docs/README.md` e `docs/en/README.md`).
 - `make docs-public` gera o site público, `make docs-public-check` roda a checagem de fontes e os testes, `make docs-study` abre a edição de estudo (Docusaurus). A edição pública não cita empresa, processo seletivo, material pessoal de preparo, credencial nem número sem fonte.
+
+## Decisões
+
+- Uma mudança que escolhe entre alternativas registra a decisão em `docs-public/content/en/decisions.md` e no par em `pt`: o contexto, a escolha, o custo e, numa linha `@ruled-out`, a alternativa descartada, sempre que a página do tema der nome a ela.
+- Uma decisão que deixou de valer não é reescrita nem apagada, porque o registro mostra o que se sabia quando ela foi tomada. Ela ganha `@superseded-by <slug>`, e a nova entra depois dela com `@supersedes <slug>` e a própria linha `@ruled-out`. O build recusa uma cadeia quebrada, e `docs-public/tests/markdown.test.mjs` confere que ela chega à página e à cópia em Markdown.
 
 ## Commits
 

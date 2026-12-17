@@ -59,6 +59,8 @@ test("search finds guides, decisions and operations, in both languages", async (
   await expect(page.locator(".s-item").first()).toBeVisible();
   await page.fill("#search-input", "deposits");
   await expect(page.locator(".s-group", { hasText: "Operations" })).toBeVisible();
+  await page.fill("#search-input", "signature");
+  await expect(page.locator(".s-group", { hasText: "Failures" })).toBeVisible();
   await page.fill("#search-input", "outbox");
   await expect(page.locator(".s-group", { hasText: "Decisions" })).toBeVisible();
   await page.keyboard.press("Enter");

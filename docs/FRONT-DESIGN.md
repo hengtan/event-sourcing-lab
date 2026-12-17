@@ -125,7 +125,7 @@ O teste contra o serviço real pegou um erro: o serviço simulado usava nomes de
 ## F2: o que existe e o que foi provado
 
 - **Transferência** (`#/transfers`, `#/transfers/<id>`): formulário com `Idempotency-Key` por pedido (a mesma chave é reaproveitada se o envio falhar e for repetido) e a tela da saga, que acompanha o estado com backoff até `Completed`, `Compensated` ou `NeedsAttention`. A linha do tempo mostra cada etapa como feita, falhou ou desfeita, e a razão técnica do servidor nunca aparece: vira uma frase em português.
-- **Pedido** (`#/orders`, `#/orders/<id>`): formulário com reposição de estoque e a tela "Quem já reagiu", que lê pedido, pagamento, antifraude, nota fiscal e notificações a cada ciclo e para só quando o pedido está de fato fechado.
+- **Pedido** (`#/orders`, `#/orders/<id>`): formulário com reposição de estoque (só para a equipe, `operator` ou `admin`; um cliente recebe o aviso de que repor é tarefa da equipe) e a tela "Quem já reagiu", que lê pedido, pagamento, antifraude, nota fiscal e notificações a cada ciclo e para só quando o pedido está de fato fechado.
 - **CommandBar** (`⌘K` ou `Ctrl+K`): cole um id e a tela descobre sozinha se é conta, transferência ou pedido, ou digite uma ação para ir até ela. `Esc` fecha.
 - **Provado**: 39 testes com serviços simulados que usam os formatos reais capturados (histórico `passo:estado`, motivos `out_of_stock:<sku>`), e 6 testes `LAB_LIVE=1` contra os serviços de verdade: transferência concluída, transferência compensada com o saldo devolvido, pedido cancelado por falta de estoque e pedido concluído com pagamento, nota e aviso. Os testes "sem `wait`" reprovam se o valor padrão deixar de ser estável.
 - **Não provado**: nenhum clique em navegador real. A extensão do Chrome não respondeu de forma estável, então a interação, o tema claro, o celular, o Safari e o leitor de tela continuam sem verificação.
@@ -133,7 +133,7 @@ O teste contra o serviço real pegou um erro: o serviço simulado usava nomes de
 
 ## F3: o que existe e o que foi provado
 
-- **Estoque** (`#/stock`): consulta e define a quantidade de um SKU, que é o que decide se um pedido segue ou é cancelado.
+- **Estoque** (`#/stock`): consulta a quantidade de um SKU, que é o que decide se um pedido segue ou é cancelado. Definir essa quantidade é tarefa da equipe (`operator` ou `admin`), e um cliente que tenta recebe o aviso de que só a equipe pode repor.
 - **Privacidade** (`#/privacy`): apaga os dados pessoais de um cliente, com confirmação em duas etapas porque a chave é descartada e não há volta. Depois do apagamento a tela relê o pedido e mostra que ele, o total e a nota continuam, enquanto o destinatário aparece como "Dado apagado".
 - **Oficina** (`#/workshop`): pede a reconstrução de uma das três projeções. A chave de operador é digitada, vive só na memória da tela e é apagada depois de cada envio. A tela distingue chave errada (401) de serviço sem chave configurada (404 sem corpo).
 - **Rastros**: o link do menu abre o Jaeger. O link por operação (conta, transferência, pedido) continua só na tela Conta, porque as outras telas abrem por id e não têm o `X-Correlation-Id` de quem iniciou.
@@ -183,3 +183,7 @@ Quem define os três valores da demo é o `scripts/vps/build-console.sh`, que ta
 
 - **Provado**: testes de unidade para as regras da conferência, o resumo por conta, as linhas do registro da saga, a prévia do saldo, os links e o validador de endereço, e essas regras foram conferidas com mutações que quebram o código de propósito e são pegas por eles. A posição do botão de revisar é provada no navegador, com o saldo segurado até depois da primeira pintura e o relógio adiantado dois minutos para a terceira linha aparecer: com a altura reservada para duas linhas, ou sem a reserva antes de o saldo chegar, o teste reprova. O `e2e/way-back-and-proof.spec.ts` roda em Chrome com a API simulada no navegador, no desktop e num celular de 390 px, com o axe nos temas claro e escuro (WCAG 2 e 2.1, A e AA) sem violação. Um dos grupos sobe o próprio Vite com as três variáveis, para provar a tela de entrada e a barra lateral do build publicado.
 - **Não provado**: a posição do botão quando uma linha da prévia quebra em duas por causa de um valor muito longo numa tela estreita, esses cenários contra os serviços de verdade, a demo pública depois de um deploy com as variáveis, o destino do link do trace e a leitura com leitor de tela.
+
+## Comprovante que se copia e se imprime
+
+O comprovante de uma transferência que terminou pode ser copiado como texto puro, num recibo de 46 colunas com as contas mascaradas, e impresso ou salvo em PDF numa folha A4 que só entra na página durante a impressão. A folha de estilo de impressão (`src/styles/print.css`) esconde a barra lateral, a barra do topo, as notificações e os diálogos, e a folha sai clara nos dois temas. O código de barras é desenhado a partir do código do comprovante. Os detalhes, as provas e o que falta provar estão em [Código de comprovante](CODIGO-DE-COMPROVANTE.md#um-comprovante-para-guardar).
