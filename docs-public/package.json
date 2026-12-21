@@ -15,10 +15,10 @@
   "dependencies": {
     "@fontsource-variable/geist": "5.3.1",
     "@fontsource-variable/geist-mono": "5.3.1",
-    "@scalar/api-reference": "1.88.0"
+    "@scalar/api-reference": "1.88.2"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.66.0"
+    "@playwright/test": "1.66.1"
   }
 }
